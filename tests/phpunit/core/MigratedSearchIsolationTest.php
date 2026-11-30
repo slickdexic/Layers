@@ -9,11 +9,13 @@ use MediaWiki\Content\WikitextContent;
 use MediaWiki\Context\RequestContext;
 use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
+use MediaWiki\Extension\Layers\Revision\PageRevisionWriter;
 use MediaWiki\Extension\Layers\Search\DrawingSearchText;
 use MediaWiki\Extension\Layers\Search\LegacySearchSourceAdmission;
 use MediaWiki\Extension\Layers\Search\ShownLayerSets;
 use MediaWiki\FileRepo\File\File;
 use MediaWiki\Request\FauxRequest;
+use MediaWiki\Revision\RevisionRecord;
 
 require_once __DIR__ . '/LegacyMigrationFixtures.php';
 
@@ -46,7 +48,7 @@ class MigratedSearchIsolationTest extends \MediaWikiIntegrationTestCase {
 		return $titles;
 	}
 
-	private function assertEndpoints( string $term, int $count ): void {
+	private function assertEndpoints( string $term, int $count, ?array $expectedTitles = null ): void {
 		$services = $this->getServiceContainer();
 		foreach ( [ false, true ] as $generator ) {
 			$context = new RequestContext();
@@ -58,7 +60,11 @@ class MigratedSearchIsolationTest extends \MediaWikiIntegrationTestCase {
 			$api = new ApiMain( $context, true );
 			$api->execute();
 			$data = $api->getResult()->getResultData( null, [ 'Strip' => 'all' ] );
-			$this->assertCount( $count, $data['query'][$generator ? 'pages' : 'search'] ?? [] );
+			$results = $data['query'][$generator ? 'pages' : 'search'] ?? [];
+			$this->assertCount( $count, $results );
+			if ( $expectedTitles !== null ) {
+				$this->assertEqualsCanonicalizing( $expectedTitles, array_column( $results, 'title' ) );
+			}
 			if ( !$generator ) {
 				$this->assertSame( $count, $data['query']['searchinfo']['totalhits'] );
 			}
@@ -73,8 +79,26 @@ class MigratedSearchIsolationTest extends \MediaWikiIntegrationTestCase {
 		$context->setTitle( $special->getPageTitle() );
 		$special->setContext( $context );
 		$special->execute( null );
-		$this->assertSame( $count, substr_count( $context->getOutput()->getHTML(),
+		$html = $context->getOutput()->getHTML();
+		$this->assertSame( $count, substr_count( $html,
 			'class="mw-search-result-heading"' ), 'Special:Search visible matches for ' . $term );
+		if ( $expectedTitles !== null ) {
+			$document = new \DOMDocument();
+			$previous = libxml_use_internal_errors( true );
+			try {
+				$document->loadHTML( $html );
+			} finally {
+				libxml_clear_errors();
+				libxml_use_internal_errors( $previous );
+			}
+			$links = ( new \DOMXPath( $document ) )
+				->query( '//div[@class="mw-search-result-heading"]//a[@data-serp-pos]' );
+			$titles = [];
+			foreach ( $links as $link ) {
+				$titles[] = trim( $link->textContent );
+			}
+			$this->assertEqualsCanonicalizing( $expectedTitles, $titles, 'Special:Search result titles' );
+		}
 	}
 
 	public function testCurrentOwnerDoesNotSearchDeletedLayersFromRetainedMigrationRows(): void {
@@ -164,6 +188,77 @@ class MigratedSearchIsolationTest extends \MediaWikiIntegrationTestCase {
 			$this->assertSame( !$hidden, $admission->allows( $file->getTitle(), $sha1, 1,
 				$services->getUserFactory()->newAnonymous() ) );
 		}
+	}
+
+	/** @dataProvider provideOwnerDeletionModes */
+	public function testSearchFollowsOwnerPageLifecycle( bool $suppress ): void {
+		MigrationState::markComplete( $this->getDb() );
+		$services = $this->getServiceContainer();
+		$owner = $this->getNonexistingTestPage()->getTitle();
+		$control = $this->getNonexistingTestPage()->getTitle();
+		$searchTerm = 'ownersearchlifecycleword';
+		$ownerPageText = 'ownersearchordinaryword';
+		$document = json_decode( file_get_contents( __DIR__ . '/../../fixtures/revisions/slide-document-v1.json' ),
+			true );
+		$document['surfaces'][0]['layers'][0]['text'] = $searchTerm;
+		$registration = TestingAdmissionRegistration::install( $this );
+		$this->overrideUserPermissions( $this->actor, [ 'read', 'edit', 'editlayers', 'createpage', 'delete',
+			'undelete', 'deletedhistory', 'deletedtext', 'suppressrevision', 'viewsuppressed', 'move' ] );
+		$revisionId = $registration['publisher']->publish( $owner, $this->actor, 0, json_encode( $document ),
+			'Publish search lifecycle fixture', new WikitextContent( $ownerPageText ) );
+		$this->editPage( $control, $searchTerm );
+		DeferredUpdates::doUpdates();
+		$this->runJobs();
+		$both = [ $owner->getPrefixedText(), $control->getPrefixedText() ];
+		$controlOnly = [ $control->getPrefixedText() ];
+		$ownerOnly = [ $owner->getPrefixedText() ];
+		$this->assertEndpoints( $searchTerm, 2, $both );
+		$this->assertEndpoints( $ownerPageText, 1, $ownerOnly );
+
+		$wikiPages = $services->getWikiPageFactory();
+		$delete = $services->getDeletePageFactory()->newDeletePage( $wikiPages->newFromTitle( $owner ), $this->actor );
+		$this->assertStatusGood(
+			$delete->setSuppress( $suppress )->deleteIfAllowed( 'Delete search lifecycle fixture' ) );
+		$archiveFlags = $this->getDb()->newSelectQueryBuilder()->select( 'ar_deleted' )->from( 'archive' )
+			->where( [ 'ar_rev_id' => $revisionId ] )->caller( __METHOD__ )->fetchField();
+		$this->assertNotFalse( $archiveFlags );
+		$suppressionMask = RevisionRecord::DELETED_TEXT | RevisionRecord::DELETED_RESTRICTED;
+		$this->assertSame( $suppress ? $suppressionMask : 0, (int)$archiveFlags & $suppressionMask );
+		$this->assertEndpoints( $searchTerm, 1, $controlOnly );
+		$this->assertEndpoints( $ownerPageText, 0, [] );
+
+		$restore = $services->getUndeletePageFactory()->newUndeletePage(
+			$wikiPages->newFromTitle( $owner ), $this->actor );
+		$this->assertStatusGood(
+			$restore->setUnsuppress( $suppress )->undeleteIfAllowed( 'Restore search lifecycle fixture' ) );
+		DeferredUpdates::doUpdates();
+		$this->runJobs();
+		$lookup = $services->getRevisionLookup();
+		$restoredRevision = $lookup->getRevisionByTitle( $owner );
+		$this->assertNotNull( $restoredRevision );
+		$this->assertSame( $revisionId, $restoredRevision->getId() );
+		$this->assertEndpoints( $searchTerm, 2, $both );
+		$this->assertEndpoints( $ownerPageText, 1, $ownerOnly );
+
+		$moved = $this->getNonexistingTestPage()->getTitle();
+		$this->assertStatusGood( $services->getMovePageFactory()->newMovePage( $owner, $moved )
+			->moveIfAllowed( $this->actor, 'Rename search lifecycle owner' ) );
+		DeferredUpdates::doUpdates();
+		$this->runJobs();
+		$movedRevision = $lookup->getRevisionByTitle( $moved );
+		$this->assertNotNull( $movedRevision );
+		$this->assertSame( $restoredRevision->getPageId(), $movedRevision->getPageId() );
+		$this->assertSame( $restoredRevision->getSlot( PageRevisionWriter::SLOT )->getSha1(),
+			$movedRevision->getSlot( PageRevisionWriter::SLOT )->getSha1() );
+		$this->assertEndpoints( $searchTerm, 2, [ $moved->getPrefixedText(), $control->getPrefixedText() ] );
+		$this->assertEndpoints( $ownerPageText, 1, [ $moved->getPrefixedText() ] );
+	}
+
+	public static function provideOwnerDeletionModes(): array {
+		return [
+			'regular deletion' => [ false ],
+			'suppressed deletion' => [ true ],
+		];
 	}
 
 	public function testCleanupRefusesDisabledSearchUpdates(): void {
