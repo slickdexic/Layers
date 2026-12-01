@@ -47,6 +47,9 @@ jobs:
       - name: Documentation consistency check
         run: npm run check:docs
 
+      - name: Verify benchmark fixture guards
+        run: node --test scripts/tests/benchmark-fixture.test.js
+
       - name: JavaScript growth policy and guard tests
         run: |
           node --test scripts/tests/check-code-growth.test.js
