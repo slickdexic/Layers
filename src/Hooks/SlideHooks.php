@@ -361,15 +361,11 @@ class SlideHooks {
 		if ( $label === null ) {
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
-		$id = LayerSetIdentity::templateSlideId( $title, $label );
-		$slides = array_filter( BoundSlideHooks::pageDrawings( $parser ),
-			static fn ( array $s ): bool => $s['kind'] === 'slide' );
-		$legacy = array_filter( $slides, static fn ( array $s ): bool =>
-			LayerSetIdentity::templateSlideScope( $s['id'] ) === null );
-		$saved = PageOwnedBinding::resolveNamed( $named, $legacy, 'slide', null );
-		if ( $saved === null && isset( array_column( $slides, null, 'id' )[$id] ) ) {
-			$saved = $id;
-		}
+		$surfaces = BoundSlideHooks::pageDrawings( $parser );
+		$id = LayerSetIdentity::templateSlideId( $title, $label, $parser->getRevisionRecordObject()->getId() );
+		$saved = PageOwnedBinding::resolveNamed( $named, $surfaces, 'slide', null ) ??
+			PageOwnedBinding::resolveNamed( [ 'name' => $label,
+				'slideScope' => LayerSetIdentity::templateSlideScope( $id ) ], $surfaces, 'slide', null );
 		if ( $saved !== null ) {
 			return BoundSlideHooks::placeholder( $parser, [ 'pageId' => $named['pageId'], 'surfaceId' => $saved ],
 				isset( $params['noedit'] ), $plain );

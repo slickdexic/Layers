@@ -444,7 +444,8 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$pilot = $services->getService( 'LayersPageOwnedPilot' );
 		$template = $this->getExistingTestPage( 'Template:Stations-' . wfRandomString( 8 ) );
 		$this->editPage( $template, "{{#Slide:Layout|layerset=Review}}\n{{#Slide:Layout|layerset=off}}\n" .
-			"{{#Slide:Pump|layerset=Review}}\n{{#Slide:Valve|layerset=Review}}" );
+			"{{#Slide:Pump|layerset=Review}}\n{{#Slide:Valve|layerset=Review}}\n" .
+			"{{#Slide:Sensor|layerset=Internal}}\n{{#Slide:Internal}}" );
 		$page = $this->getExistingTestPage();
 		$text = '{{' . $template->getTitle()->getText() . '}}';
 		$revision = $this->editPage( $page, $text )->getNewRevision()->getId();
@@ -457,12 +458,12 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 			$text, $page->getTitle(), ParserOptions::newFromAnon(), true, true, $id );
 		$parsed = $parse( $revision );
 		$entries = $parsed->getExtensionData( CreationOverlayControls::DATA_KEY );
-		$this->assertCount( 2, $entries );
+		$this->assertCount( 3, $entries );
 		$surfaces = [ $old ];
 		foreach ( $entries as $entry ) {
 			$new = $pilot->prepareBoundEditorEntry( $page->getId(), $revision, 0, $entry['templateSelection'],
 				$actor )['pageOwned']['newSurface'];
-			$this->assertSame( 'Review', $new['label'] );
+			$this->assertSame( $entry['label'], $new['label'] );
 			$surfaces[] = $new;
 		}
 		$this->assertNotSame( $surfaces[1]['id'], $surfaces[2]['id'] );
@@ -472,8 +473,8 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$doc = new \DOMDocument();
 		$doc->loadHTML( $render->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
 		$hosts = ( new \DOMXPath( $doc ) )->query( '//*[@data-layers-binding]' );
-		$this->assertCount( 4, $hosts );
-		foreach ( [ $old, $old, $surfaces[1], $surfaces[2] ] as $index => $surface ) {
+		$this->assertCount( 5, $hosts );
+		foreach ( [ $old, $old, $surfaces[1], $surfaces[2], $surfaces[3] ] as $index => $surface ) {
 			$this->assertSame( 'v1:' . $page->getId() . ':' . $surface['id'],
 				$hosts[$index]->getAttribute( 'data-layers-binding' ) );
 			$this->assertSame( $index === 1, $hosts[$index]->hasAttribute( 'data-layers-no-controls' ) );

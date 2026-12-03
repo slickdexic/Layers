@@ -1010,6 +1010,10 @@ class PageOwnedPilot {
 			$this->effectiveEditorSourcePage( $candidate, $surfaces, $pageId, $authority );
 		$label = $named['name'];
 		foreach ( $surfaces as $surface ) {
+			if ( $surface['kind'] === 'slide' && LayerSetIdentity::templateSlideScope( $surface['id'] ) !==
+				LayerSetIdentity::templateSlideScope( $candidate['surfaceId'] ?? '' ) ) {
+				continue;
+			}
 			if ( DrawingName::key( (string)$surface['label'] ) !== DrawingName::key( $named['name'] ) ||
 				( $surface['kind'] === 'slide' ) !== ( $candidate['kind'] === 'slide' ) ||
 				( $candidate['kind'] === 'file' && $surface['source']['fileTitle'] !== $candidate['target'] ) ) {

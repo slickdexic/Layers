@@ -7,10 +7,10 @@ namespace MediaWiki\Extension\Layers\Revision;
 /** Identities within one already-authorized owning page. Source titles are canonical DB keys. */
 final class LayerSetIdentity {
 
-	/** Stable page-local identity for a template slide and its explicitly selected layer set. */
-	public static function templateSlideId( string $slide, string $label ): string {
+	/** Scope stays stable across revisions. A new set can reuse a renamed set's former label. */
+	public static function templateSlideId( string $slide, string $label, int $revisionId ): string {
 		return 'ts-' . substr( hash( 'sha256', DrawingName::key( $slide ) ), 0, 28 ) . '-' .
-			substr( hash( 'sha256', DrawingName::key( $label ) ), 0, 28 );
+			substr( hash( 'sha256', $revisionId . ':' . DrawingName::key( $label ) ), 0, 28 );
 	}
 
 	/** The slide portion of an ID generated for an explicitly named template slide. */
