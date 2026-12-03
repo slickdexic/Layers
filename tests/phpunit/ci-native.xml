@@ -15,6 +15,7 @@
       <file>core/WholePdfHistoryRestoreTest.php</file>
       <file>core/PageOwnedDiffHooksTest.php</file>
       <file>core/PageOwnedPilotTest.php</file>
+      <file>core/CreationOverlayControlsTest.php</file>
       <file>core/PagePdfEditorReadServiceTest.php</file>
       <file>core/LegacyImageLiteralTextSaveTest.php</file>
       <file>core/ThumbnailRendererPrivacyTest.php</file>

@@ -22,7 +22,7 @@
 			this.savedBridge = null; this.savedDrafts = null;
 			this.onPageHide = () => { if ( this.transferred && !this.disposed ) this.preserveSavedExit(); };
 			this.reader = new classes.PageOwnedPdfCreationReadClient( this.api );
-			this.publisher = new classes.PageOwnedPublishClient( this.api );
+			this.publisher = new classes.PageOwnedPublishClient( this.api, config );
 			this.savedDependencies = { reader: new classes.PageOwnedReadClient( this.api ),
 				pdfReader: new classes.PageOwnedPdfEditorReadClient( this.api ), publisher: this.publisher };
 		}

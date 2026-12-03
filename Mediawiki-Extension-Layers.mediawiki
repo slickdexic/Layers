@@ -10,8 +10,8 @@
 |type4           = page action
 |type5           = api
 |author          = [[User:Pvodrazka|Paul Vodrazka]]
-|version         = 1.8.0
-|update          = 2026-11-23
+|version         = 1.8.2-rc.1
+|update          = 2026-12-03
 |download        = [https://github.com/slickdexic/Layers/releases Layers releases]
 
 |readme          = [https://github.com/slickdexic/Layers/blob/main/README.md README]
