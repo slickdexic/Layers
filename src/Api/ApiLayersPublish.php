@@ -92,9 +92,9 @@ class ApiLayersPublish extends ApiBase {
 				$proposed = is_array( $surfaces ) && $target ?
 					array_column( $surfaces, null, 'id' )[$target['id']] ?? null : null;
 				if ( !$proposed || ( $proposed['label'] ?? null ) !== $target['label'] ||
-					( $proposed['kind'] ?? null ) !== 'image' ||
+					( $proposed['kind'] ?? null ) !== $target['kind'] ||
 					JsonSnapshotCodec::encode( $proposed['source'] ?? null ) !==
-						JsonSnapshotCodec::encode( $target['source'] )
+						JsonSnapshotCodec::encode( $target['source'] ?? null )
 				) {
 					throw new PublicationException( 'layers-edit-conflict' );
 				}

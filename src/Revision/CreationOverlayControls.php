@@ -99,8 +99,7 @@ class CreationOverlayControls {
 	}
 
 	/**
-	 * Mark a complete expanded image occurrence in a verified owner parse.
-	 * An explicit top-level named layerset is the only new opt-in.
+	 * Mark a complete file occurrence with an explicit named or affirmative layerset option.
 	 */
 	public static function expandedImageClass( Parser $parser, array $occurrence ): ?string {
 		$parse = self::$ownerParses[$parser] ?? null;
@@ -110,7 +109,7 @@ class CreationOverlayControls {
 		$class = '';
 		$name = null;
 		$words = MediaWikiServices::getInstance()->getMagicWordFactory()->newArray( [ 'img_class' ] );
-		foreach ( $occurrence['options'] as $option ) {
+		foreach ( $occurrence['options'] as $index => $option ) {
 			[ $word, $value ] = $words->matchVariableStartToEnd( trim( $option ) );
 			if ( $word === 'img_class' ) {
 				if ( str_contains( $value, 'layerscreation-' ) ) {
@@ -128,9 +127,13 @@ class CreationOverlayControls {
 					return null;
 				}
 				$name = trim( $pair[1] );
+				if ( SetNameResolver::isShowIntent( $name ) ) {
+					$occurrence['options'][$index] = 'layerset=on';
+				}
 			}
 		}
-		if ( !SetNameResolver::isSpecificName( $name ) || DrawingName::normalize( $name ) === null ) {
+		if ( !( SetNameResolver::isSpecificName( $name ) || SetNameResolver::isShowIntent( $name ) ) ||
+			DrawingName::normalize( $name ) === null ) {
 			return null;
 		}
 		$token = bin2hex( random_bytes( 16 ) );
@@ -139,15 +142,35 @@ class CreationOverlayControls {
 		return 'class=' . $class . ' layerscreation-' . $token;
 	}
 
-	/** Re-evaluate template dependencies on editor entry and first publication. */
+	/** Record a slide only while expanding the current saved owner. */
+	public static function slideToken( Parser $parser, string $target, string $surfaceId, array $options,
+		array $canvas
+	): ?string {
+		if ( ( self::$ownerParses[$parser] ?? null ) !==
+			[ $parser->getStripState(), $parser->getRevisionRecordObject()?->getId() ] ) {
+			return null;
+		}
+		$token = bin2hex( random_bytes( 16 ) );
+		self::$tokens[$parser][$token] = [ 'kind' => 'slide', 'target' => $target, 'surfaceId' => $surfaceId,
+			'options' => $options, 'canvas' => $canvas, 'expanded' => true ];
+		return $token;
+	}
+
+	/** Re-evaluate template dependencies for the original reader or editor. */
 	public static function templateCandidate( Parser $parser, WikitextContent $main, Title $owner,
-		int $revisionId, string $expected
+		int $revisionId, string $expected, bool $view = false
 	): array {
 		$output = $parser->parse( $main->getText(), $owner, ParserOptions::newFromAnon(), true, true, $revisionId );
 		foreach ( $output->getExtensionData( self::DATA_KEY ) ?? [] as $entry ) {
-			if ( ( $entry['templateSelection'] ?? null ) === $expected ) {
-				return [ 'kind' => 'file', 'target' => $entry['fileTitle'],
-					'options' => [ 'layerset=' . $entry['label'] ], 'start' => 0, 'raw' => $expected ];
+			if ( ( $entry[$view ? 'templateView' : 'templateSelection'] ?? null ) === $expected ) {
+				$options = [ 'layerset=' . $entry['label'] ];
+				if ( isset( $entry['page'] ) ) {
+					$options[] = 'page=' . $entry['page'];
+				}
+				return [ 'kind' => $entry['kind'] === 'slide' ? 'slide' : 'file',
+					'target' => $entry['fileTitle'] ?? $entry['label'], 'options' => $options,
+					'start' => 0, 'raw' => $expected ] + array_intersect_key( $entry,
+						[ 'surfaceId' => true, 'canvas' => true ] );
 			}
 		}
 		throw new \DomainException( 'layers-editor-unavailable' );
@@ -188,10 +211,6 @@ class CreationOverlayControls {
 			'/(?:^|\s)layerscreation-([a-f0-9]{32})(?=\s|$)/',
 			static fn ( array $match ): string => isset( $tokens[$match[1]] ) ? '' : $match[0], $class ) );
 		$candidate = $tokens[$token];
-		if ( isset( $candidate['expanded'] ) && ( !$file instanceof LocalFile ||
-			!str_starts_with( $file->getMimeType(), 'image/' ) ) ) {
-			return true;
-		}
 		if ( !$file instanceof LocalFile || $candidate['target'] !== 'File:' . $file->getName() ||
 			( !str_starts_with( $file->getMimeType(), 'image/' ) && $file->getMimeType() !== 'application/pdf' ) ) {
 			return true;
@@ -210,10 +229,11 @@ class CreationOverlayControls {
 				max( 1, (int)( $handlerParams['page'] ?? 1 ) ) : 1, $token,
 				$file->getMimeType() === 'application/pdf' ?
 					ExpandedFileOptions::requestedPage( $candidate['options'] ) : 1 );
-			if ( !is_array( $bound ) || ( !isset( $bound['creation'] ) && !isset( $bound['pdfPage'] ) ) ) {
+			if ( !is_array( $bound ) || ( !isset( $candidate['expanded'] ) &&
+				!isset( $bound['creation'] ) && !isset( $bound['pdfPage'] ) ) ) {
 				return true;
 			}
-			if ( isset( $bound['pdfPage'] ) ) {
+			if ( !isset( $bound['creation'] ) ) {
 				$bound['noEdit'] = self::hasNoEditOption( $candidate['options'] );
 			}
 		} catch ( \DomainException | \InvalidArgumentException $error ) {
@@ -289,8 +309,9 @@ class CreationOverlayControls {
 		if ( $revision->hasSlot( PageRevisionWriter::SLOT ) ) {
 			$content = $revision->getContent( PageRevisionWriter::SLOT, RevisionRecord::RAW );
 			if ( !$content instanceof LayersDocumentContent || !$content->isReadable() ||
-				PageOwnedBinding::resolveNamed( $named, json_decode( $content->getText(), true )['surfaces'],
-					$isFile ? 'file' : 'slide', $isFile ? $target : null ) !== null ) {
+				( !isset( $candidate['surfaceId'] ) &&
+					PageOwnedBinding::resolveNamed( $named, json_decode( $content->getText(), true )['surfaces'],
+						$isFile ? 'file' : 'slide', $isFile ? $target : null ) !== null ) ) {
 				return false;
 			}
 		}
@@ -300,16 +321,26 @@ class CreationOverlayControls {
 			}
 		}
 		$identity = self::identity( $revision->getPageId(), $revision->getId(), $kind,
-			$isFile ? $target : null, $named['name'], $page );
+			$isFile ? $target : ( $candidate['surfaceId'] ?? null ), $named['name'], $page );
 		$output = $parser->getOutput();
 		$output->setOutputFlag( ParserOutputFlags::VARY_REVISION );
 		$entries = $output->getExtensionData( self::DATA_KEY ) ?? [];
 		$entries[$identity] ??= [ 'identity' => $identity, 'label' => $named['name'], 'kind' => $kind,
-			'fileTitle' => $isFile ? $target : null ] + ( $kind === 'pdf' ? [ 'page' => $page,
-				'selection' => [ 'start' => $candidate['start'], 'expected' => $candidate['raw'] ] ] : [] );
-		if ( isset( $candidate['expanded'] ) && $kind === 'image' && !self::hasNoEditOption( $candidate['options'] ) ) {
-			$entries[$identity]['templateSelection'] = self::TEMPLATE_SELECTION .
-				hash( 'sha256', $identity . ':' . $file->getTimestamp() . ':' . $file->getSha1() );
+			'fileTitle' => $isFile ? $target : null ] + array_intersect_key( $candidate,
+				[ 'surfaceId' => true, 'canvas' => true ] );
+		if ( isset( $candidate['expanded'] ) ) {
+			$selection = self::TEMPLATE_SELECTION .
+				hash( 'sha256', $identity . ':' . $file?->getTimestamp() . ':' . $file?->getSha1() .
+					( isset( $candidate['canvas'] ) ? JsonSnapshotCodec::encode( $candidate['canvas'] ) : '' ) );
+			$entries[$identity]['templateView'] = $selection;
+			if ( !self::hasNoEditOption( $candidate['options'] ) ) {
+				$entries[$identity]['templateSelection'] = $selection;
+			}
+		}
+		if ( $kind === 'pdf' ) {
+			$entries[$identity]['page'] = $page;
+			$entries[$identity]['selection'] ??= [ 'start' => $candidate['start'] ?? 0,
+				'expected' => $candidate['raw'] ?? $selection ];
 		}
 		$output->setExtensionData( self::DATA_KEY, $entries );
 		$output->addModules( [ 'ext.layers.history' ] );
@@ -391,29 +422,27 @@ class CreationOverlayControls {
 						'preview' => [ 'kind' => 'pdf', 'layers' => [], 'viewer' => $viewer,
 							'selection' => [ 'pageId' => $viewer['pageId'], 'revisionId' => $revisionId ] +
 								$entry['selection'] ] ];
-					if ( isset( $edits[$key] ) ) {
-						$controls[$key]['editUrl'] = $edits[$key];
+				} else {
+					if ( !is_array( $entry ) || !in_array( $entry['kind'] ?? null, [ 'image', 'slide' ], true ) ||
+						self::identity( $revision->getPageId(), $revisionId, $entry['kind'],
+							$entry['fileTitle'] ?? $entry['surfaceId'] ?? null, $entry['label'] ) !== $key ) {
+						continue;
 					}
-					continue;
+					$prepared = $new->prepare( $revision->getPageId(), $revisionId, [
+						'kind' => $entry['kind'] === 'image' ? 'file' : 'slide',
+						'target' => $entry['fileTitle'] ?? $entry['label'], 'options' => [] ],
+						$entry['label'], $authority );
+					$surface = $prepared['surface'];
+					$surface['canvas'] = ( $entry['canvas'] ?? [] ) + $surface['canvas'];
+					if ( $surface['kind'] !== $entry['kind'] ) {
+						continue;
+					}
+					$controls[$key] = [ 'identity' => $key, 'label' => $entry['label'], 'kind' => $entry['kind'],
+						'preview' => [ 'kind' => $entry['kind'], 'layers' => [],
+							'baseWidth' => $surface['canvas']['width'], 'baseHeight' => $surface['canvas']['height'],
+							'backgroundColor' => $surface['canvas']['backgroundColor'],
+							'imageUrl' => $prepared['rendition']['url'] ?? null ] ];
 				}
-				if ( !is_array( $entry ) || !in_array( $entry['kind'] ?? null, [ 'image', 'slide' ], true ) ||
-					self::identity( $revision->getPageId(), $revisionId, $entry['kind'], $entry['fileTitle'],
-						$entry['label'] ) !== $key ) {
-					continue;
-				}
-				$prepared = $new->prepare( $revision->getPageId(), $revisionId, [
-					'kind' => $entry['kind'] === 'image' ? 'file' : 'slide',
-					'target' => $entry['fileTitle'] ?? $entry['label'], 'options' => [] ],
-					$entry['label'], $authority );
-				$surface = $prepared['surface'];
-				if ( $surface['kind'] !== $entry['kind'] ) {
-					continue;
-				}
-				$controls[$key] = [ 'identity' => $key, 'label' => $entry['label'], 'kind' => $entry['kind'],
-					'preview' => [ 'kind' => $entry['kind'], 'layers' => [],
-						'baseWidth' => $surface['canvas']['width'], 'baseHeight' => $surface['canvas']['height'],
-						'backgroundColor' => $surface['canvas']['backgroundColor'],
-						'imageUrl' => $prepared['rendition']['url'] ?? null ] ];
 				if ( isset( $edits[$key] ) ) {
 					$controls[$key]['editUrl'] = $edits[$key];
 				} elseif ( isset( $entry['templateSelection'] ) && $authority->getUser()->isRegistered() &&

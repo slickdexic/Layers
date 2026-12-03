@@ -10,6 +10,7 @@ use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\Layers\Api\ApiLayersPublish;
 use MediaWiki\Extension\Layers\Hooks\BoundSlideHooks;
 use MediaWiki\Extension\Layers\Revision\CreationOverlayControls;
+use MediaWiki\Extension\Layers\Revision\PageMissingPdfViewerReadService;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
 use MediaWiki\FileRepo\RepoGroup;
 use MediaWiki\Output\OutputPage;
@@ -263,7 +264,7 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$row = "[[$key|80px|link=|layerset={{{set}}}]]";
 		$this->editPage( $template, implode( "\n", [ $row, "[[$key|80px]]", "[[$key|layerset=off]]",
 			"[[$key|layerset=none]]", "[[$key|Caption mentions layerset=001]]", "[[$pdfKey|100px]]",
-			"[[$pdfKey|layerset=001]]", '{{#Slide:SOP control}}' ] ) );
+			"[[$pdfKey|layerset=]]", '{{#Slide:SOP control}}' ] ) );
 		$text = '{{' . $template->getTitle()->getText() . '|set=001}}';
 		$page = $this->getExistingTestPage();
 		$revision = $this->editPage( $page, $text )->getNewRevision()->getId();
@@ -325,6 +326,158 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$this->assertSame( $revision, $record->getParentId() );
 		$this->assertSame( $text, $record->getContent( SlotRecord::MAIN )->getText() );
 		$this->assertStringContainsString( 'data-layers-binding=', $parse( $saved )->getRawText() );
+	}
+
+	/** @dataProvider provideTemplateMedia */
+	public function testTemplateViewEditAndPlainOccurrences( string $kind, string $option, string $label ): void {
+		$services = $this->getServiceContainer();
+		$actor = $this->actor();
+		$pilot = $services->getService( 'LayersPageOwnedPilot' );
+		$target = 'Station-' . wfRandomString( 8 );
+		$render = static fn ( string $options ): string =>
+			'{{#Slide:' . $target . '|canvas=420x280|background=#abcdef' . $options . '}}';
+		if ( $kind !== 'slide' ) {
+			$pdf = $kind === 'pdf';
+			$file = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/' .
+				( $pdf ? 'test-multipage.pdf' : 'test-image.png' ), 'File:' . $target . ( $pdf ? '.pdf' : '.png' ) );
+			$head = '[[' . $file->getTitle()->getPrefixedDBkey() . ( $pdf ? '|page=2' : '' ) . '|100px';
+			$render = static fn ( string $options ): string => $head . $options . ']]';
+		}
+		$body = implode( "\n", [ $render( '|layerset=' . $option ), $render( '|layerset=' . $option . '|noedit' ),
+			$render( '|layerset= ' ), $render( '|layerset=off' ), $render( '' ) ] );
+		$template = $this->getExistingTestPage( 'Template:Form-' . wfRandomString( 8 ) );
+		$this->editPage( $template, $body );
+		$page = $this->getExistingTestPage();
+		$text = '{{' . $template->getTitle()->getText() . '}}';
+		$revision = $this->editPage( $page, $text )->getNewRevision()->getId();
+		$parse = static fn ( int $id ) => $services->getParserFactory()->create()->parse(
+			$text, $page->getTitle(), ParserOptions::newFromAnon(), true, true, $id );
+		$parsed = $parse( $revision );
+		$xpath = static function ( $output ) {
+			$doc = new \DOMDocument();
+			$doc->loadHTML( $output->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+			return new \DOMXPath( $doc );
+		};
+		$hosts = $xpath( $parsed )->query( '//*[@data-layers-creation]' );
+		$this->assertCount( 2, $hosts, $parsed->getRawText() );
+		$this->assertFalse( $hosts[0]->hasAttribute( 'data-layers-noedit' ) );
+		$this->assertSame( '1', $hosts[1]->getAttribute( 'data-layers-noedit' ) );
+		$fixture = [ 'page' => $page, 'revision' => $revision, 'parsed' => $parsed, 'pilot' => $pilot ];
+		$key = $hosts[0]->getAttribute( 'data-layers-creation' );
+		$reader = $this->output( $fixture, User::newFromId( 0 ) )->getJsConfigVars()['wgLayersCreationOverlays'][$key];
+		$this->assertArrayNotHasKey( 'editUrl', $reader );
+		$edit = $this->output( $fixture, $actor )->getJsConfigVars()['wgLayersCreationOverlays'][$key]['editUrl'];
+		parse_str( parse_url( $edit, PHP_URL_QUERY ), $query );
+		$surface = $pilot->prepareBoundEditorEntry( $page->getId(), $revision, 0, $query['expected'],
+			$actor )['pageOwned']['newSurface'];
+		$this->assertSame( $kind, $surface['kind'] );
+		$this->assertSame( $label, $surface['label'] );
+		if ( $kind === 'slide' ) {
+			$this->assertSame( 420, $surface['canvas']['width'] );
+			$this->assertSame( '#abcdef', $reader['preview']['backgroundColor'] );
+		}
+		$members = [ $surface ];
+		if ( $kind === 'pdf' ) {
+			$this->assertSame( 2, $reader['preview']['viewer']['initialPage'] );
+			$this->assertSame( 2, $surface['source']['page'] );
+			$first = $pilot->prepareMissingPdfEditor( $page->getId(), $revision, 0, $query['expected'], 1, $actor );
+			$members[] = $first['context']['surface'];
+			$this->assertSame( 1, $members[1]['source']['page'] );
+			$viewer = $reader['preview']['viewer'];
+			parse_str( parse_url( $viewer['source']['url'], PHP_URL_QUERY ), $source );
+			$stream = ( new PageMissingPdfViewerReadService( $services, $pilot->getScope() ) )->capture(
+				$page->getId(), $revision, 0, $source['selection'], $source['sourcekey'], User::newFromId( 0 ) );
+			$bytes = $stream->toResponseBody();
+			try {
+				$bytes->assertCanDeliver();
+				$this->assertSame( file_get_contents( __DIR__ . '/../../fixtures/assets/test-multipage.pdf' ),
+					$bytes->getContents() );
+			} finally {
+				$bytes->close();
+			}
+		}
+		foreach ( $members as $index => &$member ) {
+			$member['layers'][] = [ 'id' => 'step', 'type' => 'text', 'x' => 1, 'y' => 1, 'text' => 'Step ' . $index ];
+		}
+		unset( $member );
+		$context = new RequestContext();
+		$context->setTitle( $page->getTitle() );
+		$context->setUser( $actor );
+		$context->setRequest( new FauxRequest( [ 'action' => 'layerspublish', 'token' => $actor->getEditToken(),
+			'owner' => $page->getTitle()->getPrefixedText(), 'pageid' => $page->getId(), 'baserevid' => $revision,
+			'data' => $this->buildDocument( $members ), 'templateselection' => $query['expected'] ], true ) );
+		$api = new ApiMain( $context, true );
+		$this->editPage( $template, $render( '|layerset=' . $option . '|noedit' ) );
+		$fixture['parsed'] = $parse( $revision );
+		$onlyView = $this->output( $fixture, $actor )->getJsConfigVars()['wgLayersCreationOverlays'][$key];
+		$this->assertArrayNotHasKey( 'editUrl', $onlyView );
+		$this->assertSame( $kind, $onlyView['preview']['kind'] );
+		try {
+			( new ApiLayersPublish( $api, 'layerspublish', $this->publisher,
+				$services->getTitleFactory(), $pilot->getScope(), null, $pilot ) )->execute();
+			$this->fail( 'Save was accepted after the editable template occurrence was removed.' );
+		} catch ( ApiUsageException $error ) {
+			$this->assertTrue( ApiTestCase::apiExceptionHasCode( $error, 'layers-edit-conflict' ) );
+		}
+		$this->editPage( $template, $body );
+		( new ApiLayersPublish( $api, 'layerspublish', $this->publisher,
+			$services->getTitleFactory(), $pilot->getScope(), null, $pilot ) )->execute();
+		$saved = $api->getResult()->getResultData( [ 'layerspublish', 'revid' ] );
+		$record = $services->getRevisionLookup()->getRevisionById( $saved );
+		$this->assertSame( $revision, $record->getParentId() );
+		$this->assertSame( $text, $record->getContent( SlotRecord::MAIN )->getText() );
+		$reopened = $parse( $saved );
+		$bindings = $xpath( $reopened )->query( '//*[@data-layers-binding]' );
+		$this->assertCount( 2, $bindings, $reopened->getRawText() );
+		$this->assertSame( 'v1:' . $page->getId() . ':' . $surface['id'],
+			$bindings[0]->getAttribute( 'data-layers-binding' ) );
+		$this->assertSame( '1', $bindings[1]->getAttribute( 'data-layers-noedit' ) );
+	}
+
+	public static function provideTemplateMedia(): array {
+		return [ [ 'image', 'true', 'Default' ], [ 'pdf', '001', '001' ], [ 'slide', 'Review', 'Review' ] ];
+	}
+
+	public function testOldSlideKeepsItsLayersAndTwoNewSlidesCanUseTheSameSetName(): void {
+		$services = $this->getServiceContainer();
+		$actor = $this->actor();
+		$pilot = $services->getService( 'LayersPageOwnedPilot' );
+		$template = $this->getExistingTestPage( 'Template:Stations-' . wfRandomString( 8 ) );
+		$this->editPage( $template, "{{#Slide:Layout|layerset=Review}}\n{{#Slide:Layout|layerset=off}}\n" .
+			"{{#Slide:Pump|layerset=Review}}\n{{#Slide:Valve|layerset=Review}}" );
+		$page = $this->getExistingTestPage();
+		$text = '{{' . $template->getTitle()->getText() . '}}';
+		$revision = $this->editPage( $page, $text )->getNewRevision()->getId();
+		$old = [ 'id' => 'original-slide', 'kind' => 'slide', 'label' => 'Layout',
+			'canvas' => [ 'width' => 200, 'height' => 100, 'backgroundColor' => '#ffffff',
+				'backgroundVisible' => true, 'backgroundOpacity' => 1 ], 'layers' => [] ];
+		$revision = $this->publisher->publish( $page->getTitle(), $actor, $revision,
+			$this->buildDocument( [ $old ] ), 'Seed existing slide' );
+		$parse = static fn ( int $id ) => $services->getParserFactory()->create()->parse(
+			$text, $page->getTitle(), ParserOptions::newFromAnon(), true, true, $id );
+		$parsed = $parse( $revision );
+		$entries = $parsed->getExtensionData( CreationOverlayControls::DATA_KEY );
+		$this->assertCount( 2, $entries );
+		$surfaces = [ $old ];
+		foreach ( $entries as $entry ) {
+			$new = $pilot->prepareBoundEditorEntry( $page->getId(), $revision, 0, $entry['templateSelection'],
+				$actor )['pageOwned']['newSurface'];
+			$this->assertSame( 'Review', $new['label'] );
+			$surfaces[] = $new;
+		}
+		$this->assertNotSame( $surfaces[1]['id'], $surfaces[2]['id'] );
+		$saved = $this->publisher->publish( $page->getTitle(), $actor, $revision,
+			$this->buildDocument( $surfaces ), 'Save both Review sets' );
+		$render = $parse( $saved );
+		$doc = new \DOMDocument();
+		$doc->loadHTML( $render->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$hosts = ( new \DOMXPath( $doc ) )->query( '//*[@data-layers-binding]' );
+		$this->assertCount( 4, $hosts );
+		foreach ( [ $old, $old, $surfaces[1], $surfaces[2] ] as $index => $surface ) {
+			$this->assertSame( 'v1:' . $page->getId() . ':' . $surface['id'],
+				$hosts[$index]->getAttribute( 'data-layers-binding' ) );
+			$this->assertSame( $index === 1, $hosts[$index]->hasAttribute( 'data-layers-no-controls' ) );
+		}
 	}
 
 	public function testClassCaptionNormalizedSpellingNoeditDefaultAndHideIntents(): void {

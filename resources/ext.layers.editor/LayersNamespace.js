@@ -16,7 +16,7 @@
 	'use strict';
 
 	// Extension version - must match extension.json
-	const VERSION = '1.8.1';
+	const VERSION = '1.8.2-rc.1';
 
 	// Skip in non-browser environments
 	if ( typeof window === 'undefined' ) {

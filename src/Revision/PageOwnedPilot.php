@@ -1598,8 +1598,8 @@ class PageOwnedPilot {
 			if ( !$main instanceof WikitextContent ) {
 				throw new \DomainException();
 			}
-			$templateImage = str_starts_with( $expected, CreationOverlayControls::TEMPLATE_SELECTION );
-			$candidates = $templateImage ?
+			$templateSelection = str_starts_with( $expected, CreationOverlayControls::TEMPLATE_SELECTION );
+			$candidates = $templateSelection ?
 				[ CreationOverlayControls::templateCandidate( $this->services->getParserFactory()->create(),
 					$main, $owner, $revisionId, $expected ) ] :
 				$this->newRewriter()->scan( $main->getText(), $this->fileTargets() );
@@ -1609,6 +1609,11 @@ class PageOwnedPilot {
 				}
 				$surfaces = $revision->hasSlot( PageRevisionWriter::SLOT ) ?
 					$this->reader->read( $owner, $revisionId, $authority, $pageId, [] )['snapshot']['surfaces'] : [];
+				// Template slide names are scoped to their slide. Only its own surface can bind.
+				if ( isset( $candidate['surfaceId'] ) ) {
+					$surfaces = array_filter( $surfaces,
+						static fn ( array $s ): bool => $s['id'] === $candidate['surfaceId'] );
+				}
 				$binding = $this->embedBinding( $candidate, $surfaces, $pageId, $authority );
 				if ( !$binding ) {
 					$missing = $this->missingName( $candidate, $pageId, $surfaces, $authority );
@@ -1619,6 +1624,10 @@ class PageOwnedPilot {
 					$new = $this->newDrawings->prepare( $pageId, $revisionId, $candidate, $missing, $authority,
 						$this->effectiveEditorSourcePage( $candidate, $surfaces, $pageId, $authority ),
 						self::existingPdfSource( $candidate, $missing, $surfaces ) );
+					if ( isset( $candidate['surfaceId'] ) ) {
+						$new['surface']['id'] = $candidate['surfaceId'];
+						$new['surface']['canvas'] = $candidate['canvas'] + $new['surface']['canvas'];
+					}
 					$init = $this->editorInit( $owner, $revisionId, $pageId, $new['surface'], $new['rendition'],
 						$authority );
 					$init['pageOwned'] += [ 'newSurface' => $new['surface'],
@@ -1626,10 +1635,10 @@ class PageOwnedPilot {
 					if ( in_array( $new['surface']['kind'], [ 'image', 'slide' ], true ) ) {
 						$init['pageOwned']['creationSelection'] = [ 'start' => $start, 'expected' => $expected ];
 					}
-					if ( $templateImage ) {
+					if ( $templateSelection ) {
 						$init['pageOwned']['templateSelection'] = $expected;
 					}
-					$legacy = $templateImage ? null :
+					$legacy = $templateSelection ? null :
 						$this->legacyDraftSurface( $candidates, $surfaces, $new['surface'], $revision );
 					if ( $legacy !== null ) {
 						$init['pageOwned']['draftScope']['legacySurface'] = $legacy;

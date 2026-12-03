@@ -117,6 +117,17 @@ references are fully supported.
 
 ### Simple template usage
 
+In the **v1.81-r2 testing release**, the saved form page can also open a new layer set on a local PDF or a standalone slide. For example:
+
+~~~wikitext
+[[File:Procedure.pdf|thumb|page=2|layerset=001]]
+[[File:Procedure.pdf|thumb|page=2|layerset=001|noedit]]
+[[File:LegacyProcedure.pdf|thumb]]
+{{#Slide:Workstation|layerset=Review|noedit}}
+~~~
+
+The first PDF offers **Edit layers** to an authorized editor. The second offers **View full size** for the same set. The legacy PDF has no Layers overlay. A missing, empty or whitespace-only template file option leaves a thumbnail plain. Use `off` to explicitly suppress the overlay. The first Save creates a revision of the displaying article. PDF pages share the set name and retain their own layers.
+
 From version 1.8.1, a template that emits a local image with an explicit named option such as `layerset=001` can offer **Edit layers** before the first Save. The page displaying the template owns the layer set. Opening the editor leaves page history intact. Saving creates the set in one page revision. The option is evaluated after template parameters expand. A template that supplies its own default name is opting that image in, even when the caller omits the parameter. To opt in only selected rows, emit the named option only for those rows.
 
 ```wikitext
