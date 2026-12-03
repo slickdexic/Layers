@@ -7,8 +7,10 @@ namespace MediaWiki\Extension\Layers\Api;
 use MediaWiki\Api\ApiBase;
 use MediaWiki\Api\ApiMain;
 use MediaWiki\Content\WikitextContent;
+use MediaWiki\Extension\Layers\Revision\CreationOverlayControls;
 use MediaWiki\Extension\Layers\Revision\DocumentSchema;
 use MediaWiki\Extension\Layers\Revision\JsonSnapshotCodec;
+use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
 use MediaWiki\Extension\Layers\Revision\PageOwnedScope;
 use MediaWiki\Extension\Layers\Revision\PagePublicationService;
 use MediaWiki\Extension\Layers\Revision\PageWorkingCopyImportPublicationService;
@@ -24,6 +26,7 @@ class ApiLayersPublish extends ApiBase {
 	private ?PageOwnedScope $scope;
 	/** @var callable|null Lazy factory; omitted by older publication compositions. */
 	private $importPublisherFactory;
+	private ?PageOwnedPilot $pilot;
 
 	private const PUBLIC_ERRORS = [
 		'layers-owner-edit-denied', 'layers-invalid-publication-request',
@@ -40,15 +43,18 @@ class ApiLayersPublish extends ApiBase {
 	 * @param TitleFactory $titles
 	 * @param PageOwnedScope|null $scope Pages taking part; null permits none
 	 * @param callable|null $importPublisherFactory Returns the native Import publication service on demand
+	 * @param PageOwnedPilot|null $pilot Revalidates named template images before their first Save
 	 */
 	public function __construct( ApiMain $main, string $name, PagePublicationService $publisher,
-		TitleFactory $titles, ?PageOwnedScope $scope = null, ?callable $importPublisherFactory = null
+		TitleFactory $titles, ?PageOwnedScope $scope = null, ?callable $importPublisherFactory = null,
+		?PageOwnedPilot $pilot = null
 	) {
 		parent::__construct( $main, $name );
 		$this->publisher = $publisher;
 		$this->titles = $titles;
 		$this->scope = $scope;
 		$this->importPublisherFactory = $importPublisherFactory;
+		$this->pilot = $pilot;
 	}
 
 	public function execute() {
@@ -68,6 +74,31 @@ class ApiLayersPublish extends ApiBase {
 			$this->dieWithError( 'layers-publication-disabled', 'layers-publication-disabled' );
 		}
 		try {
+			if ( $params['templateselection'] !== null ) {
+				if ( !$this->pilot || $params['maintext'] !== null || $params['pageid'] === null ||
+					$owner->getArticleID( IDBAccessObject::READ_LATEST ) !== $params['pageid'] ||
+					!str_starts_with( $params['templateselection'], CreationOverlayControls::TEMPLATE_SELECTION ) ) {
+					throw new PublicationException( 'layers-invalid-publication-request' );
+				}
+				try {
+					$init = $this->pilot->prepareBoundEditor( $params['pageid'], $params['baserevid'], 0,
+						$params['templateselection'], $this->getAuthority() );
+				} catch ( \DomainException $error ) {
+					throw new PublicationException( 'layers-edit-conflict' );
+				}
+				$target = $init['pageOwned']['newSurface'] ?? null;
+				$document = json_decode( $params['data'], true );
+				$surfaces = $document['surfaces'] ?? null;
+				$proposed = is_array( $surfaces ) && $target ?
+					array_column( $surfaces, null, 'id' )[$target['id']] ?? null : null;
+				if ( !$proposed || ( $proposed['label'] ?? null ) !== $target['label'] ||
+					( $proposed['kind'] ?? null ) !== 'image' ||
+					JsonSnapshotCodec::encode( $proposed['source'] ?? null ) !==
+						JsonSnapshotCodec::encode( $target['source'] )
+				) {
+					throw new PublicationException( 'layers-edit-conflict' );
+				}
+			}
 			if ( $params['importsources'] !== null ) {
 				if ( !$this->importPublisherFactory || $params['pageid'] === null || $params['baserevid'] < 1 ||
 					$params['maintext'] !== null ||
@@ -128,6 +159,7 @@ class ApiLayersPublish extends ApiBase {
 				self::PARAM_MAX_BYTES => DocumentSchema::MAX_BYTES ],
 			'maintext' => [ self::PARAM_TYPE => 'raw', self::PARAM_MAX_BYTES => DocumentSchema::MAX_BYTES ],
 			'summary' => [ self::PARAM_TYPE => 'string', self::PARAM_DFLT => '', self::PARAM_MAX_CHARS => 500 ],
+			'templateselection' => [ self::PARAM_TYPE => 'string', self::PARAM_MAX_BYTES => 100 ],
 			'importsources' => [ self::PARAM_TYPE => 'string', self::PARAM_MAX_BYTES => 16384 ]
 		];
 	}

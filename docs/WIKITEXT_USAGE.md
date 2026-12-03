@@ -117,6 +117,8 @@ references are fully supported.
 
 ### Simple template usage
 
+From version 1.8.1, a template that emits a local image with an explicit named option such as `layerset=001` can offer **Edit layers** before the first Save. The page displaying the template owns the layer set. Opening the editor leaves page history intact. Saving creates the set in one page revision. The option is evaluated after template parameters expand. A template that supplies its own default name is opting that image in, even when the caller omits the parameter. To opt in only selected rows, emit the named option only for those rows.
+
 ```wikitext
 {{MyTemplate|image=Example.jpg|caption=Annotated diagram}}
 ```

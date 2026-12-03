@@ -1063,6 +1063,7 @@
 	"layers-revision-save-failed": "MediaWiki could not confirm that the Layers revision was saved. Check the latest page revision before retrying.",
 	"apihelp-layerspublish-summary": "Save page-owned Layers content as a revision of its page. The page must be in a supported namespace or already own layer sets.",
 	"apihelp-layerspublish-param-owner": "Owning wiki page title.",
+	"apihelp-layerspublish-param-templateselection": "Selection from the displayed template image. The first Save verifies the image and layer set against the current page.",
 	"apihelp-layerspublish-param-pageid": "Expected page ID of the owner. The save is refused if the title now belongs to a different page.",
 	"apihelp-layerspublish-param-baserevid": "Expected owner revision ID; zero for page creation.",
 	"apihelp-layerspublish-param-data": "Complete versioned Layers snapshot as JSON.",

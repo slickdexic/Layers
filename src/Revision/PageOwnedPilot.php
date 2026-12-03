@@ -88,7 +88,8 @@ class PageOwnedPilot {
 				new PageWorkingCopyImportPublicationService(
 					new PageWorkingCopyImportReadService( $this->newIdentityResolver(),
 						$this->services->getTitleFactory(), $this->reader, $this->scope ),
-					$this->publisher, $this->services->getTitleFactory(), $this->services->getConnectionProvider() ) );
+					$this->publisher, $this->services->getTitleFactory(), $this->services->getConnectionProvider() ),
+			$this );
 	}
 
 	/**
@@ -1597,7 +1598,11 @@ class PageOwnedPilot {
 			if ( !$main instanceof WikitextContent ) {
 				throw new \DomainException();
 			}
-			$candidates = $this->newRewriter()->scan( $main->getText(), $this->fileTargets() );
+			$templateImage = str_starts_with( $expected, CreationOverlayControls::TEMPLATE_SELECTION );
+			$candidates = $templateImage ?
+				[ CreationOverlayControls::templateCandidate( $this->services->getParserFactory()->create(),
+					$main, $owner, $revisionId, $expected ) ] :
+				$this->newRewriter()->scan( $main->getText(), $this->fileTargets() );
 			foreach ( $candidates as $candidate ) {
 				if ( $candidate['start'] !== $start || $candidate['raw'] !== $expected ) {
 					continue;
@@ -1621,7 +1626,11 @@ class PageOwnedPilot {
 					if ( in_array( $new['surface']['kind'], [ 'image', 'slide' ], true ) ) {
 						$init['pageOwned']['creationSelection'] = [ 'start' => $start, 'expected' => $expected ];
 					}
-					$legacy = $this->legacyDraftSurface( $candidates, $surfaces, $new['surface'], $revision );
+					if ( $templateImage ) {
+						$init['pageOwned']['templateSelection'] = $expected;
+					}
+					$legacy = $templateImage ? null :
+						$this->legacyDraftSurface( $candidates, $surfaces, $new['surface'], $revision );
 					if ( $legacy !== null ) {
 						$init['pageOwned']['draftScope']['legacySurface'] = $legacy;
 					}

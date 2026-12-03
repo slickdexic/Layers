@@ -8,22 +8,27 @@ use MediaWiki\Content\WikitextContent;
 use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Hooks\BoundFileHooks;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
+use MediaWiki\Extension\Layers\Utility\SetNameResolver;
 use MediaWiki\FileRepo\File\LocalFile;
 use MediaWiki\Linker\Linker;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Output\OutputPage;
 use MediaWiki\Parser\Parser;
+use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Parser\ParserOutputFlags;
 use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\SpecialPage\SpecialPage;
+use MediaWiki\Title\Title;
 use Wikimedia\Rdbms\IDBAccessObject;
 
 /** Public parse identities and separate, authorized request-time creation controls. */
 class CreationOverlayControls {
 	public const DATA_KEY = 'layers-creation-occurrences-v1';
+	public const TEMPLATE_SELECTION = 'template-image:';
 	private static ?\WeakMap $tokens = null;
+	private static ?\WeakMap $ownerParses = null;
 	private static ?\WeakMap $hookContainers = null;
 	private static ?array $renderContext = null;
 
@@ -89,6 +94,63 @@ class CreationOverlayControls {
 			$text = substr( $text, 0, $at ) . $marker . substr( $text, $at );
 		}
 		self::$tokens[$parser] = $tokens;
+		self::$ownerParses ??= new \WeakMap();
+		self::$ownerParses[$parser] = [ $parser->getStripState(), $revision->getId() ];
+	}
+
+	/**
+	 * Mark a complete expanded image occurrence in a verified owner parse.
+	 * An explicit top-level named layerset is the only new opt-in.
+	 */
+	public static function expandedImageClass( Parser $parser, array $occurrence ): ?string {
+		$parse = self::$ownerParses[$parser] ?? null;
+		if ( !$parse || $parse !== [ $parser->getStripState(), $parser->getRevisionRecordObject()?->getId() ] ) {
+			return null;
+		}
+		$class = '';
+		$name = null;
+		$words = MediaWikiServices::getInstance()->getMagicWordFactory()->newArray( [ 'img_class' ] );
+		foreach ( $occurrence['options'] as $option ) {
+			[ $word, $value ] = $words->matchVariableStartToEnd( trim( $option ) );
+			if ( $word === 'img_class' ) {
+				if ( str_contains( $value, 'layerscreation-' ) ) {
+					return null;
+				}
+				$class = $value;
+			}
+			$pair = explode( '=', $option, 2 );
+			$key = strtolower( trim( $pair[0] ) );
+			if ( in_array( $key, [ 'layers', 'layer', 'layersetid', 'layersbinding' ], true ) ) {
+				return null;
+			}
+			if ( $key === 'layerset' ) {
+				if ( $name !== null || !isset( $pair[1] ) ) {
+					return null;
+				}
+				$name = trim( $pair[1] );
+			}
+		}
+		if ( !SetNameResolver::isSpecificName( $name ) || DrawingName::normalize( $name ) === null ) {
+			return null;
+		}
+		$token = bin2hex( random_bytes( 16 ) );
+		self::$tokens[$parser][$token] = [ 'kind' => 'file', 'target' => $occurrence['target'],
+			'options' => $occurrence['options'], 'expanded' => true ];
+		return 'class=' . $class . ' layerscreation-' . $token;
+	}
+
+	/** Re-evaluate template dependencies on editor entry and first publication. */
+	public static function templateCandidate( Parser $parser, WikitextContent $main, Title $owner,
+		int $revisionId, string $expected
+	): array {
+		$output = $parser->parse( $main->getText(), $owner, ParserOptions::newFromAnon(), true, true, $revisionId );
+		foreach ( $output->getExtensionData( self::DATA_KEY ) ?? [] as $entry ) {
+			if ( ( $entry['templateSelection'] ?? null ) === $expected ) {
+				return [ 'kind' => 'file', 'target' => $entry['fileTitle'],
+					'options' => [ 'layerset=' . $entry['label'] ], 'start' => 0, 'raw' => $expected ];
+			}
+		}
+		throw new \DomainException( 'layers-editor-unavailable' );
 	}
 
 	/**
@@ -126,6 +188,10 @@ class CreationOverlayControls {
 			'/(?:^|\s)layerscreation-([a-f0-9]{32})(?=\s|$)/',
 			static fn ( array $match ): string => isset( $tokens[$match[1]] ) ? '' : $match[0], $class ) );
 		$candidate = $tokens[$token];
+		if ( isset( $candidate['expanded'] ) && ( !$file instanceof LocalFile ||
+			!str_starts_with( $file->getMimeType(), 'image/' ) ) ) {
+			return true;
+		}
 		if ( !$file instanceof LocalFile || $candidate['target'] !== 'File:' . $file->getName() ||
 			( !str_starts_with( $file->getMimeType(), 'image/' ) && $file->getMimeType() !== 'application/pdf' ) ) {
 			return true;
@@ -241,6 +307,10 @@ class CreationOverlayControls {
 		$entries[$identity] ??= [ 'identity' => $identity, 'label' => $named['name'], 'kind' => $kind,
 			'fileTitle' => $isFile ? $target : null ] + ( $kind === 'pdf' ? [ 'page' => $page,
 				'selection' => [ 'start' => $candidate['start'], 'expected' => $candidate['raw'] ] ] : [] );
+		if ( isset( $candidate['expanded'] ) && $kind === 'image' && !self::hasNoEditOption( $candidate['options'] ) ) {
+			$entries[$identity]['templateSelection'] = self::TEMPLATE_SELECTION .
+				hash( 'sha256', $identity . ':' . $file->getTimestamp() . ':' . $file->getSha1() );
+		}
 		$output->setExtensionData( self::DATA_KEY, $entries );
 		$output->addModules( [ 'ext.layers.history' ] );
 		return [ 'creation' => $identity, 'noEdit' => in_array( 'noedit',
@@ -346,6 +416,12 @@ class CreationOverlayControls {
 						'imageUrl' => $prepared['rendition']['url'] ?? null ] ];
 				if ( isset( $edits[$key] ) ) {
 					$controls[$key]['editUrl'] = $edits[$key];
+				} elseif ( isset( $entry['templateSelection'] ) && $authority->getUser()->isRegistered() &&
+					$authority->definitelyCan( 'edit', $owner ) && $authority->definitelyCan( 'editlayers', $owner ) ) {
+					$controls[$key]['editUrl'] = SpecialPage::getTitleFor( 'EditLayersPage' )->getLocalURL( [
+						'pageid' => $revision->getPageId(), 'revid' => $revisionId,
+						'start' => 0, 'expected' => $entry['templateSelection']
+					] );
 				}
 			} catch ( \DomainException | \InvalidArgumentException $error ) {
 				continue;

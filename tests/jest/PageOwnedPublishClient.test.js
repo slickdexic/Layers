@@ -44,6 +44,17 @@ describe( 'PageOwnedPublishClient', () => {
 	} );
 
 	describe( 'input validation', () => {
+		it( 'sends a template selection only for the original first Save', async () => {
+			const selection = 'template-image:fixture';
+			const publisher = new PageOwnedPublishClient( mockApi, { revisionId: 10, templateSelection: selection } );
+			mockApi.postWithToken.mockResolvedValue( { layerspublish: { result: 'Success', revid: 12 } } );
+			for ( const baseRevisionId of [ 10, 11 ] ) {
+				await publisher.publish( { owner: 'SOP', pageId: 9, baseRevisionId, snapshotJson: '{}' } );
+			}
+			expect( mockApi.postWithToken.mock.calls[ 0 ][ 1 ].templateselection ).toBe( selection );
+			expect( mockApi.postWithToken.mock.calls[ 1 ][ 1 ] ).not.toHaveProperty( 'templateselection' );
+		} );
+
 		it( 'rejects invalid optional fields instead of silently discarding them', async () => {
 			for ( const field of [ 'summary', 'mainText' ] ) {
 				for ( const value of [ 123, false, {}, [] ] ) {

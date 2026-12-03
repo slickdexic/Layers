@@ -2,7 +2,10 @@
 
 **Layers is a MediaWiki extension, not a Docker-based application. Docker is only used for our development/test environment. Layers features must not require or provide Docker workers, host supervisors, PowerShell or .NET backends.**
 
-Layers 1.8 has manifest **1.8.0**. For the stable release, obtain the archive
+The template-image testing release is **v1.81**, manifest **1.8.1**.
+To test it on a wiki running v1.8, fetch the tags, check out `v1.81`,
+and purge the SOP page to refresh its rendered images.
+For the stable v1.8 release, obtain the archive
 and `SHA256SUMS` from [GitHub Releases](https://github.com/slickdexic/Layers/releases).
 Verify the checksum and follow the [migration and search cleanup guide](https://github.com/slickdexic/Layers/blob/main/docs/UPGRADING.md)
 before reopening readers.

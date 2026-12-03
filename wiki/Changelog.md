@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.8.1] - 2026-12-02
+
+- Start a layer set from **Edit layers** on a template-rendered local image with an explicit named `layerset=` option. The first Save records the layer set on the page displaying the image. Plain media receive no new editor entry point.
+
 ## [1.8.0] - 2026-11-23
 
 Layers 1.8 brings native page history to layer sets on images, PDF pages and

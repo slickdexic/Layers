@@ -1063,6 +1063,7 @@
 	"layers-revision-save-failed": "Used by the unregistered experimental page-owned publishing API. MediaWiki could not confirm that the Layers revision was saved. Check the latest page revision before retrying.",
 	"apihelp-layerspublish-summary": "{{doc-apihelp-summary|layerspublish}}",
 	"apihelp-layerspublish-param-owner": "{{doc-apihelp-param|layerspublish|owner}}",
+	"apihelp-layerspublish-param-templateselection": "{{doc-apihelp-param|layerspublish|templateselection}}",
 	"apihelp-layerspublish-param-pageid": "{{doc-apihelp-param|layerspublish|pageid}}",
 	"apihelp-layerspublish-param-baserevid": "{{doc-apihelp-param|layerspublish|baserevid}}",
 	"apihelp-layerspublish-param-data": "{{doc-apihelp-param|layerspublish|data}}",

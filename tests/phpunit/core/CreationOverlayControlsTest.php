@@ -4,7 +4,10 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Tests\Core;
 
+use MediaWiki\Api\ApiMain;
+use MediaWiki\Api\ApiUsageException;
 use MediaWiki\Context\RequestContext;
+use MediaWiki\Extension\Layers\Api\ApiLayersPublish;
 use MediaWiki\Extension\Layers\Hooks\BoundSlideHooks;
 use MediaWiki\Extension\Layers\Revision\CreationOverlayControls;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
@@ -14,6 +17,7 @@ use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Request\FauxRequest;
 use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Revision\SlotRecord;
+use MediaWiki\Tests\Api\ApiTestCase;
 use MediaWiki\User\User;
 
 require_once __DIR__ . '/RealAssetTestCase.php';
@@ -224,7 +228,7 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$this->assertArrayNotHasKey( 'wgLayersCreationOverlays', $this->output( $fixture, $actor )->getJsConfigVars() );
 	}
 
-	public function testTemplateAndGalleryOccurrencesCannotBorrowDirectCreationIdentity(): void {
+	public function testNamedTemplateAndDirectImageShareTargetWhileGalleryStaysPlain(): void {
 		$file = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image.png',
 			'File:Occurrence-' . wfRandomString( 8 ) . '.png' );
 		$key = $file->getTitle()->getPrefixedDBkey();
@@ -241,9 +245,86 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$document = new \DOMDocument();
 		$document->loadHTML( $parsed->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
 		$hosts = ( new \DOMXPath( $document ) )->query( '//*[@data-layers-creation]' );
-		$this->assertCount( 1, $hosts );
+		$this->assertCount( 2, $hosts );
+		$this->assertSame( $hosts[0]->getAttribute( 'data-layers-creation' ),
+			$hosts[1]->getAttribute( 'data-layers-creation' ) );
 		$this->assertCount( 1, $parsed->getExtensionData( CreationOverlayControls::DATA_KEY ) );
 		$this->assertSame( $before, $this->witness() );
+	}
+
+	public function testExplicitTemplateImageFirstSaveAndRetarget(): void {
+		$file = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image.png',
+			'File:Template-photo-' . wfRandomString( 8 ) . '.png' );
+		$pdf = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage.pdf',
+			'File:Template-pdf-' . wfRandomString( 8 ) . '.pdf' );
+		$template = $this->getExistingTestPage( 'Template:SOP-' . wfRandomString( 8 ) );
+		$key = $file->getTitle()->getPrefixedDBkey();
+		$pdfKey = $pdf->getTitle()->getPrefixedDBkey();
+		$row = "[[$key|80px|link=|layerset={{{set}}}]]";
+		$this->editPage( $template, implode( "\n", [ $row, "[[$key|80px]]", "[[$key|layerset=off]]",
+			"[[$key|layerset=none]]", "[[$key|Caption mentions layerset=001]]", "[[$pdfKey|100px]]",
+			"[[$pdfKey|layerset=001]]", '{{#Slide:SOP control}}' ] ) );
+		$text = '{{' . $template->getTitle()->getText() . '|set=001}}';
+		$page = $this->getExistingTestPage();
+		$revision = $this->editPage( $page, $text )->getNewRevision()->getId();
+		$parse = fn ( int $id ) => $this->getServiceContainer()->getParserFactory()->create()->parse(
+			$text, $page->getTitle(), ParserOptions::newFromAnon(), true, true, $id );
+		$parsed = $parse( $revision );
+		$actor = $this->actor();
+		$pilot = $this->getServiceContainer()->getService( 'LayersPageOwnedPilot' );
+		$fixture = [ 'page' => $page, 'revision' => $revision, 'parsed' => $parsed, 'pilot' => $pilot ];
+		$before = $this->witness();
+		$doc = new \DOMDocument();
+		$doc->loadHTML( $parsed->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$xpath = new \DOMXPath( $doc );
+		$this->assertCount( 1, $xpath->query( '//*[@data-layers-creation]' ) );
+		$this->assertNotSame( '', $xpath->query( '//img' )[0]->getAttribute( 'data-layers-creation' ) );
+		$controls = $this->output( $fixture, $actor )->getJsConfigVars()['wgLayersCreationOverlays'];
+		$this->assertCount( 1, $controls );
+		$entry = reset( $controls );
+		$this->assertSame( '001', $entry['label'] );
+		parse_str( parse_url( $entry['editUrl'], PHP_URL_QUERY ), $query );
+		$open = static fn () => $pilot->prepareBoundEditorEntry(
+			$page->getId(), $revision, 0, $query['expected'], $actor );
+		$surface = $open()['pageOwned']['newSurface'];
+		$this->assertSame( $before, $this->witness() );
+		$this->assertArrayNotHasKey( 'editUrl', array_values( $this->output( $fixture, User::newFromId( 0 ) )
+			->getJsConfigVars()['wgLayersCreationOverlays'] )[0] );
+		$surface['layers'][] = [ 'id' => 'step', 'type' => 'text', 'x' => 1, 'y' => 1, 'text' => 'Step' ];
+		$save = function () use ( $page, $revision, $surface, $query, $actor, $pilot ): int {
+			$context = new RequestContext();
+			$context->setTitle( $page->getTitle() );
+			$context->setUser( $actor );
+			$context->setRequest( new FauxRequest( [ 'action' => 'layerspublish',
+				'token' => $actor->getEditToken(),
+				'owner' => $page->getTitle()->getPrefixedText(), 'pageid' => $page->getId(),
+				'baserevid' => $revision, 'data' => $this->buildDocument( [ $surface ] ),
+				'templateselection' => $query['expected'] ], true ) );
+			$api = new ApiMain( $context, true );
+			( new ApiLayersPublish( $api, 'layerspublish', $this->publisher,
+				$this->getServiceContainer()->getTitleFactory(), $pilot->getScope(), null, $pilot ) )->execute();
+			return $api->getResult()->getResultData( [ 'layerspublish', 'revid' ] );
+		};
+		$this->editPage( $template, str_replace( '{{{set}}}', 'Other', $row ) );
+		try {
+			$open();
+			$this->fail( 'An old link opened after the template changed' );
+		} catch ( \DomainException $error ) {
+			$this->assertSame( 'layers-editor-unavailable', $error->getMessage() );
+		}
+		try {
+			$save();
+			$this->fail( 'A stale template image was published' );
+		} catch ( ApiUsageException $error ) {
+			$this->assertTrue( ApiTestCase::apiExceptionHasCode( $error, 'layers-edit-conflict' ),
+				$error->getMessage() );
+		}
+		$this->editPage( $template, $row );
+		$saved = $save();
+		$record = $this->getServiceContainer()->getRevisionLookup()->getRevisionById( $saved );
+		$this->assertSame( $revision, $record->getParentId() );
+		$this->assertSame( $text, $record->getContent( SlotRecord::MAIN )->getText() );
+		$this->assertStringContainsString( 'data-layers-binding=', $parse( $saved )->getRawText() );
 	}
 
 	public function testClassCaptionNormalizedSpellingNoeditDefaultAndHideIntents(): void {
