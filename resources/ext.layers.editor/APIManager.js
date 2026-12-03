@@ -55,7 +55,7 @@
 			}
 			const session = new classes.PageOwnedEditorSession( editor.config.pageOwned, {
 				reader: new classes.PageOwnedReadClient( this.api ),
-				publisher: new classes.PageOwnedPublishClient( this.api ),
+				publisher: new classes.PageOwnedPublishClient( this.api, editor.config.pageOwned ),
 				adapter: new classes.PageOwnedSnapshotAdapter()
 			} );
 			this.pageOwnedBridge = new classes.PageOwnedEditorBridge( editor, session );

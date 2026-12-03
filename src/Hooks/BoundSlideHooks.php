@@ -31,13 +31,17 @@ class BoundSlideHooks {
 	 * @param Parser $parser
 	 * @param array $binding Validated canonical identity
 	 * @param bool $noEdit Embed-local edit suppression
+	 * @param bool $noControls Suppress both buttons on a template occurrence with a blank or off selector
 	 * @return array Parser-function output
 	 */
-	public static function placeholder( Parser $parser, array $binding, bool $noEdit = false ): array {
+	public static function placeholder( Parser $parser, array $binding, bool $noEdit = false,
+		bool $noControls = false
+	): array {
 		[ $value, $revisionId ] = self::register( $parser, $binding );
 		$unavailable = $parser->msg( 'layers-revision-unavailable' )->text();
 		$html = Html::rawElement( 'div', [ 'class' => 'layers-bound-slide', 'data-layers-binding' => $value,
 			'data-layers-revision' => $revisionId, 'data-layers-noedit' => $noEdit ? '1' : null,
+			'data-layers-no-controls' => $noControls ? '1' : null,
 			'data-layers-unavailable' => $unavailable ], Html::element( 'noscript', [], $unavailable ) );
 		return [ $html, 'noparse' => true, 'isHTML' => true ];
 	}
@@ -208,7 +212,7 @@ class BoundSlideHooks {
 	 * @return array[] Drawings of the exact revision being parsed
 	 * @throws \DomainException layers-page-binding-unavailable
 	 */
-	private static function pageDrawings( Parser $parser ): array {
+	public static function pageDrawings( Parser $parser ): array {
 		$revision = $parser->getRevisionRecordObject();
 		if ( !$revision || $revision->getId() <= 0 ) {
 			throw new \DomainException( 'layers-page-binding-unavailable' );

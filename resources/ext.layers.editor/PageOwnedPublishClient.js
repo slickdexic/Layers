@@ -1,10 +1,5 @@
-/**
- * Page-owned publication client for Layers
- * Sends publication requests to the MediaWiki layerspublish API.
- * Unregistered component - requires an injected MediaWiki API instance.
- */
+/** Publishes a page-owned snapshot through the native layerspublish API. */
 'use strict';
-
 ( function () {
 	const RECOGNIZED_ERROR_CODES = new Set( [
 		'missingparam',
@@ -83,16 +78,18 @@
 		}
 		return JSON.stringify( captured );
 	}
-
 	class PageOwnedPublishClient {
 		/**
 		 * @param {Object} api Injected MediaWiki API-compatible object with postWithToken method.
+		 * @param {Object} [pageOwned] Page-owned editor configuration for the first Save.
 		 */
-		constructor( api ) {
+		constructor( api, pageOwned = {} ) {
 			if ( !api || typeof api.postWithToken !== 'function' ) {
 				throw createError( 'layers-invalid-publication-request', 'A valid API instance with postWithToken is required' );
 			}
 			this.api = api;
+			this.templateSelection = pageOwned.templateSelection;
+			this.creationRevision = pageOwned.revisionId;
 		}
 
 		/**
@@ -165,6 +162,9 @@
 
 			if ( typeof mainText === 'string' ) {
 				postParams.maintext = mainText;
+			}
+			if ( this.templateSelection && baseRevisionId === this.creationRevision ) {
+				postParams.templateselection = this.templateSelection;
 			}
 
 			if ( importSources !== undefined ) {

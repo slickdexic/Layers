@@ -1775,6 +1775,10 @@ class WikitextHooks {
 					'/\A\s*(?:(?:layerset|layers?|layerslink)\s*=\s*.+|layersbinding\s*=.*)\z/is';
 				$options = array_values( array_filter( $occurrence['options'], static fn ( string $option ): bool =>
 					!preg_match( $stripPattern, $option ) ) );
+				$creationClass = CreationOverlayControls::expandedImageClass( $parser, $occurrence );
+				if ( $creationClass !== null ) {
+					$options[] = $creationClass;
+				}
 				$suffix = '[[' . $occurrence['head'] . ( $options ? '|' . implode( '|', $options ) : '' ) . ']]' .
 					$stripLegacy( substr( $remaining, $end ) ) . $suffix;
 				$remaining = substr( $remaining, 0, $occurrence['start'] );

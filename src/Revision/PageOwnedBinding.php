@@ -65,9 +65,13 @@ final class PageOwnedBinding {
 		}
 		$key = DrawingName::key( $named['name'] );
 		$found = array_values( array_filter( $surfaces, static function ( $surface ) use (
-			$key, $kind, $fileTitle, $sourcePage
+			$key, $kind, $fileTitle, $sourcePage, $named
 		) {
 			if ( !is_string( $surface['label'] ?? null ) || DrawingName::key( $surface['label'] ) !== $key ) {
+				return false;
+			}
+			if ( ( $surface['kind'] ?? null ) === 'slide' &&
+				LayerSetIdentity::templateSlideScope( $surface['id'] ?? '' ) !== ( $named['slideScope'] ?? null ) ) {
 				return false;
 			}
 			if ( $kind !== null ) {

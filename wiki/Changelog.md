@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [1.8.2-rc.1] - 2026-12-03
+
+- The v1.81-r2 testing build supports first Save on template-rendered images, PDFs and slides. Named embeds use the layer set on the displaying page. PDF editing starts on the embedded page.
+- Use `layerset=001|noedit` for **View full size** without an editor pencil. Omit the option for a legacy backup attachment, leave it empty, or use `layerset=off`.
+
+## [1.8.1] - 2026-12-02
+
+- Start a layer set from **Edit layers** on a template-rendered local image with an explicit named `layerset=` option. The first Save records the layer set on the page displaying the image. Plain media receive no new editor entry point.
+
 ## [1.8.0] - 2026-11-23
 
 Layers 1.8 brings native page history to layer sets on images, PDF pages and

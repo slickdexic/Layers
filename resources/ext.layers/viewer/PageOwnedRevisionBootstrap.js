@@ -96,7 +96,7 @@
 		};
 	}
 	function mountControls( container, bundle, binding, fields, api, diff = false ) {
-		const Overlay = window.Layers.Viewer.Overlay;
+		const Overlay = !container.hasAttribute( 'data-layers-no-controls' ) && window.Layers.Viewer.Overlay;
 		const Adapter = window.Layers.Viewer.PageOwnedViewerAdapter;
 		const lightbox = window.Layers.lightbox;
 		if ( typeof Overlay !== 'function' || typeof Adapter !== 'function' || !lightbox ||
