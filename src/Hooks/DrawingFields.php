@@ -56,7 +56,8 @@ final class DrawingFields {
 				if ( $id !== $title->getLatestRevID( IDBAccessObject::READ_LATEST ) ) {
 					$revision = $parser->getRevisionRecordObject();
 					$allowed = $revision && (int)$revision->getId() === $id &&
-						$revision->getPage()->isSamePageAs( $title ) ? self::revisionFields( $title, $revision, null ) : [];
+						$revision->getPage()->isSamePageAs( $title )
+						? self::revisionFields( $title, $revision, null ) : [];
 				}
 				$verifiedByOutput[$output] = [ $id, $allowed ];
 			}
@@ -65,6 +66,13 @@ final class DrawingFields {
 		return self::writeFields( $parser, $drawing, $args, $allowed );
 	}
 
+	/**
+	 * @param Parser $parser
+	 * @param string $drawing Surface key or name
+	 * @param string[] $args Expanded name=value pairs
+	 * @param array|null $allowed Verified values for historical output, or null for current output
+	 * @return string|array Empty output or a parser error
+	 */
 	private static function writeFields( Parser $parser, string $drawing, array $args, ?array $allowed ) {
 		try {
 			$named = PageOwnedBinding::parseNamed( trim( $drawing ) );
@@ -128,7 +136,10 @@ final class DrawingFields {
 			return;
 		}
 		$verified = self::revisionFields( $title, $revision, $out->getAuthority() );
-		$out->addJsConfigVars( self::CONFIG_VAR, array_fill_keys( self::selectEntries( array_keys( $fields ), $verified ), true ) );
+		$out->addJsConfigVars(
+			self::CONFIG_VAR,
+			array_fill_keys( self::selectEntries( array_keys( $fields ), $verified ), true )
+		);
 	}
 
 	/**
