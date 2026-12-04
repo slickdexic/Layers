@@ -9,6 +9,9 @@ use MediaWiki\Extension\Layers\Logging\StaticLoggerAwareTrait;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Extension\Layers\Revision\CreationOverlayControls;
 use MediaWiki\Extension\Layers\Revision\DocumentSchema;
+use MediaWiki\Extension\Layers\Revision\DrawingName;
+use MediaWiki\Extension\Layers\Revision\LayerSetIdentity;
+use MediaWiki\Extension\Layers\Revision\PageOwnedBinding;
 use MediaWiki\Extension\Layers\Search\ShownLayerSets;
 use MediaWiki\Extension\Layers\Utility\SetNameResolver;
 use MediaWiki\Extension\Layers\Validation\ColorValidator;
@@ -169,6 +172,11 @@ class SlideHooks {
 					( $revision ? $revision->getPageId() : 0 ) . ':' . trim( (string)( $params['name'] ?? '' ) ) );
 			}
 			if ( $named !== null ) {
+				if ( is_string( $params['layerset'] ?? null ) && $frame->isTemplate() &&
+					MigrationState::forParser( $parser ) &&
+					!str_contains( $params['name'], ':' ) ) {
+					return self::templateSlide( $parser, $params, $orderedOptions, $named );
+				}
 				try {
 					$binding = BoundSlideHooks::named( $parser, $named, 'slide', null );
 				} catch ( \DomainException $error ) {
@@ -177,28 +185,7 @@ class SlideHooks {
 					if ( $missing === false ) {
 						throw $error;
 					}
-					$width = max( 1, min( DocumentSchema::MAX_DIMENSION,
-						(int)$config->get( 'LayersSlideDefaultWidth' ) ) );
-					$height = max( 1, min( DocumentSchema::MAX_DIMENSION,
-						(int)$config->get( 'LayersSlideDefaultHeight' ) ) );
-					if ( !empty( $params['size'] ) ) {
-						$size = self::parseCanvasDimensions( $params['size'], $config );
-						if ( $size ) {
-							$display = self::calculateScaledDimensions(
-								$width, $height, $size['width'], $size['height'] );
-							$width = $display['width'];
-							$height = $display['height'];
-						}
-					}
-					$background = (string)$config->get( 'LayersSlideDefaultBackground' );
-					$background = ColorValidator::isValidColor( $background ) ? $background : '#ffffff';
-					$html = Html::element( 'div', [ 'class' => 'layers-creation-slide',
-						'data-layers-creation' => $missing['creation'],
-						'data-layers-noedit' => $missing['noEdit'] ? '1' : null,
-						'role' => 'img', 'aria-label' => $named['name'],
-						'style' => "width:{$width}px;max-width:100%;aspect-ratio:{$width}/{$height};" .
-							"background:$background" ] );
-					return [ $html, 'noparse' => true, 'isHTML' => true ];
+					return self::emptySlide( $params, $named['name'], $missing );
 				}
 			}
 		}
@@ -334,6 +321,68 @@ class SlideHooks {
 
 		// Return raw HTML (no further parsing)
 		return [ $html, 'noparse' => true, 'isHTML' => true ];
+	}
+
+	/** Render an unpainted canvas, optionally with the existing creation controls. */
+	private static function emptySlide( array $params, string $label, ?array $missing, array $canvas = [] ): array {
+		$config = MediaWikiServices::getInstance()->getMainConfig();
+		$width = max( 1, min( DocumentSchema::MAX_DIMENSION,
+			(int)$config->get( 'LayersSlideDefaultWidth' ) ) );
+		$height = max( 1, min( DocumentSchema::MAX_DIMENSION,
+			(int)$config->get( 'LayersSlideDefaultHeight' ) ) );
+		$width = $canvas['width'] ?? $width;
+		$height = $canvas['height'] ?? $height;
+		if ( !empty( $params['size'] ) ) {
+			$size = self::parseCanvasDimensions( $params['size'], $config );
+			if ( $size ) {
+				$display = self::calculateScaledDimensions(
+					$width, $height, $size['width'], $size['height'] );
+				$width = $display['width'];
+				$height = $display['height'];
+			}
+		}
+		$background = $canvas['backgroundColor'] ?? (string)$config->get( 'LayersSlideDefaultBackground' );
+		$background = ColorValidator::isValidColor( $background ) ? $background : '#ffffff';
+		$html = Html::element( 'div', [ 'class' => $missing ? 'layers-creation-slide' : null,
+			'data-layers-creation' => $missing['creation'] ?? null,
+			'data-layers-noedit' => ( $missing['noEdit'] ?? false ) ? '1' : null,
+			'role' => 'img', 'aria-label' => $label,
+			'style' => "width:{$width}px;max-width:100%;aspect-ratio:{$width}/{$height};" .
+				"background:$background" ] );
+		return [ $html, 'noparse' => true, 'isHTML' => true ];
+	}
+
+	/** Select a saved template slide by its stable slide/set identity, retaining old title-based slides. */
+	private static function templateSlide( Parser $parser, array $params, array $options, array $named ): array {
+		$title = $named['name'];
+		$value = trim( (string)$params['layerset'] );
+		$plain = $value === '' || SetNameResolver::isHideIntent( $value );
+		$label = $plain || SetNameResolver::isShowIntent( $value ) ? $title : DrawingName::normalize( $value );
+		if ( $label === null ) {
+			throw new \DomainException( 'layers-page-binding-unavailable' );
+		}
+		$surfaces = BoundSlideHooks::pageDrawings( $parser );
+		$id = LayerSetIdentity::templateSlideId( $title, $label, $parser->getRevisionRecordObject()->getId() );
+		$saved = PageOwnedBinding::resolveNamed( $named, $surfaces, 'slide', null ) ??
+			PageOwnedBinding::resolveNamed( [ 'name' => $label,
+				'slideScope' => LayerSetIdentity::templateSlideScope( $id ) ], $surfaces, 'slide', null );
+		if ( $saved !== null ) {
+			return BoundSlideHooks::placeholder( $parser, [ 'pageId' => $named['pageId'], 'surfaceId' => $saved ],
+				isset( $params['noedit'] ), $plain );
+		}
+		$config = MediaWikiServices::getInstance()->getMainConfig();
+		$canvas = self::parseCanvasDimensions( $params['canvas'] ?? '', $config ) ?? [];
+		$color = (string)( $params['background'] ?? '' );
+		if ( ColorValidator::isValidColor( $color ) ) {
+			$canvas['backgroundColor'] = $color;
+		}
+		$missing = null;
+		if ( !$plain ) {
+			$token = CreationOverlayControls::slideToken( $parser, $title, $id, $options, $canvas );
+			$missing = CreationOverlayControls::missing( $parser, [ 'pageId' => $named['pageId'], 'name' => $label ],
+				'slide', null, $token ) ?: null;
+		}
+		return self::emptySlide( $params, $label, $missing, $canvas );
 	}
 
 	/**

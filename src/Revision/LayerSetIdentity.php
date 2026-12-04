@@ -7,8 +7,23 @@ namespace MediaWiki\Extension\Layers\Revision;
 /** Identities within one already-authorized owning page. Source titles are canonical DB keys. */
 final class LayerSetIdentity {
 
+	/** Scope stays stable across revisions. A new set can reuse a renamed set's former label. */
+	public static function templateSlideId( string $slide, string $label, int $revisionId ): string {
+		return 'ts-' . substr( hash( 'sha256', DrawingName::key( $slide ) ), 0, 28 ) . '-' .
+			substr( hash( 'sha256', $revisionId . ':' . DrawingName::key( $label ) ), 0, 28 );
+	}
+
+	/** The slide portion of an ID generated for an explicitly named template slide. */
+	public static function templateSlideScope( string $id ): ?string {
+		return preg_match( '/\Ats-([0-9a-f]{28})-[0-9a-f]{28}\z/', $id, $match ) ? $match[1] : null;
+	}
+
 	/** @param \stdClass $surface @return string File or standalone-slide namespace */
 	public static function scope( \stdClass $surface ): string {
+		$scope = $surface->kind === 'slide' ? self::templateSlideScope( $surface->id ?? '' ) : null;
+		if ( $scope !== null ) {
+			return JsonSnapshotCodec::encode( [ 'slide', $scope ] );
+		}
 		return JsonSnapshotCodec::encode( $surface->kind === 'slide' ?
 			[ 'slide' ] : [ 'file', $surface->source->fileTitle ] );
 	}

@@ -163,12 +163,16 @@ class PageMissingPdfViewerReadService {
 			$base = $content->getText();
 			$surfaces = json_decode( $base, true, 64, JSON_THROW_ON_ERROR )['surfaces'];
 		}
-		$rewriter = new DirectEmbeddingRewriter( $this->services->getParserFactory()->create()->getTags() );
-		$candidates = $rewriter->scan( $main->getText(), static function ( string $target ) use ( $titles ) {
-			$title = $titles->newFromText( $target );
-			return $title && $title->getNamespace() === NS_FILE && !$title->hasFragment() ?
+		$parser = $this->services->getParserFactory()->create();
+		$template = $expected !== null && str_starts_with( $expected, CreationOverlayControls::TEMPLATE_SELECTION );
+		$candidates = $template ? [ CreationOverlayControls::templateCandidate(
+			$parser, $main, $owner, $revisionId, $expected, true ) ] :
+			( new DirectEmbeddingRewriter( $parser->getTags() ) )->scan( $main->getText(),
+				static function ( string $target ) use ( $titles ) {
+					$title = $titles->newFromText( $target );
+					return $title && $title->getNamespace() === NS_FILE && !$title->hasFragment() ?
 				'File:' . $title->getDBkey() : null;
-		} );
+				} );
 		$selected = array_values( array_filter( $candidates, static fn ( array $row ): bool =>
 			$row['kind'] === 'file' && $row['start'] === $start &&
 				( $expected === null || $row['raw'] === $expected ) ) );
@@ -231,6 +235,6 @@ class PageMissingPdfViewerReadService {
 			'initialPage' => $page, 'pageCount' => $count, 'pages' => [ [ 'page' => $page, 'surface' => $surface ] ],
 			'sourceKey' => $key, 'source' => [ 'exactVersion' => true, 'url' => $path . '?' . wfArrayToCgi( [
 				'pageid' => $pageId, 'revid' => $revisionId, 'start' => $start,
-				'sourcekey' => $key ] ) ] ] ];
+				'sourcekey' => $key ] + ( $template ? [ 'selection' => $expected ] : [] ) ) ] ] ];
 	}
 }

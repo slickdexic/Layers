@@ -58,7 +58,7 @@ class CreationPdfHandler extends Handler {
 			}
 			$query = $this->getRequest()->getQueryParams();
 			foreach ( $query as $name => $value ) {
-				$allowed = [ 'pageid', 'revid', 'start', 'sourcekey', 'maxage', 'smaxage' ];
+				$allowed = [ 'pageid', 'revid', 'start', 'sourcekey', 'maxage', 'smaxage', 'selection' ];
 				if ( !in_array( $name, $allowed, true ) ||
 					!is_string( $value )
 				) {
@@ -84,8 +84,17 @@ class CreationPdfHandler extends Handler {
 			if ( !$this->limiter->checkRateLimit( $user, 'render' ) ) {
 				return $this->unavailable( 429, 'layers-rate-limited' );
 			}
-			$capture = $this->source->captureOccurrence( (int)$query['pageid'], (int)$query['revid'],
-				(int)$query['start'], $query['sourcekey'], $this->getAuthority() );
+			if ( isset( $query['selection'] ) ) {
+				if ( $query['start'] !== '0' ||
+					!preg_match( '/\Atemplate-image:[a-f0-9]{64}\z/', $query['selection'] ) ) {
+					return $this->unavailable();
+				}
+				$capture = $this->source->capture( (int)$query['pageid'], (int)$query['revid'], 0,
+					$query['selection'], $query['sourcekey'], $this->getAuthority() );
+			} else {
+				$capture = $this->source->captureOccurrence( (int)$query['pageid'], (int)$query['revid'],
+					(int)$query['start'], $query['sourcekey'], $this->getAuthority() );
+			}
 			foreach ( [ 'If-Match', 'If-None-Match', 'If-Modified-Since', 'If-Unmodified-Since' ] as $header ) {
 				if ( $this->getRequest()->getHeaderLine( $header ) !== '' ) {
 					$capture->close();
