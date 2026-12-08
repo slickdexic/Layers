@@ -79,9 +79,10 @@ class SpecialViewLayersPage extends SpecialPage {
 	private function showRestore( string $owner, int $revisionId, string $surfaceId ): void {
 		$out = $this->getOutput();
 		$restore = $this->pilot->newSurfaceRestore();
-		$offer = $restore->prepare( $owner, $revisionId, $surfaceId, $this->getAuthority() );
+		$request = $this->getRequest();
+		$undoFirst = $request->getVal( 'undoFirst' ) === '1';
+		$offer = $restore->prepare( $owner, $revisionId, $surfaceId, $this->getAuthority(), $undoFirst );
 		if ( !$offer ) {
-			$request = $this->getRequest();
 			if ( $request->wasPosted() ) {
 				// A form opened against an older current revision: say so, as the submit callback would have.
 				$title = Title::newFromText( $owner );
@@ -91,28 +92,39 @@ class SpecialViewLayersPage extends SpecialPage {
 				$out->addHTML( Html::errorBox( $stale ?
 					$this->msg( 'layers-page-restore-conflict', $title->getPrefixedText() )->parse() :
 					$this->msg( 'layers-page-restore-unavailable' )->parse() ) );
+			} elseif ( $undoFirst ) {
+				$out->addWikiMsg( 'layers-page-undo-first-unavailable' );
 			}
 			return;
 		}
 		$ownerTitle = $offer['owner'];
+		$action = [ 'owner' => $owner, 'revid' => $revisionId, 'surface' => $surfaceId ];
+		if ( $undoFirst ) {
+			$action['undoFirst'] = 1;
+		}
+		$intro = $undoFirst ? $this->msg( 'layers-page-undo-first-intro' )->plaintextParams( $offer['label'] ) :
+			$this->msg( 'layers-page-restore-intro' )->plaintextParams( $offer['label'] )
+				->params( $ownerTitle->getPrefixedText() );
 		$form = HTMLForm::factory( 'codex', [
 			'base' => [ 'type' => 'hidden', 'default' => (string)$offer['baseRevisionId'] ]
 		], $this->getContext() );
 		$form->setMethod( 'post' )
-			->setAction( $this->getPageTitle()->getLocalURL( [ 'owner' => $owner, 'revid' => $revisionId,
-				'surface' => $surfaceId ] ) )
-			->setPreHtml( $this->msg( 'layers-page-restore-intro' )->plaintextParams( $offer['label'] )
-				->params( $ownerTitle->getPrefixedText() )->parseAsBlock() )
-			->setSubmitTextMsg( 'layers-page-restore-submit' )
-			->setSubmitCallback( function ( array $data ) use ( $restore, $offer, $owner, $revisionId, $surfaceId ) {
+			->setAction( $this->getPageTitle()->getLocalURL( $action ) )
+			->setPreHtml( $intro->parseAsBlock() )
+			->setSubmitTextMsg( $undoFirst ? 'layers-page-undo-first-submit' : 'layers-page-restore-submit' )
+			->setSubmitCallback( function ( array $data ) use (
+				$restore, $offer, $owner, $revisionId, $surfaceId, $undoFirst
+			) {
 				if ( $this->getUser()->pingLimiter( 'editlayers-save' ) ) {
 					return Status::newFatal( 'actionthrottledtext' );
 				}
 				try {
 					// No automatic retry: a stale form fails the base-revision check.
+					$summaryKey = $undoFirst ? 'layers-page-undo-first-summary' : 'layers-page-restore-summary';
+					$summary = $this->msg( $summaryKey )
+						->plaintextParams( $offer['label'] )->numParams( $revisionId )->inContentLanguage()->text();
 					$restore->restore( $owner, $revisionId, $surfaceId, (int)$data['base'], $this->getAuthority(),
-						$this->msg( 'layers-page-restore-summary' )->plaintextParams( $offer['label'] )
-							->numParams( $revisionId )->inContentLanguage()->text() );
+						$summary, $undoFirst );
 				} catch ( PublicationException $e ) {
 					return Status::newFatal(
 						self::RESTORE_ERRORS[$e->getMessage()] ?? 'layers-page-restore-unavailable',

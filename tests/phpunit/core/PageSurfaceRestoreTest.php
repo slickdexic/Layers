@@ -144,4 +144,27 @@ class PageSurfaceRestoreTest extends MediaWikiIntegrationTestCase {
 		$current = $this->visit( $editor, $title, $first, true, [ 'wpbase' => (string)$latest ] )->getOutput();
 		$this->assertStringContainsString( '(layers-page-restore-unavailable)', $current->getHTML() );
 	}
+
+	public function testFirstSaveFormPreservesItsIntentAndRefusesChangedSetsAndStaleSubmissions(): void {
+		[ $title, $first, $second, $editor ] = $this->owner();
+		$undo = [ 'undoFirst' => '1' ];
+		$unavailable = $this->visit( $editor, $title, $first, false, $undo )->getOutput()->getHTML();
+		$this->assertStringContainsString( '(layers-page-undo-first-unavailable)', $unavailable );
+		$this->assertStringNotContainsString( '(layers-page-undo-first-submit)', $unavailable );
+		// Return only the selected set to its initial content. The other set retains its later edit.
+		$this->visit( $editor, $title, $first, true, [ 'wpbase' => (string)$second ] );
+		$current = $title->getLatestRevID( IDBAccessObject::READ_LATEST );
+		$html = $this->visit( $editor, $title, $first, false, $undo )->getOutput()->getHTML();
+		$this->assertStringContainsString( 'undoFirst=1', $html );
+		$this->assertStringContainsString( '(layers-page-undo-first-submit)', $html );
+		$stale = $this->visit( $editor, $title, $first, true, $undo + [ 'wpbase' => (string)$second ] );
+		$this->assertStringContainsString( 'layers-page-restore-conflict', $stale->getOutput()->getHTML() );
+		$this->assertSame( $current, $title->getLatestRevID( IDBAccessObject::READ_LATEST ) );
+		$done = $this->visit( $editor, $title, $first, true, $undo + [ 'wpbase' => (string)$current ] );
+		$this->assertSame( $title->getFullURL(), $done->getOutput()->getRedirect() );
+		$latest = $title->getLatestRevID( IDBAccessObject::READ_LATEST );
+		$this->assertSame( [ 'Text two', [ 'notes' => 'Notes two' ] ], $this->surfaces( $latest ) );
+		$this->assertSame( $current, $this->getServiceContainer()->getRevisionLookup()
+			->getRevisionById( $latest )->getParentId() );
+	}
 }

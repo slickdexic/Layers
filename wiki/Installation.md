@@ -2,9 +2,9 @@
 
 **Layers is a MediaWiki extension, not a Docker-based application. Docker is only used for our development/test environment. Layers features must not require or provide Docker workers, host supervisors, PowerShell or .NET backends.**
 
-The form-template testing release is **v1.81-r2**, manifest **1.8.2-rc.1**.
-To test it on a wiki running v1.8 or v1.81, fetch the tags, check out `v1.81-r2`,
-and purge the SOP page to refresh its rendered media.
+The first-save Undo release is **v1.83**, manifest **1.8.3**.
+To test it on a wiki running v1.81-r2, fetch the tags and check out `v1.83`.
+Open the owning page’s history and select **undo layer set** on its first Save.
 
 For the stable release, obtain the archive and `SHA256SUMS`
 from [the v1.8 release](https://github.com/slickdexic/Layers/releases/tag/v1.8).

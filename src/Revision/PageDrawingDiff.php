@@ -48,6 +48,53 @@ final class PageDrawingDiff {
 	}
 
 	/**
+	 * One history tool per changed set. A newly annotated PDF page can have an
+	 * earlier whole-set version even though its own surface did not exist yet.
+	 * @param Title $owner
+	 * @param RevisionRecord|null $old
+	 * @param RevisionRecord $new
+	 * @param Authority $authority
+	 * @return array[] Viewer revision, surface, label and first-save indicator
+	 */
+	public function undoTargets( Title $owner, ?RevisionRecord $old, RevisionRecord $new,
+		Authority $authority
+	): array {
+		if ( (int)$new->getParentId() !== ( $old ? $old->getId() : 0 ) ) {
+			return [];
+		}
+		$before = $old ? $this->surfaces( $owner, $old, $authority ) : [];
+		$after = $this->surfaces( $owner, $new, $authority );
+		$prior = self::undoGroups( $before );
+		$current = self::undoGroups( $after );
+		$targets = [];
+		foreach ( $current + $prior as $key => $members ) {
+			$previous = $prior[$key] ?? [];
+			$present = $current[$key] ?? [];
+			if ( JsonSnapshotCodec::encode( (object)$previous ) === JsonSnapshotCodec::encode( (object)$present ) ) {
+				continue;
+			}
+			if ( !$previous && array_intersect_key( $members, $before ) ) {
+				// A renamed PDF is covered by its former group. Its retained IDs are not newly created.
+				continue;
+			}
+			$anchor = reset( $previous ) ?: reset( $members );
+			$targets[] = [ 'id' => $anchor->id, 'label' => reset( $members )->label,
+				'revid' => $previous ? $old->getId() : $new->getId(), 'first' => !$previous ];
+		}
+		return $targets;
+	}
+
+	/** @param \stdClass[] $surfaces @return array[] Members keyed by set and surface ID */
+	private static function undoGroups( array $surfaces ): array {
+		$groups = [];
+		foreach ( $surfaces as $surface ) {
+			$key = $surface->kind === 'pdf' ? 'pdf:' . LayerSetIdentity::key( $surface ) : 'id:' . $surface->id;
+			$groups[$key][$surface->id] = $surface;
+		}
+		return $groups;
+	}
+
+	/**
 	 * Return changed surfaces that exist in the new revision, after checking both revisions.
 	 * @param Title $owner
 	 * @param RevisionRecord|null $old
@@ -88,6 +135,11 @@ final class PageDrawingDiff {
 	 */
 	private function surfaces( Title $owner, RevisionRecord $revision, Authority $authority ): array {
 		if ( !$revision->hasSlot( PageRevisionWriter::SLOT ) ) {
+			if ( $revision->getPageId() !== $owner->getArticleID() ||
+				!RevisionRecord::userCanBitfield( $revision->getVisibility(), RevisionRecord::DELETED_TEXT,
+					$authority, $revision->getPage() ) ) {
+				throw new \DomainException( 'layers-revision-unavailable' );
+			}
 			return [];
 		}
 		$surfaces = [];

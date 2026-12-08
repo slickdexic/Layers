@@ -2040,6 +2040,23 @@ class PageOwnedPilot {
 	}
 
 	/**
+	 * @param \MediaWiki\Title\Title $owner
+	 * @param RevisionRecord|null $old
+	 * @param RevisionRecord $new
+	 * @param Authority $authority
+	 * @return array[] Undo destinations for this history row
+	 */
+	public function getHistoryUndoTargets( \MediaWiki\Title\Title $owner, ?RevisionRecord $old, RevisionRecord $new,
+		Authority $authority
+	): array {
+		if ( !$this->scope->includes( $owner ) ) {
+			return [];
+		}
+		return ( new PageDrawingDiff( new PageHistoryAccess( $this->services->getRevisionLookup() ) ) )
+			->undoTargets( $owner, $old, $new, $authority );
+	}
+
+	/**
 	 * Drawings that differ between two revisions of an owner page, for its diff view.
 	 * @param \MediaWiki\Title\Title $owner
 	 * @param RevisionRecord $old

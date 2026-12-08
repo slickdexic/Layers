@@ -25,33 +25,45 @@ class PageOwnedHistoryHooks implements PageHistoryLineEndingHook, HistoryToolsHo
 	}
 
 	/**
-	 * Core's undo link restores the page text only, so on an edit that changed drawings it would do nothing or
-	 * half of the job. It is replaced by one link per changed drawing that opens that drawing's earlier version,
-	 * where an editor can make it current again.
+	 * Core's undo link restores page text only. A layer edit gets one link per changed set,
+	 * targeting its prior version or the confirmation for undoing its first save.
 	 * @inheritDoc
 	 */
 	public function onHistoryTools( $revRecord, &$links, $prevRevRecord, $userIdentity ) {
-		if ( !$prevRevRecord || !self::changedDrawings( $revRecord, $prevRevRecord ) ) {
+		if ( !$prevRevRecord && !$revRecord->hasSlot( PageRevisionWriter::SLOT ) ) {
+			return true;
+		}
+		if ( !$prevRevRecord && $revRecord->getParentId() ) {
+			$prevRevRecord = \MediaWiki\MediaWikiServices::getInstance()->getRevisionLookup()
+				->getRevisionById( $revRecord->getParentId() );
+			if ( !$prevRevRecord ) {
+				return true;
+			}
+		}
+		if ( !self::changedDrawings( $revRecord, $prevRevRecord ) ) {
 			return true;
 		}
 		unset( $links['mw-undo'] );
 		try {
 			$authority = RequestContext::getMain()->getAuthority();
 			$owner = Title::newFromLinkTarget( $revRecord->getPageAsLinkTarget() );
-			if ( !$authority->probablyCan( 'edit', $owner ) || !$authority->isAllowed( 'editlayers' ) ) {
+			if ( !$authority->getUser()->isRegistered() || !$authority->probablyCan( 'edit', $owner ) ||
+				!$authority->isAllowed( 'editlayers' ) ) {
 				return true;
 			}
 			$context = RequestContext::getMain();
-			foreach ( $this->pilot->getDrawingChanges( $owner, $prevRevRecord, $revRecord, $authority ) as $change ) {
-				if ( !$change['old'] ) {
-					continue;
+			$targets = $this->pilot->getHistoryUndoTargets( $owner, $prevRevRecord, $revRecord, $authority );
+			foreach ( $targets as $change ) {
+				$query = [ 'owner' => $owner->getPrefixedDBkey(), 'revid' => $change['revid'],
+					'surface' => $change['id'] ];
+				if ( $change['first'] ) {
+					$query['undoFirst'] = 1;
 				}
 				$links['layers-undo-' . $change['id']] = $this->links->makeKnownLink(
 					SpecialPage::getTitleFor( 'ViewLayersPage' ),
 					$context->msg( 'layers-page-history-undo', $change['label'] )->text(),
 					[ 'class' => 'layers-history-undo-link' ],
-					[ 'owner' => $owner->getPrefixedDBkey(), 'revid' => $prevRevRecord->getId(),
-						'surface' => $change['id'] ] );
+					$query );
 			}
 		} catch ( \DomainException $e ) {
 			// Hidden drawings offer nothing to undo.
@@ -63,12 +75,12 @@ class PageOwnedHistoryHooks implements PageHistoryLineEndingHook, HistoryToolsHo
 
 	/**
 	 * @param \MediaWiki\Revision\RevisionRecord $new
-	 * @param \MediaWiki\Revision\RevisionRecord $old
+	 * @param \MediaWiki\Revision\RevisionRecord|null $old
 	 * @return bool Whether the two revisions hold different drawings documents
 	 */
 	private static function changedDrawings( $new, $old ): bool {
 		$has = $new->hasSlot( PageRevisionWriter::SLOT );
-		$had = $old->hasSlot( PageRevisionWriter::SLOT );
+		$had = $old && $old->hasSlot( PageRevisionWriter::SLOT );
 		if ( !$has && !$had ) {
 			return false;
 		}

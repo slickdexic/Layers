@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.8.3] - 2026-12-08
+
+- Page history now offers **undo layer set** on the first Save of an image, PDF or slide layer set. Confirm **Undo first save** to remove that set in a new page revision. The original revision, page text and other layer sets remain available.
+- A PDF history edit gets one Undo link per changed layer set, including the first Save on an additional PDF page. **Restore this version** restores the preceding whole PDF set.
+
 ## [1.8.2-rc.1] - 2026-12-03
 
 - The v1.81-r2 testing build supports first Save on template-rendered images, PDFs and slides. Named embeds use the layer set on the displaying page. PDF editing starts on the embedded page.

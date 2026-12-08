@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Layers\Revision;
 
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Revision\RevisionLookup;
+use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Title\Title;
 use MediaWiki\Title\TitleFactory;
 use Wikimedia\Rdbms\IDBAccessObject;
@@ -38,17 +39,20 @@ final class PageSurfaceRestore {
 	 * @param int $revisionId Earlier revision being viewed
 	 * @param string $surfaceId
 	 * @param Authority $authority
+	 * @param bool $undoFirst Undo creation of the selected set
 	 * @return array|null owner Title, drawing label and the current revision it would replace; null when
 	 *  restoring is not allowed or would change nothing
 	 */
-	public function prepare( string $ownerText, int $revisionId, string $surfaceId, Authority $authority ): ?array {
+	public function prepare( string $ownerText, int $revisionId, string $surfaceId, Authority $authority,
+		bool $undoFirst = false
+	): ?array {
 		try {
 			$owner = $this->owner( $ownerText );
 			$current = $this->revisions->getRevisionByTitle( $owner, 0, IDBAccessObject::READ_LATEST );
 			if ( !$current ) {
 				return null;
 			}
-			$plan = $this->plan( $owner, $revisionId, $surfaceId, $current->getId(), $authority );
+			$plan = $this->plan( $owner, $revisionId, $surfaceId, $current->getId(), $authority, $undoFirst );
 			return [ 'owner' => $owner, 'label' => $plan['label'], 'baseRevisionId' => $current->getId() ];
 		} catch ( \DomainException | \JsonException $e ) {
 			return null;
@@ -63,15 +67,16 @@ final class PageSurfaceRestore {
 	 * @param int $baseRevisionId Current revision the editor saw
 	 * @param Authority $authority
 	 * @param string $summary
+	 * @param bool $undoFirst Undo creation of the selected set
 	 * @return int New revision ID
 	 * @throws PublicationException
 	 */
 	public function restore( string $ownerText, int $revisionId, string $surfaceId, int $baseRevisionId,
-		Authority $authority, string $summary
+		Authority $authority, string $summary, bool $undoFirst = false
 	): int {
 		try {
 			$owner = $this->owner( $ownerText );
-			$plan = $this->plan( $owner, $revisionId, $surfaceId, $baseRevisionId, $authority );
+			$plan = $this->plan( $owner, $revisionId, $surfaceId, $baseRevisionId, $authority, $undoFirst );
 		} catch ( \DomainException | \JsonException $e ) {
 			throw new PublicationException( $e->getMessage() === 'layers-edit-conflict' ?
 				'layers-edit-conflict' : 'layers-restore-unavailable' );
@@ -100,12 +105,13 @@ final class PageSurfaceRestore {
 	 * @param string $surfaceId
 	 * @param int $baseRevisionId
 	 * @param Authority $authority
+	 * @param bool $undoFirst
 	 * @return array json, label and pageId of the restored document
 	 */
 	private function plan( Title $owner, int $revisionId, string $surfaceId, int $baseRevisionId,
-		Authority $authority
+		Authority $authority, bool $undoFirst
 	): array {
-		if ( $revisionId < 1 || $revisionId === $baseRevisionId || $surfaceId === '' ||
+		if ( $revisionId < 1 || ( !$undoFirst && $revisionId === $baseRevisionId ) || $surfaceId === '' ||
 			$authority->getUser()->getId() <= 0
 		) {
 			throw new \DomainException( 'layers-restore-unavailable' );
@@ -124,6 +130,12 @@ final class PageSurfaceRestore {
 			}
 		}
 		$document = self::decode( $access->read( $owner, $baseRevisionId, $authority )->getText() );
+		if ( $undoFirst && $restored ) {
+			$document->surfaces = $this->undoFirstSave( $owner, $revisionId, $authority, $access, $restored,
+				$historical->surfaces, $document->surfaces );
+			return [ 'json' => JsonSnapshotCodec::encode( $document ),
+				'label' => $restored->label, 'pageId' => $current->getPageId() ];
+		}
 		if ( $restored && $restored->kind === 'pdf' ) {
 			$document->surfaces = self::restorePdf( $document->surfaces, $historical->surfaces, $restored );
 			return [ 'json' => JsonSnapshotCodec::encode( $document ),
@@ -140,6 +152,59 @@ final class PageSurfaceRestore {
 			}
 		}
 		throw new \DomainException( 'layers-restore-unavailable' );
+	}
+
+	/**
+	 * Check the actual parent even on a direct request. Only the original,
+	 * still-identical set may be removed from the current owner snapshot.
+	 * @param Title $owner
+	 * @param int $revisionId
+	 * @param Authority $authority
+	 * @param PageHistoryAccess $access
+	 * @param \stdClass $selected
+	 * @param \stdClass[] $historical
+	 * @param \stdClass[] $current
+	 * @return \stdClass[]
+	 */
+	private function undoFirstSave( Title $owner, int $revisionId, Authority $authority, PageHistoryAccess $access,
+		\stdClass $selected, array $historical, array $current
+	): array {
+		$key = LayerSetIdentity::key( $selected );
+		$group = static function ( array $surfaces ) use ( $selected, $key ): array {
+			if ( $selected->kind === 'pdf' ) {
+				return self::pdfSet( $surfaces, $key );
+			}
+			$matches = array_filter( $surfaces, static fn ( $s ) => LayerSetIdentity::key( $s ) === $key );
+			if ( count( $matches ) > 1 ) {
+				throw new \DomainException( 'layers-restore-unavailable' );
+			}
+			return array_column( $matches, null, 'id' );
+		};
+		$saved = $group( $historical );
+		if ( JsonSnapshotCodec::encode( (object)$saved ) !== JsonSnapshotCodec::encode( (object)$group( $current ) ) ) {
+			throw new \DomainException( 'layers-restore-unavailable' );
+		}
+		$revision = $this->revisions->getRevisionById( $revisionId, IDBAccessObject::READ_LATEST );
+		if ( !$revision || $revision->getParentId() === null ) {
+			throw new \DomainException( 'layers-restore-unavailable' );
+		}
+		if ( $revision->getParentId() ) {
+			$parent = $this->revisions->getRevisionById( $revision->getParentId(), IDBAccessObject::READ_LATEST );
+			if ( !$parent || $parent->getPageId() !== $revision->getPageId() ||
+				!RevisionRecord::userCanBitfield( $parent->getVisibility(), RevisionRecord::DELETED_TEXT,
+					$authority, $parent->getPage() ) ) {
+				throw new \DomainException( 'layers-restore-unavailable' );
+			}
+			if ( $parent->hasSlot( PageRevisionWriter::SLOT ) ) {
+				$before = self::decode( $access->read( $owner, $parent->getId(), $authority )->getText() );
+				foreach ( $before->surfaces as $surface ) {
+					if ( isset( $saved[$surface->id] ) || LayerSetIdentity::key( $surface ) === $key ) {
+						throw new \DomainException( 'layers-restore-unavailable' );
+					}
+				}
+			}
+		}
+		return array_values( array_filter( $current, static fn ( $surface ) => !isset( $saved[$surface->id] ) ) );
 	}
 
 	/**

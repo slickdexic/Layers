@@ -57,8 +57,8 @@ class HistoryUndoToolsTest extends \MediaWiki\Tests\Api\ApiTestCase {
 	private function tools( int $newId, int $oldId, array $tools ): array {
 		$lookup = $this->getServiceContainer()->getRevisionLookup();
 		$hooks = new PageOwnedHistoryHooks( $this->pilot, $this->getServiceContainer()->getLinkRenderer() );
-		$hooks->onHistoryTools( $lookup->getRevisionById( $newId ), $tools, $lookup->getRevisionById( $oldId ),
-			$this->actor );
+		$parent = $oldId ? $lookup->getRevisionById( $oldId ) : null;
+		$hooks->onHistoryTools( $lookup->getRevisionById( $newId ), $tools, $parent, $this->actor );
 		return $tools;
 	}
 
@@ -89,7 +89,7 @@ class HistoryUndoToolsTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->assertSame( [ 'mw-undo' ], array_keys( $kept ) );
 	}
 
-	public function testAddedDrawingsOfferNoLinkAndReadersWithoutEditRightsNoneEither(): void {
+	public function testFirstSlideSaveOffersEditorsUndoAndPreservesLaterUnrelatedEdits(): void {
 		$title = Title::newFromText( 'History undo added' );
 		$first = $this->publish( $title, 0, static function ( array &$s ) {
 		}, 'Text' );
@@ -100,7 +100,24 @@ class HistoryUndoToolsTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			$s['surfaces'][] = $copy;
 		} );
 		$tools = $this->tools( $second, $first, [ 'mw-undo' => '<span>undo</span>' ] );
-		$this->assertSame( [], $tools, 'nothing of the added drawing existed before the edit' );
+		$this->assertSame( [ 'layers-undo-extra' ], array_keys( $tools ) );
+		$this->assertStringContainsString( 'undoFirst=1', $tools['layers-undo-extra'] );
+		$this->assertStringContainsString( 'revid=' . $second, $tools['layers-undo-extra'] );
+		$this->assertStringContainsString( 'undoFirst=1', $this->tools( $first, 0, [] )['layers-undo-presentation'] );
+
+		$restore = $this->pilot->newSurfaceRestore();
+		$owner = $title->getPrefixedText();
+		$this->assertNull( $restore->prepare( $owner, $second, 'presentation', $this->actor, true ),
+			'A direct request cannot remove an inherited set' );
+		$this->assertNotNull( $restore->prepare( $owner, $first, 'presentation', $this->actor, true ) );
+		$undone = $restore->restore( $owner, $first, 'presentation', $second, $this->actor, 'Undo', true );
+		$lookup = $this->getServiceContainer()->getRevisionLookup();
+		$snapshot = static fn ( $id ) => json_decode(
+			$lookup->getRevisionById( $id )->getContent( 'layers' )->getText() );
+		$this->assertEquals( [ $snapshot( $second )->surfaces[1] ], $snapshot( $undone )->surfaces );
+		$empty = $restore->restore( $owner, $second, 'extra', $undone, $this->actor, 'Undo', true );
+		$this->assertSame( [], $snapshot( $empty )->surfaces );
+		$this->assertSame( 'Text', $lookup->getRevisionById( $empty )->getContent( 'main' )->getText() );
 
 		RequestContext::getMain()->setUser( $this->getServiceContainer()->getUserFactory()->newAnonymous() );
 		$this->overrideUserPermissions( RequestContext::getMain()->getUser(), [ 'read' ] );
@@ -173,7 +190,16 @@ class HistoryUndoToolsTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$first = $this->publish( $title, 0, static function ( array &$s ) use ( $surfaces ) {
 			$s['surfaces'] = $surfaces;
 		}, 'PDFs' );
-		$second = $this->publish( $title, $first, static function ( array &$s ) use ( $surfaces ) {
+		$firstTools = $this->tools( $first, 0, [] );
+		$this->assertCount( 2, $firstTools, 'One first-save Undo per PDF, even with identical labels' );
+		$restore = $this->pilot->newSurfaceRestore();
+		$owner = $title->getPrefixedText();
+		$oneFile = $restore->restore( $owner, $first, 'pdf-two', $first, $this->actor, 'Undo PDF', true );
+		$current = $this->getServiceContainer()->getRevisionLookup()->getRevisionById( $oneFile );
+		$this->assertSame( [ 'other-file' ], array_column(
+			json_decode( $current->getContent( 'layers' )->getText() )->surfaces, 'id' ) );
+		$base = $restore->restore( $owner, $first, 'pdf-one', $oneFile, $this->actor, 'Restore PDF' );
+		$second = $this->publish( $title, $base, static function ( array &$s ) use ( $surfaces ) {
 			$s['surfaces'] = $surfaces;
 			foreach ( $s['surfaces'] as &$surface ) {
 				$surface['layers'][0]['x'] = 222;
@@ -182,6 +208,43 @@ class HistoryUndoToolsTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$changed = $this->pilot->getChangedHistorySurfaces( $title, $second, $this->actor );
 		$this->assertSame( [ 'pdf-one', 'other-file' ], array_column( $changed, 'id' ) );
 		$this->assertSame( [ 'ABC', 'ABC' ], array_column( $changed, 'label' ) );
+		$this->assertCount( 2, $this->tools( $second, $base, [] ) );
+		$this->assertNull( $restore->prepare( $owner, $first, 'pdf-one', $this->actor, true ),
+			'Later edits to a member block undoing creation of the whole PDF' );
+		$subset = $this->publish( $title, $second, static function ( array &$s ) use ( $surfaces ) {
+			$s['surfaces'] = [ $surfaces[0], $surfaces[2] ];
+		} );
+		$addedPage = $this->publish( $title, $subset, static function ( array &$s ) use ( $surfaces ) {
+			$s['surfaces'] = $surfaces;
+		} );
+		$tools = $this->tools( $addedPage, $subset, [] );
+		$this->assertCount( 1, $tools );
+		$this->assertStringContainsString( 'revid=' . $subset, $tools['layers-undo-pdf-one'] );
+		$this->assertStringNotContainsString( 'undoFirst', $tools['layers-undo-pdf-one'] );
+	}
+
+	public function testFirstImageSaveOnTextOnlyOwnerCanBeUndone(): void {
+		$title = $this->getNonexistingTestPage()->getTitle();
+		$this->editPage( $title, 'Existing embed', '', NS_MAIN, $this->actor );
+		$base = $title->getLatestRevID( \Wikimedia\Rdbms\IDBAccessObject::READ_LATEST );
+		$file = $this->upload( 'First-save-' . wfRandomString( 8 ) . '.png' );
+		$first = $this->publish( $title, $base, static function ( array &$s ) use ( $file ) {
+			$image = &$s['surfaces'][0];
+			$image['kind'] = 'image';
+			$image['source'] = [ 'repository' => 'local', 'fileTitle' => $file->getTitle()->getPrefixedDBkey(),
+				'timestamp' => $file->getTimestamp(), 'sha1' => $file->getSha1(), 'page' => 1 ];
+			$image['canvas']['width'] = $file->getWidth();
+			$image['canvas']['height'] = $file->getHeight();
+		} );
+		$tools = $this->tools( $first, $base, [] );
+		$this->assertStringContainsString( 'undoFirst=1', $tools['layers-undo-presentation'] );
+		$this->editPage( $title, 'Later text', '', NS_MAIN, $this->actor );
+		$current = $title->getLatestRevID( \Wikimedia\Rdbms\IDBAccessObject::READ_LATEST );
+		$id = $this->pilot->newSurfaceRestore()->restore( $title->getPrefixedText(), $first, 'presentation',
+			$current, $this->actor, 'Undo image creation', true );
+		$undone = $this->getServiceContainer()->getRevisionLookup()->getRevisionById( $id );
+		$this->assertSame( [], json_decode( $undone->getContent( 'layers' )->getText() )->surfaces );
+		$this->assertSame( 'Later text', $undone->getContent( 'main' )->getText() );
 	}
 
 	public function testHistoryViewLinksIncludeEachIndependentlyChangedAndRenamedSet(): void {
