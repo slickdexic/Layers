@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Layers\Hooks;
 
 use MediaWiki\Content\WikitextContent;
 use MediaWiki\Extension\Layers\LayersConstants;
+use MediaWiki\Extension\Layers\Revision\DrawingName;
 use MediaWiki\Extension\Layers\Revision\PageOwnedBinding;
 use MediaWiki\Extension\Layers\Validation\SlideNameValidator;
 use MediaWiki\Html\Html;
@@ -13,6 +14,7 @@ use MediaWiki\MediaWikiServices;
 use MediaWiki\Output\OutputPage;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
+use MediaWiki\Parser\ParserOutputFlags;
 use MediaWiki\Parser\PPFrame;
 use MediaWiki\Parser\PPNode;
 use MediaWiki\Parser\Sanitizer;
@@ -32,6 +34,7 @@ use Wikimedia\Rdbms\IDBAccessObject;
 final class DrawingFields {
 	/** mw.config key: a set whose keys are JSON [ drawing, name, value ] entries */
 	public const CONFIG_VAR = 'wgLayersDrawingFields';
+	private const FILE_SELECTOR = 'file=';
 	private const NAME = '/^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,63}$/D';
 	private const MAX_DRAWINGS = 50;
 	private const MAX_FIELDS = 100;
@@ -39,8 +42,8 @@ final class DrawingFields {
 
 	/**
 	 * @param Parser $parser
-	 * @param string $drawing Page-owned drawing ID (the last part of its layersbinding), File:name or Slide:name
-	 * @param string ...$args name=value pairs, already expanded
+	 * @param string $drawing A layer-set target, including file= for a page-owned image
+	 * @param string ...$args Expanded name=value pairs, starting with layerset= for a file= target
 	 * @return string|array Nothing, or an error shown in place
 	 */
 	public static function parserFunction( Parser $parser, string $drawing = '', string ...$args ) {
@@ -74,15 +77,31 @@ final class DrawingFields {
 	 * @return string|array Empty output or a parser error
 	 */
 	private static function writeFields( Parser $parser, string $drawing, array $args, ?array $allowed ) {
-		try {
-			$named = PageOwnedBinding::parseNamed( trim( $drawing ) );
-			$drawing = $named === null ? self::drawingKey( trim( $drawing ) ) :
-				BoundSlideHooks::named( $parser, $named, null, null )['surfaceId'];
-		} catch ( \DomainException | \InvalidArgumentException $e ) {
-			$drawing = null;
-		}
-		if ( $drawing === null ) {
-			return self::error( $parser, 'layers-fields-invalid-drawing' );
+		$drawing = trim( $drawing );
+		if ( str_starts_with( $drawing, self::FILE_SELECTOR ) ) {
+			$file = Title::newFromText( trim( substr( $drawing, strlen( self::FILE_SELECTOR ) ) ) );
+			$selector = explode( '=', array_shift( $args ) ?? '', 2 );
+			$name = trim( $selector[0] ) === 'layerset' ? DrawingName::normalize( $selector[1] ?? '' ) : null;
+			if ( !$file || $file->getNamespace() !== NS_FILE || $file->isExternal() || $file->hasFragment() ||
+				$name === null
+			) {
+				return self::error( $parser, 'layers-fields-invalid-image-target' );
+			}
+			$drawing = self::imageSurfaceId( $parser, 'File:' . $file->getDBkey(), $name );
+			if ( $drawing === null ) {
+				return '';
+			}
+		} else {
+			try {
+				$named = PageOwnedBinding::parseNamed( $drawing );
+				$drawing = $named === null ? self::drawingKey( $drawing ) :
+					BoundSlideHooks::named( $parser, $named, null, null )['surfaceId'];
+			} catch ( \DomainException | \InvalidArgumentException $e ) {
+				$drawing = null;
+			}
+			if ( $drawing === null ) {
+				return self::error( $parser, 'layers-fields-invalid-drawing' );
+			}
 		}
 		$output = $parser->getOutput();
 		// Each value is one [ drawing, name, value ] entry in an order-independent set; the viewer builds the map.
@@ -117,6 +136,26 @@ final class DrawingFields {
 			$output->appendJsConfigVar( self::CONFIG_VAR, $entry );
 		}
 		return '';
+	}
+
+	/** Use the same file and name selection as an embed, within the parsed owner's saved image sets. */
+	private static function imageSurfaceId( Parser $parser, string $fileTitle, string $name ): ?string {
+		$parser->getOutput()->setOutputFlag( ParserOutputFlags::VARY_REVISION );
+		$revision = $parser->getRevisionRecordObject();
+		if ( !$revision || !$revision->getPage()->isSamePageAs( $parser->getTitle() ) ||
+			$revision->isDeleted( RevisionRecord::DELETED_TEXT )
+		) {
+			return null;
+		}
+		try {
+			$surfaces = BoundSlideHooks::pageDrawings( $parser );
+		} catch ( \DomainException $e ) {
+			return null;
+		}
+		$selected = PageOwnedBinding::fileSetName( $surfaces, $fileTitle, $name );
+		$id = PageOwnedBinding::resolveNamed( [ 'pageId' => $revision->getPageId(), 'name' => $selected ],
+			$surfaces, 'file', $fileTitle );
+		return $id !== null && ( array_column( $surfaces, 'kind', 'id' )[$id] ?? null ) === 'image' ? $id : null;
 	}
 
 	/** ParserOutput from a current revision can later be served as historical. */
@@ -165,7 +204,21 @@ final class DrawingFields {
 			}
 			$parts = $call->getChildrenOfType( 'part' );
 			$pairs = [];
-			for ( $j = 0; $j < $parts->getLength(); $j++ ) {
+			$firstField = 0;
+			if ( str_starts_with( trim( $match[1] ), self::FILE_SELECTOR ) ) {
+				if ( $parts->getLength() === 0 ) {
+					continue;
+				}
+				$selector = $parts->item( 0 )->splitArg();
+				$name = self::literal( $frame, $selector['name'] );
+				$value = self::literal( $frame, $selector['value'] );
+				if ( $name === null || trim( $name ) !== 'layerset' || $value === null ) {
+					continue;
+				}
+				$pairs[] = 'layerset=' . $value;
+				$firstField = 1;
+			}
+			for ( $j = $firstField; $j < $parts->getLength(); $j++ ) {
 				$part = $parts->item( $j )->splitArg();
 				$name = self::literal( $frame, $part['name'] );
 				$value = self::literal( $frame, $part['value'] );

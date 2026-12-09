@@ -347,6 +347,26 @@ the editor, then give the value on the page:
 - The function shows nothing, or an error in its place when a parameter is
   malformed. At most 100 fields per drawing and 50 drawings per page.
 
+#### Page-owned image fields in a reusable template
+
+Use the image's local file title in `file=` and its layer-set name in the
+next argument, `layerset=`. Reuse the inputs from the image embed. For example,
+a step template can place its existing `SOPStep` value into a layer saved
+with the token `{{step}}`.
+
+```wikitext
+[[File:{{{StepImage}}}|layerset={{{layerset|CCSOPImg1}}}]]
+{{#layers_fields:file=File:{{{StepImage}}}
+ |layerset={{{layerset|CCSOPImg1}}}
+ |step={{{SOPStep|}}}
+}}
+```
+
+Two files can use the same set name and receive different values. A valid
+selector with no saved match adds no fields, including before the first layer
+Save. Repeated references to the same saved image and set share its fields.
+Historical articles apply the same revision-bound rules described above.
+
 ---
 
 ## How It Works

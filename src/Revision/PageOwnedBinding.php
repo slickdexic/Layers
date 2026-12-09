@@ -46,6 +46,28 @@ final class PageOwnedBinding {
 		return [ 'pageId' => (int)$matches[1], 'name' => $name ];
 	}
 
+	/** Select an exact file set name, or its sole numbered variant. PDF members count as one name. */
+	public static function fileSetName( array $surfaces, string $fileTitle, string $name ): string {
+		$key = DrawingName::key( $name );
+		$labels = [];
+		$numbered = [];
+		foreach ( $surfaces as $surface ) {
+			if ( $surface['kind'] === 'slide' || ( $surface['source']['fileTitle'] ?? null ) !== $fileTitle ) {
+				continue;
+			}
+			$label = (string)$surface['label'];
+			$labelKey = DrawingName::key( $label );
+			$labels[$labelKey] ??= $label;
+			if ( $labelKey === $key ) {
+				return $labels[$labelKey];
+			}
+			if ( preg_match( '/\A(.+) [0-9]+\z/', $label, $match ) && DrawingName::key( $match[1] ) === $key ) {
+				$numbered[$labelKey] = $labels[$labelKey];
+			}
+		}
+		return count( $numbered ) === 1 ? reset( $numbered ) : $name;
+	}
+
 	/**
 	 * Select within one already-authorized owner's snapshot. This helper does not authorize the owner.
 	 * Equal labels on different files or kinds are independent layer sets, not ambiguous matches.
