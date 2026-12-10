@@ -1,0 +1,153 @@
+/* eslint-env node */
+/* global AggregateError */
+'use strict';
+
+const { isDeepStrictEqual } = require( 'node:util' );
+
+async function verifyBenchmarkFixture( api, owner, expected ) {
+	const result = await api( {
+		action: 'query',
+		prop: 'revisions',
+		titles: owner,
+		rvprop: 'ids|timestamp|user|content',
+		rvslots: 'main|layers'
+	} );
+	const page = result.query?.pages?.[ 0 ];
+	const revision = page?.revisions?.[ 0 ];
+	if ( !Number.isInteger( page?.pageid ) || page.pageid < 1 ||
+		!Number.isInteger( revision?.revid ) || revision.revid < 1 ||
+		( expected.pageId !== undefined && page.pageid !== expected.pageId ) ||
+		( expected.revisionId !== undefined && revision.revid !== expected.revisionId ) ) {
+		throw new Error( 'Benchmark fixture page or revision could not be verified' );
+	}
+	const mainText = revision.slots?.main?.content;
+	const layersText = revision.slots?.layers?.content;
+	let snapshot;
+	if ( typeof layersText === 'string' ) {
+		try {
+			snapshot = JSON.parse( layersText );
+		} catch ( error ) {
+			throw new Error( 'Benchmark fixture has an unreadable Layers slot', { cause: error } );
+		}
+	}
+	if ( mainText !== expected.mainText || !isDeepStrictEqual( snapshot, expected.snapshot ) ) {
+		throw new Error( 'Benchmark fixture differs from the expected main text or complete Layers snapshot' );
+	}
+	return { pageId: page.pageid, revisionId: revision.revid, mainText, snapshot,
+		timestamp: revision.timestamp, user: revision.user };
+}
+
+async function restoreBenchmarkFixture( api, owner, original, expectedBase, token ) {
+	if ( !Number.isInteger( expectedBase ) || expectedBase < 1 ) {
+		throw new Error( 'Benchmark cleanup requires the exact expected base revision' );
+	}
+	const result = await api( {
+		action: 'layerspublish',
+		owner,
+		pageid: String( original.pageId ),
+		baserevid: String( expectedBase ),
+		data: JSON.stringify( original.snapshot ),
+		maintext: original.mainText,
+		summary: 'Benchmark cleanup: restore verified fixture snapshot',
+		token
+	}, true );
+	const published = result.layerspublish;
+	if ( published?.result !== 'Success' || !Number.isInteger( published.revid ) || published.revid < 1 ) {
+		throw new Error( `Benchmark cleanup refused for expected base ${ expectedBase } (${ result.error?.code || 'invalid publish response' })` );
+	}
+	return verifyBenchmarkFixture( api, owner, { ...original, revisionId: published.revid } );
+}
+
+async function saveBenchmarkEditor( page, api, apiUrl, seed, clickSave ) {
+	const endpoint = new URL( apiUrl );
+	const matchesEndpoint = ( url ) => url.origin === endpoint.origin && url.pathname === endpoint.pathname;
+	const isPublish = ( request ) => request.method() === 'POST' &&
+		matchesEndpoint( new URL( request.url() ) ) &&
+		( new URLSearchParams( request.postData() ).getAll( 'action' ).includes( 'layerspublish' ) ||
+			new URL( request.url() ).searchParams.getAll( 'action' ).includes( 'layerspublish' ) );
+	const expectedFields = {
+		action: 'layerspublish',
+		owner: seed.owner.replace( / /g, '_' ),
+		pageid: String( seed.pageId ),
+		baserevid: String( seed.revisionId )
+	};
+	let attempted = false;
+	let refused = false;
+	const guard = ( route, request ) => {
+		if ( !isPublish( request ) ) {
+			return route.fallback();
+		}
+		const body = new URLSearchParams( request.postData() );
+		const query = new URL( request.url() ).searchParams;
+		const fieldsMatch = Object.entries( expectedFields ).every( ( [ key, expected ] ) => {
+			const [ value, duplicate ] = body.getAll( key );
+			return duplicate === undefined && !query.has( key ) &&
+				( key === 'owner' ? value?.replace( / /g, '_' ) : value ) === expected;
+		} );
+		if ( attempted || !fieldsMatch ) {
+			attempted = true;
+			refused = true;
+			return route.abort();
+		}
+		attempted = true;
+		return route.continue();
+	};
+	await page.route( matchesEndpoint, guard );
+	try {
+		const startedAt = performance.now();
+		const [ request ] = await Promise.all( [
+			page.waitForRequest( isPublish, { timeout: 60000 } ),
+			clickSave()
+		] );
+		const response = await request.response();
+		if ( refused || !response ) {
+			throw new Error( 'Benchmark editor Save was blocked or had no response for the seeded owner and base' );
+		}
+		const result = await response.json();
+		const durationMs = Number( ( performance.now() - startedAt ).toFixed( 2 ) );
+		const published = result.layerspublish;
+		if ( published?.result !== 'Success' || !Number.isInteger( published.revid ) ||
+			published.revid <= seed.revisionId ) {
+			throw new Error( `Benchmark editor Save failed (${ result.error?.code || 'invalid publish response' })` );
+		}
+		const read = await api( { action: 'query', prop: 'revisions', revids: published.revid, rvprop: 'ids' } );
+		const owner = read.query?.pages?.[ 0 ];
+		const revision = owner?.revisions?.[ 0 ];
+		if ( owner?.pageid !== seed.pageId || revision?.revid !== published.revid ||
+			revision.parentid !== seed.revisionId ) {
+			throw new Error( 'Benchmark editor Save revision does not descend directly from the seeded owner revision' );
+		}
+		await page.unroute( matchesEndpoint, guard );
+		return { pageId: owner.pageid, revisionId: revision.revid, parentId: revision.parentid, durationMs };
+	} catch ( error ) {
+		// Block a late submission if the click or response failed. Direct API cleanup is independent of page routing.
+		attempted = true;
+		throw error;
+	}
+}
+
+async function runBenchmarkWithCleanup( run, cleanup ) {
+	let runError;
+	try {
+		return await run();
+	} catch ( error ) {
+		runError = error;
+		throw error;
+	} finally {
+		try {
+			await cleanup( runError !== undefined );
+		} catch ( cleanupError ) {
+			if ( runError ) {
+				// Report both failures to the runner, preserving the original error object.
+				// eslint-disable-next-line no-unsafe-finally
+				throw new AggregateError( [ runError, cleanupError ],
+					`Benchmark failed: ${ runError.message }. Fallback cleanup failed: ${ cleanupError.message }` );
+			}
+			// A completed measurement with unverified cleanup must still fail.
+			// eslint-disable-next-line no-unsafe-finally
+			throw cleanupError;
+		}
+	}
+}
+
+module.exports = { verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup };

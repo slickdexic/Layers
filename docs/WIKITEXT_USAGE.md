@@ -10,7 +10,7 @@ override the page-owned selection and history rules in the maintained guide.
 The Layers extension supports controlling which layers are displayed using the `layerset=` parameter in standard MediaWiki file syntax:
 
 ```text
-[[File:Example.jpg|500px|layerset=on|Your caption]]
+[[File:ImageTest02.jpg|500px|layerset=on|Your caption]]
 ```
 
 > **Note:** `layers=` is also supported for backwards compatibility. Both parameters work identically; `layerset=` is preferred as it's more descriptive.
@@ -332,9 +332,12 @@ the editor, then give the value on the page:
   digits, spaces, dots, `-` and `_`; values are cut at 1,000 characters.
   Several calls may give values for the same drawing; if one name gets two
   different values, its token stays as typed.
-- Values are ordinary page output, so they update whenever the page is
-  rendered again (an edit, a purge or parser cache expiry), exactly like a
-  `#cargo_query` shown in the page text.
+- On the current article, values update when MediaWiki renders the page again.
+  On an ordinary historical article, a layer shows a value only when that
+  readable revision establishes it. A saved literal such as `station=Slide bench A`
+  can still fill the layer. A live Cargo query or transcluded value without
+  revision-bound evidence leaves its saved token visible, for example `Pressure {{pressure}}`.
+  The historical full-size view, Print and Download use the same field values.
 - They are shown where the page shows the drawing, including its full-size
   view, print and download. The editor, the history viewer, diffs, search,
   server-rendered thumbnails and PDF exports, and `{{#layers_cargo_store:}}`
@@ -343,6 +346,26 @@ the editor, then give the value on the page:
   formatted run is filled on its own.
 - The function shows nothing, or an error in its place when a parameter is
   malformed. At most 100 fields per drawing and 50 drawings per page.
+
+#### Page-owned image fields in a reusable template
+
+Use the image's local file title in `file=` and its layer-set name in the
+next argument, `layerset=`. Reuse the inputs from the image embed. For example,
+a step template can place its existing `SOPStep` value into a layer saved
+with the token `{{step}}`.
+
+```wikitext
+[[File:{{{StepImage}}}|layerset={{{layerset|CCSOPImg1}}}]]
+{{#layers_fields:file=File:{{{StepImage}}}
+ |layerset={{{layerset|CCSOPImg1}}}
+ |step={{{SOPStep|}}}
+}}
+```
+
+Two files can use the same set name and receive different values. A valid
+selector with no saved match adds no fields, including before the first layer
+Save. Repeated references to the same saved image and set share its fields.
+Historical articles apply the same revision-bound rules described above.
 
 ---
 

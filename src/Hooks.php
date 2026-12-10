@@ -12,6 +12,7 @@ declare( strict_types=1 );
 namespace MediaWiki\Extension\Layers;
 
 use Exception;
+use MediaWiki\Extension\Layers\Hooks\DrawingFields;
 use MediaWiki\Extension\Layers\Hooks\WikitextHooks;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Extension\Layers\Revision\PagePublicationService;
@@ -178,6 +179,9 @@ class Hooks {
 	 */
 	public static function onMakeGlobalVariablesScript( &$vars, $out ) {
 		try {
+			if ( isset( $vars['wgCurRevisionId'] ) ) {
+				DrawingFields::filterHistoricalOutput( $out, (int)$vars['wgCurRevisionId'] );
+			}
 			$title = $out->getTitle();
 			$isFilePage = $title && $title->inNamespace( NS_FILE );
 			// Detect layers need from: File page, parser flag, or parser cache modules.

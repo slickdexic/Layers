@@ -22,6 +22,50 @@ class DrawingFieldsTest extends MediaWikiIntegrationTestCase {
 			Title::makeTitle( NS_MAIN, 'DrawingFieldsProbe' ), ParserOptions::newFromAnon() );
 	}
 
+	public function testHistoricalFieldsUseTheOwningRevision(): void {
+		$title = Title::makeTitle( NS_MAIN, 'LayersFieldRevisionProof' );
+		$this->editPage( 'Template:LayersPressure', '12 bar' );
+		$this->editPage( 'Template:LayersNestedPressure', '{{LayersPressure}}' );
+		$this->editPage( 'Template:LayersExternalFields', '{{#layers_fields:panel|external=live}}' );
+		$text = '{{#layers_fields:panel|station=Slide bench A|pressure={{LayersNestedPressure}}}}' .
+			'{{LayersExternalFields}}{{#layers_fields:panel|units=12 [[bar]] [gauge]}}' .
+			'{{#layers_fields:panel|conflict=literal|conflict={{LayersPressure}}}}';
+		$a = $this->editPage( $title, $text )->getNewRevision()->getId();
+		$parse = function ( $revision, $source ) use ( $title ) {
+			return $this->getServiceContainer()->getParserFactory()->create()->parse(
+				$source, Title::newFromText( $title->getPrefixedText() ), ParserOptions::newFromAnon(),
+				true, true, $revision )->getJsConfigVars()['wgLayersDrawingFields'] ?? [];
+		};
+		$key = static fn ( $name, $value ) => json_encode( [ 'panel', $name, $value ] );
+		$warmA = $parse( $a, $text );
+		$this->assertArrayHasKey( $key( 'pressure', '12 bar' ), $warmA );
+
+		$this->editPage( 'Template:LayersPressure', '137 kilopascals' );
+		$bText = str_replace( 'bench A', 'bench B', $text );
+		$b = $this->editPage( $title, $bText )->getNewRevision()->getId();
+		$current = $parse( $b, $bText );
+		$this->assertArrayHasKey( $key( 'pressure', '137 kilopascals' ), $current, json_encode( $current ) );
+		$expected = [
+			$key( 'station', 'Slide bench A' ) => true,
+			$key( 'units', '12 bar [gauge]' ) => true,
+			$key( 'conflict', 'literal' ) => true,
+			$key( 'conflict', '{{conflict}}' ) => true,
+		];
+		$this->assertSame( $expected, $parse( $a, $text ) );
+
+		// Serve the map from when A was current after B exists.
+		$context = new \RequestContext();
+		$reader = $this->getTestUser()->getUser();
+		$this->overrideUserPermissions( $reader, [ 'read' ] );
+		$context->setUser( $reader );
+		$out = new \MediaWiki\Output\OutputPage( $context );
+		$out->setTitle( $title );
+		$out->setRevisionId( $a );
+		$out->addJsConfigVars( 'wgLayersDrawingFields', $warmA );
+		\MediaWiki\Extension\Layers\Hooks\DrawingFields::filterHistoricalOutput( $out, $b );
+		$this->assertSame( $expected, $out->getJsConfigVars()['wgLayersDrawingFields'] );
+	}
+
 	public function testFieldsBecomePlainTextPageOutput(): void {
 		$this->editPage( 'Template:DrawingFieldsValue', 'from a [[Target page|template]]' );
 		$output = $this->parse( "Before{{#layers_fields: presentation | pressure = 12 '''bar''' | " .
@@ -92,6 +136,14 @@ class DrawingFieldsTest extends MediaWikiIntegrationTestCase {
 			'no drawing' => [ '{{#layers_fields:|a=b}}', 'layers-fields-invalid-drawing' ],
 			'binding instead of ID' => [ '{{#layers_fields:v1:1:presentation|a=b}}', 'layers-fields-invalid-drawing' ],
 			'not a file' => [ '{{#layers_fields:Talk:Pump|a=b}}', 'layers-fields-invalid-drawing' ],
+			'image target needs a file' => [ '{{#layers_fields:file=Talk:Pump|layerset=Review|a=b}}',
+				'layers-fields-invalid-image-target' ],
+			'image target rejects a fragment' => [ '{{#layers_fields:file=File:Pump.png#Heading|layerset=Review|a=b}}',
+				'layers-fields-invalid-image-target' ],
+			'image target needs a set' => [ '{{#layers_fields:file=File:Pump.png|a=b}}',
+				'layers-fields-invalid-image-target' ],
+			'image target rejects an empty set' => [ '{{#layers_fields:file=File:Pump.png|layerset=|a=b}}',
+				'layers-fields-invalid-image-target' ],
 			'invalid slide name' => [ '{{#layers_fields:Slide:|a=b}}', 'layers-fields-invalid-drawing' ],
 			'no value' => [ '{{#layers_fields:presentation|pressure}}', 'layers-fields-invalid-field' ],
 			'bad name' => [ '{{#layers_fields:presentation|<b>=x}}', 'layers-fields-invalid-field' ],

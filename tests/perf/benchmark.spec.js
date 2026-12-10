@@ -15,7 +15,7 @@
  *           position moved in stateManager); typing latency across 20 characters into textbox layer
  *           measured inside the page from each keydown to the paint of the frame in which the character
  *           is in the visible editor element (no Playwright roundtrip; reports median and worst).
- * - PERF-5: layerspublish response time for 1-property edit on 100 layers; time to view in Special:ViewLayersPage.
+ * - PERF-5: browser timings for Save click through response decoding and historical navigation until canvas is visible.
  * - PERF-6: long tasks (PerformanceObserver type 'longtask', buffered: true) during page load with 20
  *           slide layer sets embedded, read only after all 20 layer sets are confirmed painted.
  * - PERF-7: layers slot size (rvprop=slotsize&rvslots=layers) across 2 revisions where second changes
@@ -29,6 +29,9 @@ const fs = require( 'fs' );
 const path = require( 'path' );
 const os = require( 'os' );
 const http = require( 'http' );
+const {
+	verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup
+} = require( './benchmark-fixture' );
 
 test.describe.configure( { mode: 'serial' } );
 
@@ -91,24 +94,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 	const siteGeneral = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'general' } ) ).query.general;
 	const serverTime = new Date( siteGeneral.time ).getTime();
 
-	const initialOwnerQuery = await api( {
-		action: 'query',
-		prop: 'info|revisions',
-		titles: owner,
-		rvprop: 'ids|timestamp|user|content',
-		rvslots: 'main'
-	} );
-	const initialPageData = initialOwnerQuery.query.pages[ 0 ];
-	expect( initialPageData.missing ).toBeUndefined();
-	const pageId = initialPageData.pageid;
-	expect( typeof pageId ).toBe( 'number' );
-
-	const initialRev = initialPageData.revisions[ 0 ];
-	const initialRevId = initialRev.revid;
-	const initialMainText = initialRev.slots.main.content;
-	const diffMinutes = ( serverTime - new Date( initialRev.timestamp ).getTime() ) / 60000;
-
-	// Known baseline state (as in revision 1803)
+	// Verify both slots of the same current revision before entering the writable run.
 	const knownBaselineMainText = 'Dedicated automated Layers history acceptance page.';
 	const knownBaselineSnapshot = {
 		schemaVersion: 1,
@@ -141,24 +127,25 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 		]
 	};
 
-	const isPrecedingTestCleanup = initialRev.user === config.username &&
-		initialMainText === knownBaselineMainText;
-	if ( diffMinutes < 10 && !isPrecedingTestCleanup ) {
+	const original = await verifyBenchmarkFixture( api, owner, {
+		mainText: knownBaselineMainText,
+		snapshot: knownBaselineSnapshot
+	} );
+	const { pageId } = original;
+	const diffMinutes = ( serverTime - Date.parse( original.timestamp ) ) / 60000;
+	if ( !Number.isFinite( diffMinutes ) || ( diffMinutes < 10 && original.user !== config.username ) ) {
 		throw new Error( `Owner ${ owner } was modified ${ diffMinutes.toFixed( 1 ) } minutes ago (within last 10 minutes); stopping per J65 wiki rules` );
 	}
 
-	// Record initial snapshot and verify owner starts in the known baseline state
-	const initialLayers = await api( { action: 'layersread', owner, revid: String( initialRevId ) } );
-	const initialSnapshot = initialLayers.layersread.snapshot;
-	const initialSurfaces = initialSnapshot?.surfaces || [];
-	const matchesBaseline = initialMainText === knownBaselineMainText &&
-		initialSurfaces.length === 1 &&
-		initialSurfaces[ 0 ].id === 'presentation' &&
-		initialSurfaces[ 0 ].label === 'Welcome Slide' &&
-		initialSurfaces[ 0 ].kind === 'slide';
-	if ( !matchesBaseline ) {
-		throw new Error( `Owner ${ owner } is not in the known baseline state (revision 1803: text "${ knownBaselineMainText }" and single slide layer set "presentation" labelled "Welcome Slide"); failing per J86 baseline rule` );
-	}
+	const editSlideLink = async ( surfaceId ) => {
+		const binding = `v1:${ pageId }:${ surfaceId }`;
+		const slide = page.locator( `.layers-bound-slide.layers-bound-controls[data-layers-binding="${ binding }"]` );
+		await expect( slide ).toBeVisible( { timeout: 30000 } );
+		await slide.hover();
+		const link = slide.locator( '.layers-viewer-overlay-btn--edit' );
+		await expect( link ).toBeVisible();
+		return link;
+	};
 
 	// Discover first JPEG or PNG fixture
 	const files = ( await api( {
@@ -171,7 +158,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 	test.skip( !files.length, 'Requires at least one JPEG or PNG file on the wiki' );
 	const file = files[ 0 ];
 
-	let lastOwnedRevision = initialRevId;
+	let lastOwnedRevision = original.revisionId;
 	let needsRestore = false;
 
 	const median = ( arr ) => {
@@ -181,8 +168,9 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 		return sorted.length % 2 !== 0 ? sorted[ mid ] : Number( ( ( sorted[ mid - 1 ] + sorted[ mid ] ) / 2 ).toFixed( 2 ) );
 	};
 
+	const runStartedAt = new Date().toISOString();
 	const environment = {
-		date: '2026-09-30',
+		date: runStartedAt.slice( 0, 10 ),
 		platform: os.platform(),
 		release: os.release(),
 		arch: os.arch(),
@@ -201,10 +189,9 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 	};
 
 	const runResults = [];
+	let fixtureCleanup;
 
-	try {
-		needsRestore = true;
-
+	const finalReport = await runBenchmarkWithCleanup( async () => {
 		for ( let runIndex = 1; runIndex <= 5; runIndex++ ) {
 			// eslint-disable-next-line no-console
 			console.log( `\n=== Starting Benchmark Run ${ runIndex } / 5 ===` );
@@ -255,11 +242,13 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 				schemaVersion: 1,
 				surfaces: [ ...knownBaselineSnapshot.surfaces, p1SlideSurface, p1FileSurface ]
 			};
-			const p1Wikitext = `${ knownBaselineMainText }\n\n{{#Slide:${ pageId }:perf1_slide}}\n\n[[File:${ file.name }|200px|layerset=${ pageId }:perf1_photo]]`;
+			const p1Wikitext = `${ knownBaselineMainText }\n\n{{#Slide:perf1_slide}}\n\n[[File:${ file.name }|200px|layerset=perf1_photo]]`;
 
+			needsRestore = true;
 			const p1Pub = await api( {
 				action: 'layerspublish',
 				owner,
+				pageid: String( pageId ),
 				baserevid: String( lastOwnedRevision ),
 				data: JSON.stringify( p1Snapshot ),
 				maintext: p1Wikitext,
@@ -676,8 +665,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			console.log( `[PERF-3] Run ${ runIndex }: Measuring edit link click to editor ready...` );
 
 			await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
-			const editLink = page.locator( '.layers-page-edit-link' ).first();
-			await expect( editLink ).toBeVisible();
+			const editLink = await editSlideLink( p1SlideSurface.id );
 
 			const tEdit0 = Date.now();
 			await Promise.all( [
@@ -754,11 +742,12 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 				schemaVersion: 1,
 				surfaces: [ ...knownBaselineSnapshot.surfaces, p4Surface ]
 			};
-			const p4Wikitext = `${ knownBaselineMainText }\n\n{{#Slide:${ pageId }:perf4_hundred}}`;
+			const p4Wikitext = `${ knownBaselineMainText }\n\n{{#Slide:perf4_hundred}}`;
 
 			const p4Pub = await api( {
 				action: 'layerspublish',
 				owner,
+				pageid: String( pageId ),
 				baserevid: String( lastOwnedRevision ),
 				data: JSON.stringify( p4Snapshot ),
 				maintext: p4Wikitext,
@@ -771,7 +760,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 
 			// Open editor on the layer set with 100 layers
 			await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
-			const p4EditLink = page.locator( '.layers-page-edit-link' ).first();
+			const p4EditLink = await editSlideLink( p4Surface.id );
 			await Promise.all( [ page.waitForNavigation(), p4EditLink.click() ] );
 			await page.waitForFunction( () => window.layersEditorInstance?.stateManager?.get( 'layers' )?.length === 100 );
 
@@ -1095,7 +1084,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			console.log( `[PERF-4] Run ${ runIndex } result: dragFPS=${ dragFps }, resizeFPS=${ resizeFps }, panFPS=${ panFps }, typingMedian=${ typingMedianMs } ms, typingWorst=${ typingWorstMs } ms` );
 
 			// ---------------------------------------------------------------------
-			// PERF-5: layerspublish response time for a 1-property change to a layer set with 100 layers;
+			// PERF-5: browser Save timing for an edited layer set with 100 layers;
 			//         time to open previous revision in Special:ViewLayersPage
 			// ---------------------------------------------------------------------
 			// eslint-disable-next-line no-console
@@ -1117,17 +1106,10 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 				} );
 			}
 
-			const tPub0 = performance.now();
-			const pubResponsePromise = page.waitForResponse( ( r ) => r.url().includes( 'api.php' ) &&
-				( r.request().postData() || '' ).includes( 'action=layerspublish' ) );
-			await page.locator( '.save-button' ).click();
-			const pubRes = await ( await pubResponsePromise ).json();
-			const tPub1 = performance.now();
-			const publishDurationMs = Number( ( tPub1 - tPub0 ).toFixed( 2 ) );
-
-			expect( pubRes.layerspublish?.result ).toBe( 'Success' );
-			const hundredEditedRevId = pubRes.layerspublish.revid;
-			lastOwnedRevision = hundredEditedRevId;
+			const editorSave = await saveBenchmarkEditor( page, api, `${ base }/api.php`,
+				{ owner, pageId, revisionId: hundredBaseRevId }, () => page.locator( '.save-button' ).click() );
+			lastOwnedRevision = editorSave.revisionId;
+			const publishDurationMs = editorSave.durationMs;
 
 			// Measure time to open previous revision in Special:ViewLayersPage
 			const tView0 = performance.now();
@@ -1138,10 +1120,12 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 
 			runData.perf5 = {
 				layersPublishResponseTimeMs: publishDurationMs,
-				viewPreviousRevisionInSpecialPageMs: viewPrevRevDurationMs
+				viewPreviousRevisionInSpecialPageMs: viewPrevRevDurationMs,
+				editorSave: { pageId, seedRevisionId: hundredBaseRevId, revisionId: editorSave.revisionId,
+					parentRevisionId: editorSave.parentId }
 			};
 			// eslint-disable-next-line no-console
-			console.log( `[PERF-5] Run ${ runIndex } result: publish=${ publishDurationMs } ms, viewPrev=${ viewPrevRevDurationMs } ms` );
+			console.log( `[PERF-5] Run ${ runIndex } browser timings: Save click to decoded response=${ publishDurationMs } ms, historical navigation to visible canvas=${ viewPrevRevDurationMs } ms` );
 
 			// ---------------------------------------------------------------------
 			// PERF-6: long tasks on page with 20 slide layer sets (buffered: true; wait until all are painted)
@@ -1161,7 +1145,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					layers: [ { id: `txt_${ i }`, type: 'text', x: 20, y: 20, text: `Layer set ${ i } content` } ],
 					readingOrder: [ `txt_${ i }` ]
 				} );
-				twentyEmbeds.push( `{{#Slide:${ pageId }:${ sId }}}` );
+				twentyEmbeds.push( `{{#Slide:${ sId }}}` );
 			}
 			const p6Snapshot = {
 				schemaVersion: 1,
@@ -1172,6 +1156,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			const p6Pub = await api( {
 				action: 'layerspublish',
 				owner,
+				pageid: String( pageId ),
 				baserevid: String( lastOwnedRevision ),
 				data: JSON.stringify( p6Snapshot ),
 				maintext: p6Wikitext,
@@ -1303,12 +1288,13 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 				schemaVersion: 1,
 				surfaces: [ ...knownBaselineSnapshot.surfaces, p7SurfaceRev1 ]
 			};
-			const p7Wikitext = `${ knownBaselineMainText }\n\n{{#Slide:${ pageId }:perf7_hybrid}}`;
+			const p7Wikitext = `${ knownBaselineMainText }\n\n{{#Slide:perf7_hybrid}}`;
 
 			// Revision 1
 			const pubP7Rev1 = await api( {
 				action: 'layerspublish',
 				owner,
+				pageid: String( pageId ),
 				baserevid: String( lastOwnedRevision ),
 				data: JSON.stringify( p7SnapshotRev1 ),
 				maintext: p7Wikitext,
@@ -1338,6 +1324,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			const pubP7Rev2 = await api( {
 				action: 'layerspublish',
 				owner,
+				pageid: String( pageId ),
 				baserevid: String( lastOwnedRevision ),
 				data: JSON.stringify( p7SnapshotRev2 ),
 				maintext: p7Wikitext,
@@ -1507,7 +1494,10 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			},
 			'PERF-5': {
 				charterTarget: 'Saving a layer set with 100 layers takes at most 1 s on the server, and so does viewing an old revision.',
-				verdictUses: 'warm',
+				measurementScope: {
+					layersPublishResponseTimeMs: 'Browser Save click through response decoding',
+					viewPreviousRevisionInSpecialPageMs: 'Browser historical navigation through visible canvas'
+				},
 				coldRun: {
 					layersPublishResponseTimeMs: runResults[ 0 ].perf5.layersPublishResponseTimeMs,
 					viewPreviousRevisionInSpecialPageMs: runResults[ 0 ].perf5.viewPreviousRevisionInSpecialPageMs
@@ -1520,9 +1510,8 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					layersPublishResponseTimeMs: medians[ 'PERF-5' ].layersPublishResponseTimeMsWarmMedian,
 					viewPreviousRevisionInSpecialPageMs: medians[ 'PERF-5' ].viewPreviousRevisionInSpecialPageMsWarmMedian
 				},
-				isMetOnTestWiki: medians[ 'PERF-5' ].layersPublishResponseTimeMsWarmMedian <= 1000 &&
-					medians[ 'PERF-5' ].viewPreviousRevisionInSpecialPageMsWarmMedian <= 1000,
-				notes: `Not met on test wiki (warm publish ${ medians[ 'PERF-5' ].layersPublishResponseTimeMsWarmMedian } ms, viewPrev ${ medians[ 'PERF-5' ].viewPreviousRevisionInSpecialPageMsWarmMedian } ms; target <= 1000 ms). Slower due to shared folder mount overhead; target applies to production reference install. Verdict uses warm measurement.`
+				isMetOnTestWiki: null,
+				notes: 'Server-only timings are required to assess the charter target.'
 			},
 			'PERF-6': {
 				charterTarget: 'On a page with 20 layer sets, off-screen layer sets are deferred, and no Layers task blocks the browser for more than 200 ms.',
@@ -1558,7 +1547,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			}
 		};
 
-		const finalReport = {
+		return {
 			benchmark: 'PERF-0 Repeatable Performance Benchmark',
 			date: environment.date,
 			environment,
@@ -1577,66 +1566,25 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			}
 		};
 
-		// Each run gets its own file; earlier results files are the record of earlier runs.
-		const resultsDir = path.join( __dirname, 'results' );
-		if ( !fs.existsSync( resultsDir ) ) {
-			fs.mkdirSync( resultsDir, { recursive: true } );
-		}
-		const stamp = new Date().toISOString().slice( 0, 16 ).replace( 'T', '-' ).replace( ':', '' );
-		const resultsPath = path.join( resultsDir, `${ stamp }-test-wiki.json` );
-		if ( fs.existsSync( resultsPath ) ) {
-			throw new Error( `Refusing to overwrite ${ resultsPath }` );
-		}
-		fs.writeFileSync( resultsPath, JSON.stringify( finalReport, null, 2 ), 'utf8' );
-		// eslint-disable-next-line no-console
-		console.log( `\nBenchmark completed. Results written to ${ resultsPath }` );
-
-		// =========================================================================
-		// Cleanup: Restore owner to known baseline text and snapshot (revision 1803)
-		// =========================================================================
-		const restorePub = await api( {
-			action: 'layerspublish',
-			owner,
-			baserevid: String( lastOwnedRevision ),
-			data: JSON.stringify( knownBaselineSnapshot ),
-			maintext: knownBaselineMainText,
-			summary: 'J86 cleanup: restore automated owner known baseline state (revision 1803)',
-			token: csrfToken
-		}, true );
-		expect( restorePub.layerspublish?.result ).toBe( 'Success' );
-		lastOwnedRevision = restorePub.layerspublish.revid;
-		needsRestore = false;
-
-		// Verify owner wikitext matches known baseline
-		const verifyClean = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'content',
-			rvslots: 'main'
-		} );
-		expect( verifyClean.query.pages[ 0 ].revisions[ 0 ].slots.main.content ).toBe( knownBaselineMainText );
-		const verifyLayers = await api( { action: 'layersread', owner, revid: String( lastOwnedRevision ) } );
-		expect( verifyLayers.layersread?.snapshot?.surfaces?.length ).toBe( 1 );
-		expect( verifyLayers.layersread.snapshot.surfaces[ 0 ].id ).toBe( 'presentation' );
-		expect( verifyLayers.layersread.snapshot.surfaces[ 0 ].label ).toBe( 'Welcome Slide' );
-
-	} finally {
-		if ( needsRestore && lastOwnedRevision ) {
-			try {
-				await api( {
-					action: 'layerspublish',
-					owner,
-					baserevid: String( lastOwnedRevision ),
-					data: JSON.stringify( knownBaselineSnapshot ),
-					maintext: knownBaselineMainText,
-					summary: 'J86 cleanup: restore automated owner known baseline in finally',
-					token: csrfToken
-				}, true );
-			} catch ( cleanupErr ) {
-				// eslint-disable-next-line no-console
-				console.error( 'Error restoring owner in finally:', cleanupErr.message );
+	}, async ( fallback ) => {
+		if ( needsRestore ) {
+			const restored = await restoreBenchmarkFixture( api, owner, original, lastOwnedRevision, csrfToken );
+			if ( !fallback ) {
+				fixtureCleanup = { pageId: restored.pageId, previousRevisionId: lastOwnedRevision,
+					revisionId: restored.revisionId, exactSlotsVerified: true };
 			}
+			// eslint-disable-next-line no-console
+			console.log( `Verified ${ fallback ? 'fallback' : 'normal' } benchmark fixture cleanup.` );
 		}
-	}
+	} );
+
+	// Publish a report only after the fixture readback confirms cleanup.
+	finalReport.fixtureCleanup = fixtureCleanup;
+	const resultsDir = path.join( __dirname, 'results' );
+	fs.mkdirSync( resultsDir, { recursive: true } );
+	const stamp = runStartedAt.slice( 0, 16 ).replace( 'T', '-' ).replace( ':', '' );
+	const resultsPath = path.join( resultsDir, `${ stamp }-test-wiki.json` );
+	fs.writeFileSync( resultsPath, JSON.stringify( finalReport, null, 2 ), { encoding: 'utf8', flag: 'wx' } );
+	// eslint-disable-next-line no-console
+	console.log( `\nBenchmark completed. Results written to ${ resultsPath }` );
 } );

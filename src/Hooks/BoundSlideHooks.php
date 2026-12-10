@@ -159,28 +159,10 @@ class BoundSlideHooks {
 	public static function drawingOfFileNamed( Parser $parser, string $fileTitle, string $name ): string {
 		$parser->getOutput()->setOutputFlag( ParserOutputFlags::VARY_REVISION );
 		try {
-			$labels = [];
-			$numbered = [];
-			foreach ( self::pageDrawings( $parser ) as $surface ) {
-				if ( $surface['kind'] === 'slide' || ( $surface['source']['fileTitle'] ?? null ) !== $fileTitle ) {
-					continue;
-				}
-				$label = (string)$surface['label'];
-				$key = DrawingName::key( $label );
-				$labels[$key] = $labels[$key] ?? $label;
-				if ( $key === DrawingName::key( $name ) ) {
-					return $labels[$key];
-				}
-				if ( preg_match( '/\A(.+) [0-9]+\z/', $label, $match ) &&
-					DrawingName::key( $match[1] ) === DrawingName::key( $name )
-				) {
-					$numbered[$key] = $labels[$key];
-				}
-			}
+			return PageOwnedBinding::fileSetName( self::pageDrawings( $parser ), $fileTitle, $name );
 		} catch ( \DomainException $e ) {
 			return $name;
 		}
-		return count( $numbered ) === 1 ? reset( $numbered ) : $name;
 	}
 
 	/**

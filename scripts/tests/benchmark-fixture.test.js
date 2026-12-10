@@ -1,0 +1,280 @@
+'use strict';
+
+const assert = require( 'node:assert/strict' );
+const { test } = require( 'node:test' );
+const {
+	verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup
+} = require( '../../tests/perf/benchmark-fixture' );
+
+const owner = 'Synthetic benchmark owner';
+const original = {
+	pageId: 10,
+	revisionId: 20,
+	mainText: 'Original main text',
+	snapshot: {
+		schemaVersion: 1,
+		surfaces: [ {
+			id: 'guide', kind: 'slide', label: 'Benchmark slide', layers: [ { id: 'heading', text: 'Original heading' } ]
+		} ]
+	}
+};
+
+function fixtureReply( fixture, revisionId = fixture.revisionId ) {
+	return { query: { pages: [ { pageid: fixture.pageId, revisions: [ {
+		revid: revisionId,
+		slots: { main: { content: fixture.mainText }, layers: { content: JSON.stringify( fixture.snapshot ) } }
+	} ] } ] } };
+}
+
+function changedLayerText() {
+	const edited = structuredClone( original );
+	edited.snapshot.surfaces[ 0 ].layers[ 0 ].text = 'Someone else edited this heading';
+	return edited;
+}
+
+function cleanupApi( { publish, readback } ) {
+	const calls = [];
+	const api = async ( params, post = false ) => {
+		calls.push( params.action );
+		if ( post ) {
+			assert.equal( params.action, 'layerspublish' );
+			assert.equal( params.pageid, '10' );
+			assert.equal( params.baserevid, '21' );
+			assert.equal( params.maintext, original.mainText );
+			assert.deepEqual( JSON.parse( params.data ), original.snapshot );
+			return publish;
+		}
+		assert.equal( params.titles, owner );
+		assert.equal( params.rvslots, 'main|layers' );
+		return readback;
+	};
+	return { api, calls };
+}
+
+test( 'starting snapshot with the same ID and label but different layer text refuses before writing', async () => {
+	let reads = 0;
+	const api = async ( params, post ) => {
+		assert.equal( post, undefined );
+		assert.equal( params.action, 'query' );
+		reads++;
+		return fixtureReply( changedLayerText() );
+	};
+	await assert.rejects( verifyBenchmarkFixture( api, owner, original ), /complete Layers snapshot/ );
+	assert.equal( reads, 1 );
+} );
+
+for ( const fallback of [ false, true ] ) {
+	test( `${ fallback ? 'fallback' : 'normal' } cleanup verifies the current revision and both complete slots`, async () => {
+		const { api, calls } = cleanupApi( {
+			publish: { layerspublish: { result: 'Success', revid: 22 } }, readback: fixtureReply( original, 22 )
+		} );
+		const failure = new Error( 'synthetic measurement failed' );
+		const run = runBenchmarkWithCleanup( async () => {
+			if ( fallback ) {
+				throw failure;
+			}
+			return 'measurements';
+		}, async ( isFallback ) => {
+			assert.equal( isFallback, fallback );
+			const restored = await restoreBenchmarkFixture( api, owner, original, 21, 'synthetic-token' );
+			assert.equal( restored.revisionId, 22 );
+			assert.equal( restored.mainText, original.mainText );
+			assert.deepEqual( restored.snapshot, original.snapshot );
+		} );
+		if ( fallback ) {
+			await assert.rejects( run, ( error ) => error === failure );
+		} else {
+			assert.equal( await run, 'measurements' );
+		}
+		assert.deepEqual( calls, [ 'layerspublish', 'query' ] );
+	} );
+}
+
+test( 'fallback cleanup reports a JSON edit conflict and retains the measurement failure', async () => {
+	const { api, calls } = cleanupApi( { publish: { error: { code: 'layers-edit-conflict' } } } );
+	const failure = new Error( 'synthetic measurement failed' );
+	await assert.rejects( runBenchmarkWithCleanup( async () => {
+		throw failure;
+	}, () => restoreBenchmarkFixture( api, owner, original, 21, 'synthetic-token' ) ), ( error ) => {
+		assert( error instanceof AggregateError );
+		assert.equal( error.errors[ 0 ], failure );
+		assert.match( error.message, /Fallback cleanup failed.*expected base 21.*layers-edit-conflict/ );
+		return true;
+	} );
+	assert.deepEqual( calls, [ 'layerspublish' ] );
+} );
+
+test( 'acknowledged cleanup with a newer current revision refuses without a second write', async () => {
+	const { api, calls } = cleanupApi( {
+		publish: { layerspublish: { result: 'Success', revid: 22 } }, readback: fixtureReply( original, 23 )
+	} );
+	await assert.rejects( restoreBenchmarkFixture( api, owner, original, 21, 'synthetic-token' ),
+		/page or revision could not be verified/ );
+	assert.deepEqual( calls, [ 'layerspublish', 'query' ] );
+} );
+
+test( 'acknowledged cleanup with changed layer text fails even when identity and main text match', async () => {
+	const { api, calls } = cleanupApi( {
+		publish: { layerspublish: { result: 'Success', revid: 22 } }, readback: fixtureReply( changedLayerText(), 22 )
+	} );
+	await assert.rejects( restoreBenchmarkFixture( api, owner, original, 21, 'synthetic-token' ), /complete Layers snapshot/ );
+	assert.deepEqual( calls, [ 'layerspublish', 'query' ] );
+} );
+
+const apiUrl = 'http://localhost:8080/api.php';
+const seed = { owner, pageId: original.pageId, revisionId: 21 };
+const seeded = {
+	...structuredClone( original ),
+	revisionId: seed.revisionId,
+	snapshot: {
+		schemaVersion: 1,
+		surfaces: [ ...original.snapshot.surfaces, {
+			id: 'perf4_hundred', kind: 'slide', label: 'Benchmark slide',
+			layers: Array.from( { length: 100 }, ( _, index ) => ( { id: 'test-' + index, type: 'rectangle' } ) )
+		} ]
+	}
+};
+
+function browserSave( send, fields = {} ) {
+	const requests = [];
+	let handler;
+	let predicate;
+	let sawRequest;
+	let intercepts;
+	const page = {
+		async route( matches, callback ) {
+			assert( matches( new URL( apiUrl ) ) );
+			handler = callback;
+		},
+		async unroute( matches, callback ) {
+			assert( matches( new URL( apiUrl ) ) );
+			assert.equal( callback, handler );
+			handler = undefined;
+		},
+		waitForRequest( matches ) {
+			predicate = matches;
+			return new Promise( ( resolve ) => { sawRequest = resolve; } );
+		}
+	};
+	const clickSave = async () => {
+		const body = new URLSearchParams( {
+			action: 'layerspublish', owner: owner.replaceAll( ' ', '_' ),
+			pageid: String( seed.pageId ), baserevid: String( seed.revisionId ), ...fields
+		} );
+		const request = {
+			method: () => 'POST',
+			url: () => apiUrl,
+			postData: () => body.toString(),
+			response: async () => intercepts
+		};
+		assert( predicate( request ), 'The Save must match the actual browser request listener' );
+		const route = {
+			async continue() {
+				requests.push( Object.fromEntries( body ) );
+				const result = await send( body );
+				return { json: async () => result };
+			},
+			async abort() {
+				return null;
+			}
+		};
+		intercepts = handler( route, request );
+		sawRequest( request );
+		await intercepts;
+	};
+	return { page, clickSave, requests, guardInstalled: () => handler !== undefined };
+}
+
+function saveAndRestore( { current, requestFields, publishedParent, publishedPage, beforeSend } = {} ) {
+	const calls = [];
+	const intervening = { ...structuredClone( seeded ), revisionId: 22, mainText: 'The later editor changed the main text' };
+	let latest = current === 'intervening' ? intervening : structuredClone( seeded );
+	let parent;
+	let lastOwnedRevision = seed.revisionId;
+	const browser = browserSave( async ( body ) => {
+		if ( beforeSend ) {
+			latest = intervening;
+		}
+		if ( Number( body.get( 'baserevid' ) ) !== latest.revisionId ) {
+			return { error: { code: 'layers-edit-conflict' } };
+		}
+		const base = latest.revisionId;
+		parent = publishedParent ?? base;
+		if ( publishedParent || publishedPage ) {
+			// An unverified response could name another writer's revision.
+			latest = intervening;
+		} else {
+			latest = { ...latest, revisionId: base + 1 };
+		}
+		return { layerspublish: { result: 'Success', revid: latest.revisionId } };
+	}, requestFields );
+	const api = async ( params, post ) => {
+		if ( post ) {
+			calls.push( [ 'cleanup', Number( params.baserevid ) ] );
+			assert.equal( Number( params.pageid ), seed.pageId );
+			if ( Number( params.baserevid ) !== latest.revisionId ) {
+				return { error: { code: 'layers-edit-conflict' } };
+			}
+			latest = { pageId: seed.pageId, revisionId: latest.revisionId + 1,
+				mainText: params.maintext, snapshot: JSON.parse( params.data ) };
+			return { layerspublish: { result: 'Success', revid: latest.revisionId } };
+		}
+		if ( params.revids ) {
+			calls.push( [ 'native revision', params.revids ] );
+			assert.equal( params.rvprop, 'ids' );
+			return { query: { pages: [ { pageid: publishedPage ?? seed.pageId,
+				revisions: [ { revid: latest.revisionId, parentid: parent } ] } ] } };
+		}
+		calls.push( [ 'readback', latest.revisionId ] );
+		return fixtureReply( latest );
+	};
+	const run = runBenchmarkWithCleanup( async () => {
+		const saved = await saveBenchmarkEditor( browser.page, api, apiUrl, seed, browser.clickSave );
+		lastOwnedRevision = saved.revisionId;
+		return saved;
+	}, () => restoreBenchmarkFixture( api, owner, original, lastOwnedRevision, 'synthetic-token' ) );
+	return { run, calls, browser, intervening, latest: () => latest, ownedRevision: () => lastOwnedRevision };
+}
+
+test( 'editor Save advances the cleanup base only after the native read proves its owner and parent', async () => {
+	const { run, calls, browser, latest, ownedRevision } = saveAndRestore();
+	const { pageId, revisionId, parentId } = await run;
+	assert.deepEqual( { pageId, revisionId, parentId }, { pageId: 10, revisionId: 22, parentId: 21 } );
+	assert.equal( browser.requests.length, 1 );
+	assert.equal( browser.requests[ 0 ].baserevid, '21' );
+	assert.equal( browser.guardInstalled(), false );
+	assert.deepEqual( calls, [ [ 'native revision', 22 ], [ 'cleanup', 22 ], [ 'readback', 23 ] ] );
+	assert.equal( ownedRevision(), 22 );
+	assert.deepEqual( latest(), { ...original, revisionId: 23 } );
+} );
+
+for ( const [ description, options, forwarded, nativeRead, failure ] of [
+	[ 'editor loaded the intervening revision with the same 100 layers', {
+		current: 'intervening', requestFields: { baserevid: '22' }
+	}, 0, false, /blocked/ ],
+	[ 'editor targeted a different owner', {
+		current: 'intervening', requestFields: { owner: 'Different_owner' }
+	}, 0, false, /blocked/ ],
+	[ 'editor targeted a different page ID', {
+		current: 'intervening', requestFields: { pageid: '11' }
+	}, 0, false, /blocked/ ],
+	[ 'another edit arrived after the request matched the guard', { beforeSend: true }, 1, false, /layers-edit-conflict/ ],
+	[ 'Save returned a revision with an unexpected parent', { publishedParent: 19 }, 1, true, /does not descend/ ],
+	[ 'Save returned a revision on a different page', { publishedPage: 11 }, 1, true, /does not descend/ ]
+] ) {
+	test( description + ' and the intervening edit survives cleanup', async () => {
+		const { run, calls, browser, latest, intervening, ownedRevision } = saveAndRestore( options );
+		await assert.rejects( run, ( error ) => {
+			assert( error instanceof AggregateError );
+			assert.match( error.errors[ 0 ].message, failure );
+			assert.match( error.errors[ 1 ].message, /expected base 21.*layers-edit-conflict/ );
+			return true;
+		} );
+		assert.equal( browser.requests.length, forwarded );
+		assert.equal( browser.guardInstalled(), true );
+		assert.deepEqual( calls, nativeRead ? [ [ 'native revision', 22 ], [ 'cleanup', 21 ] ] : [ [ 'cleanup', 21 ] ] );
+		assert.equal( ownedRevision(), 21 );
+		assert.deepEqual( latest(), intervening );
+		assert.deepEqual( latest().snapshot, seeded.snapshot );
+	} );
+}
