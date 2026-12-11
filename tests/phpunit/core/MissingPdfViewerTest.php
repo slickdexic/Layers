@@ -288,7 +288,7 @@ class MissingPdfViewerTest extends RealAssetTestCase {
 		parse_str( parse_url( $viewer['source']['url'], PHP_URL_QUERY ), $query );
 		$services = $this->getServiceContainer();
 		$limiter = $this->createMock( RateLimiter::class );
-		$limiter->method( 'checkRateLimit' )->willReturn( true );
+		$limiter->method( 'checkRateLimit' )->with( $this->anything(), 'render' )->willReturn( true );
 		$before = $this->witness();
 		foreach ( [ 'GET', 'HEAD', 'wrong-key', 'conditional', 'extra' ] as $mode ) {
 			$handler = new CreationPdfHandler( $this->reader(), $services->getUserFactory(), $limiter );

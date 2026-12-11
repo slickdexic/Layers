@@ -79,7 +79,7 @@ class PinnedPdfHandler extends Handler {
 				return $this->unavailable();
 			}
 			$user = $this->users->newFromUserIdentity( $this->getAuthority()->getUser() );
-			if ( !$this->limiter->checkRateLimit( $user, 'render' ) ) {
+			if ( !$this->limiter->checkRateLimit( $user, 'pdf-view' ) ) {
 				return $this->unavailable( 429, 'layers-rate-limited' );
 			}
 			$capture = $this->source->capture( $owner, (int)$query['revid'], $query['binding'],

@@ -108,6 +108,7 @@
 	"layers-page-restore-unavailable": "Generic failure when an earlier version of a layer set surface cannot be restored. Does not reveal why.",
 	"layers-page-history-caption": "Caption identifying the page, revision, and surface label of an exact historical layer set view. Parameters:\n* $1 - Page title\n* $2 - Page revision ID\n* $3 - Surface label",
 	"layers-page-history-render-failed": "Status message shown when an exact historical layer set surface fails to render. Must not suggest falling back to the latest revision.",
+	"layers-pdf-view-rate-limited": "Error shown in the full-size viewer when loading a saved PDF returns HTTP 429. The user can close the viewer and reopen it later. The waiting time depends on the wiki configuration.",
 	"@metadata": {
 		"authors": [
 			"Your Name"

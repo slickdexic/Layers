@@ -35,8 +35,9 @@ Maintainers will triage reports; no response-time guarantee is stated here.
 - Never log secrets; use sanitized debug logs guarded by `$wgLayersDebug`.
 
 ### Rate Limiting
-- Seven buckets are declared: `editlayers-save`, `editlayers-render`, `editlayers-list`, `editlayers-info`, `editlayers-delete`, `editlayers-rename`, and `editlayers-create`. The slide-creation enforcement gap is tracked in [known issues](docs/KNOWN_ISSUES.md).
-- Defaults ship in `extension.json` since v1.5.83. This is load-bearing:
+- Layers declares eight rate limits including `editlayers-save`, `editlayers-render`, `editlayers-pdf-view`, `editlayers-list`, `editlayers-info`, `editlayers-delete`, `editlayers-rename`, and `editlayers-create`. The slide-creation enforcement gap is tracked in [known issues](docs/KNOWN_ISSUES.md).
+- Saved PDF GET and HEAD requests share [their own limit](wiki/Configuration-Reference.md#saved-pdf-views). Review existing render overrides when upgrading.
+- Defaults ship in `extension.json`.
   `pingLimiter()` reports "not limited" for a bucket nobody configured, so a
   key with no default is not a control at all. Any new `editlayers-<action>`
   key must be added there.

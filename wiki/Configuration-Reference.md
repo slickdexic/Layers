@@ -120,13 +120,52 @@ an export. A configured name alone does not supply the font bytes.
 
 ## Permissions, quotas and framing
 
-The registered rate buckets are `editlayers-save`, `editlayers-render`,
+MediaWiki applies the defaults in `extension.json` under `RateLimits`.
+The actions are `editlayers-save`, `editlayers-render`, `editlayers-pdf-view`,
 `editlayers-list`, `editlayers-info`, `editlayers-delete`, `editlayers-rename`
-and `editlayers-create`. Defaults are in `extension.json` under `RateLimits`;
-MediaWiki's `$wgRateLimits` supplies overrides. Page-owned metadata uses the
-information budget; exact PDF delivery and missing-PDF editor preparation use
-the separate render budget. Do not raise quotas as the first response to a
-retry loop. See [native HTTP acceptance](https://github.com/slickdexic/Layers/blob/main/docs/MILESTONE_1_HTTP_PRIVACY_ACCEPTANCE.md).
+and `editlayers-create`. Page-owned metadata uses `editlayers-info`. Exports
+through the render API and missing-PDF preparation and delivery retain
+`editlayers-render`. See [native HTTP acceptance](https://github.com/slickdexic/Layers/blob/main/docs/MILESTONE_1_HTTP_PRIVACY_ACCEPTANCE.md).
+
+### Saved PDF views
+
+`editlayers-pdf-view` covers GET and HEAD on `/layers/v0/pdf` for a saved PDF
+bound to an owner revision. It counts file requests. The viewer normally
+opens the document once, reuses it while turning pages, and requests it
+again after closing and reopening. HTTP 429 means a limit was reached.
+Native exemptions apply. Additional groups may have local overrides.
+
+| MediaWiki key | Default requests per 60 seconds | Applied to |
+| --- | ---: | --- |
+| `anon` | 60 | All anonymous readers combined on this wiki |
+| `ip` | 30 | Anonymous and unconfirmed readers sharing an IP |
+| `subnet` | 60 | Anonymous and unconfirmed readers sharing a subnet |
+| `newbie` | 15 | Each unconfirmed account |
+| `user` | 30 | Each ordinary confirmed account |
+
+Any applicable limit can stop delivery. A shared office address can reach
+its IP limit before the wiki reaches the anonymous limit. A request can
+transfer a whole PDF. Check file sizes and peak traffic when sizing limits.
+
+**Upgrading.** Custom `editlayers-render` limits no longer govern saved PDFs.
+Before deployment, review those overrides and any custom rate-limit hooks.
+Set the complete policy in `LocalSettings.php` if this site needs other
+values. For example, this reproduces the new defaults.
+
+```php
+$wgRateLimits['editlayers-pdf-view'] = [
+    'anon' => [ 60, 60 ],
+    'ip' => [ 30, 60 ],
+    'subnet' => [ 60, 60 ],
+    'newbie' => [ 15, 60 ],
+    'user' => [ 30, 60 ],
+];
+```
+
+Check the effective settings and aggregate 429 counts after rollout. To
+undo a local adjustment, restore the previous PDF policy. To return to
+the old shared counter, roll back the extension change. Copying the old
+numbers creates two independent counters. No database update is needed.
 
 See [[Permissions]] for owner-page rights. No setting above bypasses owner,
 revision, source or CSRF checks. `LayersRejectAbortedRequests` is not a

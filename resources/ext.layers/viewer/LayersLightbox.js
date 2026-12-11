@@ -182,21 +182,14 @@
 			// open() so switching files does not reuse a stale document.
 			this._pdfRendererResolved = false;
 
-			// Reset zoom/pan for a fresh view.
 			this.zoom = 1;
 			this.panX = 0;
 			this.panY = 0;
 
-			// Create overlay structure
 			this.createOverlay();
-
-			// Hide paging until the server reports the real page count.
 			this.updateToolbar();
-
-			// Show loading state
 			this.showLoading();
 
-			// If we have layer data, render immediately
 			this.isOpen = true;
 			if ( this.pageOwned ) {
 				this._loadPromise = this.loadPageOwned( null );
@@ -254,9 +247,14 @@
 						this._pageOwnedWidth = targetWidth;
 						this.renderViewer( result.imageUrl, result.layerData );
 					}
-				} ).catch( () => {
+				} ).catch( ( error ) => {
 					if ( current() ) {
-						this.showError( this.getMessage( 'layers-page-history-render-failed', 'Failed to load layer data' ) );
+						if ( this.isPdf && window.Layers.Viewer.PdfRenderer?.isSavedPdfRateLimit?.( error ) ) {
+							this.showError( this.getMessage( 'layers-pdf-view-rate-limited',
+								'The PDF viewing limit has been reached. Close the viewer, wait a moment, then try again.' ), true );
+						} else {
+							this.showError( this.getMessage( 'layers-page-history-render-failed', 'Failed to load layer data' ) );
+						}
 					}
 				} );
 		}
@@ -266,18 +264,15 @@
 		 * @private
 		 */
 		createOverlay() {
-			// Create overlay container
 			this.overlay = document.createElement( 'div' );
 			this.overlay.className = 'layers-lightbox-overlay';
 			this.overlay.setAttribute( 'role', 'dialog' );
 			this.overlay.setAttribute( 'aria-modal', 'true' );
 			this.overlay.setAttribute( 'aria-label', this.getMessage( 'layers-link-viewer-title', 'Layers Viewer' ) );
 
-			// Create content container
 			this.container = document.createElement( 'div' );
 			this.container.className = 'layers-lightbox-container';
 
-			// Create close button
 			const closeBtn = document.createElement( 'button' );
 			closeBtn.className = 'layers-lightbox-close';
 			closeBtn.type = 'button';
@@ -285,7 +280,6 @@
 			closeBtn.setAttribute( 'aria-label', this.getMessage( 'layers-lightbox-close', 'Close' ) );
 			closeBtn.title = this.getMessage( 'layers-lightbox-close-tooltip', 'Close viewer (Escape)' );
 
-			// Create image wrapper (will hold img + canvas)
 			this.imageWrapper = document.createElement( 'div' );
 			this.imageWrapper.className = 'layers-lightbox-image-wrapper';
 
@@ -2029,9 +2023,10 @@
 		 * Show error message
 		 *
 		 * @param {string} message Error message
+		 * @param {boolean} [announce=false] Announce the error to assistive technology
 		 * @private
 		 */
-		showError( message ) {
+		showError( message, announce = false ) {
 			// Guard against calling after close
 			if ( !this.imageWrapper ) {
 				return;
@@ -2039,8 +2034,11 @@
 			this.imageWrapper.innerHTML = '';
 			const error = document.createElement( 'div' );
 			error.className = 'layers-lightbox-error';
-			error.textContent = message;
+			if ( announce ) {
+				error.setAttribute( 'role', 'alert' );
+			}
 			this.imageWrapper.appendChild( error );
+			error.textContent = message;
 		}
 
 		/**

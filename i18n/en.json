@@ -108,6 +108,7 @@
 	"layers-page-restore-unavailable": "This version of the layer set cannot be restored. Nothing was saved.",
 	"layers-page-history-caption": "Page $1, revision $2 — $3",
 	"layers-page-history-render-failed": "This saved layer set could not be displayed.",
+	"layers-pdf-view-rate-limited": "The PDF viewing limit has been reached. Close the viewer, wait a moment, then try again.",
 	"@metadata": {
 		"authors": [
 			"Paul Vodrazka"

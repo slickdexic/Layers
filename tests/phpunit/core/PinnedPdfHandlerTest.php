@@ -306,7 +306,7 @@ class PinnedPdfHandlerTest extends RealAssetTestCase {
 				$this->deliveredBytes( $response ) );
 			$this->assertSame( [ 0, 0, 0, $originalActor->getUser()->getId() ],
 				array_column( $this->limitCalls, 'userId' ) );
-			$this->assertSame( [ 'render', 'render', 'render', 'render' ],
+			$this->assertSame( array_fill( 0, 4, 'pdf-view' ),
 				array_column( $this->limitCalls, 'action' ) );
 		} finally {
 			if ( isset( $response ) ) {
@@ -364,7 +364,7 @@ class PinnedPdfHandlerTest extends RealAssetTestCase {
 		try {
 			$this->assertSame( 429, $response->getStatusCode() );
 			$this->assertPrivate( $response );
-			$this->assertSame( 'render', $this->limitCalls[count( $this->limitCalls ) - 1]['action'] );
+			$this->assertSame( 'pdf-view', $this->limitCalls[count( $this->limitCalls ) - 1]['action'] );
 			$this->assertSame( $fixture['actor']->getUser()->getId(),
 				$this->limitCalls[count( $this->limitCalls ) - 1]['userId'] );
 			$this->assertSame( [], $this->copyPaths );
@@ -1062,7 +1062,8 @@ class PinnedPdfHandlerTest extends RealAssetTestCase {
 		$fixture = $this->fixture();
 		$source = $this->createMock( PinnedPdfSource::class );
 		$source->expects( $this->never() )->method( 'capture' );
-		foreach ( [ [ 'GET', true, 429 ], [ 'POST', false, 405 ] ] as [ $method, $limited, $status ] ) {
+		foreach ( [ [ 'GET', true, 429 ], [ 'HEAD', true, 429 ], [ 'POST', false, 405 ] ] as $case ) {
+			[ $method, $limited, $status ] = $case;
 			$handler = $this->handler( $fixture, $fixture['query'], $method, [], $limited, $source );
 			$response = $handler->execute();
 			$handler->applyCacheControl( $response );

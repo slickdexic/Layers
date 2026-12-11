@@ -7,7 +7,7 @@ declare( strict_types=1 );
  *
  * RATE LIMIT CONFIGURATION:
  * This class uses MediaWiki's built-in rate limiting via User::pingLimiter().
- * Limits must be configured in LocalSettings.php using $wgRateLimits.
+ * Defaults are in extension.json. LocalSettings.php can override them using $wgRateLimits.
  *
  * Example configuration in LocalSettings.php:
  * ```php
@@ -21,7 +21,7 @@ declare( strict_types=1 );
  * $wgRateLimits['editlayers-list']['user'] = [ 100, 3600 ];  // 100 list requests/hour
  * ```
  *
- * Supported actions: save, delete, rename, create, render, info, list
+ * Supported actions: save, delete, rename, create, render, pdf-view, info, list
  * Without configuration, no rate limiting is enforced.
  *
  * @file
@@ -67,11 +67,12 @@ class RateLimiter {
 	 * - rename: editlayers-rename
 	 * - create: editlayers-create
 	 * - render: editlayers-render
+	 * - pdf-view: editlayers-pdf-view (saved PDF delivery, GET and HEAD)
 	 * - info: editlayers-info
 	 * - list: editlayers-list
 	 *
 	 * @param User $user The user performing the action
-	 * @param string $action Type of action: 'save', 'delete', 'rename', 'create', 'render', 'info', 'list'
+	 * @param string $action Type of action: 'save', 'delete', 'rename', 'create', 'render', 'pdf-view', 'info', 'list'
 	 * @return bool True if allowed, false if rate limited
 	 */
 	public function checkRateLimit( User $user, string $action ): bool {

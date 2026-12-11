@@ -78,17 +78,8 @@
 	 */
 	const MAX_DECODED_IMAGE_PIXELS = 64 * 1024 * 1024;
 
-	/**
-	 * Hard cap on the largest side of a rendered page, to bound memory use for
-	 * very large pages.
-	 * @constant {number}
-	 */
 	const DEFAULT_MAX_DIMENSION = 4000;
 
-	/**
-	 * How long to wait for pdf.js to load before giving up (ms).
-	 * @constant {number}
-	 */
 	const LIBRARY_TIMEOUT_MS = 15000;
 
 	/**
@@ -105,6 +96,7 @@
 	 * @constant {number}
 	 */
 	const RENDER_TIMEOUT_MS = 30000;
+	const savedPdfRateLimits = new WeakSet();
 
 	/**
 	 * PdfRenderer class.
@@ -321,11 +313,7 @@
 				return cached;
 			}
 			const promise = this.ensureLibrary().then( ( lib ) => {
-				// isEvalSupported:false keeps pdf.js from compiling font programs
-				// with `Function`. The vendored build (4.10.38) is past
-				// CVE-2024-4367, but viewer PDFs are user-uploaded and untrusted,
-				// so the eval path stays off as defence in depth and to keep the
-				// viewer usable under a script-src CSP without 'unsafe-eval'.
+				// Keep font program compilation off for untrusted PDFs and strict CSP.
 				const parameters = {
 					url: url,
 					isEvalSupported: false,
@@ -341,7 +329,13 @@
 					} );
 				}
 				const task = lib.getDocument( parameters );
-				return task.promise;
+				return task.promise.catch( ( error ) => {
+					if ( exactVersion && error?.name === 'UnexpectedResponseException' && error.status === 429 &&
+						url.split( '?', 1 )[ 0 ].endsWith( '/layers/v0/pdf' ) ) {
+						savedPdfRateLimits.add( error );
+					}
+					throw error;
+				} );
 			} ).catch( ( err ) => {
 				if ( this._docCache.get( key ) === promise ) {
 					this._docCache.delete( key );
@@ -351,6 +345,14 @@
 			this._docCache.set( key, promise );
 			this._evictOldestDocuments();
 			return promise;
+		}
+
+		/**
+		 * @param {Error} error Rejection from loading or rendering a PDF.
+		 * @return {boolean} Whether the saved PDF request returned HTTP 429.
+		 */
+		static isSavedPdfRateLimit( error ) {
+			return savedPdfRateLimits.has( error );
 		}
 
 		/**

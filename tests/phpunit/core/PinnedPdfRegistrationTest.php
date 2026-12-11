@@ -37,9 +37,14 @@ class PinnedPdfRegistrationTest extends RealAssetTestCase {
 		$group = $this->createMock( RepoGroup::class );
 		$group->method( 'getLocalRepo' )->willReturn( $this->repo );
 		$this->setService( 'RepoGroup', $group );
-		// Keep this composition test independent of a live rate budget; wire HTTP covers that budget.
-		$this->overrideConfigValue( 'RateLimits', [] );
-		$actor = $this->actor();
+		$this->overrideConfigValue( 'RateLimits', [
+			'editlayers-pdf-view' => [ 'user' => [ 1, 3600 ] ],
+			'editlayers-render' => [ 'user' => [ 1, 3600 ] ],
+			'editlayers-info' => [ 'user' => [ 1, 3600 ] ]
+		] );
+		$actor = $this->getMutableTestUser()->getUser();
+		$this->overrideUserPermissions( $actor, [ 'read', 'edit', 'editlayers', 'createpage', 'createtalk' ] );
+		$this->assertFalse( $actor->isAllowed( 'noratelimit' ) );
 		$title = 'File:RegisteredPdf-' . wfRandomString() . '.pdf';
 		$file = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage.pdf', $title );
 		$page = $this->getExistingTestPage();
@@ -63,6 +68,11 @@ class PinnedPdfRegistrationTest extends RealAssetTestCase {
 		$factory = new ResponseFactory( [ 'en' => $services->getMessageFormatterFactory()->getTextFormatter( 'en' ) ] );
 		$cors = new CorsUtils( new ServiceOptions( CorsUtils::CONSTRUCTOR_OPTIONS, $config ), $factory, $actor );
 		$router = EntryPoint::createRouter( $services, $context, $request, $factory, $cors );
+		// A render or metadata refusal must not prevent delivery of an authorized, saved PDF.
+		foreach ( [ 'editlayers-render', 'editlayers-info' ] as $key ) {
+			$this->assertFalse( $actor->pingLimiter( $key ) );
+			$this->assertTrue( $actor->pingLimiter( $key ) );
+		}
 		$response = $router->execute( $request );
 		try {
 			$this->assertSame( 200, $response->getStatusCode(), (string)$response->getBody() );
@@ -89,6 +99,21 @@ class PinnedPdfRegistrationTest extends RealAssetTestCase {
 			}
 		} finally {
 			$response->getBody()->close();
+		}
+
+		// GET and HEAD must spend the same configured allowance, including archived files.
+		$otherMethod = $method === 'GET' ? 'HEAD' : 'GET';
+		$retry = new RequestData( [ 'uri' => new Uri( $path ), 'method' => $otherMethod, 'queryParams' => $query ] );
+		$limited = $router->execute( $retry );
+		try {
+			$this->assertSame( 429, $limited->getStatusCode() );
+			$this->assertStringContainsString( 'no-store', $limited->getHeaderLine( 'Cache-Control' ) );
+			$this->assertStringNotContainsString( '%PDF-', (string)$limited->getBody() );
+			if ( $otherMethod === 'HEAD' ) {
+				$this->assertSame( '', (string)$limited->getBody() );
+			}
+		} finally {
+			$limited->getBody()->close();
 		}
 	}
 }

@@ -61,9 +61,11 @@ representation.
 Page-owned snapshot, binding, control, viewer and editor-page reads use the
 existing `editlayers-info` limit. Missing-PDF viewer admission uses that same
 information budget. Missing-PDF editor preparation uses `editlayers-render`,
-because it can prepare a native PDF rendition. Metadata does not spend the
-separate PDF source-render budget. Existing configured values, exemptions,
-authorization and private-response policies are unchanged.
+because it can prepare a native PDF rendition. The creation endpoint also
+retains that limit. Saved PDF file requests now use `editlayers-pdf-view`
+for GET and HEAD. See the [upgrade guidance](../wiki/Configuration-Reference.md#saved-pdf-views)
+for existing render overrides. Native exemptions, authorization and
+private-response policies are unchanged.
 
 Native HTTP controls first demonstrated that the information and render
 counters were active. Six page-owned paths nevertheless succeeded after their

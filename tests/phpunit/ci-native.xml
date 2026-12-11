@@ -20,6 +20,7 @@
       <file>core/PageOwnedPilotTest.php</file>
       <file>core/CreationOverlayControlsTest.php</file>
       <file>core/PagePdfEditorReadServiceTest.php</file>
+      <file>core/PinnedPdfRegistrationTest.php</file>
       <file>core/LegacyImageLiteralTextSaveTest.php</file>
       <file>core/ThumbnailRendererPrivacyTest.php</file>
       <file>core/ApiLayersExportPrivacyTest.php</file>
