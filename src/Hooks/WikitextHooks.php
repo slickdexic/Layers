@@ -212,24 +212,16 @@ class WikitextHooks {
 	 */
 	private static array $pendingRender = [];
 
-	/**
-	 * Per-image layer set hints pre-registered by {{#layers_hint:filename|setname}}.
-	 *
-	 * Populated during the parse phase (before thumbnails render) by the
-	 * #layers_hint parser function.  When onThumbnailBeforeProduceHTML fires
-	 * for a non-wikitext render (Cargo gallery, native <gallery>, etc.), it
-	 * consults this map to find the correct named set for the image instead of
-	 * always falling back to the latest set ('on' semantics).
-	 *
-	 * Keys are normalized file names (without "File:" prefix), values are set names.
-	 * @var array<string, string>
-	 */
+	/** @var array<string,string> Compatibility hints registered without a parser, keyed by DB key. */
 	private static array $galleryHints = [];
 
-	/** @var \WeakMap<Parser, \stdClass>|null Native gallery state, keyed by actual parser. */
+	/** @var \WeakMap<Parser,array<string,string>>|null Explicit helpers belong to their own parse. */
+	private static ?\WeakMap $parserHints = null;
+
+	/** @var \WeakMap<Parser, \stdClass>|null Gallery state, keyed by actual parser. */
 	private static ?\WeakMap $galleryStates = null;
 
-	/** @var int Nesting depth of active native gallery tag hook invocations */
+	/** @var int Nesting depth of native and Cargo galleries */
 	private static int $galleryDepth = 0;
 
 	/** @var \WeakMap<Parser, \Closure>|null The wrapper installed on each live parser. */
@@ -294,10 +286,14 @@ class WikitextHooks {
 	 * page's queued set names leak into the next page the process parsed — and
 	 * that wrong overlay was then written to the parser cache.
 	 *
-	 * @param mixed $parser Parser instance (unused; required by the hook signature)
+	 * @param mixed $parser Parser starting a new parse
 	 * @return bool
 	 */
 	public static function onParserClearState( $parser ): bool {
+		// Formatting file sizes may start a different parse between gallery cards.
+		if ( $parser instanceof Parser && self::$parserHints !== null ) {
+			unset( self::$parserHints[$parser] );
+		}
 		self::resetParseState();
 		return true;
 	}
@@ -349,13 +345,20 @@ class WikitextHooks {
 				$fragment = (string)$title->getFragment();
 				if ( $title instanceof Title && isset( $state->tokens[$fragment] ) ) {
 					$desc = $state->tokens[$fragment];
-					if ( $desc['filename'] === $title->getDBkey() ) {
-						unset( $state->tokens[$fragment] );
-						$title->setFragment( $desc['origFrag'] );
-						$state->titles[$title] = $desc;
-						$state->fetchOwners[$title->getDBkey()] = $desc['invocation'];
+					if ( $desc['filename'] !== $title->getDBkey() ) {
+						return true;
 					}
-				} elseif ( isset( $state->titles[$title] ) ) {
+					unset( $state->tokens[$fragment] );
+					$title->setFragment( $desc['origFrag'] );
+					$state->titles[$title] = $desc;
+					$state->fetchOwners[$title->getDBkey()] = $desc['invocation'];
+					// Native galleries fetch once while parsing the line, then again for the
+					// thumbnail. Cargo adds the title directly and only fetches at render time.
+					if ( empty( $desc['cargo'] ) ) {
+						return true;
+					}
+				}
+				if ( isset( $state->titles[$title] ) ) {
 					$desc = $state->titles[$title];
 					if ( in_array( $desc['invocation'], $state->invocations, true ) ) {
 						$state->fetchOwners[$title->getDBkey()] = $desc['invocation'];
@@ -620,9 +623,7 @@ class WikitextHooks {
 			return $oldHook ? call_user_func( $oldHook, $content, $attributes, $parser, ...$rest ) : '';
 		}
 
-		self::$galleryStates ??= new \WeakMap();
-		$state = self::$galleryStates[$parser] ??= (object)[
-			'tokens' => [], 'titles' => new \WeakMap(), 'staged' => null, 'invocations' => [], 'fetchOwners' => [] ];
+		$state = self::galleryState( $parser );
 		// Another extension may wrap our callback. Its chain must see one tagged invocation.
 		foreach ( $state->tokens as $token => $unused ) {
 			if ( str_contains( $content, '#' . $token ) ) {
@@ -696,6 +697,43 @@ class WikitextHooks {
 		}
 
 		$modifiedContent = implode( "\n", $modifiedLines );
+		return self::withGalleryInvocation( $parser, $state, $invocation, $tokensCreated,
+			static function () use ( $oldHook, $modifiedContent, $attributes, $parser, $rest, $restorations ) {
+				$result = $oldHook ? call_user_func( $oldHook, $modifiedContent, $attributes, $parser, ...$rest ) :
+					$parser->renderImageGallery( $modifiedContent, $attributes );
+				if ( is_array( $result ) && isset( $result[0] ) && is_string( $result[0] ) ) {
+					$result[0] = strtr( $result[0], $restorations );
+				} elseif ( is_string( $result ) ) {
+					$result = strtr( $result, $restorations );
+				}
+				return $result;
+			} );
+	}
+
+	private static function galleryState( Parser $parser ): \stdClass {
+		self::$galleryStates ??= new \WeakMap();
+		self::$galleryStates[$parser] ??= (object)[
+			'tokens' => [], 'titles' => new \WeakMap(), 'staged' => null, 'invocations' => [], 'fetchOwners' => [] ];
+		return self::$galleryStates[$parser];
+	}
+
+	/**
+	 * Cargo passes titles directly to ImageGalleryBase. Register the same temporary
+	 * title fragments as native galleries, without changing persistent helper hints.
+	 */
+	public static function renderCargoGallery( Parser $parser, array $entries, callable $render ): string {
+		$state = self::galleryState( $parser );
+		$invocation = new \stdClass();
+		foreach ( $entries as $token => $entry ) {
+			$state->tokens[$token] = $entry + [ 'invocation' => $invocation, 'cargo' => true ];
+		}
+		return self::withGalleryInvocation( $parser, $state, $invocation, array_keys( $entries ), $render );
+	}
+
+	/** @return string|array Gallery HTML or the previous tag callback's flags. */
+	private static function withGalleryInvocation(
+		Parser $parser, \stdClass $state, \stdClass $invocation, array $tokensCreated, callable $render
+	) {
 		self::$galleryDepth++;
 		$state->invocations[] = $invocation;
 		$previousStaged = $state->staged;
@@ -707,14 +745,7 @@ class WikitextHooks {
 		}
 
 		try {
-			$result = $oldHook ? call_user_func( $oldHook, $modifiedContent, $attributes, $parser, ...$rest ) :
-				$parser->renderImageGallery( $modifiedContent, $attributes );
-			if ( is_array( $result ) && isset( $result[0] ) && is_string( $result[0] ) ) {
-				$result[0] = strtr( $result[0], $restorations );
-			} elseif ( is_string( $result ) ) {
-				$result = strtr( $result, $restorations );
-			}
-			return $result;
+			return $render();
 		} finally {
 			self::$galleryDepth--;
 			foreach ( $tokensCreated as $tok ) {
@@ -751,26 +782,26 @@ class WikitextHooks {
 	 * onThumbnailBeforeProduceHTML for non-wikitext gallery renders.
 	 * Returns an empty string (no visible output).
 	 *
-	 * @param mixed $parser Unused
+	 * @param Parser $parser Parser that owns the hint
 	 * @param string $filename File name (with or without "File:" prefix)
 	 * @param string $setname Layer set name (e.g. 'default', 'anatomy')
 	 * @return string Empty string
 	 */
 	public static function parserFunctionLayersHint( $parser, string $filename = '', string $setname = '' ): string {
-		self::registerGalleryHint( trim( $filename ), trim( $setname ) );
+		self::registerGalleryHint( $filename, $setname, $parser );
 		return '';
 	}
 
 	/**
 	 * Register a per-image layer set hint for non-wikitext gallery renders.
 	 *
-	 * Called by {{#layers_hint:}} and by CargoLayersGalleryFormat when it
-	 * iterates Cargo query rows before the gallery renders thumbnails.
+	 * The parser is optional for callers outside the parser function.
 	 *
 	 * @param string $filename File name (with or without "File:"/"Image:" prefix)
 	 * @param string $setname Layer set name (e.g. 'anatomy', 'default')
+	 * @param Parser|null $parser
 	 */
-	public static function registerGalleryHint( string $filename, string $setname ): void {
+	public static function registerGalleryHint( string $filename, string $setname, ?Parser $parser = null ): void {
 		$filename = trim( $filename );
 		$setname  = trim( $setname );
 		if ( $filename === '' || $setname === '' ) {
@@ -784,7 +815,14 @@ class WikitextHooks {
 		$normalized = self::normalizeFileKey(
 			preg_replace( '/^' . self::fileNsPattern() . ':\s*/i', '', $filename ) ?? $filename
 		);
-		if ( $normalized !== '' ) {
+		if ( $normalized === '' ) {
+			return;
+		}
+		if ( $parser ) {
+			self::$parserHints ??= new \WeakMap();
+			self::$parserHints[$parser] ??= [];
+			self::$parserHints[$parser][$normalized] = $setname;
+		} else {
 			self::$galleryHints[$normalized] = $setname;
 		}
 	}
@@ -854,7 +892,7 @@ class WikitextHooks {
 		// Get both set name and link type from queue.
 		// For wikitext renders: use the queued set name and link type.
 		// For non-wikitext renders (Cargo gallery, native <gallery>, etc.): check
-		// $galleryHints first (pre-registered by {{#layers_hint:filename|setname}}),
+		// the exact occurrence first, then the persistent {{#layers_hint:filename|setname}},
 		// then fall back to 'on' (latest available layer set) if no hint is present.
 		if ( $isWikitextRender ) {
 			$fileParams = $staged ?? self::getFileParamsForRender( $filename );
@@ -888,13 +926,11 @@ class WikitextHooks {
 				$galleryState->staged = null;
 				$requestedPage = $desc['requestedPage'] ?? null;
 				$noEdit = $desc['noEdit'] ?? false;
-				if ( $desc['setName'] !== null ) {
-					$hint = $desc['setName'];
-				} elseif ( $filename !== null && isset( self::$galleryHints[$filename] ) ) {
-					$hint = self::$galleryHints[$filename];
-				}
-			} elseif ( $filename !== null && isset( self::$galleryHints[$filename] ) ) {
-				$hint = self::$galleryHints[$filename];
+				$hint = $desc['setName'];
+			}
+			if ( $hint === null && $filename !== null ) {
+				$hint = $parser ? ( self::$parserHints[$parser][$filename] ?? null ) : null;
+				$hint ??= self::$galleryHints[$filename] ?? null;
 			}
 			if ( $parser && ( MigrationState::forParser( $parser ) ||
 				( $hint !== null && preg_match( '/\A\s*[0-9]+:/', $hint ) ) )
@@ -1362,6 +1398,7 @@ class WikitextHooks {
 	 * Reset the page layers flag (useful for testing)
 	 */
 	public static function resetPageLayersFlag(): void {
+		self::$parserHints = null;
 		self::resetParseState();
 		// Reset processor singletons to prevent stale state in long-running processes
 		self::$imageLinkProcessor = null;

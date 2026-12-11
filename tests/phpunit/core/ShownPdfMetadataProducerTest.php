@@ -282,9 +282,9 @@ class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 		$this->assertNotesMember( $file, $images[0], 1 );
 		$this->assertNotesMember( $file, $images[1], 1 );
 
-		// Metadata property notes 'Notes' from hint, and the repeated occurrence notes default latest ''
+		// Both occurrences select Notes. Do not index an additional latest-set reference.
 		$decoded = ShownLayerSets::decode( $output->getPageProperty( ShownLayerSets::PROPERTY ) );
-		$this->assertSame( [ [ 'file', $fileName, '' ], [ 'file', $fileName, 'Notes' ] ], $decoded );
+		$this->assertSame( [ [ 'file', $fileName, 'Notes' ] ], $decoded );
 	}
 
 	/**

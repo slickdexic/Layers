@@ -214,8 +214,10 @@ changes required:
  |format=gallery|mode=packed|image width=200|image height=200}}
 ```
 
-The extension detects the `layerset` field in the query results and
-pre-registers per-image hints before the gallery renders thumbnails.
+Each row selects its own layer set. Two SOP steps can use the same image or
+PDF with different layer sets. Changing the sort order moves each layer set
+with its card. **View full size** keeps that selection as you turn PDF pages.
+A row without a selection follows the usual gallery fallback rules.
 
 **If your set-name field has a different name**, add `layerset field=yourfield`:
 
@@ -233,10 +235,9 @@ per-image hint manually using the `{{#layers_hint:}}` parser function:
 {{#layers_hint:Foo.jpg|anatomy}}
 ```
 
-This must appear before the gallery renders. It returns empty string (no
-visible output). This is the low-level building block that v1.5.74 and
-v1.5.75 use internally; in most cases you should prefer the automatic
-detection described above.
+Place the hint before the gallery. It has no visible output. It supplies a
+fallback for the named file. An explicit native gallery line or Cargo row
+takes precedence for that card only.
 
 ### Page-owned layer-set data in Cargo: `{{#layers_cargo_store:}}` (pilot)
 

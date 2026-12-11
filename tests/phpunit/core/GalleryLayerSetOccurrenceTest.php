@@ -30,7 +30,7 @@ require_once __DIR__ . '/IsolatedLocalRepoFixture.php';
  *
  * Verifies that each explicit line in a native <gallery> block preserves its
  * requested layer set rather than being overwritten by subsequent lines on the
- * same file, while persistent helper/Cargo filename hints and direct embeds remain
+ * same file, while persistent helper hints, Cargo rows and direct embeds remain
  * separate.
  *
  * @covers \MediaWiki\Extension\Layers\Hooks\WikitextHooks
@@ -110,6 +110,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 				'data-layer-data' => $image->getAttribute( 'data-layer-data' ),
 				'data-layers-large' => $image->getAttribute( 'data-layers-large' ),
 				'data-layers-binding' => $image->getAttribute( 'data-layers-binding' ),
+				'data-layers-revision' => $image->getAttribute( 'data-layers-revision' ),
 				'data-page' => $image->getAttribute( 'data-page' ),
 				'data-file-name' => $image->getAttribute( 'data-file-name' ),
 				'data-layer-setname' => $image->getAttribute( 'data-layer-setname' ),
@@ -436,10 +437,10 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 	}
 
 	/**
-	 * Journey 4: Keep native per-line hints separate from persistent helper/Cargo
+	 * Journey 4: Keep native per-line hints separate from persistent helper
 	 * filename hints. Characterize named set vs latest set containing different text.
 	 */
-	public function testPersistentHelperAndCargoHintsSeparateFromPerLineHints(): void {
+	public function testPersistentHelperSeparateFromPerLineHints(): void {
 		$file = $this->uploadPdf( 'Gallery_cargo_helper_' );
 		$this->saveSet( $file, 'FirstSaved', 1, 'First saved set payload', 1 );
 		$this->saveSet( $file, 'SecondSaved', 1, 'Second saved set payload', 1 );
@@ -465,43 +466,166 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$dec1 = json_decode( $images[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'First saved set payload', $dec1['layers'][0]['text'],
 			'Unhinted line preserves persistent filename hint' );
+	}
 
-		// Cargo gallery format integration if available
-		if ( class_exists( 'CargoGalleryFormat' ) && class_exists( CargoLayersGalleryFormat::class ) ) {
-			$tag = 'cargo-gallery-occur-' . wfRandomString();
-			$this->setTemporaryHook( 'ParserFirstCallInit', static function ( Parser $parser ) use (
-				$tag, $fileName
-			) {
-				$parser->setHook( $tag, static function ( $input, array $args, Parser $parser ) use (
-					$fileName
-				) {
-					$description = new \CargoFieldDescription();
-					$description->mType = 'File';
-					$formatter = new CargoLayersGalleryFormat( \RequestContext::getMain()->getOutput(), $parser );
-					return $formatter->display(
-						[
-							[ 'Image' => $fileName, 'layerset' => 'FirstSaved' ],
-							[ 'Image' => $fileName, 'layerset' => 'SecondSaved' ],
-						],
-						[],
-						[ 'Image' => $description ],
-						[]
-					);
-				} );
-				return true;
-			} );
-
-			$outputCargo = $this->parseWikitext( "<$tag/>" );
-			$imagesCargo = $this->extractImages( $outputCargo->getRawText() );
-			$this->assertCount( 2, $imagesCargo );
-			// Cargo gallery format uses registerGalleryHint, which is persistent by filename.
-			// The second row overwrites the hint in the Cargo formatter loop, so both rows
-			// receive SecondSaved payload under Cargo gallery format.
-			$decC0 = json_decode( $imagesCargo[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
-			$decC1 = json_decode( $imagesCargo[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
-			$this->assertSame( 'Second saved set payload', $decC0['layers'][0]['text'] );
-			$this->assertSame( 'Second saved set payload', $decC1['layers'][0]['text'] );
+	/**
+	 * @dataProvider provideCargoOccurrenceOrder
+	 */
+	public function testCargoRowsSelectEachOccurrence( string $kind, array $sets ): void {
+		if ( !class_exists( 'CargoGalleryFormat' ) || !class_exists( CargoLayersGalleryFormat::class ) ) {
+			$this->markTestSkipped( 'Requires Cargo gallery format' );
 		}
+		$file = $kind === 'pdf' ? $this->uploadPdf( 'Gallery_cargo_' ) : $this->uploadImage( 'Gallery_cargo_' );
+		$this->saveSet( $file, 'FirstSaved', 1, 'First saved set payload', 1 );
+		$this->saveSet( $file, 'SecondSaved', 1, 'Second saved set payload', 1 );
+		$rows = array_map( static fn ( $name ) => [ 'Image' => $file->getName(), 'layerset' => $name ], $sets );
+		$markup = $this->cargoTag( $rows );
+		$output = $this->parseWikitext( $markup );
+		$images = $this->extractImages( $output->getRawText() );
+		$this->assertCount( 2, $images );
+		foreach ( $sets as $i => $name ) {
+			$text = $name === 'FirstSaved' ? 'First saved set payload' : 'Second saved set payload';
+			$this->assertStringContainsString( $file->getName(), $images[$i]['src'] );
+			if ( $kind === 'pdf' ) {
+				$this->assertCompletePdfPayload( $images[$i], $text );
+			} else {
+				$data = json_decode( $images[$i]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+				$this->assertSame( $text, $data['layers'][0]['text'] );
+			}
+		}
+		$this->assertNoOccurrenceTokens( $output );
+	}
+
+	private function cargoTag( array $rows, array $params = [], bool $byPage = false ): string {
+		$tag = 'cargorows' . strtolower( wfRandomString() );
+		$this->setTemporaryHook( 'ParserFirstCallInit', static function ( Parser $parser ) use (
+			$tag, $rows, $params, $byPage
+		) {
+			$parser->setHook( $tag, static function ( $input, array $args, Parser $parser ) use (
+				$rows, $params, $byPage
+			) {
+				$description = new \CargoFieldDescription();
+				$description->mType = 'File';
+				$formatter = new CargoLayersGalleryFormat( \RequestContext::getMain()->getOutput(), $parser );
+				return $formatter->display( $rows, [], $byPage ? [] : [ 'Image' => $description ], $params );
+			} );
+			return true;
+		}, false );
+		return "<$tag/>";
+	}
+
+	/** @dataProvider provideCargoOccurrenceOrder */
+	public function testPageOwnedCargoSelection( string $kind, array $sets ): void {
+		if ( !class_exists( 'CargoGalleryFormat' ) ) {
+			$this->markTestSkipped( 'Requires Cargo gallery format' );
+		}
+		$registered = TestingAdmissionRegistration::install( $this );
+		$actor = $this->getTestUser()->getUser();
+		$this->overrideUserPermissions( $actor, [ 'read', 'edit', 'editlayers', 'createpage' ] );
+		$file = $kind === 'pdf' ? $this->uploadPdf() : $this->uploadImage();
+		$page = $this->getExistingTestPage( 'Cargo_occurrence_' . wfRandomString() );
+		$title = $page->getTitle();
+		$pageId = $title->getArticleID( IDBAccessObject::READ_LATEST );
+		$surfaces = [];
+		foreach ( [ 'FirstSaved', 'SecondSaved' ] as $name ) {
+			$surfaces[] = [
+				'id' => 'surface_' . $name, 'kind' => $kind, 'label' => $name,
+				'canvas' => [ 'width' => $file->getWidth( 1 ), 'height' => $file->getHeight( 1 ),
+					'backgroundColor' => '#ffffff', 'backgroundVisible' => true, 'backgroundOpacity' => 1 ],
+				'layers' => [ [ 'id' => 'note', 'type' => 'text', 'text' => $name, 'x' => 0, 'y' => 0 ] ],
+				'readingOrder' => [ 'note' ],
+				'source' => [ 'repository' => 'local', 'fileTitle' => 'File:' . $file->getName(),
+					'timestamp' => $file->getTimestamp(), 'sha1' => $file->getSha1(), 'page' => 1 ],
+			];
+		}
+		$rows = array_map( static fn ( $name ) => [ 'Image' => $file->getName(), 'layerset' => $name ], $sets );
+		$markup = $this->cargoTag( $rows );
+		$revision = $registered['publisher']->publish(
+			$title, $actor, $page->getLatest(), json_encode( [ 'schemaVersion' => 1, 'surfaces' => $surfaces ] ),
+			'Bind repeated Cargo file', new WikitextContent( $markup ), $pageId
+		);
+		MigrationState::markComplete( $this->getDb() );
+		$output = $this->getServiceContainer()->getParserFactory()->create()->parse(
+			$markup, $title, ParserOptions::newFromAnon(), true, true, $revision );
+		$images = $this->extractImages( $output->getRawText() );
+		$this->assertCount( 2, $images );
+		foreach ( $sets as $i => $name ) {
+			$this->assertSame( "v1:$pageId:surface_$name", $images[$i]['data-layers-binding'] );
+			$this->assertSame( (string)$revision, $images[$i]['data-layers-revision'] );
+			$this->assertStringContainsString( $file->getName(), $images[$i]['src'] );
+			if ( $kind === 'pdf' ) {
+				$this->assertStringContainsString( 'page1-', $images[$i]['src'] );
+			}
+		}
+		$this->assertNoOccurrenceTokens( $output );
+	}
+
+	public function testCargoRowsPreserveHelperFallbackAndPresentation(): void {
+		if ( !class_exists( 'CargoGalleryFormat' ) ) {
+			$this->markTestSkipped( 'Requires Cargo gallery format' );
+		}
+		$file = $this->uploadImage();
+		$name = $file->getName();
+		$this->saveSet( $file, 'Alpha', 1, 'first', 1 );
+		$this->saveSet( $file, 'Beta', 1, 'second', 1 );
+		$markup = $this->cargoTag( [
+			[ 'Image' => $name, 'Choice' => 'Beta' ],
+			[ 'Image' => '[]', 'Choice' => 'Beta' ],
+			[ 'Image' => $name, 'Choice' => '' ],
+			[ 'Image' => $name, 'Choice' => 'Alpha' ],
+			[ 'Image' => $name ],
+			[ 'Image' => $name, 'Choice' => 'Beta' ],
+		], [ 'layerset field' => 'Choice', 'alt field' => 'Image', 'caption field' => 'Image' ] );
+		$second = $this->cargoTag( [
+			[ '_pageName' => 'Main Page', 'layerset' => 'Alpha' ],
+			[ '_pageName' => "File:$name", 'layerset' => 'Beta' ],
+		], [ 'alt field' => '_pageName' ], true );
+		$output = $this->parseWikitext(
+			"{{#layers_hint:$name|Alpha}}\n$markup\n$second\n<gallery>\nFile:$name\n</gallery>"
+		);
+		$images = $this->extractImages( $output->getRawText() );
+		$this->assertCount( 7, $images );
+		foreach ( [ 'second', 'first', 'first', 'first', 'second', 'second', 'first' ] as $i => $text ) {
+			$data = json_decode( $images[$i]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+			$this->assertSame( $text, $data['layers'][0]['text'], "Gallery card $i" );
+		}
+		$this->assertSame( $name, $images[0]['alt'] );
+		$this->assertSame( "File:$name", $images[5]['alt'] );
+		$this->assertNoOccurrenceTokens( $output );
+	}
+
+	public function testCargoSkippedFileAndOptOutCannotChangeFollowingSelection(): void {
+		if ( !class_exists( 'CargoGalleryFormat' ) ) {
+			$this->markTestSkipped( 'Requires Cargo gallery format' );
+		}
+		$file = $this->uploadPdf();
+		$name = $file->getName();
+		$this->saveSet( $file, 'Alpha', 1, 'first', 1 );
+		$this->saveSet( $file, 'Beta', 1, 'latest', 1 );
+		$markup = $this->cargoTag( [
+			[ 'Image' => $name, 'layerset' => 'off' ],
+			[ 'Image' => 'Missing_' . $name, 'layerset' => 'Beta' ],
+			[ 'Image' => $name, 'layerset' => 'Alpha' ],
+		], [ 'mode' => 'packed' ] );
+		$plain = $this->cargoTag( [ [ 'Image' => $name ] ] );
+		$output = $this->parseWikitext( "$markup\n$plain" );
+		$images = $this->extractImages( $output->getRawText() );
+		$this->assertCount( 3, $images );
+		$this->assertSame( '', $images[0]['data-layer-data'] );
+		$this->assertSame( '', $images[0]['data-layers-binding'] );
+		$this->assertSame( '', $images[0]['data-layers-intent'] );
+		$this->assertCompletePdfPayload( $images[1], 'first' );
+		$this->assertCompletePdfPayload( $images[2], 'latest' );
+		$this->assertNoOccurrenceTokens( $output );
+	}
+
+	public static function provideCargoOccurrenceOrder(): array {
+		return [
+			'image ascending' => [ 'image', [ 'FirstSaved', 'SecondSaved' ] ],
+			'image descending' => [ 'image', [ 'SecondSaved', 'FirstSaved' ] ],
+			'PDF ascending' => [ 'pdf', [ 'FirstSaved', 'SecondSaved' ] ],
+			'PDF descending' => [ 'pdf', [ 'SecondSaved', 'FirstSaved' ] ],
+		];
 	}
 
 	/**
