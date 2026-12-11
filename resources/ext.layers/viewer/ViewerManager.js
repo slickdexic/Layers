@@ -61,6 +61,7 @@ class ViewerManager {
 	 *
 	 * @param {Object} [options] Configuration options
 	 * @param {boolean} [options.debug=false] Enable debug logging
+	 * @param {boolean} [options.galleryOnly=false] Initialize only explicitly selected gallery cards
 	 * @param {LayersUrlParser} [options.urlParser] URL parser instance
 	 * @param {FreshnessChecker} [options.freshnessChecker] Freshness checker instance
 	 */
@@ -689,32 +690,17 @@ class ViewerManager {
 	}
 
 	/**
-	 * Find all images with server-provided layer data and initialize viewers.
-	 *
-	 * Searches for:
-	 * 1. img[data-layer-data] - images with direct layer data
-	 * 2. a[data-layer-data] > img - images inside links with layer data
-	 * 3. img[data-layers-large] - images with large data that need API fetch
-	 * 4. .layers-slide-container - slides (canvas without parent image)
+	 * Initialize inline, linked and API-backed thumbnails. A page-wide scan also starts slides.
 	 */
 	initializeLayerViewers () {
 		// A gallery may be the only reason the module is present. Do not adopt
 		// unrelated latest-set thumbnails during startup or a content rescan.
 		const selector = this.galleryOnly ? 'img[data-layers-gallery]' : 'img';
-		// Primary: attributes directly on <img>
-		const images = Array.from(
-			document.querySelectorAll( selector + '[data-layer-data]' )
-		);
+		const images = Array.from( document.querySelectorAll( selector + '[data-layer-data]' ) );
 
-		// Also find images that have large data marked for API fetch
-		const largeImages = Array.from(
-			document.querySelectorAll( selector + '[data-layers-large]' )
-		);
-
-		// Fetch layer data via API for large images
+		const largeImages = Array.from( document.querySelectorAll( selector + '[data-layers-large]' ) );
 		this.initializeLargeImages( largeImages );
 
-		// Initialize slides (canvas without parent image)
 		if ( !this.galleryOnly ) {
 			this.initializeSlides();
 		}
@@ -730,9 +716,7 @@ class ViewerManager {
 		this.debugLog( 'Found', images.length, 'candidate <img> elements with data-layer-data' );
 
 		// Fallback: attributes on wrapping <a>, move them to img for viewer
-		const anchors = Array.from(
-			document.querySelectorAll( 'a[data-layer-data] > ' + selector )
-		);
+		const anchors = Array.from( document.querySelectorAll( 'a[data-layer-data] > ' + selector ) );
 
 		anchors.forEach( ( img ) => {
 			if ( img.hasAttribute( 'data-layer-data' ) ) {
@@ -750,7 +734,6 @@ class ViewerManager {
 			}
 		} );
 
-		// Initialize viewers for each image
 		const initializedImages = [];
 		images.forEach( ( img ) => {
 			if ( img.layersViewer ) {
@@ -782,9 +765,7 @@ class ViewerManager {
 			}
 		} );
 
-		// FR-10: Check freshness of initialized viewers and update stale ones
-		// This ensures changes made in the editor are visible immediately
-		// without requiring a page edit/save
+		// FR-10: Refresh stale viewers without requiring a page edit.
 		this.checkAndRefreshStaleViewers( initializedImages );
 	}
 
