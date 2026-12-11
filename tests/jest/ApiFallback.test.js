@@ -992,6 +992,13 @@ it( 'should initialize overlay-only with no set name when intent is "on"', async
 			expect( () => fallback.initialize() ).not.toThrow();
 		} );
 
+		it( 'does not start creation lookups for plain neighbors of selected gallery cards', () => {
+			mockViewerManager.galleryOnly = true;
+			document.body.innerHTML = '<img data-layers-intent="on" data-page="2">';
+			fallback.initialize();
+			expect( mockMw.loader.using ).not.toHaveBeenCalled();
+		} );
+
 		it( 'should use mw.loader.using to load mediawiki.api', () => {
 			fallback.initialize();
 

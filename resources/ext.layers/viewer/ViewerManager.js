@@ -66,6 +66,7 @@ class ViewerManager {
 	 */
 	constructor( options ) {
 		this.debug = options && options.debug;
+		this.galleryOnly = !!( options && options.galleryOnly );
 		const LayersUrlParser = getClass( 'Utils.UrlParser', 'LayersUrlParser' );
 		this.urlParser = ( options && options.urlParser ) || new LayersUrlParser( { debug: this.debug } );
 
@@ -697,21 +698,26 @@ class ViewerManager {
 	 * 4. .layers-slide-container - slides (canvas without parent image)
 	 */
 	initializeLayerViewers () {
+		// A gallery may be the only reason the module is present. Do not adopt
+		// unrelated latest-set thumbnails during startup or a content rescan.
+		const selector = this.galleryOnly ? 'img[data-layers-gallery]' : 'img';
 		// Primary: attributes directly on <img>
 		const images = Array.from(
-			document.querySelectorAll( 'img[data-layer-data]' )
+			document.querySelectorAll( selector + '[data-layer-data]' )
 		);
 
 		// Also find images that have large data marked for API fetch
 		const largeImages = Array.from(
-			document.querySelectorAll( 'img[data-layers-large]' )
+			document.querySelectorAll( selector + '[data-layers-large]' )
 		);
 
 		// Fetch layer data via API for large images
 		this.initializeLargeImages( largeImages );
 
 		// Initialize slides (canvas without parent image)
-		this.initializeSlides();
+		if ( !this.galleryOnly ) {
+			this.initializeSlides();
+		}
 
 		// Ensure the marker class exists for any img we found
 		images.forEach( ( img ) => {
@@ -725,7 +731,7 @@ class ViewerManager {
 
 		// Fallback: attributes on wrapping <a>, move them to img for viewer
 		const anchors = Array.from(
-			document.querySelectorAll( 'a[data-layer-data] > img' )
+			document.querySelectorAll( 'a[data-layer-data] > ' + selector )
 		);
 
 		anchors.forEach( ( img ) => {

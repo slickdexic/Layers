@@ -25,6 +25,21 @@ use MediaWiki\Title\Title;
 
 class WikitextHooks {
 	/**
+	 * Keep independent reasons for loading the viewer across cached and nested parses.
+	 * A direct embed or slide retains its ordinary page-wide scan in either parse order.
+	 *
+	 * @param Parser $parser
+	 * @param bool $gallery
+	 */
+	public static function registerViewer( $parser, bool $gallery = false ): void {
+		$output = $parser->getOutput();
+		$output->addModules( [ 'ext.layers' ] );
+		if ( $output instanceof \MediaWiki\Parser\ParserOutput ) {
+			$output->appendJsConfigVar( 'wgLayersViewerSources', $gallery ? 'gallery' : 'embed' );
+		}
+	}
+
+	/**
 	 * Parser cache entries differ before and after the migration, because bare names change meaning.
 	 * @param array &$defaults
 	 * @param array &$inCacheKey
@@ -487,7 +502,7 @@ class WikitextHooks {
 					self::$pageHasLayers = true;
 					// Register viewer module via ParserOutput for reliable cached delivery
 					if ( $parser && method_exists( $parser, 'getOutput' ) ) {
-						$parser->getOutput()->addModules( [ 'ext.layers' ] );
+						self::registerViewer( $parser );
 					}
 				}
 			}
@@ -978,6 +993,14 @@ class WikitextHooks {
 		}
 		if ( !$isWikitextRender && $parser && $filename ) {
 			self::noteGallerySet( $parser, $filename, $fileParams['setName'], $attribs );
+			// Only the explicit occurrence or helper can opt in. Plain cards may carry
+			// the latest saved payload, and missing sets can carry creation intent.
+			if ( SetNameResolver::isSpecificName( $hint ) &&
+				( isset( $attribs['data-layer-data'] ) || isset( $attribs['data-layers-large'] ) )
+			) {
+				$attribs['data-layers-gallery'] = '1';
+				self::registerViewer( $parser, true );
+			}
 		}
 		return $result;
 	}
@@ -1124,7 +1147,7 @@ class WikitextHooks {
 		}
 		// Register viewer module via ParserOutput for reliable cached delivery
 		if ( $parser && method_exists( $parser, 'getOutput' ) ) {
-			$parser->getOutput()->addModules( [ 'ext.layers' ] );
+			self::registerViewer( $parser );
 		}
 
 		// Get injector instance for layer data injection
@@ -1568,7 +1591,7 @@ class WikitextHooks {
 				}
 			}
 			if ( $matchCount > 0 && $parser && method_exists( $parser, 'getOutput' ) ) {
-				$parser->getOutput()->addModules( [ 'ext.layers' ] );
+				self::registerViewer( $parser );
 			}
 			if ( $matchCount ) {
 				foreach ( $allMatches as $match ) {

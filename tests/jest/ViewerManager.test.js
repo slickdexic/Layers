@@ -358,6 +358,31 @@ describe( 'ViewerManager', () => {
 			} );
 		} );
 
+		it( 'limits initial and repeated gallery scans to the selected occurrences', () => {
+			manager = new ViewerManager( { urlParser: mockUrlParser, galleryOnly: true } );
+			document.body.innerHTML = [
+				'<div><img data-layer-data=\'{"layers":[]}\' src="same.jpg"></div>',
+				'<div><img data-layers-gallery="1" data-layer-data=\'{"layers":[]}\' src="same.jpg"></div>',
+				'<a data-layer-data=\'{"layers":[]}\'><img src="other.jpg"></a>',
+				'<img data-layers-large="1" src="same.jpg">',
+				'<img data-layers-gallery="1" data-layers-large="1" src="same.jpg">'
+			].join( '' );
+			const large = jest.spyOn( manager, 'initializeLargeImages' ).mockImplementation( () => {} );
+			const slides = jest.spyOn( manager, 'initializeSlides' );
+			manager.initializeLayerViewers();
+			manager.initializeLayerViewers();
+
+			expect( mockLayersViewer ).toHaveBeenCalledTimes( 1 );
+			expect( document.images[ 1 ].layersViewer ).toBeDefined();
+			expect( document.images[ 0 ].layersViewer ).toBeUndefined();
+			expect( document.images[ 2 ].hasAttribute( 'data-layer-data' ) ).toBe( false );
+			expect( large ).toHaveBeenCalledTimes( 2 );
+			for ( const [ images ] of large.mock.calls ) {
+				expect( images ).toEqual( [ document.images[ 4 ] ] );
+			}
+			expect( slides ).not.toHaveBeenCalled();
+		} );
+
 		it( 'should find images with data-layer-data attribute', () => {
 			document.body.innerHTML = `
 				<div style="position: relative">

@@ -184,6 +184,23 @@ describe( 'mw.layers (init.js)', () => {
 			expect( global.mw.layers.apiFallback ).toBeDefined();
 		} );
 
+		test.each( [
+			[ { gallery: true }, 0, true ],
+			[ { gallery: true }, 6, false ],
+			[ { gallery: true, embed: true }, 0, false ],
+			[ { embed: true, gallery: true }, 0, false ],
+			[ null, 0, false ]
+		] )( 'restricts only standalone galleries (%j, namespace %i)', ( sources, ns, galleryOnly ) => {
+			global.mw.config.get.mockImplementation( ( key ) => ( {
+				wgLayersViewerSources: sources, wgNamespaceNumber: ns
+			} )[ key ] );
+			require( '../../../resources/ext.layers/init.js' );
+
+			expect( window.Layers.Viewer.Manager ).toHaveBeenCalledWith(
+				expect.objectContaining( { galleryOnly } )
+			);
+		} );
+
 		test( 'should call initializeLayerViewers', () => {
 			require( '../../../resources/ext.layers/init.js' );
 

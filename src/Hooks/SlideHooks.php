@@ -315,7 +315,7 @@ class SlideHooks {
 		);
 
 		// Add ResourceLoader modules
-		$parser->getOutput()->addModules( [ 'ext.layers' ] );
+		WikitextHooks::registerViewer( $parser );
 
 		self::log( 'Slide HTML generated, length=' . strlen( $html ) );
 

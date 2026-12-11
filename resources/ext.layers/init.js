@@ -62,13 +62,16 @@
 	 * Sets up debug mode, creates module instances, and binds refresh handlers.
 	 */
 	init: function () {
-		// Initialize debug mode
+		let galleryOnly = false;
 		try {
 			this.debug = !!(
 				typeof mw !== 'undefined' &&
 				mw.config &&
 				mw.config.get( 'wgLayersDebug' )
 			);
+			const sources = mw.config.get( 'wgLayersViewerSources' );
+			galleryOnly = !!( sources && sources.gallery && !sources.embed &&
+				mw.config.get( 'wgNamespaceNumber' ) !== 6 );
 		} catch ( configError ) {
 			this.debug = false;
 		}
@@ -86,6 +89,7 @@
 
 		this.urlParser = new LayersUrlParser( options );
 		this.viewerManager = new LayersViewerManager( {
+			galleryOnly,
 			debug: this.debug,
 			urlParser: this.urlParser
 		} );

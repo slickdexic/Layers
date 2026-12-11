@@ -367,6 +367,11 @@ class ApiFallback {
 	 * This handles cases where server-side attribute injection was bypassed.
 	 */
 	initialize () {
+		// Selected gallery payloads (including large ones) are handled by ViewerManager.
+		// Generic intent on a neighboring image must not become a creation action.
+		if ( this.viewerManager.galleryOnly ) {
+			return;
+		}
 		try {
 			if ( typeof mw === 'undefined' || !mw.loader ||
 				typeof mw.loader.using !== 'function' ) {

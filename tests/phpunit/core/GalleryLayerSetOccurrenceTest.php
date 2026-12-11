@@ -109,6 +109,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 				'alt' => $image->getAttribute( 'alt' ),
 				'data-layer-data' => $image->getAttribute( 'data-layer-data' ),
 				'data-layers-large' => $image->getAttribute( 'data-layers-large' ),
+				'data-layers-gallery' => $image->getAttribute( 'data-layers-gallery' ),
 				'data-layers-binding' => $image->getAttribute( 'data-layers-binding' ),
 				'data-layers-revision' => $image->getAttribute( 'data-layers-revision' ),
 				'data-page' => $image->getAttribute( 'data-page' ),
@@ -512,6 +513,105 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			return true;
 		}, false );
 		return "<$tag/>";
+	}
+
+	/**
+	 * @dataProvider provideStandaloneLegacyGallery
+	 */
+	public function testStandaloneLegacyGalleryKeepsTheViewerInParserOutput( string $format ): void {
+		if ( $format === 'cargo' && !class_exists( 'CargoGalleryFormat' ) ) {
+			$this->markTestSkipped( 'Requires the Cargo gallery formatter' );
+		}
+		$image = $this->uploadImage( 'StandaloneLegacyGalleryImage_' );
+		$pdf = $this->uploadPdf( 'StandaloneLegacyGalleryPdf_' );
+		$this->saveSet( $image, 'FirstSaved', 1, 'Standalone image note', 1 );
+		$this->saveSet( $pdf, 'FirstSaved', 1, 'Standalone PDF note', 1 );
+		$imageName = $image->getName();
+		$pdfName = $pdf->getName();
+		if ( $format === 'cargo' ) {
+			$tag = 'standalone-cargo-' . wfRandomString();
+			$this->setTemporaryHook( 'ParserFirstCallInit', static function ( Parser $parser ) use (
+				$tag, $imageName, $pdfName
+			) {
+				$parser->setHook( $tag, static function ( $input, array $args, Parser $parser ) use (
+					$imageName, $pdfName
+				) {
+					$description = new \CargoFieldDescription();
+					$description->mType = 'File';
+					$formatter = new CargoLayersGalleryFormat( \RequestContext::getMain()->getOutput(), $parser );
+					return $formatter->display( [
+						[ 'Image' => $imageName, 'layerset' => 'FirstSaved' ],
+						[ 'Image' => $pdfName, 'layerset' => 'FirstSaved' ],
+					], [], [ 'Image' => $description ], [] );
+				} );
+				return true;
+			} );
+			$source = "<$tag/>";
+		} elseif ( $format === 'hint' ) {
+			$source = "{{#layers_hint:$imageName|FirstSaved}}{{#layers_hint:$pdfName|FirstSaved}}\n" .
+				"<gallery>\nFile:$imageName\nFile:$pdfName\n</gallery>";
+		} else {
+			$source = "<gallery>\nFile:$imageName|layerset=FirstSaved\nFile:$pdfName|layerset=FirstSaved\n</gallery>";
+		}
+		$output = $this->parseWikitext( $source );
+		$images = $this->extractImages( $output->getRawText() );
+		$this->assertCount( 2, $images );
+		foreach ( [ 'Standalone image note', 'Standalone PDF note' ] as $index => $note ) {
+			$payload = json_decode( $images[$index]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+			$this->assertSame( $note, $payload['layers'][0]['text'] );
+			$this->assertSame( '1', $images[$index]['data-layers-gallery'] );
+		}
+		$this->assertSame( [ 'gallery' => true ], $output->getJsConfigVars()['wgLayersViewerSources'] );
+		$this->assertContains( 'ext.layers', $output->getModules(),
+			'An explicit legacy gallery must render its saved notes even without another embed' );
+	}
+
+	public static function provideStandaloneLegacyGallery(): array {
+		return [
+			'Cargo query formatter' => [ 'cargo' ],
+			'named native gallery' => [ 'native' ],
+			'native gallery with explicit hint' => [ 'hint' ],
+		];
+	}
+
+	public function testOnlyTheNamedOccurrenceActivatesBesidePlainAndMissingSets(): void {
+		$image = $this->uploadImage( 'ScopedGallery_' );
+		$this->saveSet( $image, 'Saved', 1, 'Selected image note' );
+		$file = 'File:' . $image->getName();
+		$plain = "$file\n$file|layerset=on\n$file|layerset=Missing\n$file|layerset=off\n$file|layerset=none";
+		$output = $this->parseWikitext( "<gallery>\n$plain\n</gallery>" );
+		$this->assertNotContains( 'ext.layers', $output->getModules() );
+		$this->assertArrayNotHasKey( 'wgLayersViewerSources', $output->getJsConfigVars() );
+
+		$gallery = "<gallery>\n$plain\n$file|layerset=Saved\n$file\n</gallery>";
+		$output = $this->parseWikitext( $gallery );
+		$images = $this->extractImages( $output->getRawText() );
+		$this->assertSame( [ '', '', '', '', '', '1', '' ], array_column( $images, 'data-layers-gallery' ) );
+		$this->assertNotSame( '', $images[0]['data-layer-data'] );
+		$this->assertSame( [ 'gallery' => true ], $output->getJsConfigVars()['wgLayersViewerSources'] );
+
+		$direct = "[[$file|layerset=Saved]]";
+		foreach ( [ "$direct\n$gallery", "$gallery\n$direct" ] as $text ) {
+			$output = $this->parseWikitext( $text );
+			$sources = $output->getJsConfigVars()['wgLayersViewerSources'];
+			$this->assertTrue( $sources['embed'] );
+			$this->assertTrue( $sources['gallery'] );
+		}
+	}
+
+	public function testSelectedLargePdfOnPageTwoActivatesWithoutInlineData(): void {
+		$pdf = $this->uploadPdf( 'ScopedLargePdf_' );
+		$this->saveSet( $pdf, 'Large', 1, str_repeat( 'A', 100001 ), 2 );
+		$file = 'File:' . $pdf->getName();
+		$output = $this->parseWikitext( "<gallery>\n$file|page=2|layerset=Large\n</gallery>" );
+		$images = $this->extractImages( $output->getRawText() );
+		$this->assertCount( 1, $images );
+		$this->assertSame( '2', $images[0]['data-page'] );
+		$this->assertSame( '', $images[0]['data-layer-data'] );
+		$this->assertSame( '1', $images[0]['data-layers-large'] );
+		$this->assertSame( '1', $images[0]['data-layers-gallery'] );
+		$this->assertSame( 'Large', $images[0]['data-layers-intent'] );
+		$this->assertContains( 'ext.layers', $output->getModules() );
 	}
 
 	/** @dataProvider provideCargoOccurrenceOrder */

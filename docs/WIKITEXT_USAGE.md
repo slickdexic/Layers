@@ -183,6 +183,16 @@ contains the `[[File:...|layerset=...]]` reference:
 Named layer sets can be displayed in both native MediaWiki `<gallery>` blocks
 and Cargo `format=gallery` queries using per-image `layerset=` options.
 
+A gallery can be the only content on the page. For an existing legacy layer
+set, specify its name on the gallery line, in the Cargo row or with a
+matching `#layers_hint`. Readers get **View full size** and permitted editors
+also get **Edit layers**. Both actions start on the displayed PDF page.
+
+Naming a set on one card does not turn on other plain cards, even if they
+use the same file. If a separate embed already loads the viewer, the
+existing gallery behavior still applies. You don't need to add a second
+copy of the file to activate a named gallery.
+
 ### Native `<gallery>` Blocks (v1.5.75)
 
 Add `|layerset=setname` to any image line inside a `<gallery>` block:
