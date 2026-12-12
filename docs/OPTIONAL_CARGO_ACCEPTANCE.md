@@ -212,6 +212,139 @@ disabling their provider. Switching back to ordinary arguments recovered
 the original two images and matching exports with no change to the layer
 slot. Layers itself needs no Cargo configuration.
 
+## Repeated gallery selections
+
+**CARGO-2/4, UI-10.** In the native harness run
+`--filter testNativeGalleryKeepsRepeatedFilesAndWholePdfSetsAcrossReorder`.
+The Cargo-free CI report requires this case. It selects two different
+layer sets on the same image and the same two-page PDF. The second edit
+also changes both PDF cards to page 2. The viewer must return both members
+of the selected set, and the editor must be able to select the other page.
+
+For an independent browser check use a disposable owner. Create Alpha and
+Beta on each file. Give each image and each of the four PDF members a
+different visible text layer. Use the following as the only gallery.
+The backup must have no layer set parameter.
+
+```wikitext
+<gallery>
+File:Station panel.png|layerset=Alpha
+File:Station panel.png|layerset=Beta
+File:Station manual.pdf|layerset=Alpha
+File:Station manual.pdf|layerset=Beta
+</gallery>
+[[File:Station archive.pdf|page=1|150px]]
+```
+
+1. With Cargo absent, test the order above and then reverse the four lines.
+   Keep both PDF cards on page 1 in this replay to isolate order alone.
+2. Enable stock Cargo. Use an ordinary table called `StationCards` with
+   `StepKey=String`, `StepImage=File` and `layerset=String`. Store the four
+   rows above with ascending keys k0 through k3 and bare filenames. Compare
+   SQL and anonymous Cargo API output. Replace the gallery with this call
+   and repeat with DESC. Keep the backup unchanged.
+
+```wikitext
+{{#cargo_query:tables=StationCards|fields=StepImage,layerset|order by=StepKey ASC|format=gallery}}
+```
+
+3. For each order require one fresh article parse and a cached read.
+   Compare the visible cards, their exact saved labels and full-size views.
+   Follow each PDF through 1 → 2 → 1. Wait for both page indication and
+   the destination label. A transition can repaint the previous page.
+   Verify the editor links with an authorised test actor and check that
+   anonymous readers without edit rights see no edit controls. Verify
+   the owner, revision and set on every link. Keep the backup plain.
+4. Compare decoded PNG and Print pixels by set and page across all four
+   runs. Verify the Print images occur in the downloaded PDFs in order.
+   Alpha and Beta must differ on each page. Reordering or switching the
+   provider must leave the saved layer slot byte-identical.
+
+## Historical slide and PDF values
+
+**CARGO-2/3, FEAT-9, HIST-6.** Use the same two-page file and a new
+owner. Follow the ordinary Cargo table creation workflow with the declaration
+below on a disposable template named `Layers M4 field values`. Put one call
+on a separate source page, initially with `fixture_key=pressure` and
+`fixture_value=12 bar`. Verify the source page ID and one exact value in
+the anonymous API before each owner Save.
+
+```wikitext
+<noinclude>{{#cargo_declare:_table=Layers_m4_field_values|fixture_key=String|fixture_value=String}}</noinclude><includeonly>{{#cargo_store:_table=Layers_m4_field_values|fixture_key={{{fixture_key|}}}|fixture_value={{{fixture_value|}}}}}</includeonly>
+```
+
+Use the native fixture publisher with an 800 × 600 slide and two PDF
+members pinned to the same upload, each at its handler dimensions. Each
+member has three black text layers at x=10 and y=20, 48 and 76, size 13.
+Save `Station {{station}}`, `Pressure {{pressure}}` and the respective
+witness text. Use the following keys and labels in the synthetic fixture.
+
+| Saved key | Set | Page | Witness at A |
+| --- | --- | --- | --- |
+| m4-fields-slide | Pressure control | Slide | Slide witness A |
+| m4-fields-pdf-1 | Pressure PDF | 1 | PDF 1 witness A |
+| m4-fields-pdf-2 | Pressure PDF | 2 | PDF 2 witness A |
+
+```wikitext
+{{#Slide:Pressure control}}
+[[File:Station manual.pdf|page=1|200px|layerset=Pressure PDF]]
+[[File:Station manual.pdf|page=2|200px|layerset=Pressure PDF]]
+{{#layers_fields:m4-fields-slide|station=Slide bench A|pressure={{#cargo_query:tables=Layers_m4_field_values|fields=fixture_value=pressure|where=fixture_key='pressure'|format=list|limit=2|default=M4-Cargo-value-missing|no html}}}}
+{{#layers_fields:m4-fields-pdf-1|station=PDF inlet A|pressure={{#cargo_query:tables=Layers_m4_field_values|fields=fixture_value=pressure|where=fixture_key='pressure'|format=list|limit=2|default=M4-Cargo-value-missing|no html}}}}
+{{#layers_fields:m4-fields-pdf-2|station=PDF outlet dock A|pressure={{#cargo_query:tables=Layers_m4_field_values|fields=fixture_value=pressure|where=fixture_key='pressure'|format=list|limit=2|default=M4-Cargo-value-missing|no html}}}}
+```
+
+1. Record A as current. Then change the source value to `137 kilopascals`.
+   Save B on the owner, changing the final A to B in each station and each
+   witness. Keep both tokens, IDs, pins and query text unchanged.
+2. Verify the slide and both PDF pages inline and full-size, including
+   navigation from each PDF entry page and back. Check the three labels on
+   each surface. Verify Print and Download separately from the screen.
+3. Reopen A via `oldid` after B. For this fixture expect A stations, A
+   witnesses and `Pressure {{pressure}}`. Require a trace of the actual
+   article parse after B. A separate parser test cannot prove that the
+   browser received a fresh response. Reject B's pressure in A in any view.
+4. Follow A's slide and PDF links from page history. Here both tokens
+   remain literal. Compare each side of the visual diff to the saved
+   tokens and the witnesses on that side. Compare both revisions' slot
+   hashes with their pre-view values. Preserve any discrepancy for review.
+
+## Existing store upgrade control
+
+**CARGO-1/3.** Use a separate test database. This check applies only to
+wikis already using the [two existing store modes](WIKITEXT_USAGE.md).
+The template input and gallery cases above need no Layers reporting table.
+
+1. Run the v1.83 tag with stock Cargo. Complete the page history migration.
+   Create the documented `Page_layer_sets` and `Page_layer_rows` templates,
+   with default table inference for the first and explicit `_rows=layers`
+   for the second. Put both calls on one synthetic owner alongside an
+   ordinary SOP template storing `Area` and `SOPStep` in a separate table.
+2. Give the owner a slide with a text layer and a rectangle whose only
+   reportable value is a link. Add one image and both members of a PDF
+   with distinct text. Use the same set name on the image and PDF. Require
+   four surface rows, five layer rows and one SOP row. Compare every field
+   in SQL and the anonymous API. Include the link, layer revision, PDF
+   page numbers, full file titles and blank columns. Normalise only the
+   API's space-separated column labels and its empty representation of NULL.
+3. Record the owner and template revisions, both slot hashes and all rows.
+   Rebuild all three tables using stock Cargo. Switch only the Layers
+   checkout to the candidate and run the updater. Compare before the first
+   candidate rebuild and again after it. No template changes are needed.
+4. Edit just the slide text in Layers. Require the prior owner as parent,
+   the same main slot, the revised text and the new revision ID on every
+   layer row. Rebuild twice. Reject missing, stale or duplicated rows.
+
+**December 12 local results.** On MediaWiki 1.45.3, PHP 8.3.31 and
+SQLite, the repeated gallery checks passed in Chromium 145 with Cargo
+absent and with stock Cargo 3.8.5. The pressure checks passed on the
+same installation. A fresh historical A after B retained the A stations
+and literal pressure token. The separate v1.83 upgrade check preserved
+all three stores through the edit and rebuilds. The runtime under test
+was `a204aebc` plus regression coverage only. These results cover normal
+readable content. Report visibility, grouped cache invalidation and
+undelete remain separate release checks.
+
 ## Decision at review
 
 Hand in a row for each step with expected and actual observations and a

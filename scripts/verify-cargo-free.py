@@ -13,6 +13,7 @@ REQUIRED = {
     ('PageOwnedImageFieldsTest', 'testImageFieldsFollowTheFileAndSetInTheSelectedRevision'),
     ('PageOwnedCargoStoreTest', 'testRowsDescribeEachStoredSurfaceOfTheParsedRevision'),
     ('GalleryLayerSetOccurrenceTest', 'testPdfPagesNamedSetsRepeatedLinesAndUnhintedFallback'),
+    ('GalleryLayerSetOccurrenceTest', 'testNativeGalleryKeepsRepeatedFilesAndWholePdfSetsAcrossReorder'),
     ('MigratedSearchIsolationTest', 'testSearchFollowsOwnerPageLifecycle with data set "regular deletion"'),
     ('MigratedSearchIsolationTest', 'testSearchFollowsOwnerPageLifecycle with data set "suppressed deletion"'),
 }

@@ -9,29 +9,29 @@ Keep native slide text search, ordinary template values and galleries independen
 With stock Cargo, verify generated images, repeated gallery cards and supplied values.
 A wiki using those inputs needs its own query provider. No Layers report is required.
 
-1. **Regression controls** — Keep the [three-cell](OPTIONAL_CARGO_ACCEPTANCE.md#three-cell-regression),
-   [mixed-media](OPTIONAL_CARGO_ACCEPTANCE.md#image-and-whole-pdf-regression)
-   and [two-image](OPTIONAL_CARGO_ACCEPTANCE.md#two-image-sop-template-regression)
-   tests mandatory without Cargo. The two-image trial passed both regular
-   arguments and optional stock queries. Use direct parameters when the form
-   already supplies the instruction. A site using query syntax must supply
-   that provider or replace those calls before disabling it.
-2. **Next engineer · CARGO-2/3/4, FEAT-9, HIST-6, UI-10** — On the same
-   local candidate, extend the two-image trial to a repeated file with two
-   different named sets, then a two-page PDF. Keep the existing unmarked
-   backup. Check both standalone gallery orders, cold and cached renders,
-   full-size page turns 1 → 2 → 1, permitted editor targets and exports.
-   Repeat with a native gallery without Cargo. Then recheck the slide and
-   PDF pressure case in step 2 of the packet. Record A, change the source
-   and owner at B, then force a fresh historical A. Compare inline, full-size,
-   exports, history and diff. Reject current pressure at A. Keep saved tokens
-   and direct revision-bound station labels distinct.
-3. **Lead** — Compare existing report behaviour against the shipped baseline under
-   step 5. Preserve both row modes, declarations, column names and ordinary rebuilds.
-   No changes to site templates, schema or saved slots are planned. If a change is needed,
-   document the migration, rollback and owner decision before implementation. Keep
-   visibility findings open until resolved for shipped paths. Separate history work
-   from experimental reporting changes. Do not merge the reporting prototype.
+1. **Regression controls · CARGO-2/3/4, FEAT-9, HIST-6, UI-10** — Keep the
+   [three-cell](OPTIONAL_CARGO_ACCEPTANCE.md#three-cell-regression),
+   [mixed-media](OPTIONAL_CARGO_ACCEPTANCE.md#image-and-whole-pdf-regression),
+   [two-image](OPTIONAL_CARGO_ACCEPTANCE.md#two-image-sop-template-regression)
+   and [repeated gallery](OPTIONAL_CARGO_ACCEPTANCE.md#repeated-gallery-selections)
+   cases mandatory without Cargo. All passed locally. The optional
+   [historical pressure](OPTIONAL_CARGO_ACCEPTANCE.md#historical-slide-and-pdf-values)
+   case also passed current A, B, fresh historical A, dedicated history and
+   diff. Prefer direct form parameters wherever the form already supplies them.
+2. **Next engineer · CARGO-1/3, OPS-3** — Repeat the
+   [existing store upgrade](OPTIONAL_CARGO_ACCEPTANCE.md#existing-store-upgrade-control)
+   on the supported MediaWiki 1.44 lane in the local test environment with
+   a MySQL-compatible database and stock Cargo. The 1.45 SQLite control
+   passed. Use identical templates before and after the upgrade. Compare
+   both row modes and the unrelated SOP row on the first read and after
+   ordinary rebuilds. Separately verify the Cargo-free CI selection on
+   1.44. Report unavailable local coverage explicitly. No production testing.
+3. **Lead · CARGO-1/3, SEC-2** — Review the existing visibility findings for
+   shipped reports against the charter. Record the disposition of each before
+   release. Keep grouped freshness and undelete separate from ordinary store
+   compatibility. Preserve independently readable text under the approved
+   source rule. Escalate any unresolved disclosure privately. Do not merge
+   the reporting prototype or make Cargo a requirement.
 4. **Reviewer** — Require the guarded Cargo-free CI run, distinct Cargo-enabled results,
    browser evidence, owner review and exact-commit CI before closing M4. New reporting
    infrastructure is deferred. Revisit only under the packet's decision criteria.

@@ -5,7 +5,9 @@ declare( strict_types=1 );
 namespace MediaWiki\Extension\Layers\Tests\Core;
 
 use DOMDocument;
+use MediaWiki\Api\ApiMain;
 use MediaWiki\Content\WikitextContent;
+use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\Layers\Cargo\CargoLayersGalleryFormat;
 use MediaWiki\Extension\Layers\Hooks\BoundSlideHooks;
 use MediaWiki\Extension\Layers\Hooks\WikitextHooks;
@@ -17,6 +19,9 @@ use MediaWiki\FileRepo\File\LocalFile;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
+use MediaWiki\Permissions\Authority;
+use MediaWiki\Request\FauxRequest;
+use MediaWiki\SpecialPage\SpecialPage;
 use MediaWiki\Title\Title;
 use Wikimedia\Rdbms\IDBAccessObject;
 
@@ -978,6 +983,105 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			[ 'file', $fileName, 'Gamma' ] ],
 			ShownLayerSets::decode( $output->getPageProperty( ShownLayerSets::PROPERTY ) ) );
 		$this->assertNoOccurrenceTokens( $output );
+	}
+
+	/** CARGO-2/4, UI-10. Each card targets its own saved set, even after a gallery-only edit. */
+	public function testNativeGalleryKeepsRepeatedFilesAndWholePdfSetsAcrossReorder(): void {
+		$this->setGroupPermissions( '*', 'read', true );
+		$registered = TestingAdmissionRegistration::install( $this );
+		$files = [ 'image' => $this->uploadImage(), 'pdf' => $this->uploadPdf() ];
+		$sets = [ 'Alpha', 'Beta' ];
+		$surfaces = [];
+		foreach ( $files as $kind => $file ) {
+			foreach ( $sets as $name ) {
+				foreach ( $kind === 'pdf' ? [ 1, 2 ] : [ 1 ] as $number ) {
+					$id = "{$kind}_{$name}_$number";
+					$surfaces[$id] = [
+						'id' => $id, 'kind' => $kind, 'label' => $name,
+						'canvas' => [ 'width' => $file->getWidth( $number ), 'height' => $file->getHeight( $number ),
+							'backgroundColor' => '#ffffff', 'backgroundVisible' => true, 'backgroundOpacity' => 1 ],
+						'layers' => [ [ 'id' => 'note', 'type' => 'text', 'text' => $id, 'x' => 0, 'y' => 0 ] ],
+						'readingOrder' => [ 'note' ],
+						'source' => [ 'repository' => 'local', 'fileTitle' => 'File:' . $file->getName(),
+							'timestamp' => $file->getTimestamp(), 'sha1' => $file->getSha1(), 'page' => $number ],
+					];
+				}
+			}
+		}
+
+		$page = $this->getExistingTestPage();
+		$title = $page->getTitle();
+		$pageId = $title->getArticleID( IDBAccessObject::READ_LATEST );
+		$document = json_encode( [ 'schemaVersion' => 1, 'surfaces' => array_values( $surfaces ) ] );
+		// Both PDF cards show the same page. Filename and page alone cannot distinguish them.
+		foreach ( [ 1 => $sets, 2 => array_reverse( $sets ) ] as $number => $order ) {
+			$cards = [];
+			foreach ( $order as $name ) {
+				$cards["image_{$name}_1"] = 'File:' . $files['image']->getName() . "|layerset=$name";
+				$cards["pdf_{$name}_$number"] = 'File:' . $files['pdf']->getName() . "|page=$number|layerset=$name";
+			}
+			$markup = "<gallery>\n" . implode( "\n", $cards ) . "\n</gallery>";
+			if ( $number === 1 ) {
+				$revision = $registered['publisher']->publish( $title, $this->actor, $page->getLatest(),
+					$document, 'Repeated native files', new WikitextContent( $markup ), $pageId );
+				MigrationState::markComplete( $this->getDb() );
+			} else {
+				$revision = $this->editPage( $title, $markup )->getNewRevision()->getId();
+			}
+			$output = $this->getServiceContainer()->getParserFactory()->create()->parse(
+				$markup, $title, ParserOptions::newFromAnon(), true, true, $revision );
+			$images = $this->extractImages( $output->getRawText() );
+			$this->assertCount( 4, $images );
+			$this->assertNoOccurrenceTokens( $output );
+			$this->assertGalleryDestinations( $title, $revision, $images, array_keys( $cards ), $surfaces );
+		}
+	}
+
+	private function assertGalleryDestinations(
+		Title $title, int $revision, array $images, array $ids, array $surfaces
+	): void {
+		$read = static function ( Authority $user, array $params ) use ( $title, $revision ): array {
+			$context = new RequestContext();
+			$context->setAuthority( $user );
+			$context->setRequest( new FauxRequest( [ 'action' => 'layersread', 'owner' => $title->getPrefixedDBkey(),
+				'revid' => $revision, 'formatversion' => 2 ] + $params ) );
+			$api = new ApiMain( $context, true );
+			$api->execute();
+			return $api->getResult()->getResultData( null, [ 'Strip' => 'all' ] )['layersread'];
+		};
+		$reader = $this->getServiceContainer()->getUserFactory()->newAnonymous();
+		$params = [ 'binding' => implode( '|', array_column( $images, 'data-layers-binding' ) ), 'controls' => 1 ];
+		$controls = $read( $this->actor, $params )['bindings'];
+		$anonymous = $read( $reader, $params )['bindings'];
+		foreach ( $ids as $i => $id ) {
+			$anchor = $surfaces[$id];
+			$name = $anchor['label'];
+			$number = $anchor['source']['page'];
+			$binding = $images[$i]['data-layers-binding'];
+			$this->assertSame( 'v1:' . $title->getArticleID() . ':' . $id, $binding );
+			$this->assertSame( (string)$revision, $images[$i]['data-layers-revision'] );
+			$this->assertSame( $id, $anonymous[$binding]['surface']['id'] );
+			$this->assertNull( $anonymous[$binding]['editUrl'] );
+			$this->assertSame( SpecialPage::getTitleFor( 'EditLayersPage' )->getLocalURL( [
+				'owner' => $title->getPrefixedDBkey(), 'revid' => $revision, 'surface' => $id,
+			] ), $controls[$binding]['editUrl'] );
+
+			$expected = [ $anchor ];
+			if ( $anchor['kind'] === 'pdf' ) {
+				$this->assertStringContainsString( "page$number-", $images[$i]['src'] );
+				$expected = [ $surfaces["pdf_{$name}_1"], $surfaces["pdf_{$name}_2"] ];
+				$other = 3 - $number;
+				$editor = $read( $this->actor, [ 'binding' => $binding, 'editorpage' => $other ] )['editor'];
+				$this->assertSame( $binding, $editor['binding'] );
+				$this->assertSame( "pdf_{$name}_$other", $editor['surface']['id'] );
+			}
+			$viewer = $read( $reader, [ 'binding' => $binding, 'viewer' => 1 ] )['viewer'];
+			$this->assertSame( $revision, $viewer['revisionId'] );
+			$this->assertSame( $number, $viewer['initialPage'] );
+			$this->assertSame( count( $expected ), $viewer['pageCount'] );
+			$this->assertSame( JsonSnapshotCodec::encode( $expected ),
+				JsonSnapshotCodec::encode( array_column( $viewer['pages'], 'surface' ) ) );
+		}
 	}
 
 	/**
