@@ -1,5 +1,20 @@
 # Known limits and release acceptance
 
+## Integration changes after v1.83
+
+Public v1.83 and the integration branch both report 1.8.3. Check the
+revision when comparing behavior. The [integration candidate](https://github.com/slickdexic/Layers/commit/dfb00b0fb9c36954d028cfcc068c303a919d2f17)
+uses a [dedicated saved PDF allowance](../wiki/Configuration-Reference.md#saved-pdf-views).
+A shared office address can still reach a limit. Page turns normally reuse
+the open file. Reopening requests it again.
+
+The gallery fixes select the layer set for each card. They do not resolve
+the [Cargo reporting limitations](CARGO_READ_CONTRACT.md). A cached grouped
+report can retain earlier counts. Restoring a deleted page can require
+Cargo repopulation. Stored and cached rows can outlive changes to owner
+or source visibility. Keep restricted material out of shared Cargo reports
+until the relevant visibility checks pass.
+
 ## Search in Layers 1.8
 
 After completed migration and search cleanup, MediaWiki's normal search includes

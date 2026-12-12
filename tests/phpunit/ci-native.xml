@@ -29,6 +29,11 @@
       <file>core/PageCopyMigrationPdfPageTest.php</file>
       <file>core/MigratedSearchIsolationTest.php</file>
       <file>core/PageOwnedSearchPolicyTest.php</file>
+      <file>core/GalleryLayerSetOccurrenceTest.php</file>
+      <file>core/ShownPdfMetadataProducerTest.php</file>
+      <file>core/PdfPageRoutingTest.php</file>
+      <file>core/PinnedPdfHandlerTest.php</file>
+      <file>core/MissingPdfViewerTest.php</file>
     </testsuite>
   </testsuites>
   <extensions><extension class="MediaWikiTeardownPHPUnitExtension" /></extensions>
