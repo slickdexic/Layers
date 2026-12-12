@@ -9,10 +9,13 @@ Keep native slide text search, ordinary template values and galleries independen
 With stock Cargo, verify generated images, repeated gallery cards and supplied values.
 A wiki using those inputs needs its own query provider. No Layers report is required.
 
-1. **Next engineer** — Run the three-cell search and clean install/upgrade controls.
-   Use the same saved media for an enabled → disabled → enabled restart in isolation.
-   Verify slot hashes, edit, Restore, search, exports and native controls after each change.
-   Record the exact observations for S3. A clean-install pass alone cannot prove this transition.
+1. **Next engineer** — Extend the [three-cell result](OPTIONAL_CARGO_ACCEPTANCE.md#three-cell-regression)
+   to a saved image and a whole two-page PDF. Start with a native gallery
+   and a plain backup PDF. After each change of Cargo state in an isolated
+   configuration, read the same revisions, compare both slot hashes, edit one
+   set and Restore it. Verify search, both PDF members and unrelated content.
+   Repeat with normal browser navigation, history, Print and Download. Keep
+   the served configuration intact. Record any unavailable browser lane.
 2. **Integration engineer** — Run steps 2 and 3 for S1/S3, starting with ordinary
    template parameters. Add the SOP table only for the Cargo case. Check current
    and historical values, reordered rows and viewer/editor targeting on the same candidate.

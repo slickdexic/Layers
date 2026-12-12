@@ -4,6 +4,7 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
+    ('SlideCellSearchTest', 'testSlideCellsFollowEditRestoreAndIndependentCopy'),
     ('SlideBindingReadEfficiencyTest', 'testSlideBindingsDoNotResolveOrDecodeFileSourcesAgain'),
     ('DrawingFieldsTest', 'testFieldsBecomePlainTextPageOutput'),
     ('DrawingFieldsTest', 'testHistoricalFieldsUseTheOwningRevision'),

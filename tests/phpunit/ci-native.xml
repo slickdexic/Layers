@@ -28,6 +28,7 @@
       <file>core/FilePageMigrationTest.php</file>
       <file>core/PageCopyMigrationPdfPageTest.php</file>
       <file>core/MigratedSearchIsolationTest.php</file>
+      <file>core/SlideCellSearchTest.php</file>
       <file>core/PageOwnedSearchPolicyTest.php</file>
       <file>core/GalleryLayerSetOccurrenceTest.php</file>
       <file>core/ShownPdfMetadataProducerTest.php</file>

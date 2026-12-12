@@ -67,6 +67,44 @@ account role, revisions, browser, results, skips and cleanup for each run.
    shipped path before sign-off. Do not deploy a prototype or mark a failure
    passed because the feature is optional.
 
+## Three-cell regression
+
+**December 12 · S3, SRCH-1/2, HIST-2/5/6, FEAT-9, CARGO-4.**
+`tests/phpunit/core/SlideCellSearchTest.php` is required
+in the Cargo-free CI report. Run it first with `--filter SlideCellSearchTest`
+using the native test guide. Use the full suite for the report check.
+
+| Operation | Required observation |
+| --- | --- |
+| Save Setup, Pressure and Review in three table cells | Each original word finds only the SOP. The parser associates all three cells with the correct set IDs in order and the exact viewed revision. |
+| Replace the middle word | The original middle word stops matching and its replacement finds the SOP. Setup and Review still resolve. |
+| Restore Pressure | The original word returns and the new word disappears from search. The edited revision still opens with its own bindings. |
+| Copy Pressure to a second page | The original word now finds both pages. The copy has a new identity. |
+| Edit the copy, then edit the source | Each word finds its own page. Neither edit advances the other page’s revision. |
+
+**Separate restart check.** Use the [documented migration](UPGRADING.md)
+even on an empty installation. Running the database updater alone can leave
+bare slide names in legacy mode even when search returns the correct owner.
+The native fixture simulates completed migration in isolated test tables.
+For install and upgrade evidence run the normal maintenance steps.
+
+Save the three cells with `{{station}}` after the middle word. Supply
+`station` from an ordinary template through `#layers_fields` using that
+cell’s key. Use separate PHP processes on the same disposable database.
+Record the two slot hashes before and after an upgrade and on each reload.
+Enable stock Cargo, edit the middle word, disable Cargo, reopen that exact
+edit and restore it. Edit and restore again while disabled, then re-enable
+and repeat. Check the four search queries, three bindings, value map and
+both sides of the diff. The current middle cell displays the template value.
+The visual diff retains the saved token. Compare the actual exported content.
+
+**Local result.** The three-cell native regression passed with and without
+Cargo on MediaWiki 1.45.3. A separate SQLite rehearsal covered a fresh
+Layers schema, an upgrade from v1.83 and the restart sequence. Chromium
+replayed captured parser output and anonymous API responses with the viewer.
+This leaves live browser navigation, physical printing, additional media
+and the full S3 owner review open.
+
 ## Decision at review
 
 Hand in a row for each step with expected and actual observations and a
