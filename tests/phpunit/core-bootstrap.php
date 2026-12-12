@@ -21,3 +21,12 @@ spl_autoload_register( static function ( $class ) {
 } );
 
 require_once $installPath . '/tests/phpunit/bootstrap.integration.php';
+
+if ( getenv( 'LAYERS_REQUIRE_CARGO_FREE' ) === '1' ) {
+	$registry = \MediaWiki\Registration\ExtensionRegistry::getInstance();
+	if ( !$registry->isLoaded( 'Layers' ) || $registry->isLoaded( 'Cargo' ) ||
+		class_exists( 'CargoStore' ) || class_exists( 'CargoGalleryFormat' )
+	) {
+		throw new \RuntimeException( 'The Cargo-free suite requires Layers loaded and Cargo absent.' );
+	}
+}

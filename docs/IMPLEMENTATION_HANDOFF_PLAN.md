@@ -1,3 +1,34 @@
+# Layers 2.0 engineering handoff
+
+## Optional Cargo release checks
+
+**December 12, 2026 · M4 · CARGO-1–4, SRCH-1/2, FEAT-9, TYPES-4, HIST-2/6, UI-10, SEC-2.**
+Start with the [optional Cargo acceptance packet](OPTIONAL_CARGO_ACCEPTANCE.md).
+Layers must work independently on a wiki that has never installed Cargo.
+Keep native slide text search, ordinary template values and galleries independent.
+With stock Cargo, verify generated images, repeated gallery cards and supplied values.
+A wiki using those inputs needs its own query provider. No Layers report is required.
+
+1. **Next engineer** — Run the three-cell search and clean install/upgrade controls.
+   Use the same saved media for an enabled → disabled → enabled restart in isolation.
+   Verify slot hashes, edit, Restore, search, exports and native controls after each change.
+   Record the exact observations for S3. A clean-install pass alone cannot prove this transition.
+2. **Integration engineer** — Run steps 2 and 3 for S1/S3, starting with ordinary
+   template parameters. Add the SOP table only for the Cargo case. Check current
+   and historical values, reordered rows and viewer/editor targeting on the same candidate.
+3. **Lead** — Compare existing report behaviour against the shipped baseline under
+   step 5. Preserve both row modes, declarations, column names and ordinary rebuilds.
+   No changes to site templates, schema or saved slots are planned. If a change is needed,
+   document the migration, rollback and owner decision before implementation. Keep
+   visibility findings open until resolved for shipped paths. Separate history work
+   from experimental reporting changes. Do not merge the reporting prototype.
+4. **Reviewer** — Require the guarded Cargo-free CI run, distinct Cargo-enabled results,
+   browser evidence, owner review and exact-commit CI before closing M4. New reporting
+   infrastructure is deferred. Revisit only under the packet's decision criteria.
+
+Use only synthetic data on the existing local test installation. Earlier assignments
+and other environments below are historical evidence. The current packet takes priority.
+
 # PC accessibility follow-up — November 21, 2026
 
 Engineering ran a [keyboard-only check](PC_EDITOR_ACCESSIBILITY_BEHAVIOUR_BRIEF.md#agent-keyboard-only-check-on-the-maintained-wiki--november-21-2026)

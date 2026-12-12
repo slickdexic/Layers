@@ -6,6 +6,30 @@ handlers. They are separate from the extension's standalone PHPUnit suite.
 The [release acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) remains authoritative;
 passing this suite does not qualify HTTP, browser or owner acceptance.
 
+## Required Cargo-free run
+
+CARGO-4 applies to every candidate. From the MediaWiki root with Layers and
+PdfHandler loaded, use an isolated test database without Cargo. In the
+native test environment below, run
+
+```sh
+LAYERS_REQUIRE_CARGO_FREE=1 vendor/bin/phpunit --do-not-cache-result \
+  -c extensions/Layers/tests/phpunit/ci-native.xml --log-junit layers-native.xml &&
+python3 extensions/Layers/scripts/verify-cargo-free.py layers-native.xml
+```
+
+The bootstrap checks the loaded extension registry and the availability of
+Cargo's store and gallery classes. The CI report check requires assertions
+from the named slide, field, gallery, parser and search cases. A skipped
+required case fails even when other tests in its class passed. Review all
+other skips separately. Python is a CI tool only.
+
+Leave the flag unset for the separate optional integration run. Also verify
+saved content across a restart with Cargo disabled. Preserve both revision
+slots, native search, template values and media controls. Cargo queries
+need their provider. Do not evaluate independence by expecting those
+queries to run without it.
+
 ## Prepare the maintained version's test environment
 
 Reuse the [maintained version wikis](DEVELOPMENT_ENVIRONMENTS.md). The owner's

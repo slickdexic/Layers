@@ -20,6 +20,11 @@ gate; completing the whole 2.0 roadmap is not a prerequisite.
 
 ## Read this first: the rules for everyone
 
+**Owner direction · December 12, 2026 · Cargo is always optional.** Layers
+must install, upgrade and work on its own. Section 5.9 governs the optional
+integration and supersedes earlier reporting priorities. All existing
+features remain protected.
+
 This section is for everyone who works on Layers, human or machine, and for the project owner when checking the work. If anything below conflicts with a task you were given, stop and ask the owner. Do not decide it yourself.
 
 ### Rule 1: Nothing users have is taken away without the owner's approval
@@ -64,6 +69,11 @@ This is a minimum, not a full list (see Rule 1). Updating it is part of every ch
 | **Operating** | The `editlayers` and `layers-admin` rights, rate limits, interface translations, light and dark themes, keyboard use, the `{{#layers_fields:}}` and Cargo functions, search of layer text. |
 | **Editor accessibility** | The [approved PC repairs](PC_EDITOR_ACCESSIBILITY_BEHAVIOUR_BRIEF.md) contain editor and dialog focus, expose named layer controls and selection state, make the Canvas name keyboard operable and give PDF counters theme-aware contrast. PDF page turns keep focus in the paging controls and announce the changed page number. The [November 23 repairs](RELEASE_1_8_ACCEPTANCE.md#approved-keyboard-disclosure-and-compact-layouts--november-23-2026) expose the Shape Library disclosure to the keyboard and keep editor and recovery controls reachable in compact layouts. The [Layer actions menu](RELEASE_1_8_ACCEPTANCE.md#layer-actions-and-dark-toolbar-labels--november-23-2026) offers a drag-free way to reorder siblings, and active toolbar labels use readable dark-theme colors. |
 | **Maintenance** | Existing maintenance commands retain their options and behavior; help and progress text use “layer set” and “layer text” (owner-approved October 29). |
+
+**Scope decision · December 12, 2026.** The owner prioritised displaying
+page or Cargo values and supporting Cargo-generated images and galleries.
+The lead deferred expanded reporting under that direction. No removal,
+wording change, data migration or exception to SEC-2 was authorised.
 
 Changes the owner has approved (the only removals allowed):
 
@@ -152,7 +162,7 @@ Later product milestones do not hold up that independent release.
 
 1. **History:** every Layers edit, whether on an image, a PDF page or a slide, is a native revision of a wiki page. It shows in history, diffs, watchlists and recent changes, and it can be restored. This is on by default. (HIST)
 2. **Search:** MediaWiki search finds pages and files by the words in their layers. (SRCH)
-3. **Cargo:** page-owned data first supports optional Cargo integration; then Cargo can query layer text, and page data can fill layer text. (CARGO)
+3. **Optional integration.** Page and template values work independently. With Cargo installed, query values can fill layer text and generated media can select layer sets. Preserve existing report compatibility and enforce visibility. (CARGO, SEC-2)
 4. **Features:** the editor has the feature set in 5.5, including links from layer objects that readers can follow on wiki pages, outside the lightbox. (FEAT)
 5. **Content types:** images, PDFs and slides each pass the whole journey in 5.6. (TYPES)
 6. **Security:** a full security review of the release candidate leaves no open high or critical finding. (SEC)
@@ -177,8 +187,8 @@ charter criterion they advance.
 | **1. Page ownership and version history** | Each layer set belongs to its owning wiki page and file or slide. Saving its changes creates that page's native revision; history, diff, old-version viewing and restoration work. Images, slides and whole-PDF layer sets keep their approved identities, source versions and existing editor/viewer entry points. Migration, scoped rename/copy/Import, first-Save provenance and refusal/recovery must preserve content. Advances HIST-1 to HIST-9, relevant TYPES/UI-10, DATA and OPS-1. | Independent page-ownership/history release, working version 1.8: reviewed commit/push, native/browser and upgrade acceptance, exact-commit CI, owner sign-off, release notes and version/tag. Later milestone functionality is not required. |
 | **2. Built-in text search** | Text fields in page-owned layer sets are discoverable through MediaWiki's built-in database search on the owning page. Indexes follow saves, deletes, restores and visibility changes; rebuilding works and hidden content stays hidden. No Cargo or external search backend is required. Advances SRCH-1/SRCH-2 and SEC-2. | Reviewed search commit and push after real save/search/restore and visibility/rebuild checks; verify exact-commit CI. |
 | **3. Cargo integration readiness** | Document and qualify the page-owned data/read contract needed by Cargo: owner and revision, file/slide and layer-set identity, internal PDF page where applicable, and text fields. Extraction respects visibility and revision identity. History, search, editing and rendering remain independent of Cargo. This is readiness for integration, separate from implementing it. Advances CARGO-0/CARGO-4 and SEC-2. | Reviewed Cargo-readiness contract/code/tests commit and push after the optional-dependency boundary is verified; verify exact-commit CI. |
-| **4. Cargo integration** | Implement and qualify optional Cargo querying/storage of layer text and filling layer text from page/Cargo values, with compatibility, rebuilds, visibility and exact historical behavior. Preserve existing Cargo functionality. New link authoring is not a prerequisite; existing optional link fields remain compatible. Advances CARGO-1 to CARGO-4 and SEC-2. | Reviewed Cargo-integration commit and push after native/browser acceptance with Cargo and regression checks without it; verify exact-commit CI. |
-| **5. Links from layer objects on the page** | Add the optional `link` parameter to layer objects and authoring support. Readers can follow safe links on images, slides and displayed PDF pages in the wiki page, by pointer or keyboard. Layer links are not interactive in the lightbox/full-size viewer. Changes stay in the owning page's history; native link tracking, search and Cargo reflect them. Advances FEAT-8, SEC-3/SEC-5, SRCH-3 and the relevant CARGO-1 fields. | Reviewed page-link commit and push after on-page image/slide/PDF, keyboard, history and security acceptance, including a check that lightbox layer links stay inactive; verify exact-commit CI. |
+| **4. Optional integration** | Prove the independent workflow first. Add optional Cargo field inputs, generated image and gallery selection, historical fidelity and compatibility checks for existing reports. Section 5.9 defines the boundary. Advances CARGO-1 to CARGO-4, FEAT-9 and SEC-2. | Review and push after native and browser evidence with and without Cargo and review of existing report risks. Verify exact-commit CI. |
+| **5. Links from layer objects on the page** | Add the optional `link` parameter to layer objects and authoring support. Readers can follow safe links on images, slides and displayed PDF pages in the wiki page, by pointer or keyboard. Layer links are not interactive in the lightbox/full-size viewer. Changes stay in the owning page's history; native link tracking and search reflect them. Preserve existing optional Cargo link fields. Advances FEAT-8, SEC-3/SEC-5, SRCH-3 and the relevant CARGO-1 fields. | Reviewed page-link commit and push after on-page image/slide/PDF, keyboard, history and security acceptance, including a check that lightbox layer links stay inactive; verify exact-commit CI. |
 
 Each milestone is a reviewable product checkpoint, with code, generic tests,
 public documentation, validation results and a clear account of remaining work.
@@ -355,7 +365,7 @@ Measured on a **reference install**: production settings (object cache on, Resou
 | TYPES-1 | Images: JPEG, PNG, GIF, WebP and SVG (TIFF as far as the wiki can render it). Annotations stay aligned at every size and stay tied to the file version they were drawn on after a re-upload. | Partial: JPEG and PNG tested; GIF, WebP and SVG untested; TIFF partial  Added October 10 (J115D5): native PNG missing-set creation, Save/reopen, source/payload preservation, viewer and decoded Download/Print pass in bounded desktop scope; other formats and mobile remain open. |
 | TYPES-2 | PDFs: a PDF can have several layer sets like any file; each covers the whole document and keeps each page's layers separately, shown under "Page N"; old revisions show the PDF version the page was drawn on; the whole annotated document can be printed or exported. | Partial (updated October 8, J114V): supported whole-PDF editing/recovery/Undo/Save/reopen and exact historical viewing/export after real reupload pass in bounded native 1.45.3 desktop scope. Current/historical Print preparation passes; physical Print, 1.44/mobile, whole-PDF creation, Page N grouping/copy/move, Import and owner acceptance remain open. |
 | TYPES-3 | Slides: standalone canvases with configurable size and background, several per page, with a full-size view, and copyable to other pages. | Partial: a page can copy another page's slide from an embed (September 29) or from the editor's list (September 30, native tests; browser acceptance J100 queued)  Added October 10 (J115D5): native slide missing-set creation, Save/reopen, owner return and decoded viewer/Download/Print pass; broader slide copy, mobile and owner acceptance remain open. |
-| TYPES-4 | Each type passes the whole journey in browser acceptance tests: create, save, history, diff, restore, search, Cargo, export, and copy to another page. | Partial: the journey specs cover create, save, history, diff, restore, search (J98) and copy to another page; Cargo and export are not covered  Added October 10 (J115D5): bounded native image/slide/Default first Save, owner history/read-only diff, reopen and exports pass; no new complete restore/search/Cargo/copy or mobile acceptance is claimed. |
+| TYPES-4 | For each type, create, save, inspect history and diff, restore, search, export and copy in the browser without Cargo. Test optional integrations separately under §5.9. | Partial: the journey specs cover create, save, history, diff, restore, search (J98) and copy to another page; Cargo and export are not covered  Added October 10 (J115D5): bounded native image/slide/Default first Save, owner history/read-only diff, reopen and exports pass; no new complete restore/search/Cargo/copy or mobile acceptance is claimed. |
 
 ### 5.7 Page history (HIST)
 
@@ -381,13 +391,26 @@ Measured on a **reference install**: production settings (object cache on, Resou
 
 ### 5.9 Cargo (CARGO)
 
+The owning MediaWiki revision is authoritative. Native search finds the owner
+by saved layer text, including text on slides. It does not promise a hit for
+each cell or index the latest result of an external query. A template can use
+`#layers_fields` to supply a value without creating any Layers reporting table.
+Only wiki content that explicitly uses Cargo needs Cargo to produce that input.
+
+Use the [acceptance packet](OPTIONAL_CARGO_ACCEPTANCE.md) for each candidate.
+For 2.0, preserve existing reports and review their safety. Defer expanded
+per-layer reporting, automatic synchronisation and new infrastructure.
+An open visibility failure in shipped behaviour still requires resolution.
+Do not turn a failed check into a pass by deferring work. No private fork,
+additional service or reporting schema may become a Layers prerequisite.
+
 | ID | Criterion | Baseline |
 | --- | --- | --- |
-| CARGO-0 | **Integration readiness, before Cargo implementation.** A documented and tested read/extraction contract carries owning-page and revision identity, file/slide and layer-set identity, internal PDF-page selectors and text fields without losing retained data. It respects visibility and exact historical revisions. Cargo can consume it without becoming a dependency of history, search, editing or rendering. | Open for milestone qualification (owner amendment, October 11): existing page-owned storage/projections provide foundations; contract review and optional-dependency acceptance remain. |
-| CARGO-1 | `{{#layers_cargo_store:}}` stores one row per text layer for every layer set the page owns: page, revision, layer set, kind, layer, type, text and link target. | Partial (October 1, 2026): accepted J109 adds opt-in `_rows=layers` with all eight fields, visible text and link-only rows; native and browser acceptance passed on MediaWiki 1.45.3. The default per-stored-surface mode stays; other supported-version acceptance remains unverified |
-| CARGO-2 | Page values, including Cargo query results, fill layer text in every viewer. | Met |
-| CARGO-3 | Cargo's own tools rebuild the rows, and an old revision is never filled with today's query results. | Partial |
-| CARGO-4 | Everything else works without Cargo installed. | Met |
+| CARGO-0 | **Integration readiness, before Cargo implementation.** A documented and tested read/extraction contract carries owning-page and revision identity, file/slide and layer-set identity, internal PDF-page selectors and text fields without losing retained data. It respects visibility and exact historical revisions. Cargo can consume it without becoming a dependency of history, search, editing or rendering. | M3 qualified December 1 at `65b6beee`. Preserve the native read contract. |
+| CARGO-1 | Preserve optional `#layers_cargo_store`, the default surface rows, opt-in `_rows=layers`, existing fields, links and rebuild compatibility. | Existing syntax and data stay. Exact counts for identical notes and expanded shared reporting remain unqualified. Do not promote the reporting prototype. |
+| CARGO-2 | Ordinary page and template inputs fill layer text. Optional Cargo values follow the same path. Each generated image or gallery card selects its own set, including repeated files and PDF page changes. | Verify both orders, inline and full-size views, permitted editor destinations and exports. Plain media keep their existing behaviour. |
+| CARGO-3 | Historical views never substitute current query results. Preserve saved tokens and existing Cargo rebuild paths. | Check historical fields independently of reporting. Shared report freshness and automatic recovery remain open. Enforce SEC-2 for every shipped path. |
+| CARGO-4 | Cargo must never be required by Layers. No required package, service, table, job or configuration. | Require a clean installation and an upgrade without Cargo, plus a restart after disabling it. Check editing, history, search, native fields, galleries, viewers and exports without any Cargo calls. |
 
 ### 5.10 Operable and maintainable (OPS)
 
@@ -456,7 +479,7 @@ release candidate still receives the full security review and owner's acceptance
 
 ### Standing decisions
 
-- **D6:** the supported backends are MediaWiki's database search and Cargo 3.x. CirrusSearch is best-effort.
+- **D6:** search uses MediaWiki's database search. Cargo 3.x is an optional integration. CirrusSearch is best-effort.
 - **D7 (owner amendment, October 11):** page ownership/history comes first, then built-in text search, Cargo readiness, Cargo integration and page-only layer links. A milestone is complete only after its required qualification and commit/push checkpoint; dated baseline claims do not close it. The former wording, "page history came first, then search, then Cargo. Done.", is historical and is not the current delivery status.
 
 ## 7. Acceptance scenarios for the project owner
@@ -465,8 +488,8 @@ The owner runs these on their own wiki with a normal login, after all automated 
 
 Run the relevant parts at each milestone: history/ownership, isolation,
 recovery/permissions and upgrade at milestone 1; text search at milestone 2;
-Cargo independence/read-contract checks at milestone 3; Cargo queries and value
-filling at milestone 4; on-page links at milestone 5. A scenario spanning several
+Cargo independence/read-contract checks at milestone 3; optional fields, generated media
+and existing report compatibility at milestone 4; on-page links at milestone 5. A scenario spanning several
 milestones is completed in stages, not used to require later features early.
 Milestone 1 sign-off authorizes its independent release, working version 1.8.
 Search, Cargo and new link portions of a combined scenario wait for their own
@@ -477,9 +500,9 @@ inactive layer links in the lightbox/full-size viewer.
 
 | ID | Scenario |
 | --- | --- |
-| S1 | **Annotated photo.** Upload a photo and annotate it with arrows and a callout that links to another page. Save, look at history and the diff, restore the earlier version, find the callout text with search, and list it with a Cargo query. |
+| S1 | **Annotated photo.** Upload a photo and annotate it with arrows and a callout that links to another page. Save, look at history and the diff, restore the earlier version, and find the callout text with native search. Separately, with Cargo enabled, verify a supplied field and the selected gallery image. |
 | S2 | **PDF.** Annotate page 2 of a multi-page PDF. Upload a new version of the PDF and check that the old revision still shows the old page. Export the annotated PDF and compare it with the viewer. |
-| S3 | **Slides.** Create three slides with text, a wiki image and shapes. Open the full-size view, copy one slide to another page and change the copy, and find each slide by its text. |
+| S3 | **Slides.** Create three slides with text, a wiki image and shapes. Open the full-size view, copy one slide to another page and change the copy, and find the owning page by each slide’s saved text without Cargo. |
 | S4 | **Reusing a layer set.** On page A, draw on a file and save. On page B, write the same name: B's layer set is empty. From B's layer set list, copy A's layer set, change the copy and save. Check that A is unchanged, that B's history records the copy and where it came from, and that editing A later does not change B. |
 | S5 | **Interruptions.** Close the tab mid-edit and recover the work. Edit the same layer set in two browsers, and check that neither person's work is lost. |
 | S6 | **Permissions.** A reader cannot edit. A protected page's layer set cannot be edited without the right. A blocked user is refused. A revision-deleted layer set is hidden everywhere, search included. |
@@ -489,6 +512,7 @@ inactive layer links in the lightbox/full-size viewer.
 
 Worth doing later, but none of these holds up the finish line:
 
+- Expansion of Layers-to-Cargo reporting beyond the compatibility and safety obligations in §5.9.
 - Live co-editing, comments anchored to layers, and review or approval workflows.
 - Slide decks with thumbnails, reordering and presentation playback.
 - Structured annotation roles and authoring checks ([roadmap](../improvement_plan.md) section 5).
@@ -527,12 +551,13 @@ Worth doing later, but none of these holds up the finish line:
    contract and prove optional-dependency boundaries. Reuse accepted mechanisms;
    do not add a second storage model or speculative backend. Commit/push
    milestone 3 before new Cargo integration work.
-4. **Complete optional Cargo integration.** Qualify queries/storage, value
-   filling, rebuilding, historical behavior and compatibility with/without
-   Cargo. Commit/push milestone 4.
+4. **Qualify optional integration.** Verify the independent workflow,
+   supplied values, historical behaviour, generated media and existing
+   report compatibility and safety under §5.9. Commit/push milestone 4.
 5. **Complete on-page layer links.** Author/store the `link` parameter and qualify
    clickable/focusable layers on page-embedded images, slides and PDF pages,
-   with validation, history, native link tables, search and Cargo. The lightbox
+   with validation, history, native link tables, search and compatibility
+   with existing optional report fields. The lightbox
    does not activate layer links. Commit/push milestone 5.
 
 Support work belongs to the earliest milestone it is needed to deliver. Broader
