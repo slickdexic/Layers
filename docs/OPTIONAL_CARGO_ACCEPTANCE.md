@@ -102,8 +102,42 @@ The visual diff retains the saved token. Compare the actual exported content.
 Cargo on MediaWiki 1.45.3. A separate SQLite rehearsal covered a fresh
 Layers schema, an upgrade from v1.83 and the restart sequence. Chromium
 replayed captured parser output and anonymous API responses with the viewer.
-This leaves live browser navigation, physical printing, additional media
-and the full S3 owner review open.
+The subsequent mixed-media check also exercised fresh article, history,
+diff, viewer and export requests for slides in both Cargo configurations.
+Physical printing and the full S3 owner review remain open.
+
+## Image and whole-PDF regression
+
+**December 12 · S1/S2, CARGO-4, SRCH-1/2, HIST-2/4/6, TYPES-1/2/4, UI-10.**
+Run `--filter SopMediaSearchTest` in the [native harness](NATIVE_REGRESSION_TESTING.md)
+for a focused check. The full Cargo-free report must include
+`testImageAndWholePdfFollowEditAndRestore` with positive assertions.
+
+Use synthetic media after completing the page-history migration. Put an
+image and both pages of a PDF in one native gallery. Give the two files
+the same layer set name. List page 2 before page 1 in the automated case
+to catch position-based selection. Include a separate backup PDF without
+a layer set parameter and an unrelated slide. Pick seven unique search
+words, one per original surface and one per changed image or PDF member.
+Keep them out of the main text and filenames.
+
+| Step | Observation to require |
+| --- | --- |
+| A · Save with Cargo absent | All four words find the owner. Both page bindings are exact. Opening the second PDF page selects page 2 in a two-page viewer. |
+| B · Change the image | Only the image word changes in search. Enable stock Cargo in a fresh isolated process and compare both slot hashes before editing. |
+| C · Change both PDF notes in one Save | Both PDF terms change and the image edit survives. Disable Cargo, retain its tables and read the exact same revision. |
+| D · Restore A from PDF page 2 | Both PDF notes revert in one revision. Both slots match B. Re-enable Cargo and read D again. |
+| E · Restore the image from A | Both slots match A. The slide is intact throughout. The backup never gains a Layers action. |
+
+At each step compare both slots, parent and exact search hits. Use the same
+page and revisions across configuration changes. For the browser run use a
+legible panel and a PDF with visibly different page geometries. Navigate
+2 → 1 → 2 and count PDF source requests. Require one per opening before
+export. Compare decoded content and page order for Print and Download.
+Require an unchanged export for an unchanged set and a changed export for
+an edited set. Follow C from page history, open its single PDF history
+entry and inspect both members on both sides of the C → D diff. Separate
+reader checks from editor controls and physical print acceptance.
 
 ## Decision at review
 

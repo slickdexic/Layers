@@ -9,16 +9,19 @@ Keep native slide text search, ordinary template values and galleries independen
 With stock Cargo, verify generated images, repeated gallery cards and supplied values.
 A wiki using those inputs needs its own query provider. No Layers report is required.
 
-1. **Next engineer** — Extend the [three-cell result](OPTIONAL_CARGO_ACCEPTANCE.md#three-cell-regression)
-   to a saved image and a whole two-page PDF. Start with a native gallery
-   and a plain backup PDF. After each change of Cargo state in an isolated
-   configuration, read the same revisions, compare both slot hashes, edit one
-   set and Restore it. Verify search, both PDF members and unrelated content.
-   Repeat with normal browser navigation, history, Print and Download. Keep
-   the served configuration intact. Record any unavailable browser lane.
-2. **Integration engineer** — Run steps 2 and 3 for S1/S3, starting with ordinary
-   template parameters. Add the SOP table only for the Cargo case. Check current
-   and historical values, reordered rows and viewer/editor targeting on the same candidate.
+1. **Next engineer** — Use the [three-cell](OPTIONAL_CARGO_ACCEPTANCE.md#three-cell-regression)
+   and [mixed-media](OPTIONAL_CARGO_ACCEPTANCE.md#image-and-whole-pdf-regression)
+   cases as regression controls. Start the two-row SOP template check
+   without Cargo. Use a single reusable template, two distinct image files
+   and the same set name. Supply distinct `step` values, swap the rows and
+   edit one instruction. Verify the other file stays unchanged. Include
+   one empty value and a plain backup PDF. Check the anonymous view and
+   the permitted editor destination before and after the swap.
+2. **Integration engineer** — Repeat with the same files and an ordinary SOP
+   table in stock Cargo. No Layers reporting tables. Compare both gallery
+   orders on cold and warm reads. Keep a historical revision with a
+   distinct instruction as a control. Never substitute the current query
+   value into that revision. Record the revisions, saved tokens and outputs.
 3. **Lead** — Compare existing report behaviour against the shipped baseline under
    step 5. Preserve both row modes, declarations, column names and ordinary rebuilds.
    No changes to site templates, schema or saved slots are planned. If a change is needed,
