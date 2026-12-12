@@ -9,19 +9,23 @@ Keep native slide text search, ordinary template values and galleries independen
 With stock Cargo, verify generated images, repeated gallery cards and supplied values.
 A wiki using those inputs needs its own query provider. No Layers report is required.
 
-1. **Next engineer** — Use the [three-cell](OPTIONAL_CARGO_ACCEPTANCE.md#three-cell-regression)
-   and [mixed-media](OPTIONAL_CARGO_ACCEPTANCE.md#image-and-whole-pdf-regression)
-   cases as regression controls. Start the two-row SOP template check
-   without Cargo. Use a single reusable template, two distinct image files
-   and the same set name. Supply distinct `step` values, swap the rows and
-   edit one instruction. Verify the other file stays unchanged. Include
-   one empty value and a plain backup PDF. Check the anonymous view and
-   the permitted editor destination before and after the swap.
-2. **Integration engineer** — Repeat with the same files and an ordinary SOP
-   table in stock Cargo. No Layers reporting tables. Compare both gallery
-   orders on cold and warm reads. Keep a historical revision with a
-   distinct instruction as a control. Never substitute the current query
-   value into that revision. Record the revisions, saved tokens and outputs.
+1. **Regression controls** — Keep the [three-cell](OPTIONAL_CARGO_ACCEPTANCE.md#three-cell-regression),
+   [mixed-media](OPTIONAL_CARGO_ACCEPTANCE.md#image-and-whole-pdf-regression)
+   and [two-image](OPTIONAL_CARGO_ACCEPTANCE.md#two-image-sop-template-regression)
+   tests mandatory without Cargo. The two-image trial passed both regular
+   arguments and optional stock queries. Use direct parameters when the form
+   already supplies the instruction. A site using query syntax must supply
+   that provider or replace those calls before disabling it.
+2. **Next engineer · CARGO-2/3/4, FEAT-9, HIST-6, UI-10** — On the same
+   local candidate, extend the two-image trial to a repeated file with two
+   different named sets, then a two-page PDF. Keep the existing unmarked
+   backup. Check both standalone gallery orders, cold and cached renders,
+   full-size page turns 1 → 2 → 1, permitted editor targets and exports.
+   Repeat with a native gallery without Cargo. Then recheck the slide and
+   PDF pressure case in step 2 of the packet. Record A, change the source
+   and owner at B, then force a fresh historical A. Compare inline, full-size,
+   exports, history and diff. Reject current pressure at A. Keep saved tokens
+   and direct revision-bound station labels distinct.
 3. **Lead** — Compare existing report behaviour against the shipped baseline under
    step 5. Preserve both row modes, declarations, column names and ordinary rebuilds.
    No changes to site templates, schema or saved slots are planned. If a change is needed,

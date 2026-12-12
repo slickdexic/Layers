@@ -139,6 +139,79 @@ an edited set. Follow C from page history, open its single PDF history
 entry and inspect both members on both sides of the C → D diff. Separate
 reader checks from editor controls and physical print acceptance.
 
+## Two-image SOP template regression
+
+**December 12 · CARGO-2/3/4, FEAT-9, HIST-6, UI-10.**
+Run `--filter SopTemplateFieldsTest` in the [native harness](NATIVE_REGRESSION_TESTING.md).
+The full Cargo-free report must include
+`testImageFieldsFollowTemplateRowsAcrossReorderAndEdits`. It uses a real
+MediaWiki template and requires neither Page Forms nor Cargo.
+
+Start with two different images on the same owner. Save one text layer
+containing `Step: {{step}}` on each, with the same layer set name on both
+images. Pass the bare filename in `StepImage`. For the trial use this body
+in `Template:Station row` with a nonempty named set.
+
+```wikitext
+[[File:{{{StepImage}}}|360px|link=|layerset={{{layerset}}}]]
+{{#layers_fields:file=File:{{{StepImage}}}|layerset={{{layerset}}}|step={{{SOPStep|}}}}}
+```
+
+Use a multiple-instance form or edit the calls in wikitext.
+
+```wikitext
+{{Station row|StepImage=Station inlet.png|layerset=Notes|SOPStep=Close inlet}}
+{{Station row|StepImage=Station outlet.png|layerset=Notes|SOPStep=Open outlet}}
+[[File:Station archive.pdf|page=1|150px]]
+```
+
+1. Swap the rows. Change only the outlet to `Check outlet`. Clear the
+   inlet instruction. Check both `SOPStep=` and omission, as Page Forms
+   can omit an empty input. Expect just the prefix on the inlet. Keep
+   the backup PDF outside the template and free of Layers actions.
+2. Check the exact file, owner, revision and set in each editor link.
+   An anonymous reader without edit rights gets neither edit link.
+   Compare inline and full-size labels and the exported image content.
+   Only an edited instruction should change an image. Check Print against
+   Download. Require the original layer slot bytes throughout.
+3. With Cargo, use the existing SOP table or a disposable equivalent.
+   Use a unique step key in the example below. On a real wiki scope the
+   query to a single SOP and step. Verify one exact result for each file.
+   `limit=1` alone can include a continuation label in the field value.
+   No Layers reporting declaration is involved.
+
+```wikitext
+{{Station row|StepImage=Station inlet.png|layerset=Notes|SOPStep={{#cargo_query:tables=LayerStepInputs|fields=SOPStep=step|where=StepKey='inlet'|format=list|no html}}}}
+```
+
+4. For a standalone gallery replace the embed calls with one field
+   assignment per file and one gallery. Use the same owner and saved
+   sets. The gallery table needs `StepImage` of type File and `layerset`
+   of type String. Use String for `StepKey` and Wikitext for `SOPStep`.
+
+```wikitext
+{{#layers_fields:file=File:Station inlet.png|layerset=Notes|step={{#cargo_query:tables=LayerStepInputs|fields=SOPStep=step|where=StepKey='inlet'|format=list|no html}}}}
+{{#layers_fields:file=File:Station outlet.png|layerset=Notes|step={{#cargo_query:tables=LayerStepInputs|fields=SOPStep=step|where=StepKey='outlet'|format=list|no html}}}}
+{{#cargo_query:tables=LayerStepInputs|fields=StepImage,layerset|order by=StepKey ASC|format=gallery}}
+```
+
+5. Warm the gallery. Edit the source instruction alone and compare SQL,
+   anonymous API and the next article response before any purge. Check
+   that a repeat uses a correct cached parse. Change ASC to DESC on the
+   owner. Check the two cards again and open the earlier owner revision.
+   Dynamic template and query values in that historical view must fall
+   back to the saved token. A current owner can reflect changes to its
+   input page without a new owner revision.
+
+**Template portability.** Prefer passing the existing form parameter
+directly when the instruction already exists in that row. In the local
+trial, switching Cargo off left the query expression as a literal field
+value in parser output and produced no Cargo gallery cards. Replace query
+calls in the site template with ordinary values and native embeds before
+disabling their provider. Switching back to ordinary arguments recovered
+the original two images and matching exports with no change to the layer
+slot. Layers itself needs no Cargo configuration.
+
 ## Decision at review
 
 Hand in a row for each step with expected and actual observations and a

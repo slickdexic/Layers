@@ -5,6 +5,7 @@ import xml.etree.ElementTree as ET
 
 REQUIRED = {
     ('SopMediaSearchTest', 'testImageAndWholePdfFollowEditAndRestore'),
+    ('SopTemplateFieldsTest', 'testImageFieldsFollowTemplateRowsAcrossReorderAndEdits'),
     ('SlideCellSearchTest', 'testSlideCellsFollowEditRestoreAndIndependentCopy'),
     ('SlideBindingReadEfficiencyTest', 'testSlideBindingsDoNotResolveOrDecodeFileSourcesAgain'),
     ('DrawingFieldsTest', 'testFieldsBecomePlainTextPageOutput'),
