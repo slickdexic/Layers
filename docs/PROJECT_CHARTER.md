@@ -135,6 +135,15 @@ requirements. See the
 
 Not yet decided (owner questions, do not act on them): whether to delete the old shared-set editor and its APIs in 2.0.
 
+### Rule 4: Report upstream defects to the maintainers
+
+**Owner direction, December 10, 2026 · OPS-2 and the affected criterion.** When Layers work uncovers a reproducible defect in MediaWiki, Cargo, Page Forms or another dependency, report it to the maintainers of the affected project through their designated channel. This applies even if Layers can work around it.
+
+- **The engineer** records the impact, versions, minimal steps, expected and actual results, and a small synthetic example. Isolate the dependency where practical. Distinguish tested behaviour from a suspected cause, a documented limitation or a request for a new interface.
+- **The lead** checks for an existing report and adds new evidence there or opens one focused issue. Use the project's private reporting channel for sensitive findings. Keep private wiki data, account details and internal logs out of public reports.
+- **Track the outcome.** Record the responsible person, destination, report link or private reference, status and next action in the handoff. If submission needs authorization or access, mark it pending and name the blocker. A local draft is not a submitted report.
+- **Verify the resolution.** Retain the regression case, check the maintainer's response and retest the applicable release. Keep the affected Layers acceptance check open until its own requirements pass.
+
 ## 1. Why this charter exists
 
 Layers has grown quickly, and each piece of work has been reasonable on its own. This charter fixes the destination: what 2.0 contains, what it leaves out, and how we prove we have arrived.

@@ -8,6 +8,15 @@ In particular, `layersread` responses are private with maximum age zero; older
 public-binding-cache proposals are superseded. Later object-link milestones
 remain unaccepted. This note does not rewrite historical evidence.
 
+**Owner amendment, October 11, 2026:** the [charter's delivery milestones](PROJECT_CHARTER.md#31-owner-prioritized-delivery-milestones--october-11-2026)
+take precedence over this dated design. Links are milestone 5, after page
+ownership/history, built-in text search, Cargo readiness and Cargo integration.
+The optional `link` parameter is on layer objects; clickable/focusable layer
+links are restricted to images, slides and displayed PDF pages in the wiki page.
+The lightbox/full-size viewer does not activate them. New clickable layer-link
+annotations in PDF exports are outside current 2.0 scope. Earlier lightbox/export
+proposals below are retained for history and do not authorize implementation.
+
 **Date:** September 30, 2026  
 **Advances:** FEAT-8, SEC-5, SRCH-3, CARGO-1 (with UI-3, UI-4, SEC-3, HIST-2).  
 **Applies to:** MediaWiki 1.44+ (tested on MediaWiki 1.45.3).  

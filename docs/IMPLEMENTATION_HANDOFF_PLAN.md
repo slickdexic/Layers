@@ -2,6 +2,22 @@
 
 ## Optional Cargo release checks
 
+**December 13 · M4 qualification · OPS-3/4, CARGO-4, TYPES-2.**
+[Qualification commit ecebd3d8](https://github.com/slickdexic/Layers/commit/ecebd3d8bfc564bc7145024f2371ee643713de55)
+on `codex/v2-m4-qualification` passed
+[general CI](https://github.com/slickdexic/Layers/actions/runs/49121843752)
+and [native MediaWiki CI](https://github.com/slickdexic/Layers/actions/runs/49121843716).
+It has one public parent, `e90ead98`, and the same runtime as `0c38c3f8`.
+Internal plans and private findings stayed local. No promotion, tag or
+deployment. M4 remains open.
+
+**Local test follow-up · HIST-2, UI-3, OPS-3/4.** `11b14c60` adds a
+caption assertion and wraps one PHP test signature. The 18 offline and
+five read-only rendering cases passed locally. The latter used the
+installed viewer. The 230-case browser inventory is still open.
+These changes are outside the hosted checkpoint. Carry the two test
+files into the next reviewed candidate and repeat CI.
+
 **December 12, 2026 · M4 · CARGO-1–4, SRCH-1/2, FEAT-9, TYPES-4, HIST-2/6, UI-10, SEC-2.**
 Start with the [optional Cargo acceptance packet](OPTIONAL_CARGO_ACCEPTANCE.md).
 Layers must work independently on a wiki that has never installed Cargo.
@@ -44,18 +60,37 @@ A wiki using those inputs needs its own query provider. No Layers report is requ
    [MediaWiki follow-up](MEDIAWIKI_PDF_THUMBNAIL_FOLLOWUP.md).
    Pending posting authorization. Recheck after any upstream change.
    Do not add a purge, viewer or overlay to plain media.
-3. **Next engineering task · CARGO-1/3, SEC-2.** Review the shipped
-   report findings privately against the charter. For each, identify
-   the affected released feature, responsible maintainer, expected reader
-   result, evidence, decision and retest. Keep independently readable
-   layer text under the approved source rule. Record owner-page and
-   source-file visibility separately. A shipped visibility failure
-   remains release blocking. Track grouped freshness and undelete as
-   distinct compatibility issues. Keep expanded reporting deferred and
-   the private prototype out of the candidate. Cargo stays optional.
-4. **Reviewer** — Require the guarded Cargo-free CI run, distinct Cargo-enabled results,
-   browser evidence, owner review and exact-commit CI before closing M4. New reporting
-   infrastructure is deferred. Revisit only under the packet's decision criteria.
+3. **Existing reports · CARGO-1/3, SEC-2, OPS-2.** The lead reviewed the
+   recorded findings on December 13. Both owner and source visibility
+   remain release blockers. Keep the independent layer text rule when
+   only the source is unavailable. Track ordinary grouped freshness and
+   undelete separately. Do not deploy a fork or require Cargo. The private
+   decision record and updated unsent note are in the unserved candidate
+   checkout under `tmp/m4-release-review`. The lead records a private
+   maintainer reference and a supported approach before assigning the
+   existing visibility replay. Require both row modes and independent
+   controls before and after recovery. No public diagnostic evidence.
+4. **Signed-in acceptance · S1, S3, HIST-2/6, OPS-3/4.** Prepare a
+   disposable synthetic candidate at localhost:8080 with a normal test
+   login and record the runtime identity before testing. Preserve the
+   shared checkout and verify cleanup. Start without Cargo. Save, edit,
+   compare and restore a photo with arrows and a callout. Verify readable
+   captions on both sides and search for the restored text. Create three
+   slide cells with unique words, shapes and a wiki image. Open full size,
+   copy one to another page, edit the copy and verify both owners in native
+   search. Then check supplied values and repeated media selections with
+   stock Cargo. Use `tmp/m4-release-review/M4-owner-review.html` as the
+   comparison guide. Record the owner's decisions separately. Finish S1
+   link authoring in M5.
+5. **Release verification · OPS-3/4.** Follow the
+   [package and browser instructions](RELEASE_CHECKS.md) on the exact
+   candidate. Reconcile every discovered browser case, retain the PHP
+   runs from full native discovery on both supported versions, repeat the
+   two MySQL upgrade cases and record the installed and absent Cargo
+   results separately. Hosted CI covers a selection. Rerun on any new SHA.
+   Require the applicable owner decisions and both report resolutions
+   before leaving M4. The [M5 proposal](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md)
+   requires explicit owner approval before implementation.
 
 Use only synthetic data on the existing local test installation. Earlier assignments
 and other environments below are historical evidence. The current packet takes priority.
