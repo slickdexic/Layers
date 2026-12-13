@@ -30,6 +30,52 @@ slots, native search, template values and media controls. Cargo queries
 need their provider. Do not evaluate independence by expecting those
 queries to run without it.
 
+## Local release check · December 12, 2026
+
+On MediaWiki 1.44.6 with PHP 8.3.31 and PdfHandler, the expanded selection
+on SQLite without Cargo ran 545 cases with 8,666 assertions, 529 passes
+and 16 Cargo-only skips. All 14 required cases passed, including publication
+of links from the production slot and link-target search (FEAT-8, SRCH-3).
+The report checker rejected 56 altered reports, one for each required case
+with a skip, omission, duplicate or zero assertions. On MySQL 8.4.6 with
+Cargo 3.8.5 all 545 passed with 8,845 assertions and no skips.
+
+The earlier full 1.44.6 diagnostic ran 1,987 cases with 76 failures,
+33 errors and 18 skips. Focused reruns after test corrections leave
+the numbered template migration failure reproducible on both versions.
+The 1.45.3 comparison passed 109 of 110. The full suite still needs
+a clean rerun. These are local results only.
+
+## Diagnosing the full suite · OPS-3, HIST-6/8, TYPES-4
+
+`ci-native.xml` is the required selection. Run the wider `core.xml`
+separately against the same isolated installation. A green selection
+cannot close a failure in the wider run. Record the PHP, core, database
+and extension versions and retain both JUnit files locally.
+
+1. Run the full command below with `--log-junit` and a fresh output path.
+   For each failing class, repeat in a new PHP process with
+   `--filter ClassName`. Keep the same fixtures, environment and assertions.
+   Compare by class, method and data set. Record the first divergence
+   and include the preceding class in the next replay. Keep the original
+   failures even when a filtered run passes.
+2. In the December 12 diagnostic on 1.44.6, 16 of 24 affected classes
+   passed separately before corrections. Trace the process exit values
+   (32 assertions saw -1 instead of 0) and any leaked service or repository
+   state. Keep this separate from deterministic expectation failures.
+3. Replacement tests use a temporary repository. MediaWiki normally
+   invalidates file metadata at pre-commit. In the enclosing PHPUnit
+   transaction the simulated next request can see the prior upload.
+   `assertFixtureReplacement` expires just that fixture's file key, then
+   asserts the new timestamp before the reader runs. Keep the two
+   occurrence checks and the page count, source hash and revision checks.
+   Separately test two committed uploads in distinct HTTP requests with
+   normal caching on the local test wiki. Never transfer this fixture
+   operation into the extension or the deployment procedure.
+4. Preserve the [numbered PDF migration case](PDF_TEMPLATE_SELECTION_BEHAVIOUR_BRIEF.md).
+   Rerun the entire suite after repairs. Include both 1.44 and 1.45
+   results before release.
+
 ## Prepare the maintained version's test environment
 
 Reuse the [maintained version wikis](DEVELOPMENT_ENVIRONMENTS.md). The owner's

@@ -32,11 +32,17 @@
       <file>core/SopMediaSearchTest.php</file>
       <file>core/SopTemplateFieldsTest.php</file>
       <file>core/PageOwnedSearchPolicyTest.php</file>
+      <file>core/DrawingSearchTest.php</file>
+      <file>core/SecondarySlotLinkPublicationTest.php</file>
       <file>core/GalleryLayerSetOccurrenceTest.php</file>
       <file>core/ShownPdfMetadataProducerTest.php</file>
       <file>core/PdfPageRoutingTest.php</file>
       <file>core/PinnedPdfHandlerTest.php</file>
+      <file>core/GroupedPdfCompatibilityTest.php</file>
+      <file>core/ApiLayersPdfCreationReadTest.php</file>
+      <file>core/PinnedPdfRenderSelectionTest.php</file>
       <file>core/MissingPdfViewerTest.php</file>
+      <file>core/MissingFileRenderTest.php</file>
     </testsuite>
   </testsuites>
   <extensions><extension class="MediaWikiTeardownPHPUnitExtension" /></extensions>

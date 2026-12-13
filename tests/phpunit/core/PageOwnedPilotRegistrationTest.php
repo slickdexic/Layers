@@ -510,10 +510,11 @@ class PageOwnedPilotRegistrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			->where( [ 'rev_id' => $sourceRevId ] )->caller( __METHOD__ )->fetchField();
 		$this->assertSame( $destinationId, $afterOwner );
 
-		// Exactly two merge log entries inserted (merge and merge-into).
+		// MediaWiki 1.44 logs the source only. From 1.45 the destination has a second entry.
+		$expectedLogs = version_compare( MW_VERSION, '1.45.0-alpha', '>=' ) ? 2 : 1;
 		$afterLogs = (int)$this->getDb()->newSelectQueryBuilder()->select( 'COUNT(*)' )->from( 'logging' )
 			->where( [ 'log_type' => 'merge' ] )->caller( __METHOD__ )->fetchField();
-		$this->assertSame( $beforeLogs + 2, $afterLogs );
+		$this->assertSame( $beforeLogs + $expectedLogs, $afterLogs );
 	}
 
 	public function testInstalledRestoreHookRejectsProtectedAndPermitsOrdinary(): void {
@@ -546,12 +547,14 @@ class PageOwnedPilotRegistrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			->where( [ 'ar_rev_id' => $protectedRevId ] )->caller( __METHOD__ )->fetchField();
 		$this->assertSame( $protectedRevId, (int)$archived );
 
-		$this->editPage( $protectedTitle, 'A different page at the same title' );
+		$replacement = $this->editPage( $protectedTitle, 'A different page at the same title' )
+			->getNewRevision()->getPage();
+		$this->assertTrue( $replacement->exists() );
 		$actor = $this->getAuthorizedActor(
 			[ 'read', 'edit', 'editlayers', 'delete', 'undelete', 'createpage', 'createtalk' ]
 		);
 		// Attempt native restoration of protected page via UndeletePageFactory.
-		$restoreProtected = $s->getUndeletePageFactory()->newUndeletePage( $delProtected, $actor );
+		$restoreProtected = $s->getUndeletePageFactory()->newUndeletePage( $replacement, $actor );
 		$restoreStatus = $restoreProtected->undeleteIfAllowed( 'Restore protected test' );
 		$this->assertFalse( $restoreStatus->isOK() );
 		$this->assertTrue( $restoreStatus->hasMessage( 'layers-restore-drawings-denied' ),

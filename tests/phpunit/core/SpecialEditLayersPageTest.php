@@ -38,7 +38,7 @@ class SpecialEditLayersPageTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			'prepareCurrentEditor' => [
 				'owner' => 'Request_alias', 'revid' => 'current', 'surface' => 'annotation',
 			],
-			'prepareBoundEditor' => [
+			'prepareBoundEditorEntry' => [
 				'pageid' => '150', 'revid' => '12', 'start' => '0',
 				'expected' => '[[File:Unrelated_image.png|layerset=ABC]]',
 			],
@@ -56,6 +56,7 @@ class SpecialEditLayersPageTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			$entry->setContext( $context );
 			$entry->execute( null );
 			$config = $context->getOutput()->getJsConfigVars();
+			$this->assertArrayHasKey( 'wgLayersEditorInit', $config, $method );
 			$this->assertSame( $init, $config['wgLayersEditorInit'], $method );
 			$this->assertSame( $title->getLocalURL(), $config['wgLayersReturnToUrl'], $method );
 		}
@@ -80,6 +81,7 @@ class SpecialEditLayersPageTest extends \MediaWiki\Tests\Api\ApiTestCase {
 
 	public function testMalformedBoundRequestCannotFallBackToOwnerRoute(): void {
 		$pilot = $this->createMock( PageOwnedPilot::class );
+		$pilot->expects( $this->never() )->method( 'prepareBoundEditorEntry' );
 		$pilot->expects( $this->never() )->method( 'prepareBoundEditor' );
 		$pilot->expects( $this->never() )->method( 'prepareEditor' );
 		$pilot->expects( $this->never() )->method( 'prepareCurrentEditor' );

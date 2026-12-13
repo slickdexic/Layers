@@ -114,12 +114,14 @@ class LayeredFileRendererTest extends TestCase {
 
 	/**
 	 * @covers ::render
-	 * Test with file not found (MediaWikiServices not available in unit tests)
 	 */
-	public function testRenderWithFileNotFound(): void {
-		// This test would require integration setup
-		// In unit test context, services are not available
-		$this->markTestSkipped( 'Requires MediaWiki integration environment' );
+	public function testRenderWhenFileLookupIsUnavailable(): void {
+		// Standalone tests lack the repo service. MissingFileRenderTest covers a real lookup.
+		$name = 'Missing.png';
+		$this->mockDb->expects( $this->never() )->method( 'getLayerSetsForImage' );
+		$result = $this->createRenderer()->render( new \stdClass(), $this->createMockFrame( $name ), [ $name ] );
+
+		$this->assertSame( '<span class="error">layers-file-not-found</span>', $result );
 	}
 
 	/**

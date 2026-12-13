@@ -18,14 +18,17 @@ A wiki using those inputs needs its own query provider. No Layers report is requ
    [historical pressure](OPTIONAL_CARGO_ACCEPTANCE.md#historical-slide-and-pdf-values)
    case also passed current A, B, fresh historical A, dedicated history and
    diff. Prefer direct form parameters wherever the form already supplies them.
-2. **Next engineer · CARGO-1/3, OPS-3** — Repeat the
+2. **Next engineer · OPS-3, HIST-6/8, TYPES-4** — The
    [existing store upgrade](OPTIONAL_CARGO_ACCEPTANCE.md#existing-store-upgrade-control)
-   on the supported MediaWiki 1.44 lane in the local test environment with
-   a MySQL-compatible database and stock Cargo. The 1.45 SQLite control
-   passed. Use identical templates before and after the upgrade. Compare
-   both row modes and the unrelated SOP row on the first read and after
-   ordinary rebuilds. Separately verify the Cargo-free CI selection on
-   1.44. Report unavailable local coverage explicitly. No production testing.
+   passed locally on 1.44 MySQL and 1.45 SQLite. Reconcile the wider
+   [native suite](NATIVE_REGRESSION_TESTING.md) with the selected CI run.
+   Keep the failing numbered PDF migration test intact. Read the
+   [template selection brief](PDF_TEMPLATE_SELECTION_BEHAVIOUR_BRIEF.md)
+   and obtain owner approval before changing viewer or editor targets.
+   Independently repeat the shorter-upload test across real requests on
+   the local test wiki with no test cache resets. Check the first and warm
+   view of both page-2 embeds, the current upload and the older revision.
+   No production testing.
 3. **Lead · CARGO-1/3, SEC-2** — Review the existing visibility findings for
    shipped reports against the charter. Record the disposition of each before
    release. Keep grouped freshness and undelete separate from ordinary store

@@ -9,6 +9,7 @@ use MediaWiki\Content\WikitextContent;
 use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Hooks\BoundSlideHooks;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
+use MediaWiki\Extension\Layers\Revision\PageOwnedBinding;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
@@ -180,11 +181,21 @@ class GroupedPdfCompatibilityTest extends \MediaWikiIntegrationTestCase {
 			[ 'numbered-one', 'numbered-two' ], [ 1, 2 ] );
 	}
 
-	public function testTransitionalOnCountsOneGroupAcrossPages(): void {
+	public function testShowIntentCountsOneGroupAcrossPages(): void {
 		$this->publish( [ $this->surface( 'single-one', 'ABC 2', 1 ),
 			$this->surface( 'single-two', 'ABC 2', 2 ) ] );
-		$this->assertParsed( $this->embed( 'on' ) . $this->embed( 'on', 'page=2|' ),
+		$this->assertParsed( $this->embed( 'all' ) . $this->embed( 'all', 'page=2|' ),
 			[ 'single-one', 'single-two' ], [ 1, 2 ] );
+		// After migration 'on' selects Default, even when a single non-default group exists.
+		$this->assertParsed( $this->embed( 'on' ) . $this->embed( 'on', 'page=2|' ),
+			[ null, null ], [ 1, 2 ] );
+	}
+
+	public function testOnSelectsDefaultAcrossPagesWithAnotherNamedGroup(): void {
+		$this->publish( [ $this->surface( 'default-one', 'Default', 1 ),
+			$this->surface( 'default-two', 'Default', 2 ), $this->surface( 'other', 'ABC', 1 ) ] );
+		$this->assertParsed( $this->embed( 'on' ) . $this->embed( 'on', 'page=2|' ) .
+			$this->embed( 'all' ), [ 'default-one', 'default-two', null ], [ 1, 2, 1 ] );
 	}
 
 	public function testExactNameWinsEvenWhenItsSelectedPageIsMissing(): void {
@@ -198,16 +209,22 @@ class GroupedPdfCompatibilityTest extends \MediaWikiIntegrationTestCase {
 		$this->publish( [ $this->surface( 'second-one', 'ABC 2', 1 ),
 			$this->surface( 'third-two', 'ABC 3', 2 ) ] );
 		$this->assertParsed( $this->embed( 'ABC' ) . $this->embed( 'ABC', 'page=2|' ) .
-			$this->embed( 'on' ) . $this->embed( 'on', 'page=2|' ), [ null, null, null, null ], [ 1, 2, 1, 2 ] );
+			$this->embed( 'all' ) . $this->embed( 'all', 'page=2|' ), [ null, null, null, null ], [ 1, 2, 1, 2 ] );
 		$this->assertSame( [ 'ABC', null, 'ABC 2' ], $this->namesAt( $this->revisionId ) );
 	}
 
-	public function testDuplicateSelectedPageRemainsAmbiguousInHistoricalContent(): void {
+	public function testHistoricalDuplicatePagePreventsBindingTheWholeGroup(): void {
 		$revisionId = $this->historical( [ $this->surface( 'duplicate-one', 'ABC 2', 1 ),
 			$this->surface( 'duplicate-other', 'ABC 2', 1 ), $this->surface( 'unique-two', 'ABC 2', 2 ) ] );
 		$this->assertParsed( $this->embed( 'ABC' ) . $this->embed( 'ABC', 'page=2|' ) .
-			$this->embed( 'on' ) . $this->embed( 'on', 'page=2|' ),
-			[ null, 'unique-two', null, 'unique-two' ], [ 1, 2, 1, 2 ], $revisionId );
+			$this->embed( 'all' ) . $this->embed( 'all', 'page=2|' ),
+			[ null, null, null, null ], [ 1, 2, 1, 2 ], $revisionId );
+		// A unique member lookup cannot establish that the entire saved PDF is consistent.
+		$members = $this->surfaces[$revisionId];
+		$file = 'File:' . $this->file->getName();
+		$named = [ 'name' => 'ABC 2' ];
+		$this->assertNull( PageOwnedBinding::resolveNamed( $named, $members, 'file', $file, 1 ) );
+		$this->assertSame( 'unique-two', PageOwnedBinding::resolveNamed( $named, $members, 'file', $file, 2 ) );
 	}
 
 	/**
@@ -215,12 +232,16 @@ class GroupedPdfCompatibilityTest extends \MediaWikiIntegrationTestCase {
 	 * @param string $first
 	 * @param string $second
 	 */
-	public function testHistoricalEquivalentLabelsKeepFirstStoredSpelling( string $first, string $second ): void {
+	public function testHistoricalEquivalentLabelsKeepFirstSpellingButCannotBindMixedLabels( string $first, string $second ): void {
 		$revisionId = $this->historical( [ $this->surface( 'spelling-one', $first, 1 ),
 			$this->surface( 'spelling-two', $second, 2 ) ] );
 		$this->assertParsed( $this->embed( 'ABC' ) . $this->embed( 'ABC', 'page=2|' ) .
-			$this->embed( 'on' ) . $this->embed( 'on', 'page=2|' ),
-			[ 'spelling-one', 'spelling-two', 'spelling-one', 'spelling-two' ], [ 1, 2, 1, 2 ], $revisionId );
+			$this->embed( 'all' ) . $this->embed( 'all', 'page=2|' ),
+			[ null, null, null, null ], [ 1, 2, 1, 2 ], $revisionId );
+		foreach ( [ 1 => 'spelling-one', 2 => 'spelling-two' ] as $page => $id ) {
+			$this->assertSame( $id, PageOwnedBinding::resolveNamed( [ 'name' => $first ],
+				$this->surfaces[$revisionId], 'file', 'File:' . $this->file->getName(), $page ) );
+		}
 		$this->assertSame( [ $first, $first, $first ], $this->namesAt( $revisionId ) );
 	}
 
@@ -243,8 +264,8 @@ class GroupedPdfCompatibilityTest extends \MediaWikiIntegrationTestCase {
 		unset( $slide['source'] );
 		$this->publish( [ $other, $slide, $this->surface( 'own-one', 'ABC 2', 1 ),
 			$this->surface( 'own-two', 'ABC 2', 2 ) ] );
-		$this->assertParsed( $this->embed( 'ABC' ) . $this->embed( 'on', 'page=2|' ) .
-			$this->embed( 'ABC', '', $otherFile->getName() ) . $this->embed( 'on', '', $otherFile->getName() ),
+		$this->assertParsed( $this->embed( 'ABC' ) . $this->embed( 'all', 'page=2|' ) .
+			$this->embed( 'ABC', '', $otherFile->getName() ) . $this->embed( 'all', '', $otherFile->getName() ),
 			[ 'own-one', 'own-two', 'other-one', 'other-one' ], [ 1, 2, 1, 1 ] );
 	}
 
@@ -253,7 +274,7 @@ class GroupedPdfCompatibilityTest extends \MediaWikiIntegrationTestCase {
 			$this->surface( 'old-two', 'ABC 2', 2 ) ] );
 		$this->publish( [ $this->surface( 'current-one', 'XYZ 2', 1 ),
 			$this->surface( 'current-two', 'XYZ 2', 2 ) ] );
-		$text = $this->embed( 'ABC' ) . $this->embed( 'on', 'page=2|' );
+		$text = $this->embed( 'ABC' ) . $this->embed( 'all', 'page=2|' );
 		$this->assertParsed( $text, [ 'old-one', 'old-two' ], [ 1, 2 ], $first );
 		$this->assertParsed( $text, [ null, 'current-two' ], [ 1, 2 ] );
 	}
@@ -263,7 +284,7 @@ class GroupedPdfCompatibilityTest extends \MediaWikiIntegrationTestCase {
 		$this->publish( [ $this->surface( 'current-one', 'ABC 2', 1 ),
 			$this->surface( 'current-two', 'ABC 2', 2 ) ] );
 		foreach ( [ $withoutSlot, 2147483647 ] as $revisionId ) {
-			$this->assertParsed( $this->embed( 'ABC' ) . $this->embed( 'on', 'page=2|' ),
+			$this->assertParsed( $this->embed( 'ABC' ) . $this->embed( 'all', 'page=2|' ),
 				[ null, null ], [ 1, 2 ], $revisionId, null, $revisionId !== 2147483647 );
 			$this->assertSame( [ 'ABC', null, 'abc_2' ], $this->namesAt( $revisionId ) );
 		}
@@ -277,7 +298,7 @@ class GroupedPdfCompatibilityTest extends \MediaWikiIntegrationTestCase {
 		$unreadable->setContent( 'layers', $content );
 		$options = ParserOptions::newFromAnon();
 		$options->setCurrentRevisionRecordCallback( static fn () => $unreadable );
-		$this->assertParsed( $this->embed( 'ABC' ) . $this->embed( 'on', 'page=2|' ),
+		$this->assertParsed( $this->embed( 'ABC' ) . $this->embed( 'all', 'page=2|' ),
 			[ null, null ], [ 1, 2 ], $this->revisionId, $options );
 		$this->assertSame( [ 'ABC', null, 'abc_2' ], $this->namesAt( $this->revisionId, $options ) );
 	}
@@ -294,7 +315,7 @@ class GroupedPdfCompatibilityTest extends \MediaWikiIntegrationTestCase {
 		}
 		$fileName = $this->file->getName();
 		$text = $this->embed( 'ABC' ) . "<gallery>\nFile:$fileName|page=2|layerset=ABC\n" .
-			"File:$fileName|page=2\n</gallery>" . $this->embed( 'on' );
+			"File:$fileName|page=2\n</gallery>" . $this->embed( 'all' );
 		$this->assertParsed( $text, [ 'options-one', 'options-two', 'options-two', 'options-one' ], [ 1, 2, 2, 1 ] );
 	}
 

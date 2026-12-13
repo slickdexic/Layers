@@ -104,6 +104,7 @@ class PinnedPdfRenderSelectionTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$base = $this->publish( $owner->getTitle(), $owner->getLatest(), $surfaces, $embed );
 		$this->upload( $file->getName(), $original === 'test-multipage.pdf' ?
 			'test-multipage-replacement.pdf' : 'test-multipage.pdf', '20261001000000' );
+		$this->assertFixtureReplacement( $file->getName(), '20261001000000' );
 		$this->setContentLang( $language );
 		$before = $this->witness( $owner->getTitle() );
 		$images = $this->images( $owner->getTitle(), $base, $embed );
@@ -157,6 +158,7 @@ class PinnedPdfRenderSelectionTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$main = "[[File:{$file->getName()}|page=2|layerset=$id:ABC]]";
 		$base = $this->publish( $owner->getTitle(), $owner->getLatest(), [ $surface ], $main );
 		$this->upload( $file->getName(), 'test-multipage-replacement.pdf', '20261001000000' );
+		$this->assertFixtureReplacement( $file->getName(), '20261001000000' );
 		$this->getDb()->newUpdateQueryBuilder()->update( 'oldimage' )
 			->set( [ 'oi_deleted' => File::DELETED_FILE ] )
 			->where( [ 'oi_name' => $file->getName(), 'oi_timestamp' => $surface['source']['timestamp'] ] )
@@ -186,6 +188,7 @@ class PinnedPdfRenderSelectionTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$surfaces = [ $this->surface( $file, 1 ), $this->surface( $file, 2 ) ];
 		$base = $this->publish( $owner->getTitle(), $owner->getLatest(), $surfaces, $main );
 		$this->upload( $file->getName(), 'test-multipage-replacement.pdf', '20261001000000' );
+		$this->assertFixtureReplacement( $file->getName(), '20261001000000' );
 		$before = $this->witness( $owner->getTitle() );
 		$images = $this->images( $owner->getTitle(), $base, $main );
 		$this->assertSame( [ "v1:$id:saved-2", "v1:$id:saved-1" ], array_column( $images, 'binding' ) );
@@ -213,6 +216,7 @@ class PinnedPdfRenderSelectionTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$base = $this->publish( $owner->getTitle(), $owner->getLatest(),
 			[ $this->surface( $file, 1 ), $this->surface( $file, 2 ) ], $main );
 		$this->upload( $file->getName(), 'test-multipage-replacement.pdf', '20261001000000' );
+		$this->assertFixtureReplacement( $file->getName(), '20261001000000' );
 		$before = $this->witness( $owner->getTitle() );
 		$images = $this->images( $owner->getTitle(), $base, $main );
 		$this->assertSame( [ "v1:$id:saved-2", "v1:$id:saved-1", "v1:$id:saved-2" ],
@@ -231,6 +235,7 @@ class PinnedPdfRenderSelectionTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->publish( $foreign->getTitle(), $foreign->getLatest(), $surfaces, 'Independent owner' );
 		$newer = $this->publish( $owner->getTitle(), $base, $surfaces, 'New main content' );
 		$this->upload( $file->getName(), 'test-multipage-replacement.pdf', '20261001000000' );
+		$this->assertFixtureReplacement( $file->getName(), '20261001000000' );
 		$before = $this->witness( $owner->getTitle() );
 		$images = $this->images( $owner->getTitle(), $base, $main );
 		$this->assertSame( "v1:$id:saved-2", $images[0]['binding'] );

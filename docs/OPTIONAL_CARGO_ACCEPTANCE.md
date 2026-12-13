@@ -345,6 +345,20 @@ was `a204aebc` plus regression coverage only. These results cover normal
 readable content. Report visibility, grouped cache invalidation and
 undelete remain separate release checks.
 
+**December 12 · CARGO-1/3/4 and OPS-3 on 1.44.6.** Repeated the store
+upgrade locally on PHP 8.3.31, MySQL 8.4.6 and stock Cargo 3.8.5
+(`7bee551c`). Compared v1.83 (`2f5511ce`) with the runtime at
+`f6d0433b`. SQL and anonymous API reads matched every expected column
+for four surface rows, five layer rows and one independent SOP row.
+Checked the baseline and rebuild at revision 6, the first read after
+the updater without a purge, another rebuild, a layer text edit at
+revision 7 and two further rebuilds. Both PDF pages and the rectangle's
+link survived. The edit updated the intended text and owning revision IDs.
+The owner's main slot and all three template revisions stayed unchanged.
+The Cargo-free SQLite run and the MySQL run with Cargo are separate
+checks. This upgrade exercise says nothing about hidden sources or
+cached grouped queries.
+
 ## Decision at review
 
 Hand in a row for each step with expected and actual observations and a

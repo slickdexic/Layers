@@ -46,6 +46,22 @@ trait IsolatedLocalRepoFixture {
 		return $paths;
 	}
 
+	/**
+	 * LocalFile normally invalidates metadata at pre-commit. The test transaction
+	 * spans both uploads and the simulated next request. Expire only this fixture's
+	 * versioned file entry immediately, then verify the replacement is current.
+	 */
+	protected function assertFixtureReplacement( string $name, string $timestamp ): void {
+		$repo = $this->getServiceContainer()->getRepoGroup()->getLocalRepo();
+		self::guardIsolatedFixtureRepository( $repo );
+		$key = $repo->getSharedCacheKey( 'file', sha1( $name ) );
+		if ( $key !== false ) {
+			$this->getServiceContainer()->getMainWANObjectCache()->delete( $key, 0 );
+		}
+		$title = $this->getServiceContainer()->getTitleFactory()->makeTitle( NS_FILE, $name );
+		$this->assertSame( $timestamp, $repo->newFile( $title )->getTimestamp() );
+	}
+
 	protected function setUpIsolatedLocalRepoFixture(): void {
 		$directory = $this->getNewTempDirectory();
 		$root = realpath( wfTempDir() );
