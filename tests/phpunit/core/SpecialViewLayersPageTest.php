@@ -177,8 +177,9 @@ class SpecialViewLayersPageTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$configVars = $out->getJsConfigVars();
 		$this->assertArrayHasKey( 'wgLayersRevisionView', $configVars );
 		$viewData = $configVars['wgLayersRevisionView'];
-		$this->assertSame( [ 'owner', 'revisionId', 'surface' ], array_keys( $viewData ) );
+		$this->assertSame( [ 'owner', 'pageId', 'revisionId', 'surface' ], array_keys( $viewData ) );
 		$this->assertSame( $title->getPrefixedDBkey(), $viewData['owner'] );
+		$this->assertSame( $r1Before->getPageId(), $viewData['pageId'] );
 		$this->assertSame( $rev1, $viewData['revisionId'] );
 		$this->assertSame( 'presentation', $viewData['surface']['id'] );
 		$this->assertSame( 'First historical slide text', $viewData['surface']['layers'][0]['text'] );

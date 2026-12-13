@@ -58,6 +58,9 @@ jobs:
       - name: Release package safety tests
         run: python3 -m unittest discover -s tests/release
 
+      - name: Build and verify the exact source package
+        run: python3 scripts/check-release-package.py "$GITHUB_SHA"
+
       - name: JavaScript tests, lint and source checks
         run: npm test
 

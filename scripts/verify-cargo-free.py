@@ -1,0 +1,50 @@
+"""Require executed core cases in the Cargo-free PHPUnit CI report."""
+import sys
+import xml.etree.ElementTree as ET
+
+
+REQUIRED = {
+    ('CreationOverlayControlsTest', 'testTemplatePdfNumberingIsScopedToTheOccurrenceAndRevision'),
+    ('WholeSetPageCopyMigrationTest',
+     'testDirectAndUnchangedTemplateMustResolveTheSameGroup with data set "numbered fallback finds the admitted group"'),
+    ('SopMediaSearchTest', 'testImageAndWholePdfFollowEditAndRestore'),
+    ('SopTemplateFieldsTest', 'testImageFieldsFollowTemplateRowsAcrossReorderAndEdits'),
+    ('SlideCellSearchTest', 'testSlideCellsFollowEditRestoreAndIndependentCopy'),
+    ('SlideBindingReadEfficiencyTest', 'testSlideBindingsDoNotResolveOrDecodeFileSourcesAgain'),
+    ('DrawingSearchTest', 'testLinkOnlyLayerTargetsAreSearchableButNamesAreNotAndSnippetIsShown'),
+    ('SecondarySlotLinkPublicationTest',
+     'testLayersPublishUpdatesRemovesAndKeepsCurrentOnlyLinks with data set "production hidden slot"'),
+    ('DrawingFieldsTest', 'testFieldsBecomePlainTextPageOutput'),
+    ('DrawingFieldsTest', 'testHistoricalFieldsUseTheOwningRevision'),
+    ('PageOwnedImageFieldsTest', 'testImageFieldsFollowTheFileAndSetInTheSelectedRevision'),
+    ('PageOwnedCargoStoreTest', 'testRowsDescribeEachStoredSurfaceOfTheParsedRevision'),
+    ('GalleryLayerSetOccurrenceTest', 'testPdfPagesNamedSetsRepeatedLinesAndUnhintedFallback'),
+    ('GalleryLayerSetOccurrenceTest', 'testNativeGalleryKeepsRepeatedFilesAndWholePdfSetsAcrossReorder'),
+    ('MigratedSearchIsolationTest', 'testSearchFollowsOwnerPageLifecycle with data set "regular deletion"'),
+    ('MigratedSearchIsolationTest', 'testSearchFollowsOwnerPageLifecycle with data set "suppressed deletion"'),
+}
+
+
+def verify(report):
+    namespace = 'MediaWiki\\Extension\\Layers\\Tests\\Core\\'
+    missing = {(namespace + cls, name) for cls, name in REQUIRED}
+    seen = set()
+    for case in ET.parse(report).iter('testcase'):
+        key = case.get('class'), case.get('name')
+        if key in seen:
+            raise ValueError(f'Duplicate required case {key}')
+        if key not in missing:
+            continue
+        if (case.get('status', 'passed') not in ('passed', 'run')
+                or int(case.get('assertions', '0')) < 1
+                or any(child.tag in ('skipped', 'error', 'failure', 'warning') for child in case)):
+            raise ValueError(f'Required case did not pass with assertions {key}')
+        seen.add(key)
+        missing.remove(key)
+    if missing:
+        raise ValueError(f'Missing required cases {sorted(missing)}')
+
+
+if __name__ == '__main__':
+    verify(sys.argv[1])
+    print(f'Confirmed {len(REQUIRED)} required Cargo-free cases.')

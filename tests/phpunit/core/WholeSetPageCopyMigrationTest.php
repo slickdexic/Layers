@@ -529,6 +529,12 @@ class WholeSetPageCopyMigrationTest extends \MediaWikiIntegrationTestCase {
 		$revision = $this->latest( $title );
 		$output = $this->getServiceContainer()->getParserFactory()->create()->parse(
 			$revision->getContent( 'main' )->getText(), $title, $options, true, true, $revision->getId() );
+		$this->assertStringNotContainsString( 'data-layers-creation', $output->getRawText() );
+		$this->assertSame( 4, substr_count( $output->getRawText(),
+			'data-layers-revision="' . $revision->getId() . '"' ) );
+		$first = FilePageMigration::surfaceId( $rows[1], $title->getArticleID() );
+		$this->assertSame( 1, substr_count( $output->getRawText(),
+			'data-layers-binding="v1:' . $title->getArticleID() . ':' . $first . '"' ) );
 		$id = FilePageMigration::surfaceId( $rows[2], $title->getArticleID() );
 		$this->assertSame( 3, substr_count( $output->getRawText(),
 			'data-layers-binding="v1:' . $title->getArticleID() . ':' . $id . '"' ) );

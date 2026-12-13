@@ -58,8 +58,11 @@ jobs:
           printf '\n%s\n' "wfLoadExtension( 'PdfHandler' );" "wfLoadExtension( 'Layers' );" >> LocalSettings.php
           php maintenance/run.php update --quick
 
-      - name: Run native page-history regressions
+      - name: Run native regressions without Cargo
         working-directory: mediawiki
         env:
           MW_INSTALL_PATH: ${{ github.workspace }}/mediawiki
-        run: vendor/bin/phpunit --do-not-cache-result -c extensions/Layers/tests/phpunit/ci-native.xml
+          LAYERS_REQUIRE_CARGO_FREE: '1'
+        run: |
+          vendor/bin/phpunit --do-not-cache-result -c extensions/Layers/tests/phpunit/ci-native.xml --log-junit "$RUNNER_TEMP/layers-native.xml"
+          python3 extensions/Layers/scripts/verify-cargo-free.py "$RUNNER_TEMP/layers-native.xml"

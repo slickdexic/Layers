@@ -270,6 +270,7 @@ class ApiLayersPdfCreationReadTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->assertTrue( $f['file']->upload( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
 			'Isolated source replacement', 'Fixture only', 0, false, '20261002120000',
 			$this->getTestSysop()->getUser() )->isOK() );
+		$this->assertFixtureReplacement( $f['file']->getName(), '20261002120000' );
 		$replacement = $this->getServiceContainer()->getRepoGroup()->getLocalRepo()
 			->newFile( $f['file']->getTitle() );
 		$this->assertSame( 1, $replacement->pageCount() );

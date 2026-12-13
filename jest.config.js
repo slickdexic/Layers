@@ -68,16 +68,16 @@ module.exports = {
 		'/archive/'
 	],
 
-	// Project-specific configurations
+	// Keep absolute paths out of match globs. Windows checkouts can include dots in parent folders.
 	// Performance tests run sequentially to get reliable timing
 	projects: [
 		{
 			displayName: 'unit',
 			roots: [ '<rootDir>/tests/jest', '<rootDir>/resources' ],
 			testMatch: [
-				'<rootDir>/tests/jest/**/*.test.js',
-				'!<rootDir>/tests/jest/performance/**',
-				'!<rootDir>/tests/jest/archive/**'
+				'**/tests/jest/**/*.test.js',
+				'!**/tests/jest/performance/**',
+				'!**/tests/jest/archive/**'
 			],
 			testPathIgnorePatterns: [
 				'/node_modules/',
@@ -90,7 +90,7 @@ module.exports = {
 		{
 			displayName: 'performance',
 			roots: [ '<rootDir>/tests/jest', '<rootDir>/resources' ],
-			testMatch: [ '<rootDir>/tests/jest/performance/**/*.test.js' ],
+			testMatch: [ '**/tests/jest/performance/**/*.test.js' ],
 			testEnvironment: 'node',
 			// Run performance tests sequentially for reliable measurements
 			maxWorkers: 1

@@ -287,10 +287,13 @@ class WholeSetFileMigrationTest extends \MediaWikiIntegrationTestCase {
 		$sha1 = $file->getSha1();
 		$file = $this->upload( $file->getName(), 'test-multipage-replacement.pdf', '20260907120000' );
 		$this->assertNotSame( $sha1, $file->getSha1() );
+		$this->assertFixtureReplacement( $file->getName(), '20260907120000' );
 		$this->saveSet( $file, 'Notes', 1, 'New version first' );
 		$this->saveSet( $file, 'Notes', 1, 'New version second', 2 );
 		$before = $this->state();
 		$plan = $migration->plan( $file->getName(), $this->actor );
+		$this->assertNull( $plan['problem'] );
+		$this->assertSame( [], $plan['done'] );
 		$this->assertSame( [], $plan['add'] );
 		$this->assertSame( [ 'existing-migration-group', 'existing-migration-group' ],
 			array_column( $plan['notMoved'], 'reason' ) );

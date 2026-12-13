@@ -75,8 +75,14 @@ class ForeignIdentifierSchemaUpgradeTest extends \MediaWikiIntegrationTestCase {
 			$this->markTestSkipped( 'MySQL-specific schema upgrade' );
 		}
 		$table = $db->tableName( 'layers_foreign_schema_test' );
-		$db->query( "CREATE TEMPORARY TABLE {$table} (ls_img_sha1 {$type}(32) NOT NULL)" );
+		// With a binary database default, MySQL silently turns VARCHAR into VARBINARY.
+		$db->query( "CREATE TEMPORARY TABLE {$table} (ls_img_sha1 {$type}(32) NOT NULL)
+			DEFAULT CHARACTER SET utf8mb4" );
 		try {
+			$columnType = static function () use ( $db, $table ): string {
+				return $db->query( "SHOW COLUMNS FROM {$table} LIKE 'ls_img_sha1'" )->fetchObject()->Type;
+			};
+			$this->assertSame( $type . '(32)', $columnType() );
 			$old = str_repeat( 'a', 31 );
 			$db->query( "INSERT INTO {$table} (ls_img_sha1) VALUES ('$old')" );
 			$proxy = $this->createMock( IDatabase::class );
@@ -90,7 +96,9 @@ class ForeignIdentifierSchemaUpgradeTest extends \MediaWikiIntegrationTestCase {
 			$updater = $this->createMock( DatabaseUpdater::class );
 			$updater->method( 'getDB' )->willReturn( $proxy );
 			$this->assertTrue( LayersSchemaManager::widenFileIdentifier( $updater ) );
+			$this->assertSame( $type . '(48)', $columnType() );
 			$this->assertTrue( LayersSchemaManager::widenFileIdentifier( $updater ) );
+			$this->assertSame( $type . '(48)', $columnType() );
 			$foreign = 'foreign_' . sha1( 'Example.jpg' );
 			$db->query( "INSERT INTO {$table} (ls_img_sha1) VALUES ('$foreign')" );
 			$result = $db->query( "SELECT ls_img_sha1 FROM {$table} ORDER BY ls_img_sha1" );
@@ -101,8 +109,7 @@ class ForeignIdentifierSchemaUpgradeTest extends \MediaWikiIntegrationTestCase {
 			$this->assertSame( [ $old, $foreign ], $values );
 			$db->query( "ALTER TABLE {$table} MODIFY COLUMN ls_img_sha1 {$type}(64) NOT NULL" );
 			$this->assertTrue( LayersSchemaManager::widenFileIdentifier( $updater ) );
-			$field = $db->query( "SHOW COLUMNS FROM {$table} LIKE 'ls_img_sha1'" )->fetchObject();
-			$this->assertSame( $type . '(64)', $field->Type );
+			$this->assertSame( $type . '(64)', $columnType() );
 		} finally {
 			$db->query( "DROP TEMPORARY TABLE {$table}" );
 		}

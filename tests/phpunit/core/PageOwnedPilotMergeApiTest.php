@@ -225,8 +225,9 @@ class PageOwnedPilotMergeApiTest extends ApiTestCase {
 
 		// Revision moved to destination.
 		$this->assertSame( $fixture['destinationId'], $after['revOwner'] );
-		// Core MergeHistory inserts two log entries (source 'merge' and destination 'merge-into').
-		$this->assertSame( $before['mergeLogs'] + 2, $after['mergeLogs'] );
+		// MediaWiki 1.45 added a destination 'merge-into' log entry alongside the source entry.
+		$expectedLogs = version_compare( MW_VERSION, '1.45.0-alpha', '>=' ) ? 2 : 1;
+		$this->assertSame( $before['mergeLogs'] + $expectedLogs, $after['mergeLogs'] );
 	}
 
 	public function testBadTokenRejected(): void {
