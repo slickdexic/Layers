@@ -4,7 +4,7 @@
  * Advances: UI-3.
  *
  * Runs WCAG 2.2 A and AA rules using installed axe-core across Layers' own screens:
- * 1. Owner page with a slide drawing and an image drawing (and shared adoption notice/link).
+ * 1. Owner page with a slide drawing and an image drawing.
  * 2. Full-size view of slide drawing (Special:ViewLayersPage).
  * 3. Full-size view of image drawing (Special:ViewLayersPage).
  * 4. Page-owned editor with a layer selected and properties panel open.
@@ -21,25 +21,40 @@
 const { test, expect } = require( '@playwright/test' );
 const fs = require( 'fs' );
 const path = require( 'path' );
-const { isWikiMigrated } = require( './helpers/migration' );
+const { randomBytes } = require( 'crypto' );
 
 test.describe.configure( { mode: 'serial' } );
 
 test( 'UI-3 automated accessibility checks on Layers screens with axe-core in light and dark mode', async ( { page, context } ) => {
 	test.setTimeout( 300000 ); // 5 minutes
 
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-	// After the migration shared slides are read-only: the adoption notice and screen 6 do not exist.
-	const migrated = await isWikiMigrated( { request: context.request } );
-
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
+	const isolated = process.env.LAYERS_E2E_DISPOSABLE === '1';
+	let config;
+	if ( isolated ) {
+		test.skip( !process.env.LAYERS_A11Y_SERVER, 'Requires a dedicated accessibility fixture' );
+		config = {
+			base: process.env.LAYERS_A11Y_SERVER,
+			username: process.env.LAYERS_A11Y_USERNAME,
+			password: process.env.LAYERS_A11Y_PASSWORD
+		};
+		expect( Boolean( config.username && config.password ) ).toBe( true );
+	} else {
+		const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
+			( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
+		test.skip( !configPath || !fs.existsSync( configPath ), 'Requires a provisioned pilot owner' );
+		config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
+	}
 	const url = new URL( config.base );
 	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
 	expect( url.protocol ).toBe( 'http:' );
 	expect( url.port ).toBe( '8080' );
-	const base = url.origin;
+	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
+	if ( isolated ) {
+		expect( url.pathname ).toMatch( /^\/layers_e2e_a11y_[a-z0-9_]+$/ );
+	} else {
+		expect( [ '', '/', '/index.php' ] ).toContain( url.pathname );
+	}
+	const base = isolated ? url.origin + url.pathname : url.origin;
 
 	const owner = 'Layers_browser_acceptance';
 
@@ -50,6 +65,11 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 			await context.request.get( base + '/api.php', { params } );
 		return response.json();
 	};
+
+	// Read the migration state from this exact site before supplying the fixture account.
+	const site = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'general' } ) ).query.general;
+	expect( site.scriptpath ).toBe( isolated ? url.pathname : '' );
+	const migrated = site.layerspagehistorymigrated === true || site.layerspagehistorymigrated === '';
 
 	// 1. Authenticate as QA actor
 	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
@@ -73,7 +93,7 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 		prop: 'info|revisions',
 		titles: owner,
 		rvprop: 'ids|timestamp|user|content',
-		rvslots: 'main'
+		rvslots: '*'
 	} );
 	const initialPageData = initialOwnerQuery.query.pages[ 0 ];
 	expect( initialPageData.missing ).toBeUndefined();
@@ -84,7 +104,11 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 	const initialRevId = initialRev.revid;
 	const initialMainText = initialRev.slots.main.content;
 	const diffMinutes = ( serverTime - new Date( initialRev.timestamp ).getTime() ) / 60000;
-	const isPrecedingTestCleanup = initialRev.user === config.username &&
+	if ( isolated ) {
+		expect( initialMainText ).toBe( 'Dedicated automated Layers history acceptance page.' );
+		expect( Object.keys( initialRev.slots ).sort() ).toEqual( [ 'layers', 'main' ] );
+	}
+	const isPrecedingTestCleanup = !isolated && initialRev.user === config.username &&
 		initialMainText === 'Dedicated automated Layers history acceptance page.';
 	if ( diffMinutes < 10 && !isPrecedingTestCleanup ) {
 		throw new Error( `Owner ${ owner } was modified ${ diffMinutes.toFixed( 1 ) } minutes ago (within last 10 minutes); stopping per J65 wiki rules` );
@@ -109,7 +133,8 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 	let needsRestore = false;
 	let sharedSlideSaved = false;
 	let sharedSlideSet = null;
-	const sharedSlideName = 'J84_Shared_Slide_Accessibility';
+	let sharedSlideRevision;
+	const sharedSlideName = 'J84_A11y_' + randomBytes( 8 ).toString( 'hex' );
 
 	const allAuditReports = [];
 
@@ -196,7 +221,7 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 		// =========================================================================
 		// Setup: Seed Revision A with slide drawing, photo drawing, and shared slide embed
 		// =========================================================================
-		// 1. Seed shared slide so adoption notice/link is present
+		// Seed the exact shared slide used for the compatibility form.
 		if ( !migrated ) {
 			const savedShared = await api( {
 				action: 'layerssave',
@@ -212,8 +237,10 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 			expect( savedShared.layerssave?.success ).toBeTruthy();
 			sharedSlideSaved = true;
 			// Never assume a set name: read the slide's from the wiki.
-			sharedSlideSet = ( await api( { action: 'layersinfo', filename: 'Slide:' + sharedSlideName } ) )
-				.layersinfo.layerset.name;
+			const shared = ( await api( { action: 'layersinfo', filename: 'Slide:' + sharedSlideName } ) )
+				.layersinfo.layerset;
+			sharedSlideSet = shared.name;
+			sharedSlideRevision = shared.id;
 		}
 
 		const slideSurfaceA = {
@@ -289,20 +316,18 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 		lastOwnedRevision = revB;
 
 		// =========================================================================
-		// Screen 1: Owner page with slide and image drawing (and adoption notice/link)
+		// Screen 1: Owner page with slide and image drawing
 		// =========================================================================
 		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }&useskin=vector-2022` );
 		await page.waitForLoadState( 'networkidle' );
 		await page.locator( '.layers-bound-slide canvas' ).waitFor( { state: 'visible', timeout: 30000 } );
 		await page.locator( '.layers-bound-file-view canvas' ).waitFor( { state: 'visible', timeout: 30000 } );
 
-		await auditScreen( '1. Owner Page with Drawings & Adoption Notice', [
+		await auditScreen( '1. Owner page with slide and image', [
 			'.layers-bound-slide',
 			'.layers-bound-file-view',
-			'.layers-page-edit-controls',
-			'.layers-page-edit-link',
-			...( migrated ? [] : [ '.layers-page-adopt-link' ] ),
-			'.layers-page-edit-controls__notice'
+			'.layers-bound-controls',
+			'.layers-viewer-overlay-btn--edit'
 		] );
 
 		// =========================================================================
@@ -312,7 +337,7 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 		await page.waitForLoadState( 'networkidle' );
 		await page.locator( '#layers-history-container canvas' ).waitFor( { state: 'visible', timeout: 30000 } );
 
-		await auditScreen( '2. Full-Size View of Slide Drawing', [
+		await auditScreen( '2. Full-size slide', [
 			'#layers-history-container',
 			'.layers-historical-viewer',
 			'.layers-historical-viewer-controls'
@@ -325,7 +350,7 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 		await page.waitForLoadState( 'networkidle' );
 		await page.locator( '#layers-history-container canvas' ).waitFor( { state: 'visible', timeout: 30000 } );
 
-		await auditScreen( '3. Full-Size View of Photo Drawing', [
+		await auditScreen( '3. Full-size image', [
 			'#layers-history-container',
 			'.layers-historical-viewer',
 			'.layers-historical-viewer-controls'
@@ -335,11 +360,12 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 		// Screen 4: Page-owned editor with layer selected and properties panel open
 		// =========================================================================
 		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }&useskin=vector-2022` );
-		const editLink = page.locator( '.layers-page-edit-link' ).first();
-		await Promise.all( [
-			page.waitForNavigation(),
-			editLink.click()
-		] );
+		const host = page.locator( `.layers-bound-controls[data-layers-binding="v1:${ pageId }:a11y_slide"][data-layers-revision="${ revB }"]` );
+		const edit = host.locator( '.layers-viewer-overlay-btn--edit' );
+		await expect( edit ).toBeAttached( { timeout: 30000 } );
+		await host.hover();
+		await expect( edit ).toBeVisible();
+		await edit.click();
 		await page.waitForFunction( () => window.layersEditorInstance?.stateManager?.get( 'layers' )?.length > 0 );
 		await page.locator( '.layer-item:not(.background-layer-item)' ).first().click();
 		await page.locator( '.layer-properties-form' ).waitFor( { state: 'visible', timeout: 15000 } );
@@ -371,15 +397,15 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 		// Screen 6: Adoption confirmation page for a shared slide
 		// =========================================================================
 		if ( !migrated ) {
-			await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }&useskin=vector-2022` );
-			const adoptLink = page.locator( '.layers-page-adopt-link' );
-			await expect( adoptLink ).toBeVisible();
-			await Promise.all( [
-				page.waitForNavigation(),
-				adoptLink.click()
-			] );
-			await page.waitForLoadState( 'networkidle' );
-			expect( page.url() ).toContain( 'Special:AdoptLayersDrawing' );
+			// The links box was retired. Check the registered compatibility form directly.
+			const expected = `{{#Slide:${ sharedSlideName }|width=300}}`;
+			const selection = new URLSearchParams( {
+				pageid: pageId, revid: revB, expected, legacyrev: sharedSlideRevision,
+				start: Buffer.byteLength( wikitextA.slice( 0, wikitextA.indexOf( expected ) ) ),
+				useskin: 'vector-2022'
+			} );
+			await page.goto( `${ base }/index.php?title=Special:AdoptLayersDrawing&${ selection }` );
+			await expect( page.locator( 'form input[name="legacyrev"]' ) ).toHaveValue( String( sharedSlideRevision ) );
 
 			await auditScreen( '6. Shared Slide Adoption Confirmation Page', [
 				'#mw-content-text form',
@@ -395,7 +421,7 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 		await page.waitForLoadState( 'networkidle' );
 		await page.locator( '.layers-drawing-diff' ).waitFor( { state: 'visible', timeout: 30000 } );
 
-		await auditScreen( '7. Diff Page with Drawing Change', [
+		await auditScreen( '7. Diff page with a layer change', [
 			'.layers-drawing-diff'
 		] );
 
@@ -475,7 +501,10 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 		needsRestore = false;
 
 		if ( sharedSlideSaved ) {
-			await api( { action: 'layersdelete', slidename: sharedSlideName, setname: sharedSlideSet, token: csrfToken }, true );
+			const deleted = await api( {
+				action: 'layersdelete', slidename: sharedSlideName, setname: sharedSlideSet, token: csrfToken
+			}, true );
+			expect( deleted.layersdelete?.success ).toBeTruthy();
 			sharedSlideSaved = false;
 		}
 
@@ -483,10 +512,16 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 			action: 'query',
 			prop: 'revisions',
 			titles: owner,
-			rvprop: 'content',
-			rvslots: 'main'
+			rvprop: 'ids|content',
+			rvslots: '*'
 		} );
-		expect( verifyClean.query.pages[ 0 ].revisions[ 0 ].slots.main.content ).toBe( initialMainText );
+		const restored = verifyClean.query.pages[ 0 ].revisions[ 0 ];
+		expect( restored.revid ).toBe( lastOwnedRevision );
+		expect( restored.slots.main.content ).toBe( initialMainText );
+		if ( isolated ) {
+			expect( restored.slots ).toEqual( initialRev.slots );
+		}
+		expect( allAuditReports ).toHaveLength( migrated ? 12 : 14 );
 
 		// A screen whose elements were not found was not audited; that is a failure, not a pass.
 		expect( allAuditReports.filter( ( r ) => r.warning ).map( ( r ) => `${ r.screen } (${ r.mode })` ) ).toEqual( [] );
