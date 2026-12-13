@@ -238,25 +238,30 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 		}
 		return result;
 	};
-	const followEmbed = async ( record, prefix ) => {
+	const followEmbed = async ( record, id ) => {
 		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( record.owner ) }` );
-		const links = page.locator( '.layers-page-edit-link' );
-		await expect( links.first() ).toBeVisible( { timeout: 30000 } );
-		const href = await links.evaluateAll( ( elements, expected ) => elements.find( ( element ) =>
-			new URL( element.href ).searchParams.get( 'expected' )?.startsWith( expected ) )?.getAttribute( 'href' ), prefix );
-		expect( href, 'Use the existing protected control for this exact file and PDF page' ).toBeTruthy();
-		await links.evaluateAll( ( elements, target ) => elements.find( ( element ) =>
-			element.getAttribute( 'href' ) === target ).click(), href );
+		// A blank page in a saved PDF is anchored to its existing first member.
+		// Saved surfaces (including page three after Save) have a direct binding.
+		const binding = 'v1:' + record.pageId + ':' + ( id || 'c2_pdf_one' );
+		const revision = record.lastOwnedRevision;
+		const host = id ?
+			page.locator( `.layers-bound-controls[data-layers-binding="${ binding }"][data-layers-revision="${ revision }"]` ).first() :
+			page.locator( '.layers-bound-controls' ).filter( { has: page.locator(
+				`img[data-layers-pdf-anchor="${ binding }"][data-layers-pdf-revision="${ revision }"][data-layers-pdf-page="3"]`
+			) } );
+		const edit = host.locator( '.layers-viewer-overlay-btn--edit' );
+		await expect( edit ).toBeAttached( { timeout: 30000 } );
+		await page.mouse.move( 0, 0 );
+		await host.hover();
+		await expect( edit ).toBeVisible();
+		await edit.click();
 		await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready === true,
 			null, { timeout: 60000 } );
 	};
 	const openEditor = async ( record, id, note ) => {
 		const selected = ( await read( record ) ).surfaces.find( ( item ) => item.id === id );
 		expect( selected ).toBeDefined();
-		const prefix = selected.kind === 'slide' ? '{{#Slide:ABC|' :
-			`[[${ selected.source.fileTitle.replace( /_/g, ' ' ) }|` +
-			( selected.kind === 'pdf' ? `page=${ selected.source.page }|` : '' );
-		await followEmbed( record, prefix );
+		await followEmbed( record, id );
 		await expect( page.locator( '.layers-page-drawing-name-text' ) ).toHaveText( 'Layer set: ' + selected.label );
 		await expect( page.locator( '.layer-item' ).filter( { hasText: note } ) ).toBeVisible();
 		const state = await page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' ) );
@@ -293,6 +298,23 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 		'Font Size must preserve color, font family and every other existing text property' )
 			.toEqual( { ...before, fontSize: size } );
 	};
+	// A raw navigation can retain a recoverable PDF editing history.
+	// Exercise the editor's normal Close action before a saved-state reopen.
+	const closeSaved = async ( record ) => {
+		await page.getByRole( 'button', { name: 'Close', exact: true } ).click();
+		await page.waitForFunction( owner => window.mw?.config?.get( 'wgPageName' ) === owner,
+			record.owner, { timeout: 30000 } );
+		expect( ( await current( record.owner ) ).revisions[ 0 ].revid ).toBe( record.lastOwnedRevision );
+	};
+	// Tagging can finish after the Save response. Never accept a tag
+	// belonging to a newer edit or a different owner.
+	const expectTag = async ( record, revid ) => {
+		await expect.poll( async () => {
+			const owner = await current( record.owner );
+			const revision = owner.revisions[ 0 ];
+			return owner.pageid === record.pageId && revision.revid === revid ? revision.tags : [];
+		} ).toContain( 'layers-page-drawing' );
+	};
 	const uiSave = async ( record, summary ) => {
 		await page.getByLabel( 'Summary:' ).fill( summary );
 		const previous = record.lastOwnedRevision;
@@ -312,7 +334,8 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges() );
 		const revision = ( await current( record.owner ) ).revisions[ 0 ];
 		expect( revision.comment ).toBe( summary );
-		expect( revision.tags ).toContain( 'layers-page-drawing' );
+		expect( revision.revid ).toBe( record.lastOwnedRevision );
+		await expectTag( record, revision.revid );
 	};
 	let scenarioError;
 	const cleanupErrors = [];
@@ -349,6 +372,7 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 			await openEditor( destination, id, note );
 			await editFont( note, 36 );
 			await uiSave( destination, `J112C2 save ${ id } independently` );
+			await closeSaved( destination );
 			await openEditor( destination, id, note );
 			const original = destinationSurfaces.find( ( item ) => item.id === id );
 			expect( ( await read( destination ) ).surfaces.find( ( item ) => item.id === id ) )
@@ -361,7 +385,7 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 			expect( edited.surfaces.find( ( item ) => item.id === id ) )
 				.toEqual( destinationSurfaces.find( ( item ) => item.id === id ) );
 		}
-		await followEmbed( destination, `[[${ pdfTitle }|page=3|` );
+		await followEmbed( destination, null );
 		expect( await page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' ) ) ).toEqual( [] );
 		await expect( page.locator( '.layers-page-drawing-name-text' ) ).toContainText( 'ABC' );
 		await page.locator( '.tool-dropdown[data-group-id="shapes"] .tool-dropdown-trigger' ).click();
@@ -374,16 +398,17 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 		await expect.poll( () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' ).length ) )
 			.toBe( 1 );
 		await uiSave( destination, 'J112C2 create unannotated PDF page three in ABC' );
+		await closeSaved( destination );
 		const beforeRename = await read( destination );
 		const pageThree = beforeRename.surfaces.find( ( item ) => item.kind === 'pdf' && item.source.page === 3 );
 		expect( pageThree.label ).toBe( 'ABC' );
 		expect( pageThree.source ).toEqual( { ...beforeRename.surfaces.find( ( item ) => item.id === 'c2_pdf_one' ).source,
 			page: 3 } );
-		await followEmbed( destination, `[[${ pdfTitle }|page=3|` );
+		await followEmbed( destination, pageThree.id );
 		expect( await page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' ).length ) ).toBe( 1 );
 		await screenshot( 'pdf_page_three_created' );
 		await openEditor( destination, 'c2_pdf_two', 'Destination page two' );
-		await page.locator( '.layers-page-drawing-rename:not(.layers-page-drawing-copy)' ).click();
+		await page.getByRole( 'button', { name: 'Rename layer set', exact: true } ).click();
 		await page.locator( 'input.layers-modal-input' ).fill( 'Renamed PDF' );
 		await page.locator( '.layers-modal-buttons button.layers-btn-primary' ).click();
 		await uiSave( destination, 'J112C2 rename all PDF pages from page two' );
@@ -400,6 +425,7 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 		await screenshot( 'pdf_whole_set_renamed' );
 		await editFont( 'Destination page two', 38 );
 		await uiSave( destination, 'J112C2 save again without reverting sibling names' );
+		await closeSaved( destination );
 		expect( ( await read( destination ) ).surfaces.filter( ( item ) => item.kind === 'pdf' )
 			.map( ( item ) => item.label ) ).toEqual( [ 'Renamed PDF', 'Renamed PDF', 'Renamed PDF' ] );
 		const copyThroughCatalog = async ( selectedId, expectedName, changeAfterPreview ) => {
@@ -451,7 +477,7 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 			expect( revision.comment ).toContain( `(revision ${ previewRevision }): ${ note }` );
 			expect( revision.comment ).toMatch( /^Copied the layer set / );
 			expect( revision.comment ).toContain( source.owner.replace( /_/g, ' ' ) );
-			expect( revision.tags ).toContain( 'layers-page-drawing' );
+			await expectTag( destination, revision.revid );
 			expect( revision.slots.main.content ).toBe( renamedMain );
 			const copied = await read( destination, revision.revid );
 			const oldIds = new Set( beforeCopy.surfaces.map( ( item ) => item.id ) );
@@ -488,17 +514,20 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 			[ 'c2_pdf_two', 'Destination page two', 46 ] ] ) {
 			await openEditor( destination, id, note );
 			await editFont( note, size );
-			const stored = await page.evaluate( () => {
-				const lifecycle = window.layersEditorInstance.apiManager.pageOwnedDrafts;
-				if ( !lifecycle.flush() ) {
-					throw new Error( 'Explicit draft persistence failed' );
-				}
-				const controller = lifecycle.controller;
+			// The live property changes before its history transaction commits.
+			// Observe the production backup instead of forcing a premature flush.
+			const readBackup = () => page.evaluate( () => {
+				const controller = window.layersEditorInstance.apiManager.pageOwnedDrafts.controller;
 				const draft = controller.bridge.session.getDraft();
 				const scope = { wiki: controller.wiki, user: controller.user, owner: draft.owner,
 					baseRevisionId: draft.baseRevisionId, surfaceId: draft.surfaceId };
 				return { scope, writer: controller.store._writerId, raw: controller.store.read( scope ) };
 			} );
+			await expect.poll( async () => {
+				const { raw } = await readBackup();
+				return raw && JSON.parse( raw ).editorState.layers.find( layer => layer.text === note )?.fontSize;
+			} ).toBe( size );
+			const stored = await readBackup();
 			expect( stored.scope.surfaceId ).toBe( id );
 			expect( stored.scope.baseRevisionId ).toBe( draftRevision );
 			expect( JSON.parse( stored.raw ).editorState.layers.find( ( layer ) => layer.text === note ).fontSize ).toBe( size );
@@ -512,7 +541,7 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 			const recovery = page.locator( 'dialog.layers-page-recovery' );
 			await expect( recovery ).toBeVisible();
 			await screenshot( draft.id + '_recovery_offer' );
-			await recovery.getByRole( 'button', { name: 'Restore local edits', exact: true } ).click();
+			await recovery.getByRole( 'button', { name: 'Continue draft', exact: true } ).click();
 			await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready === true,
 				null, { timeout: 60000 } );
 			expect( await page.evaluate( ( note ) => window.layersEditorInstance.stateManager.get( 'layers' )
