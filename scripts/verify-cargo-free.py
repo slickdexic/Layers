@@ -4,6 +4,9 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
+    ('CreationOverlayControlsTest', 'testTemplatePdfNumberingIsScopedToTheOccurrenceAndRevision'),
+    ('WholeSetPageCopyMigrationTest',
+     'testDirectAndUnchangedTemplateMustResolveTheSameGroup with data set "numbered fallback finds the admitted group"'),
     ('SopMediaSearchTest', 'testImageAndWholePdfFollowEditAndRestore'),
     ('SopTemplateFieldsTest', 'testImageFieldsFollowTemplateRowsAcrossReorderAndEdits'),
     ('SlideCellSearchTest', 'testSlideCellsFollowEditRestoreAndIndependentCopy'),

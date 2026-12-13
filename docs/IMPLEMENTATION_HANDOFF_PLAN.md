@@ -22,13 +22,14 @@ A wiki using those inputs needs its own query provider. No Layers report is requ
    [existing store upgrade](OPTIONAL_CARGO_ACCEPTANCE.md#existing-store-upgrade-control)
    passed locally on 1.44 MySQL and 1.45 SQLite. Reconcile the wider
    [native suite](NATIVE_REGRESSION_TESTING.md) with the selected CI run.
-   Keep the failing numbered PDF migration test intact. Read the
-   [template selection brief](PDF_TEMPLATE_SELECTION_BEHAVIOUR_BRIEF.md)
-   and obtain owner approval before changing viewer or editor targets.
-   Independently repeat the shorter-upload test across real requests on
-   the local test wiki with no test cache resets. Check the first and warm
-   view of both page-2 embeds, the current upload and the older revision.
-   No production testing.
+   Keep both [numbered PDF regressions](NATIVE_REGRESSION_TESTING.md#repeated-pdf-template-check)
+   mandatory. The [approved repair](PDF_TEMPLATE_SELECTION_BEHAVIOUR_BRIEF.md)
+   passed the local Save, Close, history and reopen checks. Retain the
+   screens for owner review. The shorter-upload replay preserved the
+   saved page on both versions. Before closing the thumbnail check,
+   compare a plain PDF control with the saved views before and after
+   normal jobs. Record any reader-visible gap separately. Use the
+   local test wiki only.
 3. **Lead · CARGO-1/3, SEC-2** — Review the existing visibility findings for
    shipped reports against the charter. Record the disposition of each before
    release. Keep grouped freshness and undelete separate from ordinary store

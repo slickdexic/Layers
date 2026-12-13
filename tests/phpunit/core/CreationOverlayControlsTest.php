@@ -438,6 +438,74 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		return [ [ 'image', 'true', 'Default' ], [ 'pdf', '001', '001' ], [ 'slide', 'Review', 'Review' ] ];
 	}
 
+	public function testTemplatePdfNumberingIsScopedToTheOccurrenceAndRevision(): void {
+		$services = $this->getServiceContainer();
+		$actor = $this->actor();
+		$asset = __DIR__ . '/../../fixtures/assets/test-multipage.pdf';
+		$file = $this->uploadFixtureFile( $asset, 'File:Primary-' . wfRandomString( 8 ) . '.pdf' );
+		$other = $this->uploadFixtureFile( $asset, 'File:Other-' . wfRandomString( 8 ) . '.pdf' );
+		$page = $this->getExistingTestPage();
+		$template = $this->getExistingTestPage( 'Template:Step-' . wfRandomString( 8 ) );
+		$this->editPage( $template, '[[File:{{{file}}}|120px|page=2|layerset={{{set}}}|{{{mode|}}}]]' );
+		$row = static fn ( $pdf, string $set, string $mode = '' ) =>
+			'{{' . $template->getTitle()->getText() . '|file=' . $pdf->getName() .
+			'|set=' . $set . '|mode=' . $mode . "}}\n";
+		$text = $row( $file, 'Notes' ) . $row( $other, 'Notes' ) . $row( $file, 'Notes', 'noedit' ) .
+			$row( $file, 'Sparse' ) . $row( $file, 'Ambiguous' ) . $row( $file, 'on' ) .
+			$row( $file, $page->getId() . ':Notes' );
+		$text = rtrim( $text );
+		$base = $this->editPage( $page, $text )->getNewRevision()->getId();
+		$member = function ( $pdf, string $id, string $label, int $number = 2 ): array {
+			$surface = $this->makePdfSurface( $id, $label, $pdf->getTitle()->getPrefixedDBkey(),
+				$pdf->getTimestamp(), $pdf->getSha1(), $number );
+			$surface['canvas']['width'] = $pdf->getWidth( $number );
+			$surface['canvas']['height'] = $pdf->getHeight( $number );
+			return $surface;
+		};
+		$members = [
+			$member( $file, 'primary', 'Notes 2' ), $member( $other, 'other', 'Notes 3' ),
+			$member( $file, 'anchor', 'Sparse 2', 1 ), $member( $file, 'left', 'Ambiguous 2' ),
+			$member( $file, 'right', 'Ambiguous 3' ), $member( $file, 'numbered-default', 'Default 2' )
+		];
+		$first = $this->publisher->publish( $page->getTitle(), $actor, $base,
+			$this->buildDocument( $members ), 'Seed numbered sets' );
+		$images = function ( int $id ) use ( $services, $page, $text ) {
+			$output = $services->getParserFactory()->create()->parse(
+				$text, $page->getTitle(), ParserOptions::newFromAnon(), true, true, $id );
+			$doc = new \DOMDocument();
+			$doc->loadHTML( $output->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+			$images = $doc->getElementsByTagName( 'img' );
+			$this->assertCount( 7, $images );
+			return $images;
+		};
+		$prefix = 'v1:' . $page->getId() . ':';
+		$current = $images( $first );
+		foreach ( [ 'primary', 'other', 'primary' ] as $i => $id ) {
+			$this->assertSame( $prefix . $id, $current[$i]->getAttribute( 'data-layers-binding' ) );
+			$this->assertFalse( $current[$i]->hasAttribute( 'data-layers-creation' ) );
+		}
+		$this->assertFalse( $current[0]->hasAttribute( 'data-layers-noedit' ) );
+		$this->assertSame( '1', $current[2]->getAttribute( 'data-layers-noedit' ) );
+		$this->assertSame( $prefix . 'anchor', $current[3]->getAttribute( 'data-layers-pdf-anchor' ) );
+		$this->assertSame( '2', $current[3]->getAttribute( 'data-layers-pdf-page' ) );
+		foreach ( [ 3, 4, 5, 6 ] as $i ) {
+			$this->assertFalse( $current[$i]->hasAttribute( 'data-layers-binding' ) );
+		}
+		// First Save remains available for the unresolved bare name and the Default shortcut.
+		foreach ( [ 4 => 'ambiguous', 5 => 'default' ] as $i => $key ) {
+			$identity = json_decode( $current[$i]->getAttribute( 'data-layers-creation' ), true );
+			$this->assertSame( [ $page->getId(), $first, 'pdf', $file->getTitle()->getPrefixedDBkey(), $key, 2 ],
+				$identity );
+		}
+		$members[] = $member( $file, 'exact', 'Notes' );
+		$second = $this->publisher->publish( $page->getTitle(), $actor, $first,
+			$this->buildDocument( $members ), 'Add exact name' );
+		$this->assertSame( $prefix . 'exact', $images( $second )[0]->getAttribute( 'data-layers-binding' ) );
+		$old = $images( $first );
+		$this->assertSame( $prefix . 'primary', $old[0]->getAttribute( 'data-layers-binding' ) );
+		$this->assertSame( (string)$first, $old[0]->getAttribute( 'data-layers-revision' ) );
+	}
+
 	public function testOldSlideKeepsItsLayersAndTwoNewSlidesCanUseTheSameSetName(): void {
 		$services = $this->getServiceContainer();
 		$actor = $this->actor();

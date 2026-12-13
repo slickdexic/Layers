@@ -41,10 +41,67 @@ with a skip, omission, duplicate or zero assertions. On MySQL 8.4.6 with
 Cargo 3.8.5 all 545 passed with 8,845 assertions and no skips.
 
 The earlier full 1.44.6 diagnostic ran 1,987 cases with 76 failures,
-33 errors and 18 skips. Focused reruns after test corrections leave
-the numbered template migration failure reproducible on both versions.
-The 1.45.3 comparison passed 109 of 110. The full suite still needs
-a clean rerun. These are local results only.
+33 errors and 18 skips. Before the template repair, a 1.45.3 comparison
+passed 109 of 110 with only the numbered PDF migration case failing.
+The full suite still needs a clean rerun. These are local results only.
+
+## Repeated PDF template check
+
+**December 12 · HIST-8, HIST-6, TYPES-4, UI-10, CARGO-4, OPS-3.**
+The [approved repair](PDF_TEMPLATE_SELECTION_BEHAVIOUR_BRIEF.md) retains
+the owning revision's selection for each template PDF. No form or
+template rewrite is needed. Include both of these cases in Cargo-free CI.
+
+- `WholeSetPageCopyMigrationTest::testDirectAndUnchangedTemplateMustResolveTheSameGroup`
+  must cover all four combinations, including competing names. Before
+  the fix the numbered case found one page-2 binding instead of three
+  on both versions. Require three plus one page-1 binding, all at the
+  expected revision, and no creation marker.
+- `CreationOverlayControlsTest::testTemplatePdfNumberingIsScopedToTheOccurrenceAndRevision`
+  uses the exact saved wikitext. Run with two files, repeated rows,
+  `noedit`, an empty internal page, ambiguous names, `on`, an explicit
+  owner and a new exact name. Check the old revision again. Require
+  first-Save identities for the missing bare name and Default.
+
+| Local SQLite run | Tests | Assertions | Skips |
+| --- | ---: | ---: | ---: |
+| MediaWiki 1.44.6 without Cargo | 579 | 9,060 | 16 Cargo-only |
+| MediaWiki 1.45.3 without Cargo | 579 | 9,105 | 16 Cargo-only |
+| MediaWiki 1.45.3 with Cargo 3.8.5 | 579 | 9,283 | 0 |
+
+All selected runs had zero errors and failures. The checker required
+16 named cases and rejected all 64 altered reports per Cargo-free run.
+This selection does not cover every case in `core.xml`.
+
+**Repeat in Chromium with synthetic files on the local test wiki.**
+
+1. Save `Notes 2` with distinct content on each page of a two-page PDF.
+   Embed page 2 once directly with its exact name, twice through a
+   template with `layerset=Notes`, and page 1 directly as a control.
+2. Open the article twice anonymously. Confirm a parser cache hit.
+   Require all three full-size views to show page 2 of the same saved
+   layer set. Repeat with Page Forms and Cargo enabled. Check both form
+   instances still contain the original file and bare name.
+3. As an editor, change a page-2 text layer's font size from 11 to 16
+   through the first template. Save once, wait for the save to complete
+   and use the editor's Close button. Navigating away can retain a
+   recovery draft. Check the parent revision, unchanged main slot and
+   template revision, both member IDs and the unchanged page-1 member.
+4. Verify size 16 on all three copies and size 11 at the prior revision.
+   Confirm history has no Edit layers action. Reopen the second template
+   in the same tab. Require `Notes 2`, page 2 and size 16. Confirm the
+   same revision is current after reopening.
+
+**Shorter upload follow-up.** On both Cargo-free versions, a separate
+HTTP upload changed the current file from two pages to one. The API
+reported the previous hash on the archived two-page file. All three
+page-2 views kept the saved source on the first, warm and historical
+reads without a manual purge. Before jobs ran, requests for the old
+page-1 and page-2 thumbnail URLs returned 404 on the temporary static
+file route. The final Layers views still rendered. After normal jobs,
+the article reparsed, the thumbnail errors cleared and the full-size
+checks passed again. Compare plain media on the normal local server
+before drawing a conclusion about visible impact during the transition.
 
 ## Diagnosing the full suite · OPS-3, HIST-6/8, TYPES-4
 

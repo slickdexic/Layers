@@ -101,7 +101,9 @@ class CreationOverlayControls {
 	/**
 	 * Mark a complete file occurrence with an explicit named or affirmative layerset option.
 	 */
-	public static function expandedImageClass( Parser $parser, array $occurrence ): ?string {
+	public static function expandedImageClass( Parser $parser, array $occurrence,
+		?string $scannedReference = null
+	): ?string {
 		$parse = self::$ownerParses[$parser] ?? null;
 		if ( !$parse || $parse !== [ $parser->getStripState(), $parser->getRevisionRecordObject()?->getId() ] ) {
 			return null;
@@ -138,7 +140,8 @@ class CreationOverlayControls {
 		}
 		$token = bin2hex( random_bytes( 16 ) );
 		self::$tokens[$parser][$token] = [ 'kind' => 'file', 'target' => $occurrence['target'],
-			'options' => $occurrence['options'], 'expanded' => true ];
+			'options' => $occurrence['options'], 'expanded' => true,
+			'pdfReference' => SetNameResolver::isSpecificName( $name ) ? $scannedReference : null ];
 		return 'class=' . $class . ' layerscreation-' . $token;
 	}
 
@@ -224,11 +227,22 @@ class CreationOverlayControls {
 			if ( $named === null ) {
 				return true;
 			}
-			$bound = BoundFileHooks::resolveNamed( $parser, $named['pageId'] . ':' . $named['name'],
-				$file->getName(), $file->getMimeType() === 'application/pdf' ?
-				max( 1, (int)( $handlerParams['page'] ?? 1 ) ) : 1, $token,
-				$file->getMimeType() === 'application/pdf' ?
-					ExpandedFileOptions::requestedPage( $candidate['options'] ) : 1 );
+			$isPdf = $file->getMimeType() === 'application/pdf';
+			$reference = $named['pageId'] . ':' . $named['name'];
+			if ( $isPdf && isset( $candidate['pdfReference'] ) ) {
+				// The scan resolved this exact template occurrence against the owner's saved PDF.
+				// A numbered match must never turn into first Save if the saved source is unavailable.
+				$resolved = PageOwnedBinding::parseNamed( $candidate['pdfReference'] );
+				if ( $resolved && $resolved['pageId'] === $named['pageId'] &&
+					DrawingName::key( $resolved['name'] ) !== DrawingName::key( $named['name'] )
+				) {
+					$reference = $candidate['pdfReference'];
+					$token = null;
+				}
+			}
+			$bound = BoundFileHooks::resolveNamed( $parser, $reference, $file->getName(),
+				$isPdf ? max( 1, (int)( $handlerParams['page'] ?? 1 ) ) : 1, $token,
+				$isPdf ? ExpandedFileOptions::requestedPage( $candidate['options'] ) : 1 );
 			if ( !is_array( $bound ) || ( !isset( $candidate['expanded'] ) &&
 				!isset( $bound['creation'] ) && !isset( $bound['pdfPage'] ) ) ) {
 				return true;

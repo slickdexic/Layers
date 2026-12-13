@@ -1835,7 +1835,9 @@ class WikitextHooks {
 					'/\A\s*(?:(?:layerset|layers?|layerslink)\s*=\s*.+|layersbinding\s*=.*)\z/is';
 				$options = array_values( array_filter( $occurrence['options'], static fn ( string $option ): bool =>
 					!preg_match( $stripPattern, $option ) ) );
-				$creationClass = CreationOverlayControls::expandedImageClass( $parser, $occurrence );
+				$filename = substr( $occurrence['target'], 5 );
+				$creationClass = CreationOverlayControls::expandedImageClass( $parser, $occurrence,
+					$namedMap[$filename][$occurrence['start']] ?? null );
 				if ( $creationClass !== null ) {
 					$options[] = $creationClass;
 				}
