@@ -25,6 +25,12 @@ must install, upgrade and work on its own. Section 5.9 governs the optional
 integration and supersedes earlier reporting priorities. All existing
 features remain protected.
 
+**Owner direction · December 12, 2026.** Use the local test wiki on
+`localhost:8080` for wiki testing. Keep the production Linux wiki outside
+the test plan. Do not request production logs, settings, accounts or
+administrator runs for validation. Use synthetic fixtures locally.
+Earlier results from other environments are historical evidence.
+
 This section is for everyone who works on Layers, human or machine, and for the project owner when checking the work. If anything below conflicts with a task you were given, stop and ask the owner. Do not decide it yourself.
 
 ### Rule 1: Nothing users have is taken away without the owner's approval
@@ -172,7 +178,7 @@ Later product milestones do not hold up that independent release.
 8. **Interface:** the UI passes the design and accessibility criteria in 5.4. (UI)
 9. **Data:** no known data-loss defect is open. (DATA)
 10. **Upgrade:** an existing 1.5.x wiki upgrades with its layer sets intact. (OPS)
-11. **Sign-off:** all automated gates are green, and the project owner has completed the acceptance scenarios in section 7 on their own wiki.
+11. **Sign-off:** all automated gates are green, and the project owner has completed the acceptance scenarios in section 7 on the local test wiki.
 
 **Victory is declared by the project owner after item 11, not by passing tests alone.**
 
@@ -229,9 +235,9 @@ The independent release must still satisfy these gates:
 2. Verify the declared MediaWiki versions and supported interface scope. Tablets
    can edit by touch and phones can view, as already specified by UI-8 and
    section 8. Phone editing is not added as a release requirement.
-3. Leave no known data-loss defect open. Rehearse upgrade and recovery on a copy
-   of the intended wiki, retaining complete layer sets, source versions and
-   legacy recovery data.
+3. Leave no known data-loss defect open. Rehearse upgrade and recovery with the
+   synthetic S7 fixture on the local test wiki, retaining complete layer
+   sets, source versions and legacy recovery data.
 4. Review the current candidate's relevant security/privacy boundaries and
    shipped dependencies/assets. No open high or critical finding may ship.
 5. Qualify the existing performance targets for the shipped workflows. Numeric
@@ -381,7 +387,7 @@ Measured on a **reference install**: production settings (object cache on, Resou
 | HIST-6 | Old revisions of a page show every layer set as it was then. | Met for page-owned layer sets |
 | HIST-7 | Renaming a layer set updates this page's embeds in the same revision. | Partial: J87 passed the earlier browser case (September 29). October 3: J112C extends atomic rename to file-scoped names and every retained PDF page, using the reviewed C1 rewriter. Refusals preserve both slots; reconciliation retains whole-set intent. C2's whole-PDF rename/save/copy browser minimum is lead-accepted after corrections; owner screen approval and the J113 transition remain. |
 | HIST-9 | **Authors never see or type a page ID.** Embeds use the layer set's name (`layerset=name`, `{{#Slide:name}}`), and every tool, including the migration, rename and copy, writes names. A page ID is internal identity only (the `v1:<pageId>:<surfaceId>` binding and the optional `<pageId>:<name>` form, which stays readable as input). | Open (October 3): J113 replaces J106. J113A's bare-output component is accepted but inactive; migration, rename and copy still emit owner IDs. Coordinated migration/read/output changes and an owner-reviewed tidy dry run remain. |
-| HIST-8 | Existing layer sets move into page history (D3). The migration has a dry run, can be resumed and undone, loses nothing, and pages look the same afterwards. | Partial under the clarified whole-PDF identity (October 4): J95/J98/J99 retain the earlier test-wiki migration/undo/browser evidence. J113B corrects direct-embed PDF page selection; C adds read-only retained-source evidence without changing split names; D corrects parser group counting; E implements exact legacy File-page selection with evidence-backed compatibility. Whole-set migration allocation/resume, broader editor compatibility, Default/show-intent and output/tidy remain; the owner's own wiki (S7) is still pending. |
+| HIST-8 | Existing layer sets move into page history (D3). The migration has a dry run, can be resumed and undone, loses nothing, and pages look the same afterwards. | Partial under the clarified whole-PDF identity (October 4): J95/J98/J99 retain the earlier test-wiki migration/undo/browser evidence. J113B corrects direct-embed PDF page selection; C adds read-only retained-source evidence without changing split names; D corrects parser group counting; E implements exact legacy File-page selection with evidence-backed compatibility. Whole-set migration allocation/resume, broader editor compatibility, Default/show-intent and output/tidy remain; owner review of the local S7 rehearsal is still pending. |
 
 ### 5.8 Search (SRCH)
 
@@ -418,7 +424,7 @@ additional service or reporting schema may become a Layers prerequisite.
 
 | ID | Criterion | Baseline |
 | --- | --- | --- |
-| OPS-1 | Install and upgrade from 1.5.x with `update.php` and documented maintenance scripts. The migration has a dry run and a way back. | Partial: [upgrade guide](UPGRADING.md) written (September 29) and rehearsed on the test wiki (September 30: undo, refresh, migrate again, undo and migrate a second time); not yet followed on a copy of a 1.5.x wiki |
+| OPS-1 | Install and upgrade from 1.5.x with `update.php` and documented maintenance scripts. The migration has a dry run and a way back. | Partial: [upgrade guide](UPGRADING.md) written (September 29) and rehearsed on the test wiki (September 30: undo, refresh, migrate again, undo and migrate a second time); the local S7 candidate rehearsal remains open |
 | OPS-2 | Every setting and API is documented, examples are checked against real behaviour, and [known issues](KNOWN_ISSUES.md) is current. | Partial (October 1, 2026): J110's known-issues refresh is accepted; J108/J109 usage and limitations are documented. A complete settings/API/example acceptance pass remains outstanding |
 | OPS-3 | All automated gates are green: `npm test`, PHP style, standalone and native PHPUnit, and the full browser suite, with statement coverage of at least 90%. | Partial: JavaScript statement coverage 94.95%, branches 86.45% (September 30, 15,072 tests); PHP coverage cannot be measured here (no coverage driver); the full browser suite has not been run in one pass since the migration |
 | OPS-4 | Every criterion in this charter has an automated test, and every user-facing one also has a browser acceptance spec. | Partial |
@@ -486,7 +492,11 @@ release candidate still receives the full security review and owner's acceptance
 
 ## 7. Acceptance scenarios for the project owner
 
-The owner runs these on their own wiki with a normal login, after all automated gates pass.
+After the automated gates pass, the owner runs these scenarios with a
+normal login on the local test wiki at `localhost:8080` using synthetic
+fixtures only. A test administrator performs privileged setup and recovery.
+The owner reviews the results and records acceptance against the candidate
+commit. No production access, data or wiki copy is required.
 
 Run the relevant parts at each milestone: history/ownership, isolation,
 recovery/permissions and upgrade at milestone 1; text search at milestone 2;
@@ -508,7 +518,7 @@ inactive layer links in the lightbox/full-size viewer.
 | S4 | **Reusing a layer set.** On page A, draw on a file and save. On page B, write the same name: B's layer set is empty. From B's layer set list, copy A's layer set, change the copy and save. Check that A is unchanged, that B's history records the copy and where it came from, and that editing A later does not change B. |
 | S5 | **Interruptions.** Close the tab mid-edit and recover the work. Edit the same layer set in two browsers, and check that neither person's work is lost. |
 | S6 | **Permissions.** A reader cannot edit. A protected page's layer set cannot be edited without the right. A blocked user is refused. A revision-deleted layer set is hidden everywhere, search included. |
-| S7 | **Upgrade.** A copy of the owner's wiki upgrades from 1.5.x and keeps every layer set, and its old versions stay viewable. |
+| S7 | **Upgrade.** Upgrade the [synthetic v1.5.95 fixture](UPGRADE_PATH_ACCEPTANCE.md#owner-upgrade-rehearsal-s7--december-12-2026) to the candidate on local MySQL with Cargo absent. Account for every layer set and source version. Verify earlier versions remain viewable, edits stay independent and recovery works. |
 
 ## 8. Not in 2.0
 
@@ -589,6 +599,9 @@ Alongside, juniors: the performance benchmark (PERF-0), automated accessibility 
 
 ## 11. Progress review — September 30, 2026
 
+**Historical record.** The December 12 local-only directive and §7
+supersede the references below to a real wiki copy for S7.
+
 *Dated record, written before the vocabulary rule. "Drawing" here means layer set; it is not rewritten.*
 
 Reviewed by the lead against section 10, with fresh evidence: 204 Jest suites (15,072 tests, 94.95% statements), 437 native tests, 1,314 standalone tests, and browser acceptance specs J87 to J99 on the test wiki.
@@ -624,4 +637,4 @@ Reviewed by the lead against section 10, with fresh evidence: 204 Jest suites (1
 **For the owner**
 
 - **Legacy code.** The shared-set editor, the slide special pages and the old save APIs stay in the tree for the upgrade window, and refuse writes once the migration is recorded. Delete them in 2.0, or keep them for one more release? The charter does not say.
-- **S7 needs a copy of your real wiki.** Until we have one, the upgrade has only been rehearsed on the test wiki.
+- **S7 was open in September.** The earlier plan called for a real wiki copy. §7 now specifies the local synthetic rehearsal.

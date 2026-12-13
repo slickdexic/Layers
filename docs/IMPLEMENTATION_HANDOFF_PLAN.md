@@ -18,19 +18,20 @@ A wiki using those inputs needs its own query provider. No Layers report is requ
    [historical pressure](OPTIONAL_CARGO_ACCEPTANCE.md#historical-slide-and-pdf-values)
    case also passed current A, B, fresh historical A, dedicated history and
    diff. Prefer direct form parameters wherever the form already supplies them.
-2. **Regression checks · OPS-3, HIST-6/8, TYPES-4, CARGO-4.** The
-   [existing store upgrade](OPTIONAL_CARGO_ACCEPTANCE.md#existing-store-upgrade-control)
-   passed locally on 1.44 MySQL and 1.45 SQLite. Run the
-   [full native suite](NATIVE_REGRESSION_TESTING.md#full-native-run--ops-3-hist-68-types-4-cargo-4)
-   in fresh PHP processes. Keep both [numbered PDF cases](NATIVE_REGRESSION_TESTING.md#repeated-pdf-template-check)
-   in guarded CI. Combined results cover 1,973 passes and 18
-   expected skips per version. Repeat from discovery before sign-off.
-   All 16 cases skipped for lack of Cargo passed in the separate
-   185-case run. On the dedicated MySQL test database, run
-   `ForeignIdentifierSchemaUpgradeTest` for both column types and retain
-   the JUnit report. Neither SQLite nor the store upgrade covers those
-   two cases. Save the PDF editor and viewer screens for owner review.
-   Keep the original long-process failures for comparison.
+2. **Qualification · OPS-1/3, HIST-6/8, TYPES-4, CARGO-4.** Fresh runs
+   from discovery on `17a0d7a3` passed all six batches on each version,
+   including both [numbered PDF cases](NATIVE_REGRESSION_TESTING.md#repeated-pdf-template-check).
+   The [qualification record](NATIVE_REGRESSION_TESTING.md#december-12--fresh-m4-qualification)
+   accounts for all 18 skips. Both MySQL column types passed separately.
+   Keep the CI selection and repeat the full suite on the release candidate.
+   A local PDF comparison is in the candidate checkout under
+   `tmp/rc17-qual/PDF-review.html`. Record the owner's visual review separately.
+
+   **Upgrade acceptance · OPS-1, HIST-8, DATA-1.** Use the
+   [synthetic S7 rehearsal](UPGRADE_PATH_ACCEPTANCE.md#owner-upgrade-rehearsal-s7--december-12-2026)
+   on the local test wiki without Cargo. Prepare the v1.5.95 manifest
+   and recovery evidence for the owner. The [existing store upgrade](OPTIONAL_CARGO_ACCEPTANCE.md#existing-store-upgrade-control)
+   covers a different starting point. No production copy is needed.
 
    **Thumbnail follow-up · OPS-2, UI-10.** Plain PDF previews broke
    before jobs even without Layers. All three saved page-2 selections

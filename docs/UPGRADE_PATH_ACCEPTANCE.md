@@ -4,6 +4,66 @@
 The [upgrade guide](UPGRADING.md) is the operator procedure; this document records
 what has actually been tested, without assigning support to untested paths.
 
+## Owner upgrade rehearsal S7 · December 12, 2026
+
+**Open · OPS-1, HIST-8, DATA-1, CARGO-4.** Use only synthetic data on
+the local `localhost:8080` test installation. The baseline is the
+released **v1.5.95** tag (`ae15bcfa`) on MySQL without Cargo. The
+destination is the exact candidate submitted for owner acceptance.
+The earlier 1.8 rehearsal, the v1.83 Cargo store check and individual
+schema tests are separate evidence. None completes this scenario.
+
+### Prepare the fixture
+
+1. The test administrator isolates a disposable schema, uploads, cache,
+   job queue and logs on the local test installation. Use a dedicated
+   test account. Confirm that the target is isolated before any write.
+   Never import real wiki data or settings. Keep the shared test wiki
+   available. Record the two SHAs, environment versions and Cargo absence.
+2. Follow the legacy examples in
+   [the migration fixture specification](../tests/e2e/fixtures/seed-migration-fixtures.js).
+   Create the following content using the old editor or its `layerssave`
+   API. The complete seeder calls newer APIs including `layerspublish`.
+   Do not run that seeder against v1.5.95.
+3. Give every saved version a distinct visible marker. Record owners,
+   page IDs, revision IDs, set names, source filenames, hashes, timestamps,
+   PDF pages, geometry, author, saved payload and expected rendered text
+   before the upgrade. Include every version, including unreferenced
+   content. Capture the ordinary pages, back up the synthetic database
+   and media and verify that the backup can be restored in isolation.
+
+| Synthetic input | What the reviewer must find |
+| --- | --- |
+| A.png with anatomy and three saves of labels, labels saved last | File-page home, both sets and all prior labels versions. Verify repeated direct embeds, an explicit template selection, latest, off and bare uses against the baseline. |
+| Three-page B.pdf with notes on pages 1 and 3 | Both marked pages in the same set, blank page 2 and unchanged page order, geometry and pinned source. |
+| C.png with old on the first upload and no sets on its replacement | The earlier set and original media remain recoverable. Account for any refusal without moving the set to unrelated bytes. |
+| One slide used on two pages, one unused slide | Each owner can edit its copy independently. The unused slide gets a home. |
+| Two articles using the same image set | Each keeps its own revision, with the expected source attribution. Editing one leaves the other and the File page unchanged. |
+
+### Prove the upgrade and recovery
+
+The administrator follows [the upgrade procedure](UPGRADING.md).
+Keep ordinary access to the fixture closed through migration and search
+cleanup. Run the updater, refresh links, drain jobs and review a dry run.
+Compare the manifest before and after the dry run. Stop for unexplained
+omissions, ambiguous matches or refusals. Record what was retained and
+resolve each exception before sign-off.
+
+Interrupt after a completed unit of work, resume and verify the unscoped
+completion marker. Rerun and check that there are no duplicate revisions
+or sets. Compare every manifest entry and the rendered pages. Demonstrate
+undo and re-migration on the disposable fixture following the guide,
+including refusal to overwrite a later edit. Verify recovery from the
+backup separately. Record search cleanup, restored versions and any
+remaining discrepancies before allowing fixture access.
+
+The owner uses a normal local login to inspect the upgraded examples,
+open earlier versions read-only and confirm the independent edits.
+Record the exact candidate, manifest reconciliation, recovery evidence,
+owner decision and outstanding issues. Only an explicit owner decision
+closes S7. Report any missing capability as open. Keep M4's engineering
+checks separate from final release acceptance.
+
 ## Qualified starting point
 
 **Layers 1.5.95 is the fully tested starting release** for the 1.8 candidate.

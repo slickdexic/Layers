@@ -193,7 +193,8 @@ archived timestamps, the requested page and the migration plan's
 
 A separate 1.45.3 selection with Cargo 3.8.5 passed 185 tests with 4,260
 assertions. This covers all 16 Cargo-only skips by exact case name. The
-other two skips require MySQL. Run the following on the dedicated MySQL
+other two skips require MySQL. See the fresh qualification below.
+To repeat, run the following on the dedicated MySQL
 test database using the settings described below. Require both the
 `text column` and `binary column` data sets to run with assertions and
 no skips. Preserve the JUnit file with the other candidate evidence.
@@ -205,6 +206,47 @@ php vendor/bin/phpunit --do-not-cache-result -c tests/phpunit/core.xml \
 
 The standalone suite passed 1,716 tests with 4,264 assertions. All 16
 release-tool tests passed, including five for full-suite reporting.
+
+## December 12 · Fresh M4 qualification
+
+**OPS-1/3, HIST-6/8, TYPES-4, CARGO-4.** Tested local commit
+`17a0d7a3c0779779b8efc0c7d72f42921c8c8562` on the 8080 test service,
+using PHP 8.3.31, PdfHandler and separate SQLite fixtures without Cargo.
+Both runs started from discovery and completed all six batches without
+substituting any retries. The class, method and data set inventories
+matched the earlier combined results. Both 16-case guards passed.
+Neither intermittent case recurred. Keep the earlier failures below.
+
+| MediaWiki | Cases | Passed | Assertions | Expected skips | Failures or errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1.44.6 | 1,991 | 1,973 | 27,204 | 18 | 0 |
+| 1.45.3 | 1,991 | 1,973 | 27,282 | 18 | 0 |
+
+Sixteen skips per version correspond to cases already exercised in the
+separate 185-case Cargo run on 1.45.3. The two others are the text and
+binary file-identifier upgrades. On MySQL 8.4.6, the committed class
+passed seven tests with 19 assertions on each version under a UTF-8
+database default. Each run used an isolated schema and account.
+
+**Fixture correction after the checkpoint.** The initial 1.45 MySQL
+run with a binary database default returned `varbinary(64)` where the
+text case expected `varchar(64)`. The temporary table inherited the
+database character set. Its declaration now specifies `utf8mb4` and
+the test checks the actual type at 32, 48, a repeated 48 and the wider
+64. It still checks preservation and insertion of the full foreign
+identifier. No runtime SQL changed. A first comparison using a partial
+test tree failed during discovery. The direct native class run passed
+seven tests with 25 assertions on **each** combination of 1.44.6 and
+1.45.3 with binary and UTF-8 database defaults. This is separate from
+the complete runs on the original commit. The revised class also passed
+five SQLite cases on each version with the two expected MySQL skips.
+All temporary test schemas, accounts and fixture directories were removed.
+
+The local `tmp/rc17-qual/` folder retains both full reports, individual
+batch logs and inventories, MySQL results and a self-contained PDF
+review page. The page collects prior synthetic screens from the same
+runtime. It does not establish a new browser run, export verification
+or owner acceptance. Keep these files out of the distribution.
 
 ## Diagnosing the full suite · OPS-3, HIST-6/8, TYPES-4
 
