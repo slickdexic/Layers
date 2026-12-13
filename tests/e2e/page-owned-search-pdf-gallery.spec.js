@@ -8,10 +8,10 @@
  *    found via Special:Search (fulltext=1&ns0=1), and displays drawing text
  *    as snippet with .searchmatch. When baseline is restored, search clears.
  * 2. PDF page: On the owner page, embed [[File:Layers migration fixture B.pdf|page=2|layerset=Page two notes]].
- *    Follow "Create layer set", draw a shape and save. The page paints it
+ *    Use the editor overlay, draw a shape and save. The page paints it
  *    over the rendition of page 2 (not page 1), and layersread gives the surface
  *    a source for page 2. An earlier revision from history does not show the drawing.
- *    Editor page navigation is absent (pinned to page 2).
+ *    Whole-PDF navigation opens on page 2.
  * 3. Galleries: With that drawing and one for B010.jpg named "Gallery notes",
  *    <gallery> lines: File:B010.jpg|layerset=Gallery notes|Named,
  *    File:B010.jpg|Unnamed, and File:B020.jpg|No drawing.
@@ -23,6 +23,7 @@
 const { test, expect } = require( '@playwright/test' );
 const fs = require( 'fs' );
 const path = require( 'path' );
+const { openMediaCreation } = require( './helpers/creation-overlay' );
 const { isWikiMigrated } = require( './helpers/migration' );
 
 test.describe.configure( { mode: 'serial' } );
@@ -312,7 +313,7 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 		//         3. Page paints it over rendition of page 2 (not page 1).
 		//         4. layersread gives surface a source for page 2.
 		//         5. Earlier revision of owner page from history does not show drawing.
-		//         6. Editor refuses / does not expose page navigation controls.
+		//         6. The editor keeps whole-PDF navigation and starts on page 2.
 		// =========================================================================
 		const pdfEmbedText = `${ initialMainText }\n\n` +
 			`[[File:Layers migration fixture B.pdf|page=2|layerset=Page two notes]]`;
@@ -330,27 +331,15 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 		const revPdfEmbed = pubPdfEmbed.layerspublish.revid;
 		lastOwnedRevision = revPdfEmbed;
 
-		// Navigate to page view and locate "Create layer set: Page two notes"
+		// Open this revision’s page-2 overlay.
 		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
 		await page.waitForLoadState( 'networkidle' );
 		await clearDrafts();
 
-		const createPdfLink = page.locator( '.layers-page-edit-link', { hasText: 'Create layer set: Page two notes' } );
-		await expect( createPdfLink ).toBeVisible();
-
-		// Open editor from the link
-		await Promise.all( [
-			page.waitForNavigation(),
-			createPdfLink.click(),
-		] );
-
-		await page.waitForSelector( '.layers-canvas' );
-		await expect( page.locator( '.layers-page-drawing-name-text' ) ).toHaveText( 'Layer set: Page two notes' );
-
-		// Editor check on PDF page:
-		// Page navigation group is absent (session is strictly pinned to page 2)
-		const pageNavGroup = page.locator( '.page-nav-group' );
-		await expect( pageNavGroup ).toHaveCount( 0 );
+		await openMediaCreation( page, {
+			pageId, revid: revPdfEmbed, file: 'Layers migration fixture B.pdf',
+			label: 'Page two notes', pdfPage: 2
+		} );
 
 		// Background image is loaded and targets page 2
 		await page.waitForFunction( () => {
@@ -397,7 +386,8 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 		// layersread gives the surface a source for page 2
 		const readPdfData = await api( { action: 'layersread', owner, revid: String( revPdfSaved ) } );
 		const pdfSnapshot = readPdfData.layersread.snapshot;
-		const pdfSurface = pdfSnapshot.surfaces.find( ( s ) => s.label === 'Page two notes' );
+		const pdfSurface = pdfSnapshot.surfaces.find( ( s ) =>
+			s.label === 'Page two notes' && s.source?.page === 2 );
 		expect( pdfSurface ).toBeDefined();
 		expect( pdfSurface.kind ).toBe( 'pdf' );
 		expect( pdfSurface.source.fileTitle.replace( /_/g, ' ' ) ).toBe( 'File:Layers migration fixture B.pdf' );
@@ -448,16 +438,9 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 		await page.waitForLoadState( 'networkidle' );
 		await clearDrafts();
 
-		const createImgLink = page.locator( '.layers-page-edit-link', { hasText: 'Create layer set: Gallery notes' } );
-		await expect( createImgLink ).toBeVisible();
-
-		await Promise.all( [
-			page.waitForNavigation(),
-			createImgLink.click(),
-		] );
-
-		await page.waitForSelector( '.layers-canvas' );
-		await expect( page.locator( '.layers-page-drawing-name-text' ) ).toHaveText( 'Layer set: Gallery notes' );
+		await openMediaCreation( page, {
+			pageId, revid: revB010Embed, file: 'B010.jpg', label: 'Gallery notes'
+		} );
 
 		// Wait for image background to load
 		await page.waitForFunction( () => {
