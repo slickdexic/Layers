@@ -1,0 +1,49 @@
+/* eslint-env node */
+'use strict';
+
+const { expect } = require( '@playwright/test' );
+
+/**
+ * Click the first-Save control belonging to one exact file occurrence.
+ * A neighbouring upload, saved set or PDF page must never satisfy this check.
+ *
+ * @param {Object} page Playwright page
+ * @param {Object} expected Owner, revision, file, layer set and optional PDF page
+ */
+async function openMediaCreation( page, { pageId, revid, file, label, pdfPage } ) {
+	const kind = pdfPage ? 'pdf' : 'image';
+	const identity = [ pageId, revid, kind, 'File:' + file, label.toLowerCase() ];
+	if ( pdfPage ) {
+		identity.push( pdfPage );
+	}
+	const nodes = page.locator( 'img.layers-creation-image[data-layers-creation]' );
+	const ids = await nodes.evaluateAll( ( images ) => images.map( ( image ) => {
+		const parts = JSON.parse( image.dataset.layersCreation );
+		parts[ 3 ] = parts[ 3 ].replace( /_/g, ' ' );
+		return parts;
+	} ) );
+	const matches = ids.flatMap( ( parts, index ) =>
+		JSON.stringify( parts ) === JSON.stringify( identity ) ? [ index ] : [] );
+	expect( matches, 'unique first-Save target ' + JSON.stringify( identity ) ).toHaveLength( 1 );
+	const image = nodes.nth( matches[ 0 ] );
+	const edit = image.locator( '..' ).locator( '.layers-viewer-overlay-btn--edit' );
+	// Hovering before the viewer mounts misses its mouseenter listener.
+	await expect( edit ).toBeAttached();
+	await page.mouse.move( 0, 0 );
+	await image.hover();
+	await expect( edit ).toBeVisible();
+	await edit.click();
+	await expect( page.locator( '.layers-canvas' ) ).toBeVisible();
+	if ( pdfPage ) {
+		const nav = page.locator( '.page-nav-group' );
+		await expect( nav ).toBeVisible();
+		await expect( nav.locator( '.toolbar-page-display' ) ).toContainText( 'Page ' + pdfPage + ' / ' );
+		if ( pdfPage > 1 ) {
+			await expect( nav.locator( '.page-prev-button' ) ).toBeEnabled();
+		}
+	} else {
+		await expect( page.locator( '.layers-page-drawing-name-text' ) ).toHaveText( 'Layer set: ' + label );
+	}
+}
+
+module.exports = { openMediaCreation };

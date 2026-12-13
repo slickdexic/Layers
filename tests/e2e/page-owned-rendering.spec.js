@@ -24,6 +24,7 @@ test( 'historical canvas preserves overlap order, coordinates and zero opacity',
 					fill: '#0000ff', stroke: 'none' }
 			]
 		};
+		surface.label = 'Pressure';
 		const before = JSON.stringify( surface );
 		const host = document.createElement( 'div' );
 		host.id = 'acceptance-history';
@@ -48,6 +49,13 @@ test( 'historical canvas preserves overlap order, coordinates and zero opacity',
 	} );
 	expect( result ).toEqual( { blue: [ 0, 0, 255, 255 ], red: [ 255, 0, 0, 255 ],
 		white: [ 255, 255, 255, 255 ], width: 800, height: 600, unchanged: true } );
+	// A missing ResourceLoader message can leave the canvas correct but the caption unreadable.
+	const caption = page.locator( '#acceptance-history .ext-layers-historical-caption' );
+	await expect( caption ).toBeVisible();
+	await expect( caption ).toContainText( 'Browser acceptance' );
+	await expect( caption ).toContainText( 'Pressure' );
+	await expect( caption ).toContainText( '1' );
+	await expect( caption ).not.toContainText( 'layers-page-history-caption' );
 } );
 
 test( 'actual text, textbox and callout painters produce visible content', async ( { page } ) => {
