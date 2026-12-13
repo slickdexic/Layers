@@ -331,88 +331,46 @@ describeKeyboard( 'Keyboard Shortcuts', () => {
 		} );
 	} );
 
+	// The editor switches to the pointer after each shape. Create a new
+	// rectangle explicitly each time and track its actual position in the panel.
+	async function createStack( page ) {
+		const rows = page.locator( '.layer-item:not(.background-layer-item)' );
+		const order = () => rows.evaluateAll( items => items.map( item => item.dataset.layerId ) );
+		const initial = await order();
+		for ( const start of [ 50, 150, 250 ] ) {
+			await editorPage.selectTool( 'rectangle' );
+			await editorPage.drawOnCanvas( start, start, start + 50, start + 50 );
+		}
+		await expect( rows ).toHaveCount( initial.length + 3 );
+		const [ top, middle, bottom, ...rest ] = await order();
+		expect( rest ).toEqual( initial );
+		expect( new Set( [ top, middle, bottom ] ).size ).toBe( 3 );
+		return { rows, order, top, middle, bottom, rest };
+	}
+
 	describeKeyboard( 'Layer Order Shortcuts', () => {
-		test.beforeEach( async () => {
-			// Create multiple layers
-			await editorPage.selectTool( 'rectangle' );
-			await editorPage.drawOnCanvas( 50, 50, 100, 100 );
-			await editorPage.drawOnCanvas( 150, 150, 200, 200 );
-		} );
+		for ( const up of [ true, false ] ) {
+			const shortcut = up ? 'Alt+ArrowUp' : 'Alt+ArrowDown';
+			test( shortcut + ' moves one layer by one position', async ( { page } ) => {
+				const { order, top, middle, bottom, rest } = await createStack( page );
+				await editorPage.selectTool( 'pointer' );
+				await editorPage.clickCanvas( 175, 175 );
+				await page.keyboard.press( shortcut );
+				await expect.poll( order ).toEqual( up ?
+					[ middle, top, bottom, ...rest ] : [ top, bottom, middle, ...rest ] );
+			} );
 
-		test( 'Ctrl+] brings layer forward', async ( { page } ) => {
-			// Select the first (lower) layer
-			await editorPage.selectTool( 'pointer' );
-			await editorPage.clickCanvas( 75, 75 );
-			await page.waitForTimeout( 200 );
-
-			// Bring forward
-			await page.keyboard.press( 'Control+]' );
-			await page.waitForTimeout( 200 );
-
-			// Layer should now be above the other
-			// Verify by checking layer order in panel
-			const layerItems = await page.$$(
-				'.layer-item:not(.background-layer-item)'
-			);
-			expect( layerItems.length ).toBeGreaterThanOrEqual( 2 );
-		} );
-
-		test( 'Ctrl+[ sends layer backward', async ( { page } ) => {
-			// Select the top layer
-			await editorPage.selectTool( 'pointer' );
-			await editorPage.clickCanvas( 175, 175 );
-			await page.waitForTimeout( 200 );
-
-			// Send backward
-			await page.keyboard.press( 'Control+[' );
-			await page.waitForTimeout( 200 );
-
-			// Layer should now be below the other
-			const layerItems = await page.$$(
-				'.layer-item:not(.background-layer-item)'
-			);
-			expect( layerItems.length ).toBeGreaterThanOrEqual( 2 );
-		} );
-
-		test( 'Ctrl+Shift+] brings layer to front', async ( { page } ) => {
-			// Create a third layer
-			await editorPage.selectTool( 'rectangle' );
-			await editorPage.drawOnCanvas( 250, 250, 300, 300 );
-
-			// Select the first layer
-			await editorPage.selectTool( 'pointer' );
-			await editorPage.clickCanvas( 75, 75 );
-			await page.waitForTimeout( 200 );
-
-			// Bring to front
-			await page.keyboard.press( 'Control+Shift+]' );
-			await page.waitForTimeout( 200 );
-
-			// This layer should now be at the top
-			const layerItems = await page.$$(
-				'.layer-item:not(.background-layer-item)'
-			);
-			expect( layerItems.length ).toBeGreaterThanOrEqual( 3 );
-		} );
-
-		test( 'Ctrl+Shift+[ sends layer to back', async ( { page } ) => {
-			// Create a third layer
-			await editorPage.selectTool( 'rectangle' );
-			await editorPage.drawOnCanvas( 250, 250, 300, 300 );
-
-			// Select the top layer (last created)
-			// It should already be selected after creation
-
-			// Send to back
-			await page.keyboard.press( 'Control+Shift+[' );
-			await page.waitForTimeout( 200 );
-
-			// Verify layer is now at bottom
-			const layerItems = await page.$$(
-				'.layer-item:not(.background-layer-item)'
-			);
-			expect( layerItems.length ).toBeGreaterThanOrEqual( 3 );
-		} );
+			test( shortcut + ' twice moves across two layers', async ( { page } ) => {
+				const { order, top, middle, bottom, rest } = await createStack( page );
+				await editorPage.selectTool( 'pointer' );
+				const point = up ? 75 : 275;
+				await editorPage.clickCanvas( point, point );
+				await page.keyboard.press( shortcut );
+				await page.keyboard.press( shortcut );
+				await expect.poll( order ).toEqual( up ?
+					[ bottom, top, middle, ...rest ] : [ middle, bottom, top, ...rest ] );
+			} );
+		}
 	} );
 
 	describeKeyboard( 'Save Shortcut', () => {
@@ -507,72 +465,18 @@ describeKeyboard( 'Keyboard Shortcuts', () => {
 	} );
 
 	describeKeyboard( 'Layer Panel Navigation', () => {
-		test.beforeEach( async () => {
-			// Create multiple layers
-			await editorPage.selectTool( 'rectangle' );
-			await editorPage.drawOnCanvas( 50, 50, 100, 100 );
-			await editorPage.drawOnCanvas( 150, 150, 200, 200 );
-			await editorPage.drawOnCanvas( 250, 250, 300, 300 );
-		} );
-
-		test( 'Arrow keys navigate layer list', async ( { page } ) => {
-			// Focus the layer panel
-			const layerPanel = await page.$(
-				'.layers-panel, .layer-panel, [data-testid="layer-panel"]'
-			);
-			if ( layerPanel ) {
-				await layerPanel.click();
-				await page.waitForTimeout( 200 );
-
-				// Select first layer
-				const firstLayer = await page.$(
-					'.layer-item:not(.background-layer-item)'
-				);
-				if ( firstLayer ) {
-					await firstLayer.click();
-					await page.waitForTimeout( 200 );
-
-					// Press down arrow
-					await page.keyboard.press( 'ArrowDown' );
-					await page.waitForTimeout( 200 );
-
-					// A different layer should now be selected
-					const selectedItems = await page.$$(
-						'.layer-item.selected, .layer-item[aria-selected="true"]'
-					);
-					expect( selectedItems.length ).toBeGreaterThanOrEqual( 1 );
-				}
-			}
-		} );
-
-		test( 'Home key selects first layer', async ( { page } ) => {
-			// Focus layer panel
-			const lastLayer = await page.$$(
-				'.layer-item:not(.background-layer-item)'
-			);
-			if ( lastLayer.length > 0 ) {
-				await lastLayer[ lastLayer.length - 1 ].click();
-				await page.waitForTimeout( 200 );
-
-				// Press Home
-				await page.keyboard.press( 'Home' );
-				await page.waitForTimeout( 200 );
-			}
-		} );
-
-		test( 'End key selects last layer', async ( { page } ) => {
-			// Select first layer
-			const firstLayer = await page.$(
-				'.layer-item:not(.background-layer-item)'
-			);
-			if ( firstLayer ) {
-				await firstLayer.click();
-				await page.waitForTimeout( 200 );
-
-				// Press End
-				await page.keyboard.press( 'End' );
-				await page.waitForTimeout( 200 );
-			}
-		} );
+		for ( const key of [ 'ArrowDown', 'Home', 'End' ] ) {
+			test( key + ' moves focus to the intended layer', async ( { page } ) => {
+				const { rows, order } = await createStack( page );
+				const before = await order();
+				// On the grab area the arrows reorder the layer instead.
+				const start = key === 'Home' ? rows.last() : rows.first();
+				await start.locator( '.layer-visibility' ).focus();
+				await page.keyboard.press( key );
+				const target = key === 'ArrowDown' ? rows.nth( 1 ) : key === 'Home' ? rows.first() : rows.last();
+				await expect( target.locator( '.layer-grab-area' ) ).toBeFocused();
+				expect( await order() ).toEqual( before );
+			} );
+		}
 	} );
 } );

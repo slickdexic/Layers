@@ -1,7 +1,7 @@
 /* eslint-env node */
 'use strict';
 const { expect } = require( '@playwright/test' );
-const { test, getAcceptanceConfig } = require( './fixtures' );
+const { test, getAcceptanceConfig, wikiScriptBase } = require( './fixtures' );
 const guardReads = require( '../perf/native-request-guard' );
 const path = require( 'path' );
 const fs = require( 'fs' );
@@ -37,11 +37,11 @@ test.describe( 'Layer actions', () => {
 
 	test( 'reorders a layer by click, keyboard and touch without changing the saved revision',
 		async ( { loggedInPage: page, context }, testInfo ) => {
-			const base = new URL( server ).origin;
+			const base = wikiScriptBase( server );
 			expect( [ 'localhost', '127.0.0.1' ] ).toContain( new URL( base ).hostname );
 			expect( owner ).toMatch( /^Layers[_ ]/ );
 			const errors = [];
-			await guardReads( page, base, errors );
+			await guardReads( page, new URL( base ).origin, errors );
 			page.on( 'pageerror', error => errors.push( { message: error.message } ) );
 			const saved = async () => {
 				const response = await context.request.get( base + '/api.php', { params: {
@@ -152,7 +152,7 @@ test.describe( 'Layer actions', () => {
 
 test( 'confirmed draft discard survives a failed destination and completes on a healthy reopen', async ( { loggedInPage: page, context }, testInfo ) => {
 	test.setTimeout( 240000 );
-	const base = new URL( server ).origin;
+	const base = wikiScriptBase( server );
 	expect( [ 'localhost', '127.0.0.1' ] ).toContain( new URL( base ).hostname );
 	expect( owner ).toMatch( /^Layers[_ ]/ );
 	const editorUrl = base + '/index.php?' + new URLSearchParams( {
@@ -170,7 +170,7 @@ test( 'confirmed draft discard survives a failed destination and completes on a 
 	let failNextEditorNavigation = false;
 	await page.route( '**/*', route => {
 		const request = route.request(), url = new URL( request.url() );
-		if ( url.origin !== base || request.method() !== 'GET' ) {
+		if ( url.origin !== new URL( base ).origin || request.method() !== 'GET' ) {
 			errors.push( request.method() + ' ' + url.pathname );
 			return route.abort();
 		}
@@ -249,11 +249,11 @@ test( 'confirmed draft discard survives a failed destination and completes on a 
 for ( const theme of [ 'light', 'dark' ] ) {
 	test( `PC editor accessibility: ${ theme } keyboard, dialogs, layer controls and contrast`, async ( { loggedInPage: page, context }, testInfo ) => {
 		test.setTimeout( 180000 );
-		const base = new URL( server ).origin;
+		const base = wikiScriptBase( server );
 		expect( [ 'localhost', '127.0.0.1' ] ).toContain( new URL( base ).hostname );
 		expect( owner ).toMatch( /^Layers[_ ]/ );
 		expect( [ 'vector', 'vector-2022' ] ).toContain( skin );
-		const errors = []; await guardReads( page, base, errors );
+		const errors = []; await guardReads( page, new URL( base ).origin, errors );
 		page.on( 'pageerror', error => errors.push( { message: error.message } ) );
 		const saved = async () => {
 			const response = await context.request.get( base + '/api.php', { params: {

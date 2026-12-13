@@ -353,48 +353,34 @@ describeShapeLibrary( 'Shape Library Categories', () => {
 		await editorPage.openEditor();
 	} );
 
-	/**
-	 * Test each shape category has shapes
-	 * The library has 10 categories as per documentation
-	 */
 	const expectedCategories = [
-		'iso7010-w',  // Warning signs
-		'iso7010-p',  // Prohibition signs
-		'iso7010-m',  // Mandatory signs
-		'iso7010-e',  // Emergency signs
-		'iso7010-f',  // Fire safety
-		'arrows',     // Arrow shapes
-		'basic',      // Basic geometric shapes
-		'flowchart',  // Flowchart symbols
-		'callouts',   // Callout shapes
-		'misc'        // Miscellaneous
+		'iso7010-w', 'iso7010-p', 'iso7010-m', 'iso7010-e', 'iso7010-f',
+		'iso7000', 'iec60417', 'ghs', 'ecb', 'ansi', 'other'
 	];
 
-	// Only run detailed category tests if environment variable is set
-	// These tests take longer due to navigation
 	const describeCategoryTests = process.env.TEST_ALL_CATEGORIES ?
 		test.describe : test.describe.skip;
 
 	describeCategoryTests( 'Category Contents', () => {
-		for ( const categoryId of expectedCategories ) {
-			test( `category "${ categoryId }" contains shapes`, async ( { page } ) => {
-				// Open panel
+		for ( const id of expectedCategories ) {
+			test( `category "${ id }" renders all indexed shapes`, async ( { page } ) => {
 				await page.click( '.shape-library-button' );
-				await page.waitForSelector( '.layers-shape-library-panel', { timeout: 5000 } );
-
-				// Find and click category
-				const categoryBtn = await page.$( `[data-category="${ categoryId }"]` );
-				if ( categoryBtn ) {
-					await categoryBtn.click();
-					await page.waitForTimeout( 300 );
-
-					// Should have shapes
-					const shapes = await page.$$( '.layers-shape-library-item' );
-					expect( shapes.length ).toBeGreaterThan( 0 );
-				}
-
-				// Close panel
-				await page.keyboard.press( 'Escape' );
+				const panel = page.locator( '.layers-shape-library-panel' );
+				const shapes = panel.locator( '.layers-shape-library-item' );
+				// Wait for the initial category before triggering the next lazy load.
+				await shapes.first().waitFor();
+				const categories = panel.locator( '[data-category]' );
+				const ids = await categories.evaluateAll( items => items.map( item => item.dataset.category ) );
+				expect( ids.sort() ).toEqual( expectedCategories.slice().sort() );
+				const indexed = await page.evaluate( key => window.Layers.ShapeLibrary.getCategoryCount( key ), id );
+				expect( indexed ).toBeGreaterThan( 0 );
+				await panel.locator( '[data-category="' + id + '"]' ).click();
+				await expect( shapes ).toHaveCount( indexed, { timeout: 20000 } );
+				const names = await page.evaluate( key =>
+					window.Layers.ShapeLibrary.getShapesByCategory( key ).map( item => item.name ), id );
+				expect( await shapes.evaluateAll( items => items.map( item => item.title ) ) ).toEqual( names );
+				const preview = page.locator( '.layers-shape-library-preview svg' );
+				await expect( shapes.filter( { has: preview } ) ).toHaveCount( indexed );
 			} );
 		}
 	} );

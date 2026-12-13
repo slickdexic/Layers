@@ -16,7 +16,7 @@ describe( 'PageOwnedRecoveryDialog', () => {
 	} );
 	afterEach( () => { view.dispose(); opener.remove(); } );
 
-	it( 'keeps editor shortcuts out of recovery and lets native Escape cancel one decision at a time', async () => {
+	it( 'keeps editor shortcuts out of recovery and lets Escape cancel one decision at a time', async () => {
 		const editor = { save: jest.fn(), deleteSelected: jest.fn(), cancel: jest.fn() };
 		const manager = new EventManager( editor );
 		const toolbar = new ToolbarKeyboard( { editor } );
@@ -42,8 +42,17 @@ describe( 'PageOwnedRecoveryDialog', () => {
 
 			discard.click();
 			expect( document.activeElement ).toBe( cancel );
-			// jsdom does not synthesize the native cancel event for an unhandled Escape.
-			expect( keydown( 'Escape' ) ).toBe( true );
+			// A keyboard dismissal must not rely on a preventable native cancel.
+			expect( keydown( 'Escape' ) ).toBe( false );
+			expect( keydown( 'Escape', { repeat: true } ) ).toBe( false );
+			expect( proceed.hidden ).toBe( false );
+			expect( document.activeElement ).toBe( cancel );
+			discard.click();
+			expect( keydown( 'Escape' ) ).toBe( false );
+			expect( dialog.open ).toBe( true );
+			expect( proceed.hidden ).toBe( false );
+			// Non-keyboard requests to dismiss the confirmation still work.
+			discard.click();
 			dialog.dispatchEvent( new Event( 'cancel', { cancelable: true } ) );
 			expect( dialog.open ).toBe( true );
 			expect( proceed.hidden ).toBe( false );

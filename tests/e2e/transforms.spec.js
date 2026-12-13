@@ -274,33 +274,24 @@ describeEditor( 'Transform Operations', () => {
 	} );
 
 	describeEditor( 'Z-Order Transforms', () => {
-		test( 'Ctrl+] moves layer forward', async ( { page } ) => {
-			// Create two layers
+		test( 'Alt+ArrowUp moves a rectangle above an overlapping circle', async ( { page } ) => {
+			const rows = page.locator( '.layer-item:not(.background-layer-item)' );
+			const order = () => rows.evaluateAll( items => items.map( item => item.dataset.layerId ) );
+			const initial = await order();
 			await editorPage.selectTool( 'rectangle' );
 			await editorPage.drawOnCanvas( 100, 100, 200, 200 );
-			await page.waitForTimeout( 200 );
-
+			await expect( rows ).toHaveCount( initial.length + 1 );
+			const [ rectangle ] = await order();
 			await editorPage.selectTool( 'circle' );
-			await editorPage.drawOnCanvas( 150, 150, 250, 250 );
-			await page.waitForTimeout( 200 );
+			await editorPage.drawOnCanvas( 190, 190, 235, 235 );
+			await expect( rows ).toHaveCount( initial.length + 2 );
+			const [ circle ] = await order();
+			expect( await order() ).toEqual( [ circle, rectangle, ...initial ] );
 
-			// Select first layer (rectangle) from panel
-			const layerItems = await page.$$( editorPage.selectors.layerItem );
-			expect( layerItems.length ).toBeGreaterThanOrEqual( 2 );
-
-			// Click the bottom layer in the panel to select it
-			if ( layerItems.length >= 2 ) {
-				await layerItems[ layerItems.length - 1 ].click();
-				await page.waitForTimeout( 200 );
-
-				// Bring forward
-				await page.keyboard.press( 'Control+]' );
-				await page.waitForTimeout( 300 );
-
-				// Verify order changed
-				const afterItems = await page.$$( editorPage.selectors.layerItem );
-				expect( afterItems.length ).toBeGreaterThanOrEqual( 2 );
-			}
+			await editorPage.selectTool( 'pointer' );
+			await editorPage.clickCanvas( 120, 120 );
+			await page.keyboard.press( 'Alt+ArrowUp' );
+			await expect.poll( order ).toEqual( [ rectangle, circle, ...initial ] );
 		} );
 	} );
 } );

@@ -25,17 +25,30 @@ function verifiedOwnCleanup( owner, config ) {
 }
 
 async function acceptanceSession( context ) {
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	expect( configPath && fs.existsSync( configPath ), 'Original acceptance configuration is required' ).toBeTruthy();
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
+	const isolated = process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.LAYERS_SCOPED_SERVER;
+	let config;
+	if ( isolated ) {
+		config = {
+			base: isolated, username: process.env.LAYERS_SCOPED_USERNAME, password: process.env.LAYERS_SCOPED_PASSWORD
+		};
+		expect( Boolean( config.username && config.password ), 'Explicit scoped fixture account required' ).toBe( true );
+	} else {
+		const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
+			( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
+		expect( configPath && fs.existsSync( configPath ), 'Original acceptance configuration is required' ).toBeTruthy();
+		config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
+	}
 	const url = new URL( config.base );
 	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
 	expect( url.protocol ).toBe( 'http:' );
 	expect( url.port ).toBe( '8080' );
-	expect( [ '', '/', '/index.php' ] ).toContain( url.pathname );
+	if ( isolated ) {
+		expect( url.pathname ).toMatch( /^\/layers_m4_scoped_[a-z0-9_]+$/ );
+	} else {
+		expect( [ '', '/', '/index.php' ] ).toContain( url.pathname );
+	}
 	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
-	const base = url.origin;
+	const base = isolated ? url.origin + url.pathname : url.origin;
 	const api = async ( data, post = false ) => {
 		const params = { ...data, format: 'json', formatversion: '2' };
 		const response = post ? await context.request.post( base + '/api.php', { form: params } ) :
@@ -105,7 +118,7 @@ test( 'J112C2 read-only provisioned owner and local PDF preflight', async ( { co
 		const revisionTime = Date.parse( owner.timestamp );
 		expect( Number.isFinite( revisionTime ) ).toBe( true );
 		const ageMinutes = ( serverTime - revisionTime ) / 60000;
-		const knownFreshSourceBaseline = sourceOwner && owner.pageId === 272 && owner.revision === 2742 &&
+		const knownFreshSourceBaseline = !process.env.LAYERS_SCOPED_SERVER && sourceOwner && owner.pageId === 272 && owner.revision === 2742 &&
 			owner.user === config.username;
 		expect( ageMinutes >= 10 || knownFreshSourceBaseline || verifiedOwnCleanup( owner, config ),
 			`Owner ${ owner.owner } must be quiet for ten minutes or be this actor's exact new source baseline` )
@@ -155,7 +168,8 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 				.toEqual( [ [ 'presentation', 'slide', 'Welcome Slide' ] ] );
 		}
 		expect( ( serverTime - Date.parse( revision.timestamp ) ) / 60000 >= 10 ||
-			( revision.user === config.username && source && info.pageid === 272 && revision.revid === 2742 ) ||
+			( !process.env.LAYERS_SCOPED_SERVER && revision.user === config.username && source &&
+				info.pageid === 272 && revision.revid === 2742 ) ||
 			verifiedOwnCleanup( { owner,
 				pageId: info.pageid, revision: revision.revid, user: revision.user,
 				slotContent: revision.slots, snapshot: record.snapshot }, config ),

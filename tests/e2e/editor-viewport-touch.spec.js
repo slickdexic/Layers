@@ -1,18 +1,20 @@
 /* eslint-env node */
 'use strict';
 const { expect } = require( '@playwright/test' );
-const { test, getAcceptanceConfig, LayersEditorPage } = require( './fixtures' );
+const { test, getAcceptanceConfig, LayersEditorPage, wikiScriptBase } = require( './fixtures' );
 const guardReads = require( '../perf/native-request-guard' );
 
 const owner = process.env.LAYERS_VIEWPORT_OWNER, surface = process.env.LAYERS_VIEWPORT_SURFACE;
-test.skip( !getAcceptanceConfig() || !owner || !surface, 'Requires an explicit synthetic viewport fixture' );
+const server = getAcceptanceConfig()?.base ||
+	( process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.MW_SERVER );
+test.skip( !server || !owner || !surface, 'Requires an explicit synthetic viewport fixture' );
 
 async function open( page, context ) {
-	const base = new URL( getAcceptanceConfig().base ).origin;
+	const base = wikiScriptBase( server );
 	expect( [ 'localhost', '127.0.0.1' ] ).toContain( new URL( base ).hostname );
 	expect( owner ).toMatch( /^Layers[_ ]/ );
 	const errors = [];
-	await guardReads( page, base, errors );
+	await guardReads( page, new URL( base ).origin, errors );
 	page.on( 'pageerror', error => errors.push( { message: error.message } ) );
 	const saved = async () => {
 		const response = await context.request.get( base + '/api.php', { params: {

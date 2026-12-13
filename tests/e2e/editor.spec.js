@@ -633,8 +633,12 @@ describeEditor( 'Layers Editor', () => {
 
 // Tests that can run without MediaWiki
 test.describe( 'Editor Component Tests (Offline)', () => {
-	test( 'LayersEditor class is defined when script loads', async () => {
-		// This test requires serving the JS files, so skip for now
-		test.skip();
+	test( 'LayersEditor class is defined when script loads', async ( { page } ) => {
+		const errors = [];
+		page.on( 'pageerror', error => errors.push( error.message ) );
+		await page.goto( 'about:blank' );
+		await page.addScriptTag( { path: require.resolve( '../../resources/ext.layers.editor/LayersEditor.js' ) } );
+		expect( errors ).toEqual( [] );
+		expect( await page.evaluate( () => typeof window.Layers?.Core?.Editor ) ).toBe( 'function' );
 	} );
 } );

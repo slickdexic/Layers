@@ -783,6 +783,18 @@ describe( 'CanvasEvents', () => {
 		// Note: Delete/Backspace are now handled by EventManager to avoid duplicate handlers
 		// These tests are removed as CanvasEvents no longer handles Delete/Backspace
 
+		it.each( [
+			[ 'ArrowRight', {} ], [ 'ArrowLeft', { shiftKey: true } ],
+			[ 'ArrowUp', { altKey: true } ], [ 'ArrowDown', { altKey: true } ],
+			[ 'ArrowRight', { altKey: true } ]
+		] )( 'leaves %s with a selection to the editor even when canvas runs first', ( key, modifiers ) => {
+			mockCanvasManager.selectionManager = { getSelectedLayers: () => [ { id: 'active' } ] };
+			const event = { target: { tagName: 'CANVAS' }, key, ...modifiers, preventDefault: jest.fn() };
+			canvasEvents.handleKeyDown( event );
+			expect( event.preventDefault ).not.toHaveBeenCalled();
+			expect( mockCanvasManager.updateCanvasTransform ).not.toHaveBeenCalled();
+		} );
+
 		it( 'should pan up with ArrowUp', () => {
 			mockCanvasManager.panY = 0;
 			const event = {

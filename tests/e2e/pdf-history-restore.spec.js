@@ -2,20 +2,22 @@
 'use strict';
 const fs = require( 'fs' );
 const { expect } = require( '@playwright/test' );
-const { test, getAcceptanceConfig } = require( './fixtures' );
+const { test, getAcceptanceConfig, wikiScriptBase } = require( './fixtures' );
 
 test( 'historical Restore recovers the complete PDF after a page member was removed',
 	async ( { loggedInPage: page, context }, testInfo ) => {
 		test.setTimeout( 240000 );
 		const config = getAcceptanceConfig(), owner = process.env.LAYERS_PDF_RESTORE_OWNER;
-		test.skip( !config || !owner, 'Requires an explicitly provisioned isolated PDF restore fixture' );
-		const base = new URL( config.base );
-		expect( [ 'localhost', '127.0.0.1' ] ).toContain( base.hostname );
+		const server = config?.base ||
+			( process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.MW_SERVER );
+		test.skip( !server || !owner, 'Requires an explicitly provisioned isolated PDF restore fixture' );
+		const base = wikiScriptBase( server );
+		expect( [ 'localhost', '127.0.0.1' ] ).toContain( new URL( base ).hostname );
 		expect( owner ).toMatch( /^Layers_pdf_restore_acceptance_/ );
 		const api = async ( fields, post = false ) => {
 			const data = { ...fields, format: 'json', formatversion: 2 };
-			const response = post ? await context.request.post( base.origin + '/api.php', { form: data } ) :
-				await context.request.get( base.origin + '/api.php', { params: data } );
+			const response = post ? await context.request.post( base + '/api.php', { form: data } ) :
+				await context.request.get( base + '/api.php', { params: data } );
 			const result = await response.json(); expect( result.error ).toBeUndefined(); return result;
 		};
 		const latest = async () => ( await api( { action: 'query', titles: owner, prop: 'revisions',
@@ -36,7 +38,7 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 			owned = result.layerspublish.revid; return owned;
 		};
 		const download = async name => {
-			await page.goto( base.origin + '/index.php?title=' + encodeURIComponent( owner ) );
+			await page.goto( base + '/index.php?title=' + encodeURIComponent( owner ) );
 			const host = page.locator( '.layers-bound-file-view.layers-bound-controls' ).first();
 			await host.scrollIntoViewIfNeeded(); await host.hover();
 			await host.getByRole( 'button', { name: 'View full size', exact: true } ).click();
@@ -59,7 +61,7 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 			const rolledBack = structuredClone( original );
 			rolledBack.surfaces.find( s => s.kind === 'slide' ).layers[ 0 ].text = 'Keep later unrelated work';
 			const reverted = await publish( rolledBack, 'PDF restore acceptance: remove second page layers' );
-			await page.goto( base.origin + '/index.php?title=' + encodeURIComponent( owner ) + '&action=history' );
+			await page.goto( base + '/index.php?title=' + encodeURIComponent( owner ) + '&action=history' );
 			const link = page.locator( `.layers-history-view-link[href*="revid=${ historical }&"]` )
 				.filter( { hasText: first.label } );
 			await expect( link ).toHaveCount( 1 ); const href = await link.getAttribute( 'href' ); await link.click();
@@ -83,12 +85,12 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 			expect( history.map( r => r.revid ) ).toEqual( [ owned, reverted ] );
 			const restoredPdf = await download( 'restored-annotated.pdf' );
 			expect( restoredPdf.equals( reference ) ).toBe( true );
-			await page.goto( new URL( href, base.origin ).href );
+			await page.goto( new URL( href, base + '/' ).href );
 			await expect( restore ).toHaveCount( 0 );
 			expect( ( await latest() ).revid ).toBe( owned );
 			const anonymous = await context.browser().newContext(), reader = await anonymous.newPage();
 			try {
-				await reader.goto( new URL( href, base.origin ).href );
+				await reader.goto( new URL( href, base + '/' ).href );
 				await expect( reader.getByRole( 'button', { name: 'Restore this version', exact: true } ) ).toHaveCount( 0 );
 			} finally { await anonymous.close(); }
 			expect( errors ).toEqual( [] );

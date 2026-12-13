@@ -5,8 +5,10 @@
  */
 const { test, expect } = require( '@playwright/test' );
 
-test.beforeEach( async ( { page } ) => {
-	await page.goto( '/index.php?title=Special:Version' );
+const { wikiScriptBase } = require( './fixtures' );
+
+test.beforeEach( async ( { page, baseURL } ) => {
+	await page.goto( wikiScriptBase( baseURL ) + '/index.php?title=Special:Version' );
 	await page.waitForFunction( () => window.mw && mw.loader );
 	await page.evaluate( () => mw.loader.using( 'ext.layers.history' ) );
 } );
