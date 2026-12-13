@@ -24,6 +24,16 @@ function getAcceptanceConfig() {
 }
 
 /**
+ * Resolve MediaWiki entry points without dropping the installed script path.
+ * @param {string} base Configured wiki URL
+ * @return {string} Script directory without a trailing slash
+ */
+function wikiScriptBase( base ) {
+	const url = new URL( base );
+	return url.origin + url.pathname.replace( /\/(?:index\.php)?$/, '' );
+}
+
+/**
  * Custom test fixtures for Layers E2E tests
  */
 const test = base.extend( {
@@ -81,7 +91,8 @@ const test = base.extend( {
 	 */
 	filePage: async ( { page }, use ) => {
 		const filename = process.env.TEST_FILE || 'Test_image.png';
-		await page.goto( `/index.php?title=File:${ filename }` );
+		const base = wikiScriptBase( process.env.MW_SERVER || 'http://localhost:8080' );
+		await page.goto( `${ base }/index.php?title=File:${ filename }` );
 		await use( page );
 	}
 } );
@@ -90,7 +101,8 @@ const test = base.extend( {
  * Page Object Model for the Layers Editor
  */
 class LayersEditorPage {
-	constructor( page ) {
+	constructor( page, legacyWiki = null ) {
+		this.legacyWiki = legacyWiki;
 		this.page = page;
 		
 		// Selectors for editor components
@@ -234,7 +246,8 @@ class LayersEditorPage {
 	 * @param {string} filename
 	 */
 	async openLegacyEditor( filename ) {
-		await this.page.goto( `/index.php?title=File:${ filename }&action=editlayers` );
+		const base = wikiScriptBase( this.legacyWiki?.base || process.env.MW_SERVER || 'http://localhost:8080' );
+		await this.page.goto( `${ base }/index.php?title=File:${ filename }&action=editlayers` );
 		await this.page.waitForSelector( this.selectors.canvas, { timeout: 10000 } );
 		await this.page.waitForSelector( this.selectors.saveButton, { timeout: 5000 } );
 		await this.page.waitForTimeout( 500 );
@@ -244,12 +257,12 @@ class LayersEditorPage {
 	 * Login to MediaWiki using acceptance config credentials (or env vars).
 	 */
 	async login() {
-		const config = getAcceptanceConfig();
-		const username = ( process.env.MW_USERNAME && process.env.MW_PASSWORD ) ?
+		const config = this.legacyWiki || getAcceptanceConfig();
+		const username = this.legacyWiki ? config.username : ( process.env.MW_USERNAME && process.env.MW_PASSWORD ) ?
 			process.env.MW_USERNAME : ( config?.username || process.env.MW_USERNAME );
-		const password = ( process.env.MW_USERNAME && process.env.MW_PASSWORD ) ?
+		const password = this.legacyWiki ? config.password : ( process.env.MW_USERNAME && process.env.MW_PASSWORD ) ?
 			process.env.MW_PASSWORD : ( config?.password || process.env.MW_PASSWORD );
-		const base = process.env.MW_SERVER || config?.base || 'http://localhost:8080';
+		const base = this.legacyWiki?.base || process.env.MW_SERVER || config?.base || 'http://localhost:8080';
 
 		if ( !username || !password ) {
 			throw new Error( 'MW_USERNAME and MW_PASSWORD (or LAYERS_ACCEPTANCE_CONFIG) required for login' );
@@ -588,6 +601,7 @@ class LayersEditorPage {
 }
 
 module.exports = {
+	wikiScriptBase,
 	test,
 	LayersEditorPage,
 	getAcceptanceConfig

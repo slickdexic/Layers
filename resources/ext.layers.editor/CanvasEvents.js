@@ -600,6 +600,12 @@
 				return;
 			}
 			if ( !e.ctrlKey && !e.metaKey && !e.defaultPrevented ) {
+				// The canvas listener can run before EventManager. Leave selection
+				// shortcuts to it regardless of document listener registration order.
+				if ( [ 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight' ].includes( e.key ) &&
+					cm.selectionManager?.getSelectedLayers?.()?.length ) {
+					return;
+				}
 				const panDistance = 20;
 				switch ( e.key ) {
 					case 'ArrowUp':

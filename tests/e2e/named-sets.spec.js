@@ -53,6 +53,30 @@ async function cleanupTestSets( page, testFile, setsToDelete, prefix ) {
 	return executeCleanupWithApi( api, testFile, setsToDelete, prefix );
 }
 
+// The rest of an unfiltered run can target a migrated wiki. Keep legacy
+// logins and all three phases of the set lifecycle on their own fixture.
+const legacy = process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.LAYERS_LEGACY_SERVER ? {
+	base: process.env.LAYERS_LEGACY_SERVER,
+	username: process.env.LAYERS_LEGACY_USERNAME,
+	password: process.env.LAYERS_LEGACY_PASSWORD
+} : null;
+let legacyVerified = false;
+
+async function migrated( page ) {
+	if ( !legacy ) {
+		return isWikiMigrated( { page } );
+	}
+	if ( !legacyVerified ) {
+		expect( legacy.base ).toMatch( /^http:\/\/localhost:8080\/layers_e2e_legacy_[a-z0-9_]+$/ );
+		const response = await fetch( legacy.base + '/api.php?action=query&meta=siteinfo&formatversion=2&format=json' );
+		const site = ( await response.json() ).query.general;
+		expect( site.scriptpath ).toBe( new URL( legacy.base ).pathname );
+		expect( site.layerspagehistorymigrated ).toBe( false );
+		legacyVerified = true;
+	}
+	return false;
+}
+
 test.describe( 'Named Layer Sets (J21)', () => {
 	test.describe.configure( { mode: 'serial' } );
 
@@ -60,24 +84,25 @@ test.describe( 'Named Layer Sets (J21)', () => {
 	let initialSetNames = [];
 
 	test.beforeAll( async ( { browser } ) => {
-		if ( await isWikiMigrated() ) {
+		if ( await migrated() ) {
 			return;
 		}
 		// Strict prerequisite validation: must not write to an implicit default image
-		if ( !process.env.MW_SERVER ) {
+		if ( !legacy && !process.env.MW_SERVER ) {
 			throw new Error( 'Blocked: MW_SERVER must be set (e.g. http://localhost:8080) to run named-set browser acceptance tests.' );
 		}
 		if ( !process.env.TEST_FILE ) {
 			throw new Error( 'Blocked: Set TEST_FILE to an isolated, test-owned image before running named-set writes.' );
 		}
-		if ( !process.env.MW_USERNAME || !process.env.MW_PASSWORD ) {
+		const ready = legacy ? legacy.username && legacy.password : process.env.MW_USERNAME && process.env.MW_PASSWORD;
+		if ( !ready ) {
 			throw new Error( 'Blocked: MW_USERNAME and MW_PASSWORD must be set for named-set browser acceptance tests.' );
 		}
 
 		const context = await browser.newContext();
 		try {
 			const page = await context.newPage();
-			const ep = new LayersEditorPage( page );
+			const ep = new LayersEditorPage( page, legacy );
 			await ep.login();
 			await ep.openLegacyEditor( process.env.TEST_FILE );
 			initialSetNames = await page.evaluate( async ( filename ) => {
@@ -91,14 +116,14 @@ test.describe( 'Named Layer Sets (J21)', () => {
 	} );
 
 	test.afterAll( async ( { browser } ) => {
-		if ( await isWikiMigrated() ) {
+		if ( ( legacy && !legacyVerified ) || await migrated() ) {
 			return;
 		}
 		// Failure-safe post-run teardown: clean up all sets created in this run
 		const context = await browser.newContext();
 		const page = await context.newPage();
 		try {
-			const ep = new LayersEditorPage( page );
+			const ep = new LayersEditorPage( page, legacy );
 			await ep.login();
 			await ep.openLegacyEditor( process.env.TEST_FILE );
 
@@ -148,8 +173,8 @@ test.describe( 'Named Layer Sets (J21)', () => {
 
 	test.beforeEach( async ( { page } ) => {
 		test.setTimeout( 60000 );
-		test.skip( await isWikiMigrated( { page } ), 'shared sets are read-only after the migration' );
-		editorPage = new LayersEditorPage( page );
+		test.skip( await migrated( page ), 'shared sets are read-only after the migration' );
+		editorPage = new LayersEditorPage( page, legacy );
 		await editorPage.login();
 	} );
 

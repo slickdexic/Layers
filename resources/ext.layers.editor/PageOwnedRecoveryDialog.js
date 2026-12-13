@@ -144,6 +144,19 @@
 					confirmingDiscard = true; content.hidden = true; intro.hidden = true; discardText.hidden = false; accept.hidden = true;
 					discard.textContent = this.message( 'layers-page-draft-dialog-discard' ); cancel.focus();
 				} );
+				// A repeated native dialog cancel can be non-cancelable in Chromium.
+				// Escape must back out of confirmation without closing recovery.
+				dialog.addEventListener( 'keydown', ( event ) => {
+					if ( event.key !== 'Escape' || event.defaultPrevented || event.isComposing ) {
+						return;
+					}
+					if ( event.repeat ) {
+						event.preventDefault();
+					} else if ( confirmingDiscard ) {
+						event.preventDefault();
+						cancelAction();
+					}
+				} );
 				dialog.addEventListener( 'cancel', ( event ) => { event.preventDefault(); cancelAction(); } );
 				const actions = document.createElement( 'div' ); actions.className = 'layers-page-recovery-actions'; actions.append( accept );
 				if ( decisions ) actions.append( discard ); actions.append( cancel );
