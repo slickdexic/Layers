@@ -2,6 +2,35 @@
 
 ## Optional Cargo release checks
 
+**December 13 · Latest M4 result · OPS-3/4, UI-3/7, DATA-1/3, HIST-4/6, TYPES-4.**
+[ed705a7b](https://github.com/slickdexic/Layers/commit/ed705a7b2299971dbd32b036e80fe69e316d7ed9)
+passed [CI](https://github.com/slickdexic/Layers/actions/runs/49154305499)
+and [native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/49154305410).
+The [unfiltered Chromium run](M4_BROWSER_QUALIFICATION.md#latest-full-run)
+matched all 231 cases. **197 passed, 34 skipped, zero failures or retries.**
+Coverage stays open. The local accessibility follow-up passed separately
+before and after migration. Carry it into the next complete run. Start the
+[nine history cases](M4_BROWSER_QUALIFICATION.md#next-assignment) now.
+Continue without waiting for a Cargo maintainer reply. Resolve the existing
+report visibility issues before release sign-off. Keep S7 and the visual
+journeys for owner review. No release promotion or tag.
+
+**December 13 · Browser qualification · OPS-3/4, UI-3/7, HIST-4, DATA-1/3, TYPES-4.**
+The owner will contact Yaron. Continue standalone Layers and browser work
+without waiting for a reply. Keep both existing report visibility decisions
+open for release review. No upstream post, new reporting feature or Cargo
+dependency is part of this assignment.
+
+Keep the three main fixtures and separate accessibility site on `localhost:8080`. Use a
+migrated editor wiki, a pre-migration image wiki and a quiet scoped-owner
+wiki. The [release checks](RELEASE_CHECKS.md#reconcile-browser-cases)
+explain how to run them together. The earlier baseline had 230 cases. Replacing
+the outdated category list raised discovery to 231. Retain earlier results
+for diagnosis only. Fresh discovery and a complete report must agree on
+every test ID before recording browser sign-off. Use the
+[fixture assignments](M4_BROWSER_QUALIFICATION.md#uncovered-fixture-work)
+for the remaining 34 cases.
+
 **December 13 · M4 test checkpoint · OPS-3/4, HIST-2, TYPES-2, CARGO-4.**
 [45f3b1c3](https://github.com/slickdexic/Layers/commit/45f3b1c35f4b4d859602e120d882d19d2544ca5f)
 on `codex/v2-m4-qualification` passed
@@ -16,8 +45,8 @@ review. No promotion, tag or shared installation change.
 **Local evidence.** The current test branch includes the historical caption
 assertion, PHP style correction and image/PDF overlay helper. Lint passed.
 The helper ran against the disposable mixed-media page. The complete seeded
-browser suite remains open. Keep the 230-case inventory as a cross-check
-and rediscover it on the next candidate.
+browser suite remains open. This checkpoint used the earlier 230-case inventory.
+Use the latest full run above for current assignments.
 
 **December 12, 2026 · M4 · CARGO-1–4, SRCH-1/2, FEAT-9, TYPES-4, HIST-2/6, UI-10, SEC-2.**
 Start with the [optional Cargo acceptance packet](OPTIONAL_CARGO_ACCEPTANCE.md).
@@ -59,7 +88,7 @@ A wiki using those inputs needs its own query provider. No Layers report is requ
    before jobs even without Layers. All three saved page-2 selections
    survived, and normal jobs restored plain previews. The lead owns the
    [MediaWiki follow-up](MEDIAWIKI_PDF_THUMBNAIL_FOLLOWUP.md).
-   Pending posting authorization. Recheck after any upstream change.
+   The owner will notify Yaron. Recheck after any upstream change.
    Do not add a purge, viewer or overlay to plain media.
 3. **Existing reports · CARGO-1/3, SEC-2, OPS-2.** The lead reviewed the
    recorded findings on December 13. Both owner and source visibility
