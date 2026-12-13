@@ -64,6 +64,67 @@ owner decision and outstanding issues. Only an explicit owner decision
 closes S7. Report any missing capability as open. Keep M4's engineering
 checks separate from final release acceptance.
 
+### Local engineering run on `538d4561`
+
+**December 13 review · OPS-1, HIST-8, DATA-1, CARGO-4, SRCH-1/2.**
+The December 12 local rehearsal supports preservation, independent edits
+and recovery. **S7 is open for the owner's hands-on comparison and
+decision.** No release or visual-equivalence decision is implied.
+
+The engineer used MediaWiki 1.45.3, MySQL 8.4.6 and PdfHandler on the
+existing `localhost:8080` service without Cargo. The start was v1.5.95
+(`ae15bcfac184bb94cb31a2c7548bb1716192b306`). The destination was
+`538d4561f8e084c008d1ab6a73221649f0044832`. The lead checked the
+retained records offline after the isolated fixture was removed.
+
+| Question | Evidence and conclusion |
+| --- | --- |
+| Did all versions survive? | All nine legacy API payloads matched the stored JSON, including the three labels versions. The archived C.png set stayed associated with the old upload. No set appeared on the replacement. |
+| Did migration create the right copies? | Fourteen surfaces across nine File and article pages matched the saved layers. Both direct anatomy embeds referenced the same owner copy. The latest selection resolved to labels. The off and bare images had no binding. The template selected anatomy. The unused slide acquired its own page. |
+| What happened after interruption? | Earlier attempts completed normally. After undo, a test hook stopped a new unscoped run before the second File publication with exit 75. Only File:S7 A.png had changed. Completion remained false. A fresh run finished the work and set completion. The repeat published no duplicate revisions. |
+| Could undo overwrite later edits? | Undo restored the main content, emptied the added Layers slots and removed the migration-created slide page. All eight pre-existing migration targets regained identical slots on replay. Image revision 42 descended from 36 and slide revision 43 from 38. Both scoped undos reported `edited-since-migration` despite exit 0. Earlier snapshots and sibling owners matched. |
+| Did the backup restore? | Both archive checksums matched. Four manifest comparisons, including the final restore under v1.5.95, matched all nine rows, four uploads and the captured latest revision for each of 11 original titles. This comparison did not enumerate all MediaWiki revisions. |
+| Did search follow the edit? | The reindex processed 13 pages. Exact title lists, totals and generator results matched for five current and three excluded terms. The original anatomy term found Direct, Template and Image Two. The shared slide term found only Slide Two. |
+| What could a reader see? | Six anonymous screens cover direct embeds, template, unused slide, edited and earlier image, and the independent slide owner. The captures report no browser errors. These screens do not exercise a normal login or the legacy history controls. |
+
+**PDF result to review.** The saved PDF bytes matched the original
+upload. The migrated viewer returned members 1 and 3 in order. Page 2
+had the correct source and no saved member. The original and restored
+legacy HTML both contain three page-1 text markers. On parsing the first
+two captures, the layer attributes contain invalid JSON. In the final
+restore the attributes decode to page 1's note on all three embeds.
+These captures establish a difference in markup. The old browser paint
+was not recorded. Do not infer either a legacy runtime defect or
+unchanged appearance. Keep the saved page assignments intact.
+
+**Next local replay.** The administrator prepares a fresh isolated
+synthetic fixture for an agreed review window. Confirm the exact candidate
+and record any change in runtime since this run. Do not reuse the
+deleted fixture's URLs or request any production material.
+
+1. Capture raw responses without unescaping and collect screenshots
+   under the same normal test login before and after migration. Check
+   pages 1, 2 and 3 separately inline and full size. Record filename,
+   upload hash, requested page, actual note or blank and revision. Show
+   any visible difference to the owner before accepting equivalence.
+2. Check the final visible content of every occurrence in document
+   order. Require the two anatomy copies, labels, two plain images,
+   then page 1's note, a plain page 2 and page 3's own note. A page-wide
+   set of unique text strings misses a swapped or missing copy. Fail on
+   missing expected elements, failed loads or recorded browser errors.
+3. Have the owner inspect all three old labels versions and the archived
+   image against its original upload. Confirm earlier versions are
+   read-only. Compare current and earlier edits on the image and slide,
+   then open each untouched sibling. Record the decision, SHA, evidence
+   and exceptions. Remove the temporary fixture after review.
+4. Record cleanup separately. The earlier account, schema and paths
+   were removed. Matching site information before and after does not
+   measure continuous availability.
+
+Keep this independent of M4's review of shipped report visibility,
+applicable owner journeys and exact-commit CI. The v1.83 store upgrade
+tests a separate optional Cargo workflow.
+
 ## Qualified starting point
 
 **Layers 1.5.95 is the fully tested starting release** for the 1.8 candidate.

@@ -27,11 +27,16 @@ A wiki using those inputs needs its own query provider. No Layers report is requ
    A local PDF comparison is in the candidate checkout under
    `tmp/rc17-qual/PDF-review.html`. Record the owner's visual review separately.
 
-   **Upgrade acceptance · OPS-1, HIST-8, DATA-1.** Use the
-   [synthetic S7 rehearsal](UPGRADE_PATH_ACCEPTANCE.md#owner-upgrade-rehearsal-s7--december-12-2026)
-   on the local test wiki without Cargo. Prepare the v1.5.95 manifest
-   and recovery evidence for the owner. The [existing store upgrade](OPTIONAL_CARGO_ACCEPTANCE.md#existing-store-upgrade-control)
-   covers a different starting point. No production copy is needed.
+   **S7 · OPS-1, HIST-8, DATA-1, CARGO-4.** The
+   [review of the synthetic upgrade](UPGRADE_PATH_ACCEPTANCE.md#local-engineering-run-on-538d4561)
+   confirms nine legacy payloads, 14 migrated surfaces, recovery and
+   independent edits on `538d4561`. Owner sign-off remains open. The
+   earlier fixture was removed. Use the local review page in
+   `tmp/s7-review/S7-review.html` to prepare a normal-login replay.
+   Capture each PDF page before and after, verify read-only old versions
+   and compare both slide and image owners. Legacy markup alone cannot
+   establish the previous display. Keep this separate from the
+   [v1.83 store upgrade](OPTIONAL_CARGO_ACCEPTANCE.md#existing-store-upgrade-control).
 
    **Thumbnail follow-up · OPS-2, UI-10.** Plain PDF previews broke
    before jobs even without Layers. All three saved page-2 selections
@@ -39,12 +44,15 @@ A wiki using those inputs needs its own query provider. No Layers report is requ
    [MediaWiki follow-up](MEDIAWIKI_PDF_THUMBNAIL_FOLLOWUP.md).
    Pending posting authorization. Recheck after any upstream change.
    Do not add a purge, viewer or overlay to plain media.
-3. **Lead · CARGO-1/3, SEC-2** — Review the existing visibility findings for
-   shipped reports against the charter. Record the disposition of each before
-   release. Keep grouped freshness and undelete separate from ordinary store
-   compatibility. Preserve independently readable text under the approved
-   source rule. Escalate any unresolved disclosure privately. Do not merge
-   the reporting prototype or make Cargo a requirement.
+3. **Next engineering task · CARGO-1/3, SEC-2.** Review the shipped
+   report findings privately against the charter. For each, identify
+   the affected released feature, responsible maintainer, expected reader
+   result, evidence, decision and retest. Keep independently readable
+   layer text under the approved source rule. Record owner-page and
+   source-file visibility separately. A shipped visibility failure
+   remains release blocking. Track grouped freshness and undelete as
+   distinct compatibility issues. Keep expanded reporting deferred and
+   the private prototype out of the candidate. Cargo stays optional.
 4. **Reviewer** — Require the guarded Cargo-free CI run, distinct Cargo-enabled results,
    browser evidence, owner review and exact-commit CI before closing M4. New reporting
    infrastructure is deferred. Revisit only under the packet's decision criteria.
