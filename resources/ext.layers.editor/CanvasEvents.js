@@ -600,34 +600,14 @@
 				return;
 			}
 			if ( !e.ctrlKey && !e.metaKey && !e.defaultPrevented ) {
-				// The canvas listener can run before EventManager. Leave selection
-				// shortcuts to it regardless of document listener registration order.
-				if ( [ 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight' ].includes( e.key ) &&
-					cm.selectionManager?.getSelectedLayers?.()?.length ) {
-					return;
-				}
-				const panDistance = 20;
-				switch ( e.key ) {
-					case 'ArrowUp':
-						e.preventDefault();
-						cm.panY += panDistance;
-						cm.updateCanvasTransform();
-						break;
-					case 'ArrowDown':
-						e.preventDefault();
-						cm.panY -= panDistance;
-						cm.updateCanvasTransform();
-						break;
-					case 'ArrowLeft':
-						e.preventDefault();
-						cm.panX += panDistance;
-						cm.updateCanvasTransform();
-						break;
-					case 'ArrowRight':
-						e.preventDefault();
-						cm.panX -= panDistance;
-						cm.updateCanvasTransform();
-						break;
+				// EventManager owns selected-layer arrows regardless of listener order.
+				const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+				const horizontal = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+				if ( ( vertical || horizontal ) && !cm.selectionManager?.getSelectedLayers?.()?.length ) {
+					e.preventDefault();
+					const distance = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? 20 : -20;
+					cm[ vertical ? 'panY' : 'panX' ] += distance;
+					cm.updateCanvasTransform();
 				}
 			}
 
