@@ -2,21 +2,22 @@
 
 ## Optional Cargo release checks
 
-**December 13 · M4 qualification · OPS-3/4, CARGO-4, TYPES-2.**
-[Qualification commit ecebd3d8](https://github.com/slickdexic/Layers/commit/ecebd3d8bfc564bc7145024f2371ee643713de55)
+**December 13 · M4 test checkpoint · OPS-3/4, HIST-2, TYPES-2, CARGO-4.**
+[45f3b1c3](https://github.com/slickdexic/Layers/commit/45f3b1c35f4b4d859602e120d882d19d2544ca5f)
 on `codex/v2-m4-qualification` passed
-[general CI](https://github.com/slickdexic/Layers/actions/runs/49121843752)
-and [native MediaWiki CI](https://github.com/slickdexic/Layers/actions/runs/49121843716).
-It has one public parent, `e90ead98`, and the same runtime as `0c38c3f8`.
-Internal plans and private findings stayed local. No promotion, tag or
-deployment. M4 remains open.
+[general CI](https://github.com/slickdexic/Layers/actions/runs/49126458893)
+and [native MediaWiki CI](https://github.com/slickdexic/Layers/actions/runs/49126458909).
+Four test files changed after the earlier `ecebd3d8` qualification.
+The runtime is identical. The [signed-in rehearsal](OPTIONAL_CARGO_ACCEPTANCE.md#december-13--signed-in-rehearsal)
+covered the editor, history, slide copy, supplied values and repeated
+gallery cards. M4 stays open for shipped report visibility and owner
+review. No promotion, tag or shared installation change.
 
-**Local test follow-up · HIST-2, UI-3, OPS-3/4.** `11b14c60` adds a
-caption assertion and wraps one PHP test signature. The 18 offline and
-five read-only rendering cases passed locally. The latter used the
-installed viewer. The 230-case browser inventory is still open.
-These changes are outside the hosted checkpoint. Carry the two test
-files into the next reviewed candidate and repeat CI.
+**Local evidence.** The current test branch includes the historical caption
+assertion, PHP style correction and image/PDF overlay helper. Lint passed.
+The helper ran against the disposable mixed-media page. The complete seeded
+browser suite remains open. Keep the 230-case inventory as a cross-check
+and rediscover it on the next candidate.
 
 **December 12, 2026 · M4 · CARGO-1–4, SRCH-1/2, FEAT-9, TYPES-4, HIST-2/6, UI-10, SEC-2.**
 Start with the [optional Cargo acceptance packet](OPTIONAL_CARGO_ACCEPTANCE.md).
@@ -65,23 +66,31 @@ A wiki using those inputs needs its own query provider. No Layers report is requ
    remain release blockers. Keep the independent layer text rule when
    only the source is unavailable. Track ordinary grouped freshness and
    undelete separately. Do not deploy a fork or require Cargo. The private
-   decision record and updated unsent note are in the unserved candidate
-   checkout under `tmp/m4-release-review`. The lead records a private
+   decision record is in the unserved candidate checkout under
+   `tmp/m4-release-review`. The latest unsent note is listed below. The lead records a private
    maintainer reference and a supported approach before assigning the
    existing visibility replay. Require both row modes and independent
    controls before and after recovery. No public diagnostic evidence.
-4. **Signed-in acceptance · S1, S3, HIST-2/6, OPS-3/4.** Prepare a
-   disposable synthetic candidate at localhost:8080 with a normal test
-   login and record the runtime identity before testing. Preserve the
-   shared checkout and verify cleanup. Start without Cargo. Save, edit,
-   compare and restore a photo with arrows and a callout. Verify readable
-   captions on both sides and search for the restored text. Create three
-   slide cells with unique words, shapes and a wiki image. Open full size,
-   copy one to another page, edit the copy and verify both owners in native
-   search. Then check supplied values and repeated media selections with
-   stock Cargo. Use `tmp/m4-release-review/M4-owner-review.html` as the
-   comparison guide. Record the owner's decisions separately. Finish S1
-   link authoring in M5.
+4. **S1 and S3 · HIST-2/6, SRCH-1/2, CARGO-2/3/4, FEAT-3c.**
+   Start with the [signed-in rehearsal](OPTIONAL_CARGO_ACCEPTANCE.md#december-13--signed-in-rehearsal).
+   The unserved qualification checkout contains `tmp/m4-s13/owner.html`
+   with 17 screens and `tmp/m4-s13/Email-to-Yaron.txt` with the updated
+   unsent note. The fixture has been removed. Recreate a disposable copy
+   for owner review. Verify actual loaded modules in each configuration.
+   Use the first-Save overlay after it mounts. Include a plain backup.
+   Preserve normal editor, Restore, search, copy and gallery checks.
+   Obtain the owner's decisions for the applicable parts of S1 and S3.
+   Track the link portion under M5. The imported slide image in this run
+   stores bytes. Leave file references, usage and deduplication open under
+   FEAT-3c and PERF-7. Do not declare full S3 acceptance.
+
+   **Independent compatibility check.** The ordinary Cargo input remained
+   stale with one SQLite file. See the [shared-file draft](CARGO_SQLITE_SHARED_UPSTREAM.md).
+   A fresh Cargo-only installation reproduced the two missed updates.
+   Ask the maintainer about the supported SQLite configuration. On a
+   suggested fix, compare saved text, SQL and the anonymous query after
+   each Save before manual population. Keep MySQL evidence separate. Never
+   use a separate Cargo file as a new Layers requirement.
 5. **Release verification · OPS-3/4.** Follow the
    [package and browser instructions](RELEASE_CHECKS.md) on the exact
    candidate. Reconcile every discovered browser case, retain the PHP

@@ -67,6 +67,43 @@ account role, revisions, browser, results, skips and cleanup for each run.
    shipped path before sign-off. Do not deploy a prototype or mark a failure
    passed because the feature is optional.
 
+## December 13 · Signed-in rehearsal
+
+**M4 · S1/S3, HIST-2/6, SRCH-1/2, CARGO-2/3/4, TYPES-2/4, UI-10.**
+This was an engineering run with ordinary editor accounts and anonymous
+search. The owner has not signed off. Recreate the disposable wiki before
+the owner review. Use only synthetic fixtures at localhost:8080.
+
+The local MediaWiki 1.45.3 fixture used PHP 8.3.31, SQLite and Chromium 145.
+The extension came from [ecebd3d8](https://github.com/slickdexic/Layers/commit/ecebd3d8bfc564bc7145024f2371ee643713de55).
+Installation, update and migration ran with Cargo absent. The trial used
+a synthetic 800 × 600 station image and a two-page fixture PDF. No shared
+account or page was used. The temporary web and storage directories were
+removed, and the shared wiki's version and extension list matched its baseline.
+
+| Check | Result and repeat instructions |
+| --- | --- |
+| S1 · Image | Wait for the image's own first-Save overlay to mount. Hover and open the editor. Save an arrow and a callout with a unique word. In this trial Save 4 contained `amberwick`. A supported API edit changed it to `elmbright` in 5. Both diff canvases and captions identified the correct revision. History Restore created 6 with parent 5, the original layers and unchanged wikitext. Anonymous native search followed both words through the changes. |
+| S3 · Slides | The publication API created three cells with text, shapes and embedded image content in revision 8. The middle cell retained a token and displayed Bench A in the inline and full-size views. The normal copy confirmation created revision 10 on a second owner with a distinct layer set ID. The copied word found both pages. Editing only the copy through the API created 11. Three original words found the source and the fourth found only the copy. The original revision and layer content matched. |
+| Stock Cargo 3.8.5 · Optional input | The table held ordinary SOP fields. No Layers report declaration was required. Check both orders on first and repeat requests. At 14 and 15 the same image selected Alpha and Beta in opposite orders. All four editor destinations matched. After changing the supplied instruction, a new article revision 21 showed Check outlet. Earlier 14 showed the saved token. The layer snapshots were identical. This does not prove automatic refresh of an unchanged cached article. |
+| Restart without Cargo | Confirm that the Layers module is present and the Cargo query module absent. Reopen the three cells. Compare both owners and the restored image. All six anonymous search expectations matched. |
+| PDF | On the same page, put the named PDF on page 2, a named image and a plain backup on page 1. Verify the overlay identity for each named occurrence. Open PDF page 2, turn to 1 and back to 2, add a rectangle and save. Revision 24 stored one page-2 member. Only that occurrence painted a layer canvas. The plain backup had no Layers controls. |
+
+**Storage finding.** The initial Save into the shared SQLite file left an
+empty table. Explicit Cargo population established the baseline. On later
+edits the old instruction remained in storage with and without Layers.
+The updated value used a separate SQLite comparison. See the
+[reproduction](CARGO_SQLITE_SHARED_UPSTREAM.md). Do not count a manual
+population as an automatic update. This test covers ordinary SOP inputs
+only. The two shipped-report visibility decisions remain independent.
+
+**Owner review.** In the local qualification checkout, open
+`tmp/m4-s13/owner.html`. During the normal-login replay also perform
+the API-assisted edits in the UI. Confirm the applicable M4 results
+separately. S1 still needs the M5 link. The S3 trial loaded an uploaded
+PNG as embedded bytes. FEAT-3c and PERF-7 still require references, file
+usage and proof that unrelated edits do not duplicate image data.
+
 ## Three-cell regression
 
 **December 12 · S3, SRCH-1/2, HIST-2/5/6, FEAT-9, CARGO-4.**
