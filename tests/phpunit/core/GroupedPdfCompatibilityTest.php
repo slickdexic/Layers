@@ -232,7 +232,10 @@ class GroupedPdfCompatibilityTest extends \MediaWikiIntegrationTestCase {
 	 * @param string $first
 	 * @param string $second
 	 */
-	public function testHistoricalEquivalentLabelsKeepFirstSpellingButCannotBindMixedLabels( string $first, string $second ): void {
+	public function testHistoricalEquivalentLabelsKeepFirstSpellingButCannotBindMixedLabels(
+		string $first,
+		string $second
+	): void {
 		$revisionId = $this->historical( [ $this->surface( 'spelling-one', $first, 1 ),
 			$this->surface( 'spelling-two', $second, 2 ) ] );
 		$this->assertParsed( $this->embed( 'ABC' ) . $this->embed( 'ABC', 'page=2|' ) .
