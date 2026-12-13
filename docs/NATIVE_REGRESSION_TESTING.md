@@ -43,7 +43,7 @@ Cargo 3.8.5 all 545 passed with 8,845 assertions and no skips.
 The earlier full 1.44.6 diagnostic ran 1,987 cases with 76 failures,
 33 errors and 18 skips. Before the template repair, a 1.45.3 comparison
 passed 109 of 110 with only the numbered PDF migration case failing.
-The full suite still needs a clean rerun. These are local results only.
+The full rerun is recorded below. These are local results only.
 
 ## Repeated PDF template check
 
@@ -100,8 +100,111 @@ reads without a manual purge. Before jobs ran, requests for the old
 page-1 and page-2 thumbnail URLs returned 404 on the temporary static
 file route. The final Layers views still rendered. After normal jobs,
 the article reparsed, the thumbnail errors cleared and the full-size
-checks passed again. Compare plain media on the normal local server
-before drawing a conclusion about visible impact during the transition.
+checks passed again.
+
+**Local server comparison · December 12.** With Layers enabled and again
+with both Layers and Cargo absent, the two ordinary PDF thumbnails were
+visibly broken on first and repeat reads before jobs. The local server
+redirected the obsolete URLs to HTML. The PNG was intact. After jobs the
+plain positions both showed the current single page. With Layers enabled,
+the direct and two template selections kept the saved second page,
+including in full size. The [plain PDF reproduction](MEDIAWIKI_PDF_THUMBNAIL_FOLLOWUP.md)
+records the separate upstream follow-up. No manual purge or Layers fallback
+is part of this workflow.
+
+## Full native run · OPS-3, HIST-6/8, TYPES-4, CARGO-4
+
+Keep the guarded CI selection above. Run the entire `core.xml` inventory
+separately. From the MediaWiki root on the isolated local test installation,
+use PHPUnit 9 and Python 3 with a new output directory on every run.
+
+```sh
+LAYERS_REQUIRE_CARGO_FREE=1 python3 extensions/Layers/scripts/run-native-suite.py \
+  /tmp/layers-full-144
+```
+
+Point `--phpunit` at the local PHPUnit script if it is installed elsewhere.
+Use the branch containing the runner. Keep the same core, extensions,
+bootstrap, temporary repository and database configuration across batches.
+Do not run two suites against the same test tables concurrently.
+
+The runner discovers the tests once with `--list-tests`, keeps each class
+together and starts a fresh PHP process per group of about 400 cases.
+It retains the inventory, logs and JUnit files. A missing, extra or duplicate
+case, PHPUnit failure or nonzero exit fails the run. A successful Cargo-free
+run also checks the 16 required cases against the combined `full.xml`.
+Require a zero exit **and** account for every skip. A skipped test needs
+a separate result from a suitable environment. Keep failures for diagnosis.
+If one batch changes, report any combined evidence as such. Never represent
+a filtered retry as a new full run. Run the tool's offline controls from
+the Layers checkout with `python3 -m unittest discover -s tests/release`
+after installing development dependencies.
+
+### December 12 evidence
+
+The single-process runs on SQLite, PHP 8.3.31 and PdfHandler reached all
+1,991 cases. On 1.44.6 they had 31 errors and 62 failures. On 1.45.3 they
+had 31 errors and 65 failures. Failures started in the pinned PDF tests
+after more than 1,500 cases. Each process held over 1,200 descriptors,
+mostly for the same MediaWiki UUID file. Do not interpret these counts
+as individual PDF defects.
+
+In an isolated CLI control on each version, retain 0, 600, then 1,027
+`GlobalIdGenerator` instances after calling `newUUIDv1()` on each. Run
+`convert -version` through MediaWiki Shell after each step. Release the
+instances and repeat. With 6, 606, 1,033 and 6 open descriptors the exit
+codes were 0, 0, −1 and 0. Shellbox reported that `stream_select` exceeded
+PHP's 1,024 descriptor limit. This reproduces the command failure. It
+does not identify who retained each object in the suite. The test runner
+bounds the lifetime of the PHP process. It changes no runtime setting.
+
+**Migration fixture.** On 1.45.3 the fifth batch initially returned no
+refusal reasons in `testPriorSourceVersionImportBlocksAnAutomaticNewVersionBranch`.
+Eight isolated repeats and 70 reads instrumented for the replacement
+timestamp passed. The original failure's cause remains unconfirmed.
+The fixture now establishes the simulated next request with
+`assertFixtureReplacement`. It checks the new timestamp, changed hash,
+no plan error, no already-imported current members, both refusal reasons
+and no writes. Never expire a real file's metadata for this test.
+
+**Sparse PDF fixture.** After the migration change a fresh 1.45.3
+run passed all six groups with 27,266 assertions and 18 expected skips.
+A fresh 1.44.6 run found one anchor instead of two in the direct
+page-2 case of `SparsePdfPageEntryTest`. All 120 isolated repeats passed.
+As in the migration case, the specific cause is unconfirmed. Both sparse
+tests now check the simulated reader's timestamp, hash and one-page count
+after replacement. The two original anchor and read-only checks remain.
+The stronger controls passed 30 repeats per version.
+
+**Combined results.** On both versions the affected 389-case group was
+rerun in full with both fixture changes. Groups 1–4 and 6 come from the
+fresh runs. All original cases match by class, method and data set.
+Both reports passed the 16-case Cargo-free guard. Keep these combined
+totals distinct from a clean rerun of the final checkout. Repeat from
+discovery on the exact release candidate. Any recurrence
+blocks sign-off. Before retrying, capture the parsed HTML, current and
+archived timestamps, the requested page and the migration plan's
+`done` and `notMoved` entries using only synthetic data.
+
+| SQLite without Cargo | Cases | Passed | Assertions | Skipped | Errors or failures |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| MediaWiki 1.44.6 | 1,991 | 1,973 | 27,204 | 18 | 0 |
+| MediaWiki 1.45.3 | 1,991 | 1,973 | 27,287 | 18 | 0 |
+
+A separate 1.45.3 selection with Cargo 3.8.5 passed 185 tests with 4,260
+assertions. This covers all 16 Cargo-only skips by exact case name. The
+other two skips require MySQL. Run the following on the dedicated MySQL
+test database using the settings described below. Require both the
+`text column` and `binary column` data sets to run with assertions and
+no skips. Preserve the JUnit file with the other candidate evidence.
+
+```sh
+php vendor/bin/phpunit --do-not-cache-result -c tests/phpunit/core.xml \
+  --filter ForeignIdentifierSchemaUpgradeTest --log-junit /tmp/layers-identifiers.xml
+```
+
+The standalone suite passed 1,716 tests with 4,264 assertions. All 16
+release-tool tests passed, including five for full-suite reporting.
 
 ## Diagnosing the full suite · OPS-3, HIST-6/8, TYPES-4
 
@@ -110,7 +213,7 @@ separately against the same isolated installation. A green selection
 cannot close a failure in the wider run. Record the PHP, core, database
 and extension versions and retain both JUnit files locally.
 
-1. Run the full command below with `--log-junit` and a fresh output path.
+1. For a single-process comparison, use `--log-junit` with a fresh path.
    For each failing class, repeat in a new PHP process with
    `--filter ClassName`. Keep the same fixtures, environment and assertions.
    Compare by class, method and data set. Record the first divergence

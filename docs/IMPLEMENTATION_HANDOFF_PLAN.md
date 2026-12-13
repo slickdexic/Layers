@@ -18,18 +18,26 @@ A wiki using those inputs needs its own query provider. No Layers report is requ
    [historical pressure](OPTIONAL_CARGO_ACCEPTANCE.md#historical-slide-and-pdf-values)
    case also passed current A, B, fresh historical A, dedicated history and
    diff. Prefer direct form parameters wherever the form already supplies them.
-2. **Next engineer · OPS-3, HIST-6/8, TYPES-4** — The
+2. **Regression checks · OPS-3, HIST-6/8, TYPES-4, CARGO-4.** The
    [existing store upgrade](OPTIONAL_CARGO_ACCEPTANCE.md#existing-store-upgrade-control)
-   passed locally on 1.44 MySQL and 1.45 SQLite. Reconcile the wider
-   [native suite](NATIVE_REGRESSION_TESTING.md) with the selected CI run.
-   Keep both [numbered PDF regressions](NATIVE_REGRESSION_TESTING.md#repeated-pdf-template-check)
-   mandatory. The [approved repair](PDF_TEMPLATE_SELECTION_BEHAVIOUR_BRIEF.md)
-   passed the local Save, Close, history and reopen checks. Retain the
-   screens for owner review. The shorter-upload replay preserved the
-   saved page on both versions. Before closing the thumbnail check,
-   compare a plain PDF control with the saved views before and after
-   normal jobs. Record any reader-visible gap separately. Use the
-   local test wiki only.
+   passed locally on 1.44 MySQL and 1.45 SQLite. Run the
+   [full native suite](NATIVE_REGRESSION_TESTING.md#full-native-run--ops-3-hist-68-types-4-cargo-4)
+   in fresh PHP processes. Keep both [numbered PDF cases](NATIVE_REGRESSION_TESTING.md#repeated-pdf-template-check)
+   in guarded CI. Combined results cover 1,973 passes and 18
+   expected skips per version. Repeat from discovery before sign-off.
+   All 16 cases skipped for lack of Cargo passed in the separate
+   185-case run. On the dedicated MySQL test database, run
+   `ForeignIdentifierSchemaUpgradeTest` for both column types and retain
+   the JUnit report. Neither SQLite nor the store upgrade covers those
+   two cases. Save the PDF editor and viewer screens for owner review.
+   Keep the original long-process failures for comparison.
+
+   **Thumbnail follow-up · OPS-2, UI-10.** Plain PDF previews broke
+   before jobs even without Layers. All three saved page-2 selections
+   survived, and normal jobs restored plain previews. The lead owns the
+   [MediaWiki follow-up](MEDIAWIKI_PDF_THUMBNAIL_FOLLOWUP.md).
+   Pending posting authorization. Recheck after any upstream change.
+   Do not add a purge, viewer or overlay to plain media.
 3. **Lead · CARGO-1/3, SEC-2** — Review the existing visibility findings for
    shipped reports against the charter. Record the disposition of each before
    release. Keep grouped freshness and undelete separate from ordinary store

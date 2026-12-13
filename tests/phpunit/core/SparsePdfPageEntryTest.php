@@ -85,6 +85,22 @@ class SparsePdfPageEntryTest extends RealAssetTestCase {
 		return new PageOwnedPilot( $this->getServiceContainer(), [], [ NS_MAIN ] );
 	}
 
+	private function replaceWithShorterPdf( array $fixture ): void {
+		$title = $fixture['file']->getTitle();
+		$replacement = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
+			$title->getPrefixedDBkey(), '20260906130000' );
+		// Simulate the next request on RealAssetTestCase's temporary repository.
+		// LocalFile normally expires this entry at pre-commit, after the test reads it.
+		$key = $this->repo->getSharedCacheKey( 'file', sha1( $replacement->getName() ) );
+		if ( $key !== false ) {
+			$this->getServiceContainer()->getMainWANObjectCache()->delete( $key, 0 );
+		}
+		$current = $this->repo->newFile( $title );
+		$this->assertSame( '20260906130000', $current->getTimestamp() );
+		$this->assertSame( $replacement->getSha1(), $current->getSha1() );
+		$this->assertSame( 1, $current->pageCount() );
+	}
+
 	public static function provideOccurrences(): array {
 		return [ [ false, 1 ], [ false, 2 ], [ true, 1 ], [ true, 2 ] ];
 	}
@@ -92,8 +108,7 @@ class SparsePdfPageEntryTest extends RealAssetTestCase {
 	/** @dataProvider provideOccurrences */
 	public function testUntouchedOccurrenceKeepsSeparateAnchorAndExactNoedit( bool $gallery, int $stored ): void {
 		$f = $this->fixture( $gallery, $stored );
-		$this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
-			$f['file']->getTitle()->getPrefixedDBkey(), '20260906130000' );
+		$this->replaceWithShorterPdf( $f );
 		$before = $this->witness();
 		$parsed = $this->getServiceContainer()->getParserFactory()->create()->parse( $f['main'],
 			$f['page']->getTitle(), ParserOptions::newFromAnon(), true, true, $f['revision'] );
@@ -117,8 +132,7 @@ class SparsePdfPageEntryTest extends RealAssetTestCase {
 
 	public function testViewerUsesArchivedTargetPresentationWithoutInventingStoredMember(): void {
 		$f = $this->fixture();
-		$this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
-			$f['file']->getTitle()->getPrefixedDBkey(), '20260906130000' );
+		$this->replaceWithShorterPdf( $f );
 		$before = $this->witness();
 		$binding = 'v1:' . $f['page']->getId() . ':stored-anchor';
 		$viewer = $this->pilot()->prepareFullSizeViewer( $f['page']->getTitle(), $f['revision'], $binding,
