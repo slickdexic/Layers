@@ -270,10 +270,14 @@ describe( 'Authoritative gradient settlement across real form, panel and editor 
         expect( capture[ 0 ].gradient.colors[ 1 ].offset ).toBe( 0 );
     } );
 
-    test( 'Solid cancels old pending work and detached inputs cannot resurrect Gradient', () => {
+    test( 'Solid cancels old pending work and detached inputs cannot resurrect Gradient', async () => {
         edit(); const staleInput = controls().querySelector( '.gradient-stop-color' );
         jest.advanceTimersByTime( 0 ); select( 'solid' ); input( staleInput, '#00ff00' );
-        jest.advanceTimersByTime( 1000 ); expect( model().gradient ).toBeNull(); expect( model().fill ).toBe( 'transparent' );
+        jest.advanceTimersByTime( 1000 );
+        expect( model() ).not.toHaveProperty( 'gradient' );
+        expect( model().fill ).toBe( 'transparent' );
+        await editor.saveCurrentPage();
+        expect( capture[ 0 ] ).not.toHaveProperty( 'gradient' );
     } );
 
     test( 'selection commits the prior layer but a replaced instance cannot affect the next layer', () => {

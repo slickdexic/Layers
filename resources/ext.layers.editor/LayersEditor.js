@@ -982,16 +982,15 @@ class LayersEditor {
 
 			changes = this.validationManager.sanitizeLayerData( changes );
 
-			// Note: We previously had code here to clear text/richText during inline editing,
-			// but it was causing data loss during property changes (like verticalAlign).
-			// The InlineTextEditor now handles this internally - it clears text when editing
-			// starts and restores/saves it when editing finishes.
-
+			// InlineTextEditor owns text and richText while editing.
 			const layers = this.stateManager.get( 'layers' ) || [];
 			const layerIndex = layers.findIndex( ( l ) => l.id === layerId );
 			if ( layerIndex !== -1 ) {
-				// Use immutable update pattern - create new layer object and new array
 				const updatedLayer = { ...layers[ layerIndex ], ...changes };
+				// Clear Solid's gradient before history capture. Preserve unrelated imported nulls.
+				if ( this.config?.pageOwned && changes.gradient === null ) {
+					delete updatedLayer.gradient;
+				}
 				const updatedLayers = [
 					...layers.slice( 0, layerIndex ),
 					updatedLayer,
