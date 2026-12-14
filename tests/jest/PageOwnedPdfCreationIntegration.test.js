@@ -80,6 +80,7 @@ function make( slot = true, initial = 2, storage = localStorage() ) {
 		pdfCreation: copy( work.native ), draftScope: { wiki: 'wiki', user: 'Editor' } };
 	editor.uiManager = { container: document.createElement( 'div' ), showSpinner: jest.fn(), hideSpinner: jest.fn(), destroy: jest.fn(), showPromptDialog: jest.fn() };
 	editor.uiManager.container.innerHTML = '<div class="layers-header"><div class="layers-header-right"></div></div>';
+	editor.performPageNavigation = Editor.prototype.performPageNavigation.bind( editor );
 	editor.hasUnsavedChanges = Editor.prototype.hasUnsavedChanges.bind( editor );
 	editor.unsavedPages = Editor.prototype.unsavedPages.bind( editor );
 	editor.unsavedChangesMessage = Editor.prototype.unsavedChangesMessage.bind( editor );
@@ -98,7 +99,7 @@ it( 'carries marker numbers across the first PDF Save and the transfer to a save
 		expect( other() ).toBe( 1 );
 		work.editor.stateManager.set( 'layers', [ { id: 'first', type: 'marker', value: 2 } ] );
 		work.editor.historyManager.saveState( 'Marker 2' );
-		await Editor.prototype.navigateToPage.call( work.editor, 2 );
+		expect( await Editor.prototype.navigateToPage.call( work.editor, 2 ) ).toBe( true );
 		work.editor.canvasManager.isDrawing = true;
 		expect( other() ).toBe( 3 );
 		expect( () => work.manager.pageOwnedCreation.host.getDraft() ).toThrow();
@@ -108,7 +109,7 @@ it( 'carries marker numbers across the first PDF Save and the transfer to a save
 		await work.manager.saveLayers();
 		expect( work.manager.pageOwnedCreation.transferred ).toBe( true );
 		expect( other() ).toBe( 3 );
-		await Editor.prototype.navigateToPage.call( work.editor, 1 );
+		expect( await Editor.prototype.navigateToPage.call( work.editor, 1 ) ).toBe( true );
 		expect( other() ).toBe( 4 );
 	} finally {
 		work.close();
