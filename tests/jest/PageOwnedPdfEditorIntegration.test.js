@@ -99,6 +99,38 @@ async function fixture( sparse = true, initialRevision = 12, prepare = () => {} 
 module.exports = { fixture };
 if ( expect.getState().testPath.endsWith( 'PageOwnedPdfEditorIntegration.test.js' ) ) {
 describe( 'Complete PDF editor routing through accepted components', () => {
+	it.each( [ true, false ] )( 'clears selection only on a successful PDF turn (blank target %s)', async sparse => {
+		const work = await fixture( sparse, 12, surfaces => {
+			if ( !sparse ) {
+				// Even identical IDs on two pages refer to separate layers.
+				surfaces[ 0 ].layers[ 0 ].id = surfaces[ 1 ].layers[ 0 ].id;
+			}
+		} );
+		try {
+			const { editor, api } = work;
+			const store = editor.stateManager;
+			store.set( 'selectedLayerIds', [ 'layer-2' ] );
+			expect( await editor.navigateToPage( 2 ) ).toBe( false );
+			expect( store.get( 'selectedLayerIds' ) ).toEqual( [ 'layer-2' ] );
+			api.get.mockRejectedValueOnce( new Error( 'Page unavailable' ) );
+			editor.notifyPdfPageNavigationFailure = jest.fn();
+			expect( await editor.navigateToPage( 1 ) ).toBe( false );
+			expect( editor.page ).toBe( 2 );
+			expect( store.get( 'selectedLayerIds' ) ).toEqual( [ 'layer-2' ] );
+			expect( await editor.navigateToPage( 1 ) ).toBe( true );
+			expect( store.get( 'selectedLayerIds' ) ).toEqual( [] );
+			expect( store.get( 'isDirty' ) ).toBe( false );
+			store.set( 'canvasLayerSelected', true );
+			expect( await editor.navigateToPage( 2 ) ).toBe( true );
+			expect( store.get( 'canvasLayerSelected' ) ).toBe( false );
+			expect( store.get( 'selectedLayerIds' ) ).toEqual( [] );
+			expect( store.get( 'layers' )[ 0 ].text ).toBe( 'Page 2' );
+			expect( api.postWithToken ).not.toHaveBeenCalled();
+		} finally {
+			work.close();
+		}
+	} );
+
 	it( 'uses unvisited PDF pages in this set only and drops an undone marker on return', async () => {
 		require( '../../resources/ext.layers.shared/MarkerRenderer.js' );
 		const marker = value => ( { id: 'marker-' + value, type: 'marker', value } );

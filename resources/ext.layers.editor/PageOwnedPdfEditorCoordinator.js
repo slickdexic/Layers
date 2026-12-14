@@ -221,6 +221,11 @@
 					editor.syncPageInUrl( page );
 					editor.refreshPageControls();
 					editor.stateManager.set( 'isDirty', session.getStatus().dirty );
+					// IDs belong to one page. Notify the canvas and Properties only after the turn succeeds.
+					if ( page !== previous ) {
+						editor.stateManager.set( 'canvasLayerSelected', false );
+						editor.stateManager.set( 'selectedLayerIds', [] );
+					}
 				} finally {
 					this.committing = false;
 				}
