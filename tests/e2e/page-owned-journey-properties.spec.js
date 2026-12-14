@@ -308,7 +308,7 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 			contentType: 'image/png', body: await page.screenshot()
 		} );
 		await gradSelect.selectOption( 'solid' );
-		await expect.poll( gradient ).toBeFalsy();
+		await expect.poll( gradient ).toBeNull();
 
 		await setColor( 'Fill Color', '#abcdef', 'Appearance' );
 		await setSlider( 'Fill Opacity', 75, 'Appearance' );
@@ -536,7 +536,7 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		expect( latestRevData.tags ).toContain( 'layers-page-drawing' );
 
 		// =========================================================================
-		// Step 3: Check stored values in layersread, no gradient, no extra keys, render status
+		// Step 3: Verify the exact saved values, the Solid Color marker and render status.
 		// =========================================================================
 		const publishedRev1 = await api( { action: 'layersread', owner, revid: String( rev1 ) } );
 		const publishedLayers1 = publishedRev1.layersread.snapshot.surfaces[ 0 ].layers;
@@ -564,8 +564,8 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		expect( rect1.shadowSpread ).toBe( 3 );
 		expect( rect1.shadowOffsetX ).toBe( 5 );
 		expect( rect1.shadowOffsetY ).toBe( 5 );
-		// Specifically check rectangle has no gradient property (cleared back to solid publishes as absent)
-		expect( rect1.gradient ).toBeUndefined();
+		// FEAT-4: the native Solid Color contract preserves an explicit null after clearing.
+		expect( rect1.gradient ).toBeNull();
 
 		// 3.2 Verify star stored values
 		const star1 = publishedLayers1.find( ( l ) => l.id === 'layer_star' );
@@ -709,7 +709,7 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		// Check that no layer carries a key that neither the seed nor the panel wrote
 		const allowedKeysByType = {
 			rectangle: new Set( [
-				'id', 'type', 'x', 'y', 'rotation', 'width', 'height', 'cornerRadius',
+				'id', 'type', 'x', 'y', 'rotation', 'width', 'height', 'cornerRadius', 'gradient',
 				'stroke', 'strokeWidth', 'strokeOpacity', 'fill', 'fillOpacity',
 				'opacity', 'blendMode', 'shadow', 'shadowColor', 'shadowBlur',
 				'shadowSpread', 'shadowOffsetX', 'shadowOffsetY', 'visible', 'locked'
@@ -819,6 +819,11 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
 		await journey.open( page, surfaceId );
 		await page.waitForFunction( () => window.layersEditorInstance.stateManager.get( 'layers' ).length === 8 );
+
+		await selectLayerItem( 'layer_rect' );
+		await expect( gradSelect ).toHaveValue( 'solid' );
+		await expect.poll( gradient ).toBeNull();
+		expect( await page.evaluate( () => window.layersEditorInstance.hasUnsavedChanges() ) ).toBe( false );
 
 		// Save without changing anything
 		const [ cleanResponse ] = await Promise.all( [
