@@ -1,8 +1,8 @@
 /* eslint-env node */
 /**
- * J79 Acceptance: A refused page-owned save names the layer
+ * J79 Acceptance: A refused page-owned save names the layer (HIST-4, DATA-1)
  * Proves in real Chromium on the test wiki (http://localhost:8080) that:
- * 1. When page history refuses a drawing because of an unpublishable value (strokeWidth: 150),
+ * 1. When page history refuses a layer set because of an unpublishable value (strokeWidth: 150),
  *    the editor's error notification names the layer ("Warning box") and the property ("strokeWidth").
  * 2. The page's latest revision is unchanged in history.
  * 3. The editor retains unsaved changes and the value 150.
@@ -10,55 +10,19 @@
  * 5. Repeating the refusal with an unnamed layer (no name) names the layer's ID ("layer_rect") instead.
  * 6. Exact-base CAS cleanup restores baseline wikitext and initial snapshot.
  *
- * The editor leaves page-owned drawings to the server's validation, so the first Save
+ * The editor leaves page-owned layer sets to the server's validation, so the first Save
  * reaches api.php. (J79 found the editor's own checks refusing it first, with a
  * notification that named neither the layer nor the property; fixed by the lead.)
  */
 const { test, expect } = require( '@playwright/test' );
-const fs = require( 'fs' );
-const path = require( 'path' );
+const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
 
 test.describe.configure( { mode: 'serial' } );
+test.afterEach( verifyHistoryFixture );
 
 test( 'a refused page-owned save names the layer and property, retains unsaved work, and saves once fixed', async ( { page, context } ) => {
 	test.setTimeout( 240000 );
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.protocol ).toBe( 'http:' );
-	expect( url.port ).toBe( '8080' );
-	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
-	const base = url.origin;
-
-	if ( ( url.pathname && url.pathname !== '/' && url.pathname !== '/index.php' ) ||
-		config.base.includes( '/tmp/' ) || config.base.includes( 'browser-' )
-	) {
-		throw new Error( 'Acceptance configuration must target the original wiki root' );
-	}
-
-	const owner = 'Layers_browser_acceptance';
-
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ?
-			await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-
-	// Authenticate as QA actor
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	const login = await api( {
-		action: 'login',
-		lgname: config.username,
-		lgpassword: config.password,
-		lgtoken: loginToken
-	}, true );
-	expect( login.login.result ).toBe( 'Success' );
+	const { api, base, config, isolated, owner } = await historyFixture( context, 'refusal' );
 	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
 
 	// Ten-minute quiet rule check on owner
@@ -70,19 +34,21 @@ test( 'a refused page-owned save names the layer and property, retains unsaved w
 		prop: 'info|revisions',
 		titles: owner,
 		rvprop: 'ids|timestamp|user|content',
-		rvslots: 'main'
+		rvslots: '*'
 	} );
 	const initialPageData = initialOwnerQuery.query.pages[ 0 ];
 	expect( initialPageData.missing ).toBeUndefined();
 	const pageId = initialPageData.pageid;
 	expect( typeof pageId ).toBe( 'number' );
-	expect( pageId ).toBe( 228 );
+	if ( !isolated ) {
+		expect( pageId ).toBe( 228 );
+	}
 
 	const initialRev = initialPageData.revisions[ 0 ];
 	const initialRevId = initialRev.revid;
 	const initialMainText = initialRev.slots.main.content;
 	const diffMinutes = ( serverTime - new Date( initialRev.timestamp ).getTime() ) / 60000;
-	const isPrecedingTestCleanup = initialRev.user === config.username &&
+	const isPrecedingTestCleanup = !isolated && initialRev.user === config.username &&
 		initialMainText === 'Dedicated automated Layers history acceptance page.';
 	if ( diffMinutes < 10 && !isPrecedingTestCleanup ) {
 		throw new Error( `Owner ${ owner } was modified ${ diffMinutes.toFixed( 1 ) } minutes ago (within last 10 minutes); stopping per J65 wiki rules` );
@@ -91,6 +57,7 @@ test( 'a refused page-owned save names the layer and property, retains unsaved w
 	// Record initial snapshot (must be restored in cleanup, never an empty one)
 	const initialLayers = await api( { action: 'layersread', owner, revid: String( initialRevId ) } );
 	const initialSnapshot = initialLayers.layersread.snapshot;
+	expect( initialSnapshot.surfaces.length ).toBeGreaterThan( 0 );
 
 	let lastOwnedRevision = null;
 	let needsRestore = false;
@@ -103,7 +70,7 @@ test( 'a refused page-owned save names the layer and property, retains unsaved w
 		const item = page.locator( `.layer-item[data-layer-id="${ layerId }"]` );
 		await expect( item ).toBeVisible();
 		await item.click();
-		await page.waitForTimeout( 100 );
+		await expect( page.locator( '.layer-properties-form' ) ).toBeVisible();
 	};
 
 	const getField = ( labelPattern, sectionName = null ) => {
@@ -124,13 +91,13 @@ test( 'a refused page-owned save names the layer and property, retains unsaved w
 		await expect( input ).toBeVisible();
 		await input.fill( String( value ) );
 		await input.dispatchEvent( 'change' );
-		await page.waitForTimeout( 150 );
+		await input.press( 'Tab' );
 	};
 
 	try {
 		// =========================================================================
 		// Step 1: Record owner revision & snapshot; seed one bound slide with one
-		//         rectangle named "Warning box"; open edit link & wait for drafts ready
+		//         rectangle named "Warning box"; open Edit layers & wait for drafts ready
 		// =========================================================================
 		needsRestore = true;
 		const surfaceId = 'slide_refusal_message';
@@ -176,6 +143,7 @@ test( 'a refused page-owned save names the layer and property, retains unsaved w
 		const pubSeed = await api( {
 			action: 'layerspublish',
 			owner,
+			pageid: String( pageId ),
 			baserevid: String( initialRevId ),
 			data: JSON.stringify( seededSnapshot ),
 			maintext: seedMainText,
@@ -188,15 +156,19 @@ test( 'a refused page-owned save names the layer and property, retains unsaved w
 		expect( seedRevId ).toBeGreaterThan( initialRevId );
 		lastOwnedRevision = seedRevId;
 
-		// Open edit link through the page
+		// Use the article overlay for this exact revision and surface
 		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
-		const editLink = page.locator( '.layers-page-edit-link' );
+		const host = page.locator( `.layers-bound-controls[data-layers-binding="${ binding }"][data-layers-revision="${ seedRevId }"]` );
+		const editLink = host.locator( '.layers-viewer-overlay-btn--edit' );
+		await expect( editLink ).toBeAttached( { timeout: 30000 } );
+		await host.hover();
 		await expect( editLink ).toBeVisible();
 
 		const [ editorResponse ] = await Promise.all( [
 			page.waitForNavigation(),
 			editLink.click()
 		] );
+		expect( editorResponse.url().startsWith( base + '/' ) ).toBe( true );
 		expect( editorResponse.status() ).toBe( 200 );
 		expect( ( editorResponse.headers()[ 'cache-control' ] || '' ).toLowerCase() ).toContain( 'no-store' );
 
@@ -222,7 +194,7 @@ test( 'a refused page-owned save names the layer and property, retains unsaved w
 
 		// The first Save reaches the server, which refuses it
 		const saveFailurePromise1 = page.waitForResponse( ( resp ) =>
-			resp.url().includes( 'api.php' ) && ( resp.request().postData() || '' ).includes( 'action=layerspublish' ),
+			resp.url().split( '?' )[ 0 ] === base + '/api.php' && ( resp.request().postData() || '' ).includes( 'action=layerspublish' ),
 			{ timeout: 30000 }
 		);
 		await page.locator( '.save-button' ).click();
@@ -276,36 +248,43 @@ test( 'a refused page-owned save names the layer and property, retains unsaved w
 		//         exactly one new tagged revision, whose snapshot has strokeWidth 5
 		// =========================================================================
 		await setInput( 'Stroke Width', 5, 'Appearance' );
+		await expect.poll( () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )
+			.find( ( l ) => l.id === 'layer_rect' )?.strokeWidth ) ).toBe( 5 );
 
 		const saveSuccessPromise = page.waitForResponse( ( resp ) =>
-			resp.url().includes( 'api.php' ) && ( resp.request().postData() || '' ).includes( 'action=layerspublish' ),
+			resp.url().split( '?' )[ 0 ] === base + '/api.php' && ( resp.request().postData() || '' ).includes( 'action=layerspublish' ),
 			{ timeout: 30000 }
 		);
 		await page.locator( '.save-button' ).click();
 		const successResponse = await saveSuccessPromise;
 		const successData = await successResponse.json();
+		const body = new URLSearchParams( successResponse.request().postData() );
+		expect( body.get( 'baserevid' ) ).toBe( String( seedRevId ) );
 		expect( successData.layerspublish?.result ).toBe( 'Success' );
 
 		const rev1 = successData.layerspublish.revid;
 		expect( Number.isInteger( rev1 ) ).toBe( true );
 		expect( rev1 ).toBeGreaterThan( seedRevId );
-		lastOwnedRevision = rev1;
 
 		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges(), null, { timeout: 30000 } );
 
 		// Verify exactly one new tagged revision in history
-		const historyAfterSave = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'ids|tags',
-			rvlimit: 2
-		} );
-		const revisionsList = historyAfterSave.query.pages[ 0 ].revisions;
-		expect( revisionsList.length ).toBe( 2 );
-		expect( revisionsList[ 0 ].revid ).toBe( rev1 );
-		expect( revisionsList[ 0 ].tags ).toContain( 'layers-page-drawing' );
-		expect( revisionsList[ 1 ].revid ).toBe( seedRevId );
+		const latest = async () => ( await api( {
+			action: 'query', prop: 'revisions', titles: owner,
+			rvprop: 'ids|user|tags', rvlimit: 2
+		} ) ).query.pages[ 0 ];
+		const current = await latest();
+		expect( current.pageid ).toBe( pageId );
+		const revisionsList = current.revisions;
+		expect( revisionsList.map( revision => revision.revid ) ).toEqual( [ rev1, seedRevId ] );
+		expect( revisionsList[ 0 ].parentid ).toBe( seedRevId );
+		expect( revisionsList[ 0 ].user ).toBe( config.username );
+		lastOwnedRevision = rev1;
+		await expect.poll( async () => {
+			const result = await latest();
+			const revision = result.revisions[ 0 ];
+			return result.pageid === pageId && revision.revid === rev1 ? revision.tags : [];
+		} ).toContain( 'layers-page-drawing' );
 
 		// Verify that the snapshot of rev1 stored strokeWidth 5
 		const publishedRev1 = await api( { action: 'layersread', owner, revid: String( rev1 ) } );
@@ -329,7 +308,7 @@ test( 'a refused page-owned save names the layer and property, retains unsaved w
 		} );
 
 		const saveFailurePromise2 = page.waitForResponse( ( resp ) =>
-			resp.url().includes( 'api.php' ) && ( resp.request().postData() || '' ).includes( 'action=layerspublish' ),
+			resp.url().split( '?' )[ 0 ] === base + '/api.php' && ( resp.request().postData() || '' ).includes( 'action=layerspublish' ),
 			{ timeout: 30000 }
 		);
 		await page.locator( '.save-button' ).click();
@@ -376,6 +355,7 @@ test( 'a refused page-owned save names the layer and property, retains unsaved w
 			const cleanupRes = await api( {
 				action: 'layerspublish',
 				owner,
+				pageid: String( pageId ),
 				baserevid: String( lastOwnedRevision ),
 				data: JSON.stringify( initialSnapshot ),
 				maintext: initialMainText,
@@ -385,13 +365,14 @@ test( 'a refused page-owned save names the layer and property, retains unsaved w
 			expect( cleanupRes.layerspublish?.result ).toBe( 'Success' );
 
 			const verifyClean = await api( {
-				action: 'query',
-				prop: 'revisions',
-				titles: owner,
-				rvprop: 'content',
-				rvslots: 'main'
+				action: 'query', prop: 'revisions', titles: owner,
+				rvprop: 'ids|content', rvslots: '*'
 			} );
-			expect( verifyClean.query.pages[ 0 ].revisions[ 0 ].slots.main.content ).toBe( initialMainText );
+			const restored = verifyClean.query.pages[ 0 ];
+			expect( restored.pageid ).toBe( pageId );
+			expect( restored.revisions[ 0 ].revid ).toBe( cleanupRes.layerspublish.revid );
+			expect( restored.revisions[ 0 ].parentid ).toBe( lastOwnedRevision );
+			expect( restored.revisions[ 0 ].slots ).toEqual( initialRev.slots );
 		}
 	}
 } );

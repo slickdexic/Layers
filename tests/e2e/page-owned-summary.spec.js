@@ -1,14 +1,14 @@
 /* eslint-env node */
 /**
  * J89 Acceptance: Browser acceptance of edit summaries
- * Advances: HIST-1 (Every drawing save has a summary in page history).
+ * Advances: HIST-1 (Every layer set Save has a summary in page history).
  *
  * Proves in real Chromium on the test wiki (http://localhost:8080) that:
  * 1. Opening editor on owner's current revision (Special:EditLayersPage) shows
  *    a field labelled "Summary:" in the header that is initially empty.
  * 2. Automatic summary, one change: Moving a layer and saving with empty summary
  *    records exact comment 'Edited layer set “Welcome Slide”' with tag 'layers-page-drawing'.
- * 3. Automatic summary, two changes: Renaming drawing to "Summary probe", moving a layer,
+ * 3. Automatic summary, two changes: Renaming the layer set to "Summary probe", moving a layer,
  *    and saving with empty summary records exact comment
  *    'Renamed layer set “Welcome Slide” to “Summary probe”; Edited layer set “Summary probe”'.
  * 4. Typed summary: Moving a layer, typing "Probe summary" into the field, and saving
@@ -18,50 +18,14 @@
  * 7. Baseline restoration: Baseline wikitext and snapshot cleanly restored via CAS exact-base publication.
  */
 const { test, expect } = require( '@playwright/test' );
-const fs = require( 'fs' );
-const path = require( 'path' );
+const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
 
 test.describe.configure( { mode: 'serial' } );
+test.afterEach( verifyHistoryFixture );
 
 test( 'every drawing save through the editor gets a summary in page history (HIST-1)', async ( { page, context } ) => {
 	test.setTimeout( 240000 );
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.protocol ).toBe( 'http:' );
-	expect( url.port ).toBe( '8080' );
-	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
-	const base = url.origin;
-
-	if ( ( url.pathname && url.pathname !== '/' && url.pathname !== '/index.php' ) ||
-		config.base.includes( '/tmp/' ) || config.base.includes( 'browser-' )
-	) {
-		throw new Error( 'Acceptance configuration must target the original wiki root' );
-	}
-
-	const owner = 'Layers_browser_acceptance';
-
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ?
-			await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-
-	// Authenticate as QA actor
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	const login = await api( {
-		action: 'login',
-		lgname: config.username,
-		lgpassword: config.password,
-		lgtoken: loginToken
-	}, true );
-	expect( login.login.result ).toBe( 'Success' );
+	const { base, owner, api, config, isolated } = await historyFixture( context, 'summary' );
 	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
 
 	// Ten-minute quiet rule check on owner
@@ -73,7 +37,7 @@ test( 'every drawing save through the editor gets a summary in page history (HIS
 		prop: 'info|revisions',
 		titles: owner,
 		rvprop: 'ids|timestamp|user|content',
-		rvslots: 'main'
+		rvslots: '*'
 	} );
 	const initialPageData = initialOwnerQuery.query.pages[ 0 ];
 	expect( initialPageData.missing ).toBeUndefined();
@@ -84,7 +48,7 @@ test( 'every drawing save through the editor gets a summary in page history (HIS
 	const initialRevId = initialRev.revid;
 	const initialMainText = initialRev.slots.main.content;
 	const diffMinutes = ( serverTime - new Date( initialRev.timestamp ).getTime() ) / 60000;
-	const isPrecedingTestCleanup = initialRev.user === config.username &&
+	const isPrecedingTestCleanup = !isolated && initialRev.user === config.username &&
 		initialMainText === 'Dedicated automated Layers history acceptance page.';
 	if ( diffMinutes < 10 && !isPrecedingTestCleanup ) {
 		throw new Error( `Owner ${ owner } was modified ${ diffMinutes.toFixed( 1 ) } minutes ago (within last 10 minutes); stopping per J65 wiki rules` );
@@ -97,14 +61,41 @@ test( 'every drawing save through the editor gets a summary in page history (HIS
 	expect( initialSnapshot.surfaces.map( ( s ) => [ s.id, s.kind, s.label ] ) )
 		.toEqual( [ [ 'presentation', 'slide', 'Welcome Slide' ] ] );
 
-	let lastOwnedRevision = null;
-	let needsRestore = false;
+	let lastOwnedRevision = initialRevId;
+	const save = async ( summary ) => {
+		const pending = page.waitForResponse( ( r ) => r.url().split( '?' )[ 0 ] === base + '/api.php' &&
+			new URLSearchParams( r.request().postData() || '' ).get( 'action' ) === 'layerspublish' );
+		await page.locator( '.save-button' ).click();
+		const response = await pending;
+		const body = new URLSearchParams( response.request().postData() );
+		expect( body.get( 'baserevid' ) ).toBe( String( lastOwnedRevision ) );
+		const publication = ( await response.json() ).layerspublish;
+		expect( publication?.result ).toBe( 'Success' );
+		const revision = publication.revid;
+		expect( revision ).toBeGreaterThan( lastOwnedRevision );
+		const parent = lastOwnedRevision;
+		// A deferred tag must belong to this exact Save on this owner.
+		await expect.poll( async () => {
+			const read = await api( {
+				action: 'query', prop: 'revisions', titles: owner, rvprop: 'ids|user|comment|tags'
+			} );
+			const current = read.query.pages[ 0 ];
+			const latest = current.revisions[ 0 ];
+			expect( current.pageid ).toBe( pageId );
+			expect( latest.revid ).toBe( revision );
+			expect( latest.parentid ).toBe( parent );
+			expect( latest.user ).toBe( config.username );
+			lastOwnedRevision = revision;
+			expect( latest.comment ).toBe( summary );
+			return latest.tags;
+		} ).toContain( 'layers-page-drawing' );
+		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges() );
+		return revision;
+	};
 
 	await page.setViewportSize( { width: 1920, height: 1080 } );
 
 	try {
-		needsRestore = true;
-
 		// =========================================================================
 		// Step 1: Open editor on owner's current revision (Special:EditLayersPage).
 		//         Header must show a field labelled "Summary:" that is empty.
@@ -125,7 +116,7 @@ test( 'every drawing save through the editor gets a summary in page history (HIS
 		await expect( page.locator( '.layers-page-summary label' ) ).toHaveText( 'Summary:' );
 
 		const moveTextLayer = async () => {
-			const layerItem = page.locator( '.layer-item:not(.background-layer-item)' ).first();
+			const layerItem = page.locator( '.layer-item[data-layer-id="title"]' );
 			await layerItem.locator( '.layer-grab-area' ).click();
 			// Blur active element so keyboard arrow key triggers the document canvas nudge handler
 			await page.evaluate( () => document.activeElement && document.activeElement.blur() );
@@ -133,7 +124,7 @@ test( 'every drawing save through the editor gets a summary in page history (HIS
 			await page.keyboard.press( 'ArrowDown' );
 			await page.waitForFunction( ( y ) => {
 				const l = window.layersEditorInstance.stateManager.get( 'layers' )[ 0 ];
-				return l && l.y !== y;
+				return l && l.id === 'title' && l.y > y;
 			}, origY );
 		};
 
@@ -148,30 +139,7 @@ test( 'every drawing save through the editor gets a summary in page history (HIS
 
 		await expect( summaryInput ).toHaveValue( '' );
 
-		const savePromise1 = page.waitForResponse( ( r ) => r.url().includes( 'api.php' ) &&
-			( r.request().postData() || '' ).includes( 'action=layerspublish' ) );
-		await page.locator( '.save-button' ).click();
-		const saveRes1 = await ( await savePromise1 ).json();
-		expect( saveRes1.layerspublish?.result ).toBe( 'Success' );
-		const rev1 = saveRes1.layerspublish.revid;
-		expect( rev1 ).toBeGreaterThan( initialRevId );
-		lastOwnedRevision = rev1;
-
-		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges() );
-
-		// Verify revision 1 details via API
-		const revQuery1 = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'ids|comment|tags',
-			rvstartid: rev1,
-			rvlimit: 1
-		} );
-		const revData1 = revQuery1.query.pages[ 0 ].revisions[ 0 ];
-		expect( revData1.revid ).toBe( rev1 );
-		expect( revData1.comment ).toBe( 'Edited layer set “Welcome Slide”' );
-		expect( revData1.tags ).toContain( 'layers-page-drawing' );
+		const rev1 = await save( 'Edited layer set “Welcome Slide”' );
 
 		// =========================================================================
 		// Step 3: Automatic, two changes:
@@ -181,7 +149,7 @@ test( 'every drawing save through the editor gets a summary in page history (HIS
 		//         - Comment must be exactly:
 		//           Renamed layer set “Welcome Slide” to “Summary probe”; Edited layer set “Summary probe”
 		// =========================================================================
-		const renameBtn = page.locator( 'button.layers-page-drawing-rename' );
+		const renameBtn = page.getByRole( 'button', { name: 'Rename layer set', exact: true } );
 		await expect( renameBtn ).toBeVisible();
 		await renameBtn.click();
 		const promptInput = page.locator( 'input.layers-modal-input' );
@@ -194,30 +162,7 @@ test( 'every drawing save through the editor gets a summary in page history (HIS
 
 		await expect( summaryInput ).toHaveValue( '' );
 
-		const savePromise2 = page.waitForResponse( ( r ) => r.url().includes( 'api.php' ) &&
-			( r.request().postData() || '' ).includes( 'action=layerspublish' ) );
-		await page.locator( '.save-button' ).click();
-		const saveRes2 = await ( await savePromise2 ).json();
-		expect( saveRes2.layerspublish?.result ).toBe( 'Success' );
-		const rev2 = saveRes2.layerspublish.revid;
-		expect( rev2 ).toBeGreaterThan( rev1 );
-		lastOwnedRevision = rev2;
-
-		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges() );
-
-		// Verify revision 2 details via API
-		const revQuery2 = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'ids|comment|tags',
-			rvstartid: rev2,
-			rvlimit: 1
-		} );
-		const revData2 = revQuery2.query.pages[ 0 ].revisions[ 0 ];
-		expect( revData2.revid ).toBe( rev2 );
-		expect( revData2.comment ).toBe( 'Renamed layer set “Welcome Slide” to “Summary probe”; Edited layer set “Summary probe”' );
-		expect( revData2.tags ).toContain( 'layers-page-drawing' );
+		const rev2 = await save( 'Renamed layer set “Welcome Slide” to “Summary probe”; Edited layer set “Summary probe”' );
 
 		// =========================================================================
 		// Step 4: Typed summary:
@@ -232,30 +177,7 @@ test( 'every drawing save through the editor gets a summary in page history (HIS
 		await summaryInput.fill( 'Probe summary' );
 		await expect( summaryInput ).toHaveValue( 'Probe summary' );
 
-		const savePromise3 = page.waitForResponse( ( r ) => r.url().includes( 'api.php' ) &&
-			( r.request().postData() || '' ).includes( 'action=layerspublish' ) );
-		await page.locator( '.save-button' ).click();
-		const saveRes3 = await ( await savePromise3 ).json();
-		expect( saveRes3.layerspublish?.result ).toBe( 'Success' );
-		const rev3 = saveRes3.layerspublish.revid;
-		expect( rev3 ).toBeGreaterThan( rev2 );
-		lastOwnedRevision = rev3;
-
-		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges() );
-
-		// Verify revision 3 details via API
-		const revQuery3 = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'ids|comment|tags',
-			rvstartid: rev3,
-			rvlimit: 1
-		} );
-		const revData3 = revQuery3.query.pages[ 0 ].revisions[ 0 ];
-		expect( revData3.revid ).toBe( rev3 );
-		expect( revData3.comment ).toBe( 'Probe summary' );
-		expect( revData3.tags ).toContain( 'layers-page-drawing' );
+		const rev3 = await save( 'Probe summary' );
 
 		// Field must be empty afterwards
 		await expect( summaryInput ).toHaveValue( '' );
@@ -286,53 +208,25 @@ test( 'every drawing save through the editor gets a summary in page history (HIS
 		await expect( historyRows.nth( 2 ) ).toHaveAttribute( 'data-mw-revid', String( rev1 ) );
 		await expect( historyRows.nth( 2 ).locator( '.comment' ) ).toContainText( 'Edited layer set “Welcome Slide”' );
 
-		// =========================================================================
-		// Step 6: Restore baseline wikitext and initial snapshot via CAS exact-base publication
-		// =========================================================================
-		const restorePub = await api( {
-			action: 'layerspublish',
-			owner,
-			baserevid: String( lastOwnedRevision ),
-			data: JSON.stringify( initialSnapshot ),
-			maintext: initialMainText,
-			summary: 'J89 cleanup: restore automated owner baseline state',
-			token: csrfToken
-		}, true );
-		expect( restorePub.layerspublish?.result ).toBe( 'Success' );
-		lastOwnedRevision = restorePub.layerspublish.revid;
-		needsRestore = false;
-
-		// Verify owner wikitext matches known baseline
-		const verifyClean = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'content',
-			rvslots: 'main'
-		} );
-		expect( verifyClean.query.pages[ 0 ].revisions[ 0 ].slots.main.content ).toBe( initialMainText );
-
-		const verifyLayers = await api( { action: 'layersread', owner, revid: String( lastOwnedRevision ) } );
-		expect( verifyLayers.layersread?.snapshot?.surfaces?.length ).toBe( 1 );
-		expect( verifyLayers.layersread.snapshot.surfaces[ 0 ].id ).toBe( 'presentation' );
-		expect( verifyLayers.layersread.snapshot.surfaces[ 0 ].label ).toBe( 'Welcome Slide' );
-
 	} finally {
-		if ( needsRestore && lastOwnedRevision ) {
-			try {
-				await api( {
-					action: 'layerspublish',
-					owner,
-					baserevid: String( lastOwnedRevision ),
-					data: JSON.stringify( initialSnapshot ),
-					maintext: initialMainText,
-					summary: 'J89 cleanup: restore automated owner baseline state in finally',
-					token: csrfToken
-				}, true );
-			} catch ( cleanupErr ) {
-				// eslint-disable-next-line no-console
-				console.error( 'Error restoring owner in finally:', cleanupErr.message );
-			}
+		if ( lastOwnedRevision !== initialRevId ) {
+			const restored = await api( {
+				action: 'layerspublish', owner, baserevid: String( lastOwnedRevision ),
+				data: JSON.stringify( initialSnapshot ), maintext: initialMainText,
+				summary: 'J89 cleanup: restore automated owner baseline state', token: csrfToken
+			}, true );
+			expect( restored.layerspublish?.result ).toBe( 'Success' );
+			const verify = await api( {
+				action: 'query', prop: 'revisions', titles: owner, rvprop: 'ids|content', rvslots: '*'
+			} );
+			const current = verify.query.pages[ 0 ];
+			expect( current.pageid ).toBe( pageId );
+			const revision = current.revisions[ 0 ];
+			expect( revision.revid ).toBe( restored.layerspublish.revid );
+			expect( revision.parentid ).toBe( lastOwnedRevision );
+			expect( revision.slots ).toEqual( initialRev.slots );
+			const read = await api( { action: 'layersread', owner, revid: String( revision.revid ) } );
+			expect( read.layersread.snapshot ).toEqual( initialSnapshot );
 		}
 	}
 } );

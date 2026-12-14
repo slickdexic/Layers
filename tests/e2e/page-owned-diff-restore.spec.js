@@ -4,60 +4,24 @@
  * Advances: HIST-2, TYPES-4.
  *
  * Proves in real Chromium on the test wiki (http://localhost:8080) that:
- * 1. A diff between two revisions shows each changed drawing at both revisions and leaves unchanged ones out.
+ * 1. A diff shows each changed layer set at both revisions and omits unchanged sets.
  * 2. The left side reads layersread at revision A and the right at B; centre pixel of left canvas is red and right blue.
  * 3. A text-only edit shows no .layers-drawing-diff section.
  * 4. "Restore this version" on Special:ViewLayersPage makes exactly one new revision D tagged layers-page-drawing
- *    whose summary names the drawing and revision A, main text equals revision C, and snapshot has red fill.
+ *    whose summary names the layer set and revision A, main text equals revision C, and snapshot has red fill.
  * 5. Going back to the form and pressing Restore again saves nothing and informs the user.
  * 6. Restore button is not offered for revision D (current version) or for anonymous readers.
  * 7. Exact-base CAS cleanup restores baseline wikitext and initial snapshot.
  */
 const { test, expect } = require( '@playwright/test' );
-const fs = require( 'fs' );
-const path = require( 'path' );
+const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
 
 test.describe.configure( { mode: 'serial' } );
+test.afterEach( verifyHistoryFixture );
 
 test( 'diff pages show drawing changes, text-only diffs omit them, and viewer restore creates revision D', async ( { page, context } ) => {
 	test.setTimeout( 240000 );
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.protocol ).toBe( 'http:' );
-	expect( url.port ).toBe( '8080' );
-	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
-	const base = url.origin;
-
-	if ( ( url.pathname && url.pathname !== '/' && url.pathname !== '/index.php' ) ||
-		config.base.includes( '/tmp/' ) || config.base.includes( 'browser-' )
-	) {
-		throw new Error( 'Acceptance configuration must target the original wiki root' );
-	}
-
-	const owner = 'Layers_browser_acceptance';
-
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ?
-			await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-
-	// Authenticate as QA actor
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	const login = await api( {
-		action: 'login',
-		lgname: config.username,
-		lgpassword: config.password,
-		lgtoken: loginToken
-	}, true );
-	expect( login.login.result ).toBe( 'Success' );
+	const { api, base, config, isolated, owner } = await historyFixture( context, 'diff' );
 	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
 
 	// Ten-minute quiet rule check on owner
@@ -69,19 +33,21 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		prop: 'info|revisions',
 		titles: owner,
 		rvprop: 'ids|timestamp|user|content',
-		rvslots: 'main'
+		rvslots: '*'
 	} );
 	const initialPageData = initialOwnerQuery.query.pages[ 0 ];
 	expect( initialPageData.missing ).toBeUndefined();
 	const pageId = initialPageData.pageid;
 	expect( typeof pageId ).toBe( 'number' );
-	expect( pageId ).toBe( 228 );
+	if ( !isolated ) {
+		expect( pageId ).toBe( 228 );
+	}
 
 	const initialRev = initialPageData.revisions[ 0 ];
 	const initialRevId = initialRev.revid;
 	const initialMainText = initialRev.slots.main.content;
 	const diffMinutes = ( serverTime - new Date( initialRev.timestamp ).getTime() ) / 60000;
-	const isPrecedingTestCleanup = initialRev.user === config.username &&
+	const isPrecedingTestCleanup = !isolated && initialRev.user === config.username &&
 		initialMainText === 'Dedicated automated Layers history acceptance page.';
 	if ( diffMinutes < 10 && !isPrecedingTestCleanup ) {
 		throw new Error( `Owner ${ owner } was modified ${ diffMinutes.toFixed( 1 ) } minutes ago (within last 10 minutes); stopping per J65 wiki rules` );
@@ -90,6 +56,7 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 	// Record initial snapshot (must be restored in cleanup, never an empty one)
 	const initialLayers = await api( { action: 'layersread', owner, revid: String( initialRevId ) } );
 	const initialSnapshot = initialLayers.layersread.snapshot;
+	expect( initialSnapshot.surfaces.length ).toBeGreaterThan( 0 );
 
 	let lastOwnedRevision = null;
 	let needsRestore = false;
@@ -102,7 +69,7 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		// Step 1: Make three revisions by exact-base publication:
 		//   A: recorded snapshot + bound slide "Diff probe" (fill #ff0000) + embed
 		//   B: same, with fill #0000ff
-		//   C: B's drawings unchanged; main text + one extra sentence
+		//   C: B's layer sets unchanged; main text + one extra sentence
 		// =========================================================================
 		needsRestore = true;
 
@@ -145,6 +112,7 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		const pubA = await api( {
 			action: 'layerspublish',
 			owner,
+			pageid: String( pageId ),
 			baserevid: String( initialRevId ),
 			data: JSON.stringify( snapshotA ),
 			maintext: mainTextA,
@@ -180,6 +148,7 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		const pubB = await api( {
 			action: 'layerspublish',
 			owner,
+			pageid: String( pageId ),
 			baserevid: String( revA ),
 			data: JSON.stringify( snapshotB ),
 			maintext: mainTextB,
@@ -197,6 +166,7 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		const pubC = await api( {
 			action: 'layerspublish',
 			owner,
+			pageid: String( pageId ),
 			baserevid: String( revB ),
 			data: JSON.stringify( snapshotB ),
 			maintext: mainTextC,
@@ -211,7 +181,7 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		// =========================================================================
 		// Step 2: Open diff B against A:
 		//   - One "Layer set changes" section (.layers-drawing-diff)
-		//   - One pair, for "Diff probe" only (baseline drawing did not change)
+		//   - One pair, for "Diff probe" only (baseline layer set did not change)
 		//   - Left reads A, right reads B
 		//   - Centre pixel of left canvas is red and right blue
 		// =========================================================================
@@ -236,34 +206,20 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		await expect( leftCanvas ).toBeVisible();
 		await expect( rightCanvas ).toBeVisible();
 
-		// Sample centre pixel of left (red) and right (blue)
-		const leftPixel = await leftCanvas.evaluate( ( c ) => {
-			const ctx = c.getContext( '2d' );
-			const cx = Math.floor( c.width / 2 );
-			const cy = Math.floor( c.height / 2 );
-			return Array.from( ctx.getImageData( cx, cy, 1, 1 ).data );
-		} );
-		expect( leftPixel[ 0 ] ).toBe( 255 );
-		expect( leftPixel[ 1 ] ).toBe( 0 );
-		expect( leftPixel[ 2 ] ).toBe( 0 );
-		expect( leftPixel[ 3 ] ).toBe( 255 );
-
-		const rightPixel = await rightCanvas.evaluate( ( c ) => {
-			const ctx = c.getContext( '2d' );
-			const cx = Math.floor( c.width / 2 );
-			const cy = Math.floor( c.height / 2 );
-			return Array.from( ctx.getImageData( cx, cy, 1, 1 ).data );
-		} );
-		expect( rightPixel[ 0 ] ).toBe( 0 );
-		expect( rightPixel[ 1 ] ).toBe( 0 );
-		expect( rightPixel[ 2 ] ).toBe( 255 );
-		expect( rightPixel[ 3 ] ).toBe( 255 );
+		// An attached canvas can still be waiting for its revision to paint.
+		const centre = ( canvas ) => canvas.evaluate( ( c ) => Array.from( c.getContext( '2d' )
+			.getImageData( Math.floor( c.width / 2 ), Math.floor( c.height / 2 ), 1, 1 ).data ) );
+		await expect.poll( () => centre( leftCanvas ) ).toEqual( [ 255, 0, 0, 255 ] );
+		await expect.poll( () => centre( rightCanvas ) ).toEqual( [ 0, 0, 255, 255 ] );
 
 		// =========================================================================
 		// Step 3: Open diff C against B: no .layers-drawing-diff section
 		// =========================================================================
 		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }&diff=${ revC }&oldid=${ revB }` );
-		expect( await page.locator( '.layers-drawing-diff' ).count() ).toBe( 0 );
+		await expect( page.locator( '.diff-addedline' ).filter( {
+			hasText: 'This is an extra sentence for revision C.'
+		} ) ).toBeVisible();
+		await expect( page.locator( '.layers-drawing-diff' ) ).toHaveCount( 0 );
 
 		// =========================================================================
 		// Step 4: On page history, follow revision A's "Diff probe" viewer link:
@@ -277,7 +233,7 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		// =========================================================================
 		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }&action=history` );
 
-		const historyLink = page.locator( `a.layers-history-view-link[href*="revid=${ revA }"][href*="surface=${ surfaceId }"]` );
+		const historyLink = page.locator( `a.layers-history-view-link[href*="revid=${ revA }&"][href*="surface=${ surfaceId }"]` );
 		await expect( historyLink ).toBeVisible();
 		expect( await historyLink.textContent() ).toContain( 'Diff probe' );
 
@@ -287,7 +243,8 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		] );
 
 		// Verify on Special:ViewLayersPage
-		expect( page.url() ).toContain( 'Special:ViewLayersPage' );
+		expect( page.url().startsWith( base + '/' ) ).toBe( true );
+		expect( decodeURIComponent( page.url() ) ).toContain( 'Special:ViewLayersPage' );
 		expect( page.url() ).toContain( `revid=${ revA }` );
 		expect( page.url() ).toContain( `surface=${ surfaceId }` );
 
@@ -310,29 +267,30 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 			restoreButton.click()
 		] );
 
-		const landedUrl = page.url();
-		// eslint-disable-next-line no-console
-		console.log( '[J81] Browser landed on:', landedUrl );
-		expect( landedUrl ).toContain( owner );
+		await page.waitForFunction( expected => window.mw?.config?.get( 'wgPageName' ) === expected, owner );
+		expect( page.url().startsWith( base + '/' ) ).toBe( true );
 
-		// Query owner revisions
-		const historyQuery = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'ids|tags|comment|content',
-			rvslots: 'main'
-		} );
-		const latestRevData = historyQuery.query.pages[ 0 ].revisions[ 0 ];
+		// Only adopt this form's exact child of C for cleanup. An unrelated edit must survive.
+		const latest = async () => ( await api( {
+			action: 'query', prop: 'revisions', titles: owner, rvprop: 'ids|tags|user|comment|content',
+			rvslots: 'main', rvlimit: 1
+		} ) ).query.pages[ 0 ];
+		const current = await latest();
+		expect( current.pageid ).toBe( pageId );
+		const latestRevData = current.revisions[ 0 ];
 		const revD = latestRevData.revid;
 		expect( revD ).toBeGreaterThan( revC );
-		lastOwnedRevision = revD;
-
-		// Revision D assertions
-		expect( latestRevData.tags ).toContain( 'layers-page-drawing' );
+		expect( latestRevData.parentid ).toBe( revC );
+		expect( latestRevData.user ).toBe( config.username );
 		expect( latestRevData.comment ).toContain( 'Diff probe' );
 		expect( latestRevData.comment.replace( /,/g, '' ) ).toContain( String( revA ) );
 		expect( latestRevData.slots.main.content ).toBe( mainTextC );
+		lastOwnedRevision = revD;
+		await expect.poll( async () => {
+			const result = await latest();
+			const revision = result.revisions[ 0 ];
+			return result.pageid === pageId && revision.revid === revD ? revision.tags : [];
+		} ).toContain( 'layers-page-drawing' );
 
 		// Verify snapshot in revision D
 		const dLayers = await api( { action: 'layersread', owner, revid: String( revD ) } );
@@ -341,7 +299,7 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		expect( dProbe ).toBeDefined();
 		expect( dProbe.layers[ 0 ].fill ).toBe( '#ff0000' );
 
-		// Every drawing recorded in step 1 is unchanged in D
+		// Every layer set recorded in step 1 is unchanged in D
 		for ( const recorded of initialSnapshot.surfaces ) {
 			expect( dSnapshot.surfaces.find( ( s ) => s.id === recorded.id ) ).toEqual( recorded );
 		}
@@ -361,7 +319,7 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 
 		// Submit the stale form
 		await Promise.all( [
-			staleFormPage.waitForNavigation().catch( () => {} ),
+			staleFormPage.waitForNavigation(),
 			staleRestoreButton.click()
 		] );
 
@@ -395,58 +353,40 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		//   - for revision A in a fresh unauthenticated browser context
 		// =========================================================================
 		await page.goto( `${ base }/index.php?title=Special:ViewLayersPage&owner=${ encodeURIComponent( owner ) }&revid=${ revD }&surface=${ surfaceId }` );
-		expect( await page.getByRole( 'button', { name: /Restore this version/i } ).count() ).toBe( 0 );
+		await expect( page.locator( '#layers-history-container canvas' ) ).toBeVisible();
+		await expect( page.getByRole( 'button', { name: /Restore this version/i } ) ).toHaveCount( 0 );
 
 		// Anonymous context check
 		const anonContext = await page.context().browser().newContext();
 		const anonPage = await anonContext.newPage();
 		await anonPage.goto( `${ base }/index.php?title=Special:ViewLayersPage&owner=${ encodeURIComponent( owner ) }&revid=${ revA }&surface=${ surfaceId }` );
-		expect( await anonPage.getByRole( 'button', { name: /Restore this version/i } ).count() ).toBe( 0 );
+		await expect( anonPage.locator( '#layers-history-container canvas' ) ).toBeVisible();
+		await expect( anonPage.getByRole( 'button', { name: /Restore this version/i } ) ).toHaveCount( 0 );
 		await anonContext.close();
-
-		// =========================================================================
-		// Step 7: Restore owner to text and snapshot recorded in step 1 with
-		//         exact-base cleanup
-		// =========================================================================
-		const restorePub = await api( {
-			action: 'layerspublish',
-			owner,
-			baserevid: String( lastOwnedRevision ),
-			data: JSON.stringify( initialSnapshot ),
-			maintext: initialMainText,
-			summary: 'J81 cleanup: restore automated owner state',
-			token: csrfToken
-		}, true );
-		expect( restorePub.layerspublish?.result ).toBe( 'Success' );
-		lastOwnedRevision = restorePub.layerspublish.revid;
-		needsRestore = false;
-
-		// Verify owner wikitext matches baseline content
-		const verifyClean = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'content',
-			rvslots: 'main'
-		} );
-		expect( verifyClean.query.pages[ 0 ].revisions[ 0 ].slots.main.content ).toBe( initialMainText );
 
 	} finally {
 		if ( needsRestore && lastOwnedRevision ) {
-			try {
-				await api( {
-					action: 'layerspublish',
-					owner,
-					baserevid: String( lastOwnedRevision ),
-					data: JSON.stringify( initialSnapshot ),
-					maintext: initialMainText,
-					summary: 'J81 cleanup: restore automated owner state in finally',
-					token: csrfToken
-				}, true );
-			} catch ( cleanupErr ) {
-				// eslint-disable-next-line no-console
-				console.error( 'Error restoring owner in finally:', cleanupErr.message );
-			}
+			const cleanupRes = await api( {
+				action: 'layerspublish',
+				owner,
+				pageid: String( pageId ),
+				baserevid: String( lastOwnedRevision ),
+				data: JSON.stringify( initialSnapshot ),
+				maintext: initialMainText,
+				summary: 'J81 cleanup: restore automated owner state',
+				token: csrfToken
+			}, true );
+			expect( cleanupRes.layerspublish?.result ).toBe( 'Success' );
+
+			const verifyClean = await api( {
+				action: 'query', prop: 'revisions', titles: owner,
+				rvprop: 'ids|content', rvslots: '*'
+			} );
+			const restored = verifyClean.query.pages[ 0 ];
+			expect( restored.pageid ).toBe( pageId );
+			expect( restored.revisions[ 0 ].revid ).toBe( cleanupRes.layerspublish.revid );
+			expect( restored.revisions[ 0 ].parentid ).toBe( lastOwnedRevision );
+			expect( restored.revisions[ 0 ].slots ).toEqual( initialRev.slots );
 		}
 	}
 } );
