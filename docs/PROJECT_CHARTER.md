@@ -69,6 +69,7 @@ Changes the owner has approved (the only removals allowed):
 
 | Date | Change | Where decided |
 | --- | --- | --- |
+| December 14, 2026 | Continue Auto-number across pages of the same PDF layer set. | Owner requested the [numbering correction](PDF_MARKER_NUMBERING.md) and v1.84 (TYPES-2, FEAT-4, OPS-3/4). |
 | December 8, 2026 | Add native history Undo on the first Save for images, PDFs and slides, with one link per changed whole PDF set. | Owner requested v1.83 and confirmed continuing with the [first-save Undo behaviour](FIRST_SAVE_HISTORY_UNDO.md) (HIST-2, HIST-4, DATA-1). |
 | December 3, 2026 | Extend the template first Save and view-only controls to images, PDFs and slides. Empty and omitted options give no new overlay. | Owner approved the [form-template behavior](TEMPLATE_PDF_FIRST_SAVE_BEHAVIOUR_BRIEF.md) and requested an updated v1.81 testing release (UI-10, HIST-1, HIST-4). |
 | December 2, 2026 | Extend first Save to template-rendered local images with an explicit named `layerset=`. The SOP page owns the saved set. | Owner approved the template-image proposal on condition that plain media gain no editor entry point (UI-10, HIST-1). |

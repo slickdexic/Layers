@@ -13,6 +13,21 @@ describe( 'PageBuffer', () => {
 		buffer = new PageBuffer();
 	} );
 
+	it( 'keeps only per-set marker numbers across legacy Save and replaces them after Undo', () => {
+		require( '../../resources/ext.layers.shared/MarkerRenderer.js' );
+		buffer.rememberMarkers( 1, 'A', [ { type: 'marker', value: 4 } ] );
+		buffer.rememberMarkers( 1, 'B', [ { type: 'marker', value: 98 } ] );
+		buffer.forget( 1 );
+		expect( buffer.isEmpty() ).toBe( true );
+		expect( buffer.getOtherPageMarkerValue( 2, 'A' ) ).toBe( 5 );
+		expect( buffer.getOtherPageMarkerValue( 1, 'A' ) ).toBe( 1 );
+		buffer.rememberMarkers( 1, 'A', [] );
+		expect( buffer.getOtherPageMarkerValue( 2, 'A' ) ).toBe( 1 );
+		expect( buffer.getOtherPageMarkerValue( 2, 'B' ) ).toBe( 99 );
+		buffer.clear();
+		expect( buffer.getOtherPageMarkerValue( 2, 'B' ) ).toBe( 1 );
+	} );
+
 	it( 'starts empty', () => {
 		expect( buffer.isEmpty() ).toBe( true );
 		expect( buffer.size() ).toBe( 0 );

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.8.4] - 2026-12-14
+
+- **Auto-number** continues across pages of a PDF layer set. If you place markers 1 and 2 on page 1, the next marker on page 2 is 3. Returning to page 1 continues at 4.
+- Page-owned sets include unsaved work and saved markers on other pages, even after reopening. The legacy per-page editor counts pages visited in the current session. Existing marker values and manual placement stay unchanged.
+
 ## [1.8.3] - 2026-12-08
 
 - Page history now offers **undo layer set** on the first Save of an image, PDF or slide layer set. Confirm **Undo first save** to remove that set in a new page revision. The original revision, page text and other layer sets remain available.

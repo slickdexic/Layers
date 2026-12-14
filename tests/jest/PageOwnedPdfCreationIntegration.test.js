@@ -89,6 +89,32 @@ function make( slot = true, initial = 2, storage = localStorage() ) {
 	return { ...work, api, remote, storage, manager: editor.apiManager, context,
 		close() { editor.apiManager.destroy(); work.close(); } };
 }
+it( 'carries marker numbers across the first PDF Save and the transfer to a saved session', async () => {
+	require( '../../resources/ext.layers.shared/MarkerRenderer.js' );
+	const work = make( false, 1 );
+	const other = () => Editor.prototype.getOtherPageMarkerValue.call( work.editor );
+	try {
+		await work.manager.loadLayers();
+		expect( other() ).toBe( 1 );
+		work.editor.stateManager.set( 'layers', [ { id: 'first', type: 'marker', value: 2 } ] );
+		work.editor.historyManager.saveState( 'Marker 2' );
+		await Editor.prototype.navigateToPage.call( work.editor, 2 );
+		work.editor.canvasManager.isDrawing = true;
+		expect( other() ).toBe( 3 );
+		expect( () => work.manager.pageOwnedCreation.host.getDraft() ).toThrow();
+		work.editor.canvasManager.isDrawing = false;
+		work.editor.stateManager.set( 'layers', [ { id: 'second', type: 'marker', value: 3 } ] );
+		work.editor.historyManager.saveState( 'Marker 3' );
+		await work.manager.saveLayers();
+		expect( work.manager.pageOwnedCreation.transferred ).toBe( true );
+		expect( other() ).toBe( 3 );
+		await Editor.prototype.navigateToPage.call( work.editor, 1 );
+		expect( other() ).toBe( 4 );
+	} finally {
+		work.close();
+	}
+} );
+
 it.each( [ true, false ] )( 'loads native PDF page two and navigates without legacy reads (layers slot %s)', async slot => {
 	const work = make( slot );
 	try {
@@ -352,7 +378,7 @@ it( 'preserves late saved work during handoff recovery review without changing t
 	const original = window.Layers.Editor.PageOwnedRecoveryDialog.prototype.decide;
 	try {
 		await source.manager.loadLayers(); source.edit( 'Earlier saved draft' ); await source.manager.saveLayers();
-		const entry = Array.from( source.storage.records ).find( ( [ key, raw ] ) => JSON.parse( raw ).pdfDraft );
+		const entry = Array.from( source.storage.records ).find( ( [ , raw ] ) => JSON.parse( raw ).pdfDraft );
 		storage.records.set( entry[ 0 ], entry[ 1 ] );
 		target = make( true, 2, storage ); await target.manager.loadLayers(); target.edit( 'New first Save' );
 		window.Layers.Editor.PageOwnedRecoveryDialog.prototype.decide = jest.fn( () => new Promise( resolve => { resolveReview = resolve; } ) );

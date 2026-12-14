@@ -1,18 +1,7 @@
 /**
- * Holds unsaved edits for pages of a multi-page file that the reader has left.
- *
- * Turning a page used to force a decision — save now, or throw the work away —
- * so annotating ten pages of a PDF meant ten modal dialogs and ten save round
- * trips. The dialog was also answering a question nobody asked: the reader
- * wanted to turn a page, not to publish.
- *
- * Holding the work here makes a page turn just a page turn. One Save writes
- * every page that changed.
- *
- * Only dirty pages are kept. A clean page is re-fetched on return, which the
- * APIManager response cache already makes cheap, so merely paging through a
- * document never grows the buffer. There is deliberately no cap: the only way
- * to bound it would be to silently drop somebody's edits.
+ * Hold dirty pages until one Save publishes the whole document.
+ * For legacy PDFs the server loads one page at a time. Keep only a number
+ * per visited page and set after Save, never a second copy of its layers.
  */
 ( function () {
 	'use strict';
@@ -20,6 +9,7 @@
 	class PageBuffer {
 		constructor() {
 			this.pages = new Map();
+			this.markerValues = new Map();
 		}
 
 		/**
@@ -64,6 +54,27 @@
 
 		clear() {
 			this.pages.clear();
+			this.markerValues.clear();
+		}
+
+		rememberMarkers( page, name, layers ) {
+			const renderer = window.Layers.MarkerRenderer;
+			if ( !renderer ) {
+				return;
+			}
+			const set = this.markerValues.get( name || '' ) || new Map();
+			set.set( page, renderer.getNextValue( layers ) );
+			this.markerValues.set( name || '', set );
+		}
+
+		getOtherPageMarkerValue( page, name ) {
+			let next = 1;
+			for ( const [ key, value ] of this.markerValues.get( name || '' ) || [] ) {
+				if ( key !== page ) {
+					next = Math.max( next, value );
+				}
+			}
+			return next;
 		}
 
 		/**

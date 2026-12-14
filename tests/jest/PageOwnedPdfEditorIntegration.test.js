@@ -15,7 +15,7 @@ require( '../../resources/ext.layers.editor/LayersEditor.js' );
 const Editor = window.Layers.Core.Editor;
 const copy = value => JSON.parse( JSON.stringify( value ) );
 
-async function fixture( sparse = true, initialRevision = 12 ) {
+async function fixture( sparse = true, initialRevision = 12, prepare = () => {} ) {
 	const source = { repository: 'local', fileTitle: 'File:Example.pdf',
 		timestamp: '20261007120000', sha1: 'a'.repeat( 31 ) };
 	const surface = page => ( { id: page === 2 ? 'anchor' : 'stored-first', kind: 'pdf', label: 'ABC',
@@ -28,6 +28,7 @@ async function fixture( sparse = true, initialRevision = 12 ) {
 	unrelated.source.fileTitle = 'File:Other.pdf';
 	const base = { schemaVersion: 1, metadata: { unknown: [ null, false, 0 ] },
 		surfaces: [ ...( sparse ? [] : [ surface( 1 ) ] ), surface( 2 ), unrelated ] };
+	prepare( base.surfaces );
 	let server = copy( base ), revision = initialRevision;
 	const context = ( page, at = revision, snapshot = server ) => {
 		const anchor = snapshot.surfaces.find( member => member.id === 'anchor' );
@@ -98,6 +99,33 @@ async function fixture( sparse = true, initialRevision = 12 ) {
 module.exports = { fixture };
 if ( expect.getState().testPath.endsWith( 'PageOwnedPdfEditorIntegration.test.js' ) ) {
 describe( 'Complete PDF editor routing through accepted components', () => {
+	it( 'uses unvisited PDF pages in this set only and drops an undone marker on return', async () => {
+		require( '../../resources/ext.layers.shared/MarkerRenderer.js' );
+		const marker = value => ( { id: 'marker-' + value, type: 'marker', value } );
+		const work = await fixture( false, 12, surfaces => {
+			surfaces[ 0 ].layers = [ marker( '8' ) ];
+			surfaces[ 1 ].layers = [ marker( 25 ) ];
+			surfaces[ 2 ].layers = [ marker( 90 ) ];
+			surfaces.push( { ...copy( surfaces[ 0 ] ), id: 'other-set', label: 'Other', layers: [ marker( 99 ) ] } );
+		} );
+		try {
+			const { editor } = work;
+			expect( editor.getOtherPageMarkerValue() ).toBe( 9 );
+			await editor.navigateToPage( 1 );
+			expect( editor.getOtherPageMarkerValue() ).toBe( 26 );
+			editor.stateManager.set( 'layers', [ marker( 33 ) ] );
+			editor.historyManager.saveState( 'Marker 33' );
+			await editor.navigateToPage( 2 );
+			expect( editor.getOtherPageMarkerValue() ).toBe( 34 );
+			await editor.navigateToPage( 1 );
+			expect( editor.historyManager.undo() ).toBe( true );
+			await editor.navigateToPage( 2 );
+			expect( editor.getOtherPageMarkerValue() ).toBe( 9 );
+		} finally {
+			work.close();
+		}
+	} );
+
 	it( 'starts on 2/2, keeps sparse blank unpersisted and retains both edited pages and native IDs', async () => {
 		const work = await fixture();
 		try {

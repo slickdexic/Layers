@@ -2,9 +2,13 @@
 
 **Layers is a MediaWiki extension, not a Docker-based application. Docker is only used for our development/test environment. Layers features must not require or provide Docker workers, host supervisors, PowerShell or .NET backends.**
 
-The first-save Undo release is **v1.83**, manifest **1.8.3**.
-To test it on a wiki running v1.81-r2, fetch the tags and check out `v1.83`.
-Open the owning page’s history and select **undo layer set** on its first Save.
+The PDF marker release is **v1.84**, manifest **1.8.4**.
+For an existing v1.83 installation, back up the extension directory and
+replace it with the complete `Layers/` directory from the v1.84 archive.
+Keep your wiki configuration. This patch needs no database changes.
+Check that Special:Version shows **1.8.4** and reload any open editor
+after saving your work. Wait for the destination page to finish loading
+before placing a marker in the legacy PDF editor.
 
 For the stable release, obtain the archive and `SHA256SUMS`
 from [the v1.8 release](https://github.com/slickdexic/Layers/releases/tag/v1.8).
