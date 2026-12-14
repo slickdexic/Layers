@@ -2,18 +2,23 @@
 
 ## Optional Cargo release checks
 
-**December 13 · Latest M4 result · OPS-3/4, UI-3/7, DATA-1/3, HIST-4/6, TYPES-4.**
-[ed705a7b](https://github.com/slickdexic/Layers/commit/ed705a7b2299971dbd32b036e80fe69e316d7ed9)
-passed [CI](https://github.com/slickdexic/Layers/actions/runs/49154305499)
-and [native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/49154305410).
-The [unfiltered Chromium run](M4_BROWSER_QUALIFICATION.md#latest-full-run)
-matched all 231 cases. **197 passed, 34 skipped, zero failures or retries.**
-Coverage stays open. The local accessibility follow-up passed separately
-before and after migration. Carry it into the next complete run. Start the
-[nine history cases](M4_BROWSER_QUALIFICATION.md#next-assignment) now.
-Continue without waiting for a Cargo maintainer reply. Resolve the existing
-report visibility issues before release sign-off. Keep S7 and the visual
-journeys for owner review. No release promotion or tag.
+**December 13 · Latest M4 result · OPS-3/4, UI-3/7, DATA-1/3, HIST-1/2/3/4/6/7/8, TYPES-4.**
+Local `f79be57e` passed **219 of 231** in the
+[full browser run](M4_BROWSER_QUALIFICATION.md#latest-full-run).
+All nine history and recovery cases passed. Thirteen more skips became
+passes, including accessibility. **12 skipped, zero failures or retries.**
+A new or deleted slide now returns an empty revision history instead of
+an API error. Independent reads verified the saved histories and both
+original slots on 21 owners. The release coverage check remains open.
+
+Start the [three editor cases](M4_BROWSER_QUALIFICATION.md#next-assignment).
+Run both MySQL upgrade checks on the candidate. Hosted
+[CI](https://github.com/slickdexic/Layers/actions/runs/49154305499) and
+[native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/49154305410)
+passed the earlier `ed705a7b`. Repeat both on the exact public candidate.
+Continue without waiting for Yaron. Cargo stays optional. Resolve shipped
+report visibility and obtain owner review of S7 and the visual journeys
+before release sign-off. M4 remains open. No promotion or tag.
 
 **December 13 · Browser qualification · OPS-3/4, UI-3/7, HIST-4, DATA-1/3, TYPES-4.**
 The owner will contact Yaron. Continue standalone Layers and browser work
@@ -21,15 +26,15 @@ without waiting for a reply. Keep both existing report visibility decisions
 open for release review. No upstream post, new reporting feature or Cargo
 dependency is part of this assignment.
 
-Keep the three main fixtures and separate accessibility site on `localhost:8080`. Use a
-migrated editor wiki, a pre-migration image wiki and a quiet scoped-owner
-wiki. The [release checks](RELEASE_CHECKS.md#reconcile-browser-cases)
+Use six disposable sites on `localhost:8080`. Keep the migrated editor,
+pre-migration image, scoped PDF and accessibility sites separate from the
+two [history fixtures](RELEASE_CHECKS.md#history-and-recovery-fixtures). The [release checks](RELEASE_CHECKS.md#reconcile-browser-cases)
 explain how to run them together. The earlier baseline had 230 cases. Replacing
 the outdated category list raised discovery to 231. Retain earlier results
 for diagnosis only. Fresh discovery and a complete report must agree on
 every test ID before recording browser sign-off. Use the
 [fixture assignments](M4_BROWSER_QUALIFICATION.md#uncovered-fixture-work)
-for the remaining 34 cases.
+for the remaining 12 cases.
 
 **December 13 · M4 test checkpoint · OPS-3/4, HIST-2, TYPES-2, CARGO-4.**
 [45f3b1c3](https://github.com/slickdexic/Layers/commit/45f3b1c35f4b4d859602e120d882d19d2544ca5f)

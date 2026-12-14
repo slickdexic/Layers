@@ -93,3 +93,62 @@ environment variables and raw reports outside the web root.
    cleanup together. In particular, migration maintenance must use the
    same isolated settings as its web requests. Preserve the original
    configuration checks and require independent evidence for every skip.
+
+### History and recovery fixtures
+
+Use two disposable installations on `http://localhost:8080` with script
+paths matching `/layers_m4_history_<id>`. Both need Layers, Vector 2022 and
+an 800 × 600 PNG named `LegacyCanvas.png`. Keep one site migrated and the
+other pre-migration. Neither needs Cargo. Use a fresh context per test.
+Do not point these variables at the root wiki.
+
+1. Set `LAYERS_E2E_DISPOSABLE=1`, a fresh lower-case alphanumeric
+   `LAYERS_HISTORY_BATCH`, `LAYERS_HISTORY_SERVER` and
+   `LAYERS_HISTORY_SHARED_SERVER`. Include the script directory in each URL.
+   Set `LAYERS_HISTORY_SEED` and `LAYERS_HISTORY_SHARED_SEED` to **new**
+   local JSON paths outside the served web tree.
+2. Supply an ordinary setup editor in `LAYERS_SEED_USERNAME` and
+   `LAYERS_SEED_PASSWORD` on the migrated site. Run
+   `node tests/e2e/fixtures/seed-history-fixtures.js migrated`.
+   Switch the setup editor to the pre-migration site and run the same command
+   with `shared`. Remove setup credentials from the test process.
+   The seeder creates pages with the Action API, checks both saved slots,
+   then writes page names, IDs and revision IDs to the two receipts.
+   After any interrupted seed, investigate the created pages and use a new
+   batch. Never reset an existing page to make a check pass.
+3. Provide four synthetic account pairs. Append `USERNAME` and `PASSWORD`
+   to each prefix. Use `LAYERS_HISTORY_` for a normal layer editor,
+   `LAYERS_HISTORY_TOOLS_` for a different layer editor with rollback,
+   `LAYERS_HISTORY_LIMITED_` for an editor with text editing but no
+   `editlayers`, and `LAYERS_HISTORY_SHARED_` for the legacy site editor.
+   Keep the rollback tester distinct from the setup editor. Anonymous
+   readers on the migrated fixture can read but cannot edit.
+4. Wait at least ten minutes after the last seed revision. Run the five
+   `page-owned-workflow` cases and the `page-owned-summary`,
+   `page-owned-history-tools`, `page-owned-diff-restore` and
+   `page-owned-refusal-message` specs first. Check that each owner ends
+   with its original two slots, every intervening revision has the expected
+   editor and parent and the witness remains unchanged. Review the
+   `history-readback` attachments. Stop on an unconfirmed Save. Use a
+   new batch for the unfiltered run. Preserve failed reports separately.
+5. On unused owners in the same batch, run the seven cases in
+   `page-owned-{binding,file-binding,named-embeds,rename,fields}.spec.js`
+   followed by the five in
+   `page-owned-{create,default-on,adoption,file-adoption}.spec.js`.
+   Expand the lists into individual file names. Run one Chromium worker
+   with retries disabled. Check the pre-migration field, slide and image
+   cases on the shared-set fixture. An adoption form reached by its
+   compatibility URL is a separate check from opening an article overlay.
+6. Each seed batch contains 18 migrated and five pre-migration pages,
+   including a witness per site. The namespace case also creates a pair
+   of previously absent main and Project pages. Retain these probes until
+   the independent readback. Inspect all 21 attachments across the three
+   groups. For each site, query the seeded IDs with `rvslots=*` and compare
+   the complete revision chain, both final slots and the untouched witness
+   against that site's receipt and original revisions. A draft without
+   a Save must still have the same revision ID.
+7. For the full run use the two newly seeded sites alongside the editor,
+   legacy image, scoped PDF and accessibility sites. Keep the general pilot
+   configuration unset with no fallback file present. Use the same commit
+   and inventory throughout. Check the original reports, independent reads
+   and fixture cleanup before removing the six disposable installations.

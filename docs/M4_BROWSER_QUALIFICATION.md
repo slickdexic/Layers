@@ -1,10 +1,111 @@
 # M4 browser qualification
 
-**December 13, 2026 · OPS-3/4, UI-3/7, DATA-1/3, HIST-4/6/8, TYPES-4.**
+**December 13, 2026 · OPS-3/4, UI-3/7, DATA-1/3, HIST-1/2/3/4/6/7/8, TYPES-4, FEAT-9.**
 Use the local synthetic fixtures in [Release checks](RELEASE_CHECKS.md#local-browser-fixtures).
 Do not point a missing setup at the shared wiki. Never use production.
 
 ## Latest full run
+
+On December 13, local commit `f79be57ee2dad23a5d72bf7714af0ba18b1ab961`
+matched all 231 discovered Chromium cases in 42 files. **219 passed and
+12 were skipped. Zero failures, retries or flaky cases.** One worker
+completed the unfiltered run in 16 minutes 42 seconds. Playwright exited 0.
+The coverage verifier exited 1 because the remaining 12 still need a
+pass. All six synthetic MediaWiki 1.45.3 installations on localhost:8080
+matched the candidate's 1,965 runtime files and ran without Cargo.
+
+| Previously skipped | Passed in this run |
+| --- | ---: |
+| [History and recovery](#nine-history-and-recovery-cases) | 9 |
+| Bindings, rename and template fields | 7 |
+| Creation, namespaces and adoption | 5 |
+| Accessibility | 1 |
+
+Independent readback verified the revision chains, both original slots
+on all 21 seeded owners and the unchanged witness on each history site.
+In the PDF conflict, revision 21 could not overwrite 22. Font size 46
+survived. Restored revisions 23 and 24 matched both original slots at 3
+and 5, and the witness stayed at 7. On the accessibility site, both slots
+at 7 matched 4. Axe recorded zero violations for the tested elements.
+Legacy teardown removed seven temporary layer sets. All six browser sites
+and the native test installation were removed after verification. The
+shared site's identity and extension list matched their original state.
+
+Local evidence on `codex/v2-cargo-optional` is under
+`tmp/m4-browser/history-full/`. Open `review.html` for the 12 screenshots,
+21 revision chains and outstanding cases. See `browser-ledger.md` for the
+inventory and `editor/release/independent.json` for the revision checks.
+The SHA-256 of `editor/release/results.json` is
+`0b7ef45e58b1628f25bbace7bab06bbf56768eff21b7b0adbaa2708635e45a6e`.
+
+### Next assignment
+
+**OPS-3/4, UI-3/7, DATA-1 and HIST-4/6.** Start with the three
+[editor journeys](#uncovered-fixture-work). Add a dedicated seeded owner
+for each to `tests/e2e/fixtures/seed-history-fixtures.js`. Use the existing
+`historyFixture` helper for account and script path checks. Preserve the
+ten-minute quiet period and require each Save's parent and author before
+cleanup. Open the current overlay and verify its target. Never recreate a
+retired article link to satisfy a selector. Keep the present 21-owner
+readback as a regression check. Add the three new chains separately.
+Run these cases together first, then repeat the complete suite on a fresh
+batch. Require a passing result for every discovered ID before sign-off.
+
+### Additional M4 coverage
+
+**HIST-3/4/6/7/8, DATA-1, FEAT-9, UI-3 and OPS-3/4.** The seven binding,
+rename and template field cases passed in one targeted run. Both migration
+states rendered the supplied pressure correctly. The historical viewer
+preserved the saved token. The unmarked duplicate stayed plain beside the
+named image. The five creation, namespace and adoption cases passed in a
+second targeted run. A separate API client verified every parent, the
+original main and Layers slots and both witnesses in each group.
+
+The empty-slide control found a runtime issue. On `ed705a7b`, a request
+for a slide with no layer set passed a null name into a method requiring
+a string. The API reported `infofailed`. Local fix `a80ff189` skips the
+revision query when there is no matching set. The native regression failed
+before the repair and passed afterward. It also verifies that two existing
+named sets remain discoverable, that selection by name and by ID still works
+and that asking for a missing name returns no revisions. The browser used
+the same lookup before creating and after removing a temporary shared slide.
+
+The first-Save cases exercised real slide and image overlays. The main
+namespace allowed a new layer set and the Project namespace refused the
+same operation. The pre-migration cases exercised the retained adoption
+form by its exact URL, including the pinned image version. They verify
+confirmation, keyboard use, cancellation and a stale submission. The old
+links box is retired. These results establish no article entry point for
+adoption and authorize no interface change.
+
+The normal fixture seeder uses create-only edits. It verified 18 migrated
+and five pre-migration pages including an independent witness on each site.
+It refused both an occupied batch and a root URL on each configuration.
+All raw captures and local fixture scripts stay out of the release package.
+
+### Native and package verification
+
+The six independent native batches on MediaWiki 1.45.3 and SQLite
+without Cargo accounted for 1,991 tests and 27,288 assertions. There
+were 1,973 passes, 18 skips, no failures, errors or warnings. The full
+suite includes the new slide lookup check. On a separate pass with
+stock Cargo 3.8.5, all 76 focused tests passed with 2,427 assertions.
+Comparing JUnit case IDs confirmed passes for all 16 Cargo skips.
+The two remaining native skips require MySQL text and binary column
+upgrade checks. The earlier MySQL evidence belongs to its original SHA.
+
+The local package inspection of `f79be57e` covered 3,004 files and 234
+ResourceLoader references. SHA-256 was
+`ad6bdd99a0397d2f598605ed899acd8b90ddafaf21aec5e7c309909575cccbfc`.
+All 22 offline release controls passed. ESLint on the changed browser
+tests and helpers, PHP syntax and style, PHP class references, MediaWiki
+compatibility and the JavaScript growth check also passed. The qualification
+branch is local. The previous hosted checks on `ed705a7b` cover that commit
+only. Do not publish this private branch or local evidence. Prepare the
+reviewed changes separately for the public qualification branch and repeat
+the checks on its exact SHA.
+
+## Previous full run on `ed705a7b`
 
 On December 13 the unfiltered run on [ed705a7b](https://github.com/slickdexic/Layers/commit/ed705a7b2299971dbd32b036e80fe69e316d7ed9)
 matched all 231 discovered Chromium cases in 42 files. **197 passed,
@@ -36,24 +137,6 @@ Independent reads matched both slots of revision 7 to 4 on each site.
 The five temporary installations were removed and the shared site identity
 and extension list matched their initial state.
 
-Keep the accessibility case in the 34 until the new test passes in unfiltered
-reports. The targeted runs use the same test source on two independent sites.
-They do not establish manual accessibility, owner acceptance or hosted CI on
-the follow-up. Keep the other 33 cases assigned below.
-
-### Next assignment
-
-Port the nine history cases in group 2. All five files use the same owner
-name. Isolate incompatible baselines. Review every use of `url.origin` in
-the five workflow cases and the four companion tests before enabling
-writes. Ensure site info, login, editor, history, API, and cleanup use one
-verified script path. Run history tools after migration and use the real
-overlay in the refusal test. Start with draft recovery, then two editors,
-old revision, false values and interrupted publication. Test summary, diff
-and Restore, history tools and refusal separately. Compare both slots and
-verify the witness before accepting each result. Include the accessibility
-fixture in the next unfiltered run from the same fixed checkout.
-
 ## Checkpoint
 
 The qualification tree `0e497de8` has two runtime changes. The editor keeps the
@@ -69,6 +152,40 @@ confirm the exact layer IDs in panel order, and check keyboard focus. The
 shape tests now require every category and compare titles and SVG previews
 to the shape index. The 11 categories have 1,385 shapes. The obsolete
 list included five missing categories and treated a missing button as success.
+
+## Nine history and recovery cases
+
+**December 13 · HIST-1/2/4/6, DATA-1, OPS-3/4.** Local test commit
+`8e3b5e30` advances these checks on the `ed705a7b` runtime. No runtime
+files changed. All nine cases passed in one 76-second, one-worker
+Chromium run on a fresh migrated MediaWiki 1.45.3 fixture without Cargo.
+Zero retries, failures and skips. A separate API client compared both
+original slots with the final slots on every owner. All matched.
+It also checked every parent and the unchanged witness revision 61.
+
+| Case | Oldest through newest in the targeted run | What passed |
+| --- | --- | --- |
+| Draft recovery | 43 | Cancelling navigation preserved the live editor. Continue draft recovered the changed position. There was no Save. |
+| Concurrent editors | 45 → 234 → 235 | The first Save won. The other editor retained its local position and checking the saved page did not publish again. |
+| Earlier revision | 47 → 236 → 237 | The new position was saved once and the historical viewer opened the previous layer set read-only. |
+| Visibility | 49 → 238 → 239 | Both false values survived Save, reopen and historical viewing. The original true values returned on the latest revision. |
+| Lost response | 51 → 240 → 241 → 242 | One committed Save lost its response. A second click did not duplicate it. Check saved page adopted 240 and a deliberate new edit used 240 as its parent. |
+| Summary | 53 → 230 → 231 → 232 → 233 | Automatic, rename and typed summaries appeared on the expected tagged revisions. |
+| Diff and Restore | 55 → 216 → 217 → 218 → 219 → 220 | The visual diff showed changed layers. A text-only change omitted the layer diff. Restore preserved unrelated data and a stale repeat was refused. |
+| History tools | 57 → 221 → 222 → 223 → 224 → 225 → 226 | Undo on changed and newly added sets, core text Undo, rollback, three feeds and watch-state restoration passed. Anonymous readers and a signed-in text editor without layer editing had no Layers Undo. |
+| Refused Save | 59 → 227 → 228 → 229 | The editor named the offending property, retained local work and published the corrected change once. |
+
+These revision numbers belong to the disposable targeted run. The last
+revision in each edited chain restores the fixture. Never reuse the IDs
+as setup values. The two initial workflow failures came from using Down
+while focus was in the layer list. Up and Down navigate that list. The
+tests now move left and right and assert the actual coordinates.
+The previous cleanup could take an arbitrary newer revision as its base.
+It now requires an acknowledged Save and checks its parent and author.
+The [setup guide](RELEASE_CHECKS.md#history-and-recovery-fixtures)
+covers the two seeded installations, receipt checks and synthetic roles.
+Keep the local report and independent readback under
+`tmp/m4-browser/history-367a/history-nine/`.
 
 ## Earlier run on `0e497de8`
 
@@ -140,18 +257,25 @@ under the unserved qualification checkout.
 
 ## Uncovered fixture work
 
-Track the 34 cases skipped on the full run in these groups. Numbers
-refer to cases, not files. File names in the table omit `.spec.js`. Except
-where written in full, prefix each name with `page-owned-`.
+These 12 cases in 12 files need passing evidence. File names omit
+`.spec.js`. Prefix the files in rows 1–4 and 6 with `page-owned-`. Begin with the
+three editor cases in the first row. Preserve the original acceptance
+conditions when replacing setup code and retired selectors.
 
-| Order | Cases | Files | Evidence to collect |
+| Order | Cases | Files | Setup and acceptance |
 | --- | ---: | --- | --- |
-| 1 | 1 | `accessibility` (full name) | Both targeted runs passed locally. Require all applicable screens in both themes in the next unfiltered runs. |
-| 2 | 9 | `workflow`, `summary`, `diff-restore`, `history-tools`, `refusal-message` | Seed the exact history baseline. Confirm Save ancestry, old revision, conflicts, Restore, edit summaries and refusal text. Compare both slots after cleanup. |
-| 3 | 10 | `adoption`, `binding`, `create`, `default-on`, `file-adoption`, `file-binding`, `named-embeds`, `rename` | Provision matching uploads, named sets and independent pages. Check each saved and first-Save overlay against its owner, file, page and revision. Include a plain control. |
-| 4 | 5 | `journey-acceptance`, `journey-drawing-tools`, `journey-layer-types`, `journey-move`, `journey-properties` | Exercise the visible editor tools. Keep evidence for each tool and verify the saved result after reopen. |
-| 5 | 6 | `copy`, `copy-from-list`, `fields`, `search-pdf-gallery`, `cargo` | Prove independent copies, token history, search and page selection. Run the Cargo-specific case on a separate stock Cargo site. Keep the standalone installation Cargo-free. |
-| 6 | 3 | `migration-fixtures`, `bare-names-after-migration`, `shown-set-search` (full names) | Use a new pre-migration database with known uploads and owners. Verify the maintenance and HTTP configuration identities before migration. Reopen the migrated pages and verify search. |
+| 1 | 3 | `journey-drawing-tools`, `journey-layer-types`, `journey-properties` | Add three isolated migrated owners to the seeder. Test every tool, text format and property through the visible editor. Verify saved values, false and zero, gradient removal and no revision for an unchanged Save. Reopen, compare the diff and test Restore where specified. |
+| 2 | 2 | `journey-acceptance`, `journey-move` | Exercise shared slide, image and PDF page two before migration. Keep a separate untouched owner. For Move, use a disposable source and a verified unused destination, move without a redirect, track the page ID through Save and Restore, then verify the move back. |
+| 3 | 2 | `copy`, `copy-from-list` | Seed distinct source and destination owners plus the expected file. Check the preview's exact source revision, independent edits, collision handling and unchanged source. Keep compatibility URLs distinct from the current editor picker. |
+| 4 | 1 | `search-pdf-gallery` | Use a migrated site with the multipage fixture and two separate images. Check search results against each PDF page and verify the named, unmarked and never-annotated gallery cards individually. |
+| 5 | 3 | `migration-fixtures`, `bare-names-after-migration`, `shown-set-search` | Start on a disposable pre-migration database with all three uploads and both shared slides. Test shared search before migration. Verify the web and maintenance settings refer to that same database and uploads. Only then run migration and check bare names, history and search. |
+| 6 | 1 | `cargo` | Use a separate stock Cargo installation for the existing two reporting modes. Check the recorded values and revision after each Save. Keep the standalone fixtures Cargo-free. No maintainer response is needed to prepare this case. |
+
+Do not run the existing root-only migration command. Use the same isolated
+settings file as the HTTP fixture and verify both its wiki ID and script
+path. Never enable all remaining tests by supplying a shared pilot account.
+Use the [fixture guide](RELEASE_CHECKS.md#history-and-recovery-fixtures)
+and preserve a fresh batch for the complete replay.
 
 ### Routes to check before enabling a case
 
