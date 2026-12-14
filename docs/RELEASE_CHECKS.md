@@ -99,7 +99,9 @@ environment variables and raw reports outside the web root.
 Use two disposable installations on `http://localhost:8080` with script
 paths matching `/layers_m4_history_<id>`. Both need Layers, Vector 2022 and
 an 800 × 600 PNG named `LegacyCanvas.png`. Keep one site migrated and the
-other pre-migration. Neither needs Cargo. Use a fresh context per test.
+other pre-migration. On the latter, enable PdfHandler and upload
+`tests/fixtures/assets/test-multipage.pdf` as `JourneyM4.pdf`. Check the
+two pages render at 416 × 208 and 208 × 416. Neither site needs Cargo. Use a fresh context per test.
 Do not point these variables at the root wiki.
 
 1. Set `LAYERS_E2E_DISPOSABLE=1`, a fresh lower-case alphanumeric
@@ -140,19 +142,64 @@ Do not point these variables at the root wiki.
    with retries disabled. Check the pre-migration field, slide and image
    cases on the shared-set fixture. An adoption form reached by its
    compatibility URL is a separate check from opening an article overlay.
-6. Each seed batch contains 22 migrated and five pre-migration pages,
+6. Each seed batch contains 22 migrated and seven pre-migration pages,
    including a witness per site. The namespace case also creates a pair
    of previously absent main and Project pages. Retain these probes until
    the independent readback. Inspect the original 21 attachments plus
-   the four [editor and Move cases](#editor-and-move-fixtures). For each site, query the seeded IDs with `rvslots=*` and compare
+   the four [editor and Move cases](#editor-and-move-fixtures) and two
+   [adoption readbacks](#adoption-and-history). For each site, query
+   the seeded IDs with `rvslots=*` and compare
    the complete revision chain, both final slots and the untouched witness
    against that site's receipt and original revisions. A draft without
    a Save must still have the same revision ID.
-7. For the full run use the two newly seeded sites alongside the editor,
-   legacy image, scoped PDF and accessibility sites. Keep the general pilot
-   configuration unset with no fallback file present. Use the same commit
-   and inventory throughout. Check the original reports, independent reads
-   and fixture cleanup before removing the six disposable installations.
+7. For the unfiltered run combine the two history sites with the editor,
+   legacy image, scoped PDF, accessibility, Copy, search, optional Cargo,
+   shown-set, migration and bare-name fixtures. Use fresh sites or untouched
+   batches. Keep the general pilot configuration unset with no fallback
+   file present. Check the original reports, independent reads and cleanup
+   against one commit and inventory before removing the twelve sites.
+
+### Adoption and history
+
+**HIST-4/6/8, TYPES-2/4, DATA-1.** Run
+`npx playwright test --workers=1 --retries=0 page-owned-journey-acceptance.spec.js`
+on the pre-migration history site after the quiet period. Keep the dedicated
+`journey`, `isolation` and `witness` pages separate.
+
+1. Require an unused shared slide, image layer set and page-two PDF layer
+   set. The second owner embeds the same three originals. The retained
+   adoption form is reached directly. Check the destination page ID,
+   base revision, exact raw embed, UTF-8 byte offset, shared version ID
+   and the file timestamp where applicable.
+2. For each adoption use the saved overlay to open the exact surface.
+   Move the rectangle one pixel right, Save and Close. Check both tagged
+   revisions, shifted pixels in the current article and unshifted pixels
+   in the old revision. Require the same file hash, page and rendition
+   URL. The portrait second PDF page must be exercised.
+3. Verify the second page and the shared versions after each step. Check
+   both restored slots on both owners before deleting only this test's
+   shared versions. A failed or uncertain publication requires review.
+   Independently verify 11 revisions including the original and cleanup
+   for `journey` and three for `isolation`. Verify the unchanged witness.
+
+### Copy fixtures
+
+**HIST-5, TYPES-3, UI-3.** Use a dedicated migrated installation without
+Cargo at `http://localhost:8080/layers_m4_history_copy_<id>`. Upload an
+800 × 600 `LegacyCanvas.png`. Use the same disposable flag and setup
+account variables as the history seeder. Set `LAYERS_COPY_SERVER`,
+`LAYERS_COPY_BATCH` and `LAYERS_COPY_SEED` to the site URL, fresh batch
+and unused private receipt path. Run
+`node tests/e2e/fixtures/seed-copy-fixtures.js`. Replace setup credentials
+with `LAYERS_COPY_USERNAME` and `LAYERS_COPY_PASSWORD` for a different
+layer editor. After ten minutes run both `page-owned-copy.spec.js` and
+`page-owned-copy-from-list.spec.js` with one worker and no retries.
+
+Check the direct confirmation and the editor picker separately. Verify
+Cancel, the pinned preview and summary, keyboard actions, empty results,
+duplicate names and refusal after a concurrent edit. Inspect both
+`copy-readback` attachments. Recheck the two original source revisions,
+file upload, restored destinations and untouched witness independently.
 
 ### Editor and Move fixtures
 
@@ -190,3 +237,69 @@ Leave the reserved batch for the complete suite untouched.
    original slots for that revision. Waiting for a timer alone proves nothing.
    Keep the separate [Solid Color regression](GRADIENT_REGRESSION_REPAIR_2026-11-18.md#solid-color-follow-up)
    for arrows, text, Undo, Redo and draft recovery in the full run.
+
+### Native search and optional Cargo fixtures
+
+**SRCH-1/2, CARGO-1/3, TYPES-2/4.** Use two migrated installations.
+Keep the search site Cargo-free. Use a separate site with stock Cargo
+for the report case. Each site uses a different setup and test editor.
+
+1. Use `http://localhost:8080/layers_m4_search_<id>` and
+   `http://localhost:8080/layers_m4_cargo_<id>`. Give the search site
+   two distinct 800 × 600 JPEGs named `B010.jpg` and `B020.jpg` and the
+   multipage `Layers migration fixture B.pdf` with 384 × 288 point pages
+   that render at 800 × 600. Generate these files offline with
+   `node tests/e2e/fixtures/generate-search-media.js <new-directory>`.
+   Run MediaWiki jobs for native indexing. The local proof used a
+   separate SQLite file for stock Cargo via `$wgCargoDBfilePath`.
+   Creation stalled in a shared file. This qualification covers the
+   separate-file setup. Do not make it a Layers requirement.
+2. Set the disposable flag and setup credentials as for history. Set
+   `LAYERS_SEARCH_SERVER`, `LAYERS_SEARCH_BATCH` (1–12 lowercase letters
+   or digits) and `LAYERS_SEARCH_SEED` (new private receipt path). Run
+   `node tests/e2e/fixtures/seed-report-fixtures.js search`. Repeat with
+   the Cargo site's credentials, replacing `SEARCH` with `CARGO` and
+   passing `cargo` to the seeder. Remove setup credentials.
+3. After the quiet period, put the receipt's JSON text in
+   `LAYERS_SEARCH_ACCEPTANCE` and set `LAYERS_SEARCH_ACCEPTANCE_USER`
+   and `LAYERS_SEARCH_ACCEPTANCE_PASSWORD`. Set the corresponding
+   `CARGO` variables. Only the report site's test editor needs
+   `recreatecargodata` and `runcargoqueries`.
+4. Run `page-owned-search-pdf-gallery.spec.js` and
+   `page-owned-cargo.spec.js`. Check search results, page two and gallery
+   cards independently of Cargo. Compare the two Cargo table modes after
+   Save, Hide, Restore and template removal. Confirm empty tables, exact
+   slot restoration and parent chains. Keep both installations until
+   independent readback. These checks cover ordinary public content.
+
+### Three migration fixtures
+
+**HIST-4/8, SRCH-1/2, OPS-1/4.** These are local test-environment paths.
+The extension itself has no container dependency.
+
+1. Prepare three empty pre-migration SQLite installations without Cargo
+   on the test wiki. For each lane (`shown`, `bare`, `migration`) use
+   a fresh ID of the form `layers_m4_mig<id>_<lane><digits>_<suffix>`.
+   Use lowercase letters and digits in the ID and suffix. Set the
+   database name to the ID and the script path to `/<wikiid>`.
+2. In the local `mediawiki-145` test container use MediaWiki under
+   `/var/www/html` and separate `/tmp/<wikiid>/` directories containing
+   `db`, `uploads`, `LocalSettings.php` and the candidate `Layers` checkout.
+   After installation, require the site's own
+   `Layers/tests/e2e/fixtures/migration-identity.php` in its temporary
+   settings only. Enable PdfHandler, uploads and replacement, slides,
+   native jobs and layer editing. Give each site its own test editor.
+   Stop if the web or maintenance process disagrees on the installation.
+3. Set `LAYERS_E2E_DISPOSABLE=1`, the site's `LAYERS_SEED_USERNAME`
+   and `LAYERS_SEED_PASSWORD` and a new private receipt path in
+   `LAYERS_M4_<LANE>_SEED` with the lane in uppercase. For each site run
+   `node tests/e2e/fixtures/seed-migration-sites.js <lane> http://localhost:8080/<wikiid>`.
+   Keep the three receipt paths. Put the corresponding accounts in
+   `LAYERS_M4_<LANE>_USERNAME` and `LAYERS_M4_<LANE>_PASSWORD`.
+   Remove the setup variables. Wait at least ten minutes after seeding.
+4. Run `shown-set-search.spec.js` before conversion on its own site.
+   The `bare` seeder converts only its site for
+   `bare-names-after-migration.spec.js`. The `migration` site stays
+   unconverted until `migration-fixtures.spec.js` runs. Check the plan,
+   stored surfaces, upload versions, rendered results and repeat run.
+   For another attempt use new sites. Keep failed evidence separate.

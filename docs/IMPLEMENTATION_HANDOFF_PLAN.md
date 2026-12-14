@@ -2,21 +2,26 @@
 
 ## Optional Cargo release checks
 
-**December 13 · M4 editor qualification · OPS-1/3/4, DATA-1/3, HIST-4/6, FEAT-4 and UI-3/7.**
-Local `68ed8a11` ran [all 231 Chromium cases](M4_BROWSER_QUALIFICATION.md#latest-full-run).
-**223 passed, eight skipped, zero failures or retries.** All 219 previous
-passes held. Tools and text formatting, layer types and Restore, Properties
-and Move now pass. The existing Solid Color contract is unchanged. A
-proposed change was reverted after the full browser test caught it.
-The runtime matches `0382f360` exactly. All 19,296 JavaScript tests and
-both MySQL column upgrade cases passed on the new candidate.
+**December 14 · M4 browser qualification · OPS-1/2/3/4, HIST-4/5/6/8, TYPES-2/3/4, SRCH-1/2, CARGO-1/3.**
+Local `6010d3ac` ran [all 231 Chromium cases](M4_BROWSER_QUALIFICATION.md#latest-full-run).
+**230 passed, one failed, zero skips or retries.** All 223 previous passes
+held. Adoption on slides, images and PDF page two, both Copy cases, both
+search cases, bare names and the separate public Cargo case passed.
+The runtime remains unchanged. No release promotion or tag.
 
-Start the [pre-migration adoption and history case](M4_BROWSER_QUALIFICATION.md#next-assignment),
-including the second PDF page. The two Copy cases follow. Keep Cargo
-optional and continue without waiting for an upstream response. The owner
-will contact Yaron. Existing report visibility, visual review, S7 and
-qualification of the exact public SHA still need sign-off. M4 stays open.
-No release promotion or tag.
+**M4 stays open.** The wiki-wide migration can hide previously visible
+annotations on pages outside enabled owner namespaces. The
+[synthetic SOP comparison](M4_BROWSER_QUALIFICATION.md#synthetic-sop-comparison)
+reproduced the loss with direct and templated images in an excluded
+custom namespace. An enabled comparison preserved both. Stop at the
+preview if affected pages cannot receive copies. Review the
+[proposed safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md) before
+changing the migration command. Keep the failing test.
+
+The [next assignment](M4_BROWSER_QUALIFICATION.md#next-assignment)
+preserves standalone Layers. Existing report visibility, visual review,
+S7 and hosted checks on the exact candidate remain open. The owner
+will contact Yaron separately. Keep progressing without requiring Cargo.
 
 **December 13 · Browser qualification · OPS-3/4, UI-3/7, HIST-4, DATA-1/3, TYPES-4.**
 The owner will contact Yaron. Continue standalone Layers and browser work
@@ -24,15 +29,22 @@ without waiting for a reply. Keep both existing report visibility decisions
 open for release review. No upstream post, new reporting feature or Cargo
 dependency is part of this assignment.
 
-Use six disposable sites on `localhost:8080`. Keep the migrated editor,
-pre-migration image, scoped PDF and accessibility sites separate from the
-two [history fixtures](RELEASE_CHECKS.md#history-and-recovery-fixtures). The [release checks](RELEASE_CHECKS.md#reconcile-browser-cases)
-explain how to run them together. The earlier baseline had 230 cases. Replacing
-the outdated category list raised discovery to 231. Retain earlier results
-for diagnosis only. Fresh discovery and a complete report must agree on
-every test ID before recording browser sign-off. Use the
-[fixture assignments](M4_BROWSER_QUALIFICATION.md#uncovered-fixture-work)
-for the remaining eight cases.
+Follow the [twelve-site fixture setup](RELEASE_CHECKS.md#local-browser-fixtures)
+on `localhost:8080`. Keep eleven sites Cargo-free and the optional
+integration separate. Run from fresh discovery. Preserve all 231 IDs
+and compare the original JSON with the [coverage verifier](RELEASE_CHECKS.md#reconcile-browser-cases).
+Do not promote a result with any failed assertion.
+
+**MediaWiki follow-up · OPS-2, HIST-6.** The lead owns the
+[same-second revalidation report](MEDIAWIKI_SAME_SECOND_REVALIDATION.md).
+A synthetic MediaWiki 1.45.3 site with neither Layers nor Cargo reproduced
+two anonymous stale responses per pair of same-second edits. The first
+conditional GET returned HTTP 304 and Chromium reused the earlier text.
+Unconditional reads and separate-second controls showed the new revision.
+The public duplicate search identified no exact match. Recheck the
+MediaWiki core tracker before submission. The draft has no external
+reference and awaits posting authorization. Keep the owner’s separate
+Cargo handoff with Yaron unchanged.
 
 **December 13 · M4 test checkpoint · OPS-3/4, HIST-2, TYPES-2, CARGO-4.**
 [45f3b1c3](https://github.com/slickdexic/Layers/commit/45f3b1c35f4b4d859602e120d882d19d2544ca5f)

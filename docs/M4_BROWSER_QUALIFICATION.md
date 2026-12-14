@@ -1,18 +1,129 @@
 # M4 browser qualification
 
-**December 13, 2026 · OPS-1/3/4, UI-3/7, DATA-1/3, HIST-1/2/3/4/6/7/8, TYPES-4, FEAT-4/9.**
+**December 14, 2026 · OPS-1/2/3/4, DATA-1, HIST-4/5/6/8, TYPES-2/3/4, SRCH-1/2 and CARGO-1/3.**
 Use the local synthetic fixtures in [Release checks](RELEASE_CHECKS.md#local-browser-fixtures).
-Do not point a missing setup at the shared wiki. Never use production.
+Never point missing configuration at the shared wiki or production.
 
 ## Latest full run
+
+Local `6010d3ac8bf574273f94d31bfa5bac929e58c815` executed every case
+from fresh discovery. **230 passed, one failed, zero skipped, retried or
+flaky.** All 223 previous passes held. All 231 case IDs and 42 test files
+matched. The [eight previously skipped cases](#eight-previously-skipped-cases)
+now have direct evidence. The complete run used one Chromium worker
+and took 21 minutes 20 seconds. Playwright and the release coverage verifier
+returned nonzero. The migration failure blocks browser sign-off.
+
+**HIST-8 · Migration acceptance is open.** The command lists
+`namespace-not-enabled` when an excluded page cannot receive a copy.
+Scoped migration still showed the image annotation. Completing the
+wiki changed how bare names resolve everywhere. The unchanged Project
+and Template pages then had no page-owned copy to display. Their
+revision IDs did not reveal the loss. The ordinary page using the same
+template received a copy and still showed the annotation.
+
+In the controlled run, the layer canvas on each affected page contained
+551 dark text pixels before completion. Afterwards the canvas and
+`layer_anatomy` were both absent. Only 0.64% of the whole thumbnail changed.
+The original 10% image tolerance alone would have passed. The test
+checks the actual layer data and visible text as well. The separate
+spaced slide name was invalid before conversion. It produced a creation
+control after conversion. That is a transition for an invalid input. No saved slide existed for that name.
+
+**Upgrade guidance.** Stop at preview when an excluded page displays a
+shared annotation. Confirm whether each affected namespace can own
+layer sets. Include custom namespaces such as `CC:`. Check templates
+both on their own pages and on the ordinary pages that use them.
+Do not change the default namespaces or switch an active installation
+to work around the failure. See the [proposed safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md).
+
+### Next assignment
+
+1. **HIST-8, OPS-1.** Review the [namespace safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md).
+   Keep the current failure until the owner approves the change. Preserve
+   both excluded-page controls. The passing explicit configuration is a
+   diagnostic. Record the original settings before any test.
+2. **After approval**, begin with dry-run and commit tests proving a
+   blocked migration leaves every revision, upload and the global flag
+   unchanged. Check affected, unaffected and newly affected pages.
+   Verify a resumed migration and the completed conversion on a fresh
+   fixture with the intended scope. Check the standalone template and
+   the consuming article separately. Preserve the scoped command paths.
+3. **OPS-3/4.** Rebuild all disposable fixtures and run the complete
+   suite from discovery. Require zero failed, skipped, retried or flaky
+   attempts. Preserve this failed report unchanged. Recheck the actual
+   labels and both PDF members. Attach the owner review captures.
+4. Keep existing report visibility, visual and S7 decisions and
+   exact-commit hosted qualification open. Continue the independent
+   work while the owner handles the Cargo maintainer conversation.
+
+### Synthetic SOP comparison
+
+A separate Cargo-free fixture on `6010d3ac` used custom namespaces
+`CC:` (3000, excluded) and `CCEnabled:` (3002, enabled). Each had one
+direct image, the same step template and a plain image. The template
+call was `{{StepFrame|StepImage=Training.png|layerset=001}}`. There was
+no Page Forms submission or Cargo lookup in this comparison.
+
+| Owner scope | Direct image | Template image | Plain control |
+| --- | --- | --- | --- |
+| Excluded | Revision 4 remained, label disappeared | Revision 5 remained, label disappeared | Revision 6 stayed plain |
+| Enabled | 7 → 11, label retained | 8 → 12, label retained | Revision 9 stayed plain |
+
+Before conversion the four annotated views showed the same instruction.
+The preview identified both excluded pages. After conversion the enabled
+pages retained the exact layer, name, page identity and wikitext. For
+the enabled pages the viewer replaced the original image element with
+a bound canvas. The first diagnostic expected the image element to stay
+present. The resumed inspection checked the visible canvas and its exact
+binding against the original evidence. All six results repeated without
+another revision. See `tmp/m4-browser/cc-6010/cc-complete.json` and
+the before and after captures. This proves the risk under the stated
+configuration. It does not identify any production namespace settings.
+
+A second positive control enabled Main, Project, File and Template on
+a separate installation before conversion. The Project page, template
+and transcluding article retained their own bindings, original layer
+data and wikitext. Repeating the migration added no revision. See
+`tmp/m4-browser/mig7410/scope-positive/capture.json`.
+
+### Independent checks on the candidate
+
+All twelve sites ran MediaWiki 1.45.3. Eleven were Cargo-free.
+All 1,965 runtime files on every site matched the candidate.
+The private branch changed browser checks and fixtures only.
+The JavaScript suite passed 19,296 tests in 339 suites. All 22 release
+controls and 13 benchmark controls passed. The package contained
+3,013 files and 234 ResourceLoader references and still identifies
+as 1.8.3. The separate Cargo-free MySQL 8.4.6 run passed all seven
+schema tests and 25 assertions, including both column-type upgrades.
+
+Independent API queries verified the complete revision chains and
+both original slots on 27 history owners and two unchanged witnesses.
+The joint adoption case recorded 83 → 128 → 129 → 130 → 131 → 132 → 133 → 134 → 135 → 136 → 137. Its second owner recorded
+85 → 127 → 138. Both Copy destinations returned to baseline. Their
+sources and witness kept their original IDs. The search term cleared,
+the Cargo tables emptied and the report owners returned to their
+original slots. The scoped PDF source and destination were restored
+and the concurrent edit survived. The test installations were removed
+after verification. The root wiki's identity and extension list matched.
+
+See `tmp/m4-browser/adopt-full/` in the local qualification checkout.
+Open `review.html` for the screenshots and histories. See
+`browser-ledger.md` for the inventory, `editor/release/independent.json`
+and `editor/release/copy-search-cargo.json` for independent readback,
+and `editor/release/results.json` for the unfiltered attempt.
+The report's SHA-256 is
+`e739b54356b6523a28c3e4d52d2add6081e4790ff0f3c2791528944f5cc8c7e5`.
+
+## Previous full run on `68ed8a11`
 
 On December 13 local `68ed8a11076fb88642da319a6e2f7a3b5d36800d`
 matched all 231 Chromium case IDs in 42 files from the previous run.
 **223 passed, eight skipped, no failures, retries or flaky cases.**
 All 219 previous passes held. The four new passes were the three editor
 journeys and Move. The unfiltered run used one worker and took 17 minutes 44 seconds.
-Playwright exited 0. The coverage verifier exited 1 because the
-[eight remaining cases](#uncovered-fixture-work) still lack a pass.
+Playwright exited 0. The coverage verifier exited 1 because eight cases still lacked a pass.
 
 All six synthetic sites on localhost:8080 ran MediaWiki 1.45.3 without
 Cargo. Their 1,965 runtime files matched the candidate. Independent reads
@@ -30,30 +141,6 @@ Open `review.html` for the screenshots and revision histories. See
 for the readback and `editor/release/results.json` for the complete report.
 The report's SHA-256 is
 `3f18781c61fa8e2c0dbee5388bf5eb057c22797a4ffd6e5921e1af5cd677e1a5`.
-
-### Next assignment
-
-**HIST-4/6/8, DATA-1, TYPES-2/4 and OPS-3/4.** Start with the combined
-pre-migration adoption and history case, then the two Copy cases. See
-[all eight remaining cases](#uncovered-fixture-work).
-
-1. Extend the shared fixture in the [history guide](RELEASE_CHECKS.md#history-and-recovery-fixtures).
-   Reserve distinct adoption, second-owner and untouched witness pages.
-   Seed a synthetic slide, PNG and a PDF with at least two verified pages.
-   Require the PDF phase to execute. The current conditional can bypass it.
-2. Check every page ID, upload and quiet period before writing. Keep
-   slide, image and PDF adoption confirmations tied to the exact owner
-   revision, original embed bytes, byte offset and selected layer set.
-   Open saved edits through the overlay. Check the page-two canvas size,
-   pinned file and page number as well as the visible pixels.
-3. Verify the second owner at each step. If the test edits that page,
-   record each acknowledged revision separately. Restore the original
-   content only against a verified child. Remove only shared sets created
-   by this run. Recheck both slots and the untouched witness independently.
-4. Preserve the direct compatibility route as its own check. An article
-   link cannot be inferred from it. For Copy, start with the actual picker
-   and verify its preview. Do not add back a retired link to satisfy a test.
-   Repeat the full suite with new receipts before advancing the count.
 
 ## Editor and Move qualification
 
@@ -368,28 +455,49 @@ both slots at 68 and 69 to the original revisions 3 and 5, and the witness
 remained at 7. Local screenshots are in `tmp/m4-browser/review.html`
 under the unserved qualification checkout.
 
-## Uncovered fixture work
+## Eight previously skipped cases
 
-Eight cases in eight files still need passing evidence. Run the next case
-on a new disposable pre-migration fixture. Use each exact filename below.
+One worker, no retries. The following results refer to the same complete
+run. Run the [fixture setup](RELEASE_CHECKS.md#local-browser-fixtures)
+before repeating them. Case IDs and titles remain stable across the two
+inventories, even where a historical title uses retired terminology.
 
-| Order | File | Required evidence |
+| File | Result | What the checks establish |
 | --- | --- | --- |
-| 1 | `page-owned-journey-acceptance.spec.js` | Adopt a slide, image and PDF page two. Require the PDF phase. Compare the old and current pixels, revision tags, pinned rendition and independent owner. |
-| 2 | `page-owned-copy.spec.js` | Use a dedicated source and destination. Check the retained copy confirmation route, exact preview revision, accessible Cancel without a write, copy summary and independent destination edit. |
-| 3 | `page-owned-copy-from-list.spec.js` | Seed the named source and file. Check the current editor picker, filtering, no matches, keyboard focus, confirmation, name collisions and unchanged source. |
-| 4 | `page-owned-search-pdf-gallery.spec.js` | Supply the multipage PDF and two images. Verify native search by page, the selected set on each gallery card and the plain controls. |
-| 5 | `shown-set-search.spec.js` | On a separate pre-migration site, verify indexing of text displayed on the page, updates after a shared edit and removal after deletion. |
-| 6 | `migration-fixtures.spec.js` | Start with all three uploads and both shared slides. Match maintenance and web wiki ID, settings, script path, database and upload directory before committing the disposable migration. Verify every conversion and an idempotent repeat. |
-| 7 | `bare-names-after-migration.spec.js` | Start after migration. Verify slide and file creation via eligible overlays, bare names, history and search. |
-| 8 | `page-owned-cargo.spec.js` | On a separate stock Cargo fixture, compare both shipped row modes, exact values and revisions after each Save. Keep all other sites Cargo-free. |
+| `page-owned-journey-acceptance.spec.js` | Pass | The same owner adopted a slide, image and PDF page two using the direct confirmation route. Each overlay opened the exact saved surface. A one-pixel edit showed different edges at the two revisions. Both revisions were tagged. The second page retained its shared versions. |
+| `page-owned-copy.spec.js` | Pass | The direct compatibility URL showed the pinned source. Cancel wrote nothing. The copied slide and later edit belonged to the destination. |
+| `page-owned-copy-from-list.spec.js` | Pass | The picker, keyboard, filtering, empty result, duplicate naming and stale confirmation refusal worked. Both sources and the control page were unchanged. |
+| `page-owned-search-pdf-gallery.spec.js` | Pass | Native search found the owner, the PDF used page two and two gallery images retained their selections without Cargo. The test waits for actual search results without waiting for unrelated jobs. |
+| `shown-set-search.spec.js` | Pass | Before migration the search index followed the displayed shared text through edits and deletion. |
+| `bare-names-after-migration.spec.js` | Pass | After migration the overlays, Save, history and search used page-owned sets. |
+| `page-owned-cargo.spec.js` | Pass | With stock Cargo 3.8.5 and its own SQLite file, both public row modes followed editing, hiding a layer, Restore, isolation and removal. This does not cover archived uploads or restricted owners. |
+| `migration-fixtures.spec.js` | Fail | The preview matched the corrected expectations and reruns were idempotent. Two excluded pages lost visible text after completion. The template consumer and both members of the PDF set were correct. |
 
-Discovery order differs from fixture order. Supply independent sites for
-incompatible migration states or use separate complete reports and the
-[coverage verifier](RELEASE_CHECKS.md#reconcile-browser-cases).
-Do not point the original root-only migration command at a shared site.
-Keep local receipts private. No production testing or maintainer reply
-is required for the browser work.
+### Earlier attempts and boundaries
+
+- **Adoption.** Uppercase file selectors were refused on the first two
+  fixtures. `DirectEmbeddingSelection` deliberately rejects these ambiguous
+  legacy selectors. The passing case uses lowercase names. The form was
+  opened directly. No article adoption link was reinstated or claimed.
+  The PDF has a landscape first page and portrait second page. A missing
+  PDF or skipped page-two phase now fails the test.
+- **Copy.** An immediate same-second article edit could redisplay the prior
+  revision. The scripted embed edit waits for the next MediaWiki timestamp
+  second, then checks the displayed revision. This isolates the Copy
+  assertions. A separate [stock MediaWiki reproduction](MEDIAWIKI_SAME_SECOND_REVALIDATION.md)
+  confirmed the stale response for anonymous Chromium without Layers or
+  Cargo. The HTTP issue remains open. Keep the separate rapid-edit evidence.
+- **Cargo.** Shared-file SQLite stalled during stock table creation.
+  Keep the successful separate-file fixture distinct from that failure.
+  The report test reads six surface fields and eight per-layer fields.
+  It does not certify grouped cache freshness or visibility changes.
+- **Migration.** Pages 1 and 3 belong to one PDF layer set named `notes`.
+  Each keeps its page-specific data. Names are scoped to the file or
+  slide, so an existing slide called `anatomy` does not rename a copy on a
+  different image. The earlier test expected separate PDF names and owner
+  IDs in migrated wikitext. Preserving valid existing bare names is required.
+  The conversion verifies thirteen repeat commands, including a whole-wiki
+  repeat, with no extra saved revisions.
 
 ### Routes to check before enabling a case
 

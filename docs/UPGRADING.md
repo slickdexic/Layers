@@ -195,6 +195,28 @@ legacy revisions, unsafe source syntax, disabled namespaces and occupied titles.
 Preserve the old state for review; do not discard fields or rename sets to force
 the migration through.
 
+**Check pages outside enabled owner namespaces before committing.**
+A page marked `namespace-not-enabled` can keep its original revision
+and still lose visible annotations when the full migration changes how
+the wiki interprets bare names. Record each affected title and its current
+display. Check custom namespaces, templates viewed directly and pages
+that use those templates. The transcluding page can succeed while the
+template's own display changes. Inspect the actual text or shapes even
+when the thumbnail looks almost identical.
+
+In the synthetic rehearsal the default scope skipped Project and
+Template. Enabling the four affected owner namespaces on a separate
+fixture (Main, Project, File and Template) preserved all three displays
+and a repeat added no revisions. This records one tested configuration.
+Choose namespaces according to the individual wiki's ownership policy.
+
+Stop before the full commit if any affected page needs a copy it cannot
+receive. Review the owner namespaces with the site administrator. Rehearse
+the intended configuration on the isolated test wiki, rerun the preview,
+then verify every affected page and its history after rehearsal. Avoid
+blanket namespace changes. If the switch has already happened, preserve
+the backup and evidence and rehearse recovery before further changes.
+
 Use `--file=<filename>` without `File:`, `--page=<wiki-page-title>` or
 `--slide=<slide-name>` for a bounded inspection. Scoped runs do not record global
 completion. Apply the reviewed full plan with:
