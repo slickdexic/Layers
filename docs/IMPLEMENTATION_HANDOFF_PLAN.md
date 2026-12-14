@@ -2,24 +2,23 @@
 
 ## Optional Cargo release checks
 
-**December 14 · PDF markers and migration · TYPES-2/4, FEAT-4, HIST-4/8, DATA-1, OPS-1/3/4.**
-Local `7defa8ee` restores [Auto-number across PDF pages](PDF_MARKER_NUMBERING.md).
-On a synthetic v1.83 checkout with the seven runtime changes, new and
-existing page-owned sets counted 1 through 7 across page turns, Save
-and reopen. The [legacy loading issue](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md)
-is separate and awaits behavior review. No production changes.
+**December 14 · M4 browser qualification passed locally · OPS-3/4, TYPES-2, FEAT-4, HIST-4/8, DATA-1.**
+The combined v2 runtime at `35b0b1d2` passed [all 231 browser cases](M4_BROWSER_QUALIFICATION.md#latest-full-run)
+in one Chromium run. Zero skips, failures, retries or flaky results.
+The 230 prior passes held and the namespace migration case now passes.
+Independent readback verified 27 history owners and eight additional
+Copy, native search and optional Cargo chains.
 
-Local `26c5b2f1` implements the [approved migration safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md).
-The previously failing case passed in isolation, including 17 embed
-comparisons. A separate late edit stopped completion. Scoped Undo and
-retry passed. The full JavaScript suite passed 19,300 tests in 339 suites.
+Both approved [PDF page-turn repairs](M4_BROWSER_QUALIFICATION.md#pdf-and-marker-checks)
+passed 23 additional browser checks. The saved editor clears selection
+only on success. The legacy editor ignores marker clicks until the page
+data and decoded image are ready. All 19,311 JavaScript tests passed at
+`b633233d` after a test-only update. The published v1.84 tag is unchanged.
 
-**M4 stays open.** The [last full run](M4_BROWSER_QUALIFICATION.md#latest-full-run)
-on `6010d3ac` remains 230 of 231. Follow the
-[next assignment](M4_BROWSER_QUALIFICATION.md#next-assignment) on a
-fresh combined candidate. Preserve standalone operation. Keep report
-visibility, owner review, S7 and exact-commit hosted checks open.
-The owner handles the Cargo maintainer conversation.
+**M4 remains open.** Follow the [next assignment](M4_BROWSER_QUALIFICATION.md#next-assignment).
+Review existing report visibility, owner journeys and hosted CI on the
+exact checkpoint. Track S7 separately. Keep Cargo optional. The owner
+handles contact with Yaron. Use synthetic localhost:8080 fixtures only.
 
 **December 13 · Browser qualification · OPS-3/4, UI-3/7, HIST-4, DATA-1/3, TYPES-4.**
 The owner will contact Yaron. Continue standalone Layers and browser work

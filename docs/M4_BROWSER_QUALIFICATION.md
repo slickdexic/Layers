@@ -6,26 +6,148 @@ Never point missing configuration at the shared wiki or production.
 
 ## Targeted follow-up
 
-**December 14 · PDF markers and migration · TYPES-2/4, FEAT-4, HIST-4/8, DATA-1, OPS-1/3/4.**
-Local `7defa8ee` restores [Auto-number across PDF pages](PDF_MARKER_NUMBERING.md).
-On a synthetic v1.83 checkout with the seven runtime changes, new and
-existing page-owned sets counted 1 through 7 across page turns, Save
-and reopen. The [legacy loading issue](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md)
-is separate and awaits behavior review. No production changes.
+**December 14 · M4 browser qualification passed locally · OPS-3/4, TYPES-2, FEAT-4, HIST-4/8, DATA-1.**
+The combined v2 runtime at `35b0b1d2` passed [all 231 browser cases](#latest-full-run)
+in one Chromium run. Zero skips, failures, retries or flaky results.
+The 230 prior passes held and the namespace migration case now passes.
+Independent readback verified 27 history owners and eight additional
+Copy, native search and optional Cargo chains.
 
-Local `26c5b2f1` implements the [approved migration safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md).
-The previously failing case passed in isolation, including 17 embed
-comparisons. A separate late edit stopped completion. Scoped Undo and
-retry passed. The full JavaScript suite passed 19,300 tests in 339 suites.
+Both approved [PDF page-turn repairs](#pdf-and-marker-checks)
+passed 23 additional browser checks. The saved editor clears selection
+only on success. The legacy editor ignores marker clicks until the page
+data and decoded image are ready. All 19,311 JavaScript tests passed at
+`b633233d` after a test-only update. The published v1.84 tag is unchanged.
 
-**M4 stays open.** The [last full run](#latest-full-run)
-on `6010d3ac` remains 230 of 231. Follow the
-[next assignment](#next-assignment) on a
-fresh combined candidate. Preserve standalone operation. Keep report
-visibility, owner review, S7 and exact-commit hosted checks open.
-The owner handles the Cargo maintainer conversation.
+**M4 remains open.** Follow the [next assignment](#next-assignment).
+Review existing report visibility, owner journeys and hosted CI on the
+exact checkpoint. Track S7 separately. Keep Cargo optional. The owner
+handles contact with Yaron. Use synthetic localhost:8080 fixtures only.
 
 ## Latest full run
+
+**December 14 · Local browser gate passed.** Chromium ran the exact
+`35b0b1d23ff636ef3699290c81a44b8e7ebc5060` runtime on MediaWiki 1.45.3.
+All 231 discovered IDs across 42 files ran once in 21 minutes 13 seconds
+with one worker. No skips, failures, retries or flaky results. The
+coverage verifier accepted this single report. The 230 passes from
+`6010d3ac` held and the namespace migration case passed. The original
+failed reports remain separate.
+
+| What was checked | Result |
+| --- | --- |
+| Installation | All 1,965 runtime files matched on each of twelve synthetic sites, eleven without Cargo and one with stock Cargo 3.8.5. The thirteenth site repeated the migrated accessibility control. |
+| History and recovery | Anonymous reads verified the revision chains, both restored slots and unchanged witnesses on 27 owners. Eight further Copy, search and Cargo chains matched. The report fixtures ended empty. |
+| Migration | Compared 17 embeds, including both PDF members. The largest valid visual difference was 2.19%. An invalid spaced slide name had no saved slide. Its transition to a creation control remains separate. |
+| Namespace safeguard | The Project page, Template page, ordinary consumer, CC:Direct and CC:Steps each received a copy. Both plain controls retained their exact revisions. Every tracked article kept its page ID. |
+| Wikitext | The first independent comparison expected identical main slots everywhere. Direct revision 8 → 21 changed only `layerset=on` to `layerset=labels`, as required by the fixture. Exact comparison with that single expected rewrite passed. The other eleven article texts matched byte for byte. |
+| Accessibility | The pre-migration check and separate migrated replay each reported zero axe violations in their tested light and dark states. The migrated replay restored both original slots at revision 7. Manual review remains separate. |
+
+The evidence is local under `tmp/m4-browser/ready-full/`. Open
+`review.html` for 27 screenshots and 35 revision summaries, or
+`pdf-upgrade-review.html` for 14 focused captures. The ledger, original
+`editor/release/results.json`, identity manifests, independent readbacks
+and slot digests are adjacent. The report SHA-256 is
+`d8d70a161a1e11f06d3e32a285b39ea5a56a2f5963ad362fa22e87e92c06f141`.
+Review locally. Keep raw evidence out of published packages.
+All 13 installations still matched the runtime before removal.
+The cleanup record confirms that every disposable root was removed
+and the shared wiki metadata matched the preflight.
+
+### PDF and marker checks
+
+**TYPES-2, FEAT-4, DATA-1.** The owner approved the [selection change](PDF_PAGE_SELECTION_BEHAVIOUR_BRIEF.md)
+and [loading change](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md) on December 14.
+The v1.84 numbering change is already present. These two additional
+repairs are local to the v2 branch.
+
+| Check | Expected and observed on the combined runtime |
+| --- | --- |
+| Saved PDF selection · `f78b0570` | Success clears canvas, list and Properties. Failure preserves the selected rectangle and unsaved X = 73. Retry and return preserve the edit. Undo restores X = 20. |
+| First Save, saved and sparse sets | Markers 1 through 7 survive turns and Save/reopen. Setting 20 yields 21. Reused IDs and blank destinations are covered separately in Jest. |
+| Slow legacy turn · `35b0b1d2` | 21 early presses across 13 checks placed nothing and added no Undo entry. Delay the data, then the image, then a buffered image. A failed request or decode keeps the old page. A late reply cannot replace a newer turn. |
+| Legacy Save and reopen | Auto-number produced 1 and 3 on page 1, 2 on page 2, then offered 4. Manual mode preserved 1 and 2 on page 1 and 1 on page 2. Only pages visited in the current legacy session contribute to numbering. |
+
+Both disposable editors matched all 2,087 archived files outside docs
+and tests. The 10 page-owned and 13 legacy checks are additional to the
+full run. Both sites were removed. See the offline captures in
+`tmp/m4-browser/ready-full/pdf-upgrade-review.html` and the detailed record
+in `tmp/m4-browser/marker-v2loading-60d3/README.md`.
+
+**OPS-3/4.** Six initial Jest failures on `35b0b1d2` came from an incomplete
+test editor. The fixture now binds the real navigation method and checks
+successful turns before and after first Save. Only that test changed at
+`b633233d`. Both full reruns passed 19,311 tests in 339 suites. Coverage
+was 95.31% of lines and 87.42% of branches. Grunt and the remaining
+offline JavaScript consistency checks passed. Handwritten JavaScript uses
+116,480 of 116,500 lines. Consolidate existing code before expanding it.
+The local package check verified 3,018 files on `35b0b1d2`, 234
+ResourceLoader references, 22 release tests and 15 benchmark and growth
+controls. Keep hosted CI and final package identity separate.
+
+### Next assignment
+
+1. **HIST-4/8, TYPES-2/4, UI-3.** Review S1 and S3 with the owner using
+   the two local review pages and the [optional integration checklist](OPTIONAL_CARGO_ACCEPTANCE.md).
+   Include CC template output, plain media, both PDF members, historical
+   labels and the new page-turn states. Record acceptance or a specific
+   difference with the case ID and screenshot. Preserve existing controls.
+2. **CARGO-1/3/4, SEC-2.** Keep existing report owner access and archived
+   source visibility as two independent release decisions. Maintain the
+   private records and the standalone and Cargo-free checks. A passing
+   synthetic report lifecycle alone does not close either decision.
+   Continue without waiting for upstream replies. Leave expanded reporting
+   and automatic synchronization deferred.
+3. **OPS-3/4.** Review the candidate diff and confirm only tests and
+   documentation changed after the recorded browser runtime. Build the
+   exact checkpoint, run both hosted workflows on that SHA and record
+   the links and counts. If runtime changes, rerun the affected controls
+   and full browser qualification from fresh discovery. Follow the
+   [migration author checks](RELEASE_CHECKS.md#three-migration-fixtures).
+4. **OPS-1, HIST-8.** Keep [S7](UPGRADE_PATH_ACCEPTANCE.md) separate.
+   Schedule the local owner rehearsal on the reviewed candidate. Check
+   historical labels, the pinned upload, individual PDF pages and untouched
+   siblings. Record the decision before final release.
+
+### Earlier combined run and migration replay
+
+The full Chromium run at `60d3dd3b` recorded 228 passes, three failures
+and zero skips or retries. All 231 case IDs matched fresh discovery.
+The launcher created a second test author after seeding. The bare-name,
+shown-set and migration cases stopped on their author check. New sites
+using each original seed author passed those three exact case IDs in
+two targeted runs. The original full report remains failed. The separate
+post-migration accessibility run found zero axe violations in either theme.
+An early attempt stopped inside the ten-minute quiet interval.
+
+Anonymous readback matched all 27 history owners and eight Copy, native
+search and optional Cargo chains. All 16 disposable sites were removed
+after checking their configuration and paths. The shared site metadata
+matched before and after. See `tmp/m4-browser/join-full/` and
+`tmp/m4-browser/mig60d3/{pair,single}.json`.
+
+**Already switched sites · HIST-8, DATA-1.** A separate rehearsal used
+`6010d3ac` for the original conversion. Loading `60d3dd3b` left the
+four missing displays unchanged. After enabling the intended CC namespace,
+three scoped migrations recovered Direct, Untouched and Mixed. An intervening
+edit left the Steps template call in wikitext but removed its indexed
+reference. A verified source at revision 12 and the existing Copy confirmation
+recovered Steps as revision 22 on parent 16. Two fresh comparisons matched
+all six displays and both plain controls. Search matched after reindexing.
+The original request interruption and canvas timeout are recorded in
+`tmp/m4-browser/recovery-60d3/README.md`. Follow the [scoped procedure](UPGRADING.md#recovery-after-an-earlier-switch).
+This did not test route discovery or repair historical rendering.
+
+**Native compatibility · OPS-1/3, CARGO-4.** On `60d3dd3b`, MediaWiki
+1.45.3 and 1.44.6 each discovered 1,991 cases. Both passed 1,973 without
+Cargo, with 27,290 and 27,214 assertions respectively. Each skipped 16
+Cargo-only and two MySQL-only cases. On each version the full seven-test
+column-type class passed under both MySQL 8.4.6 defaults (utf8mb4 and
+binary), 25 assertions per run. See `tmp/native-60d3/README.md`.
+PHP, SQL, the manifest and native tests matched the combined PDF runtime.
+These are local checks. Hosted CI must run on the exact reviewed commit.
+
+## Previous full run on `6010d3ac`
 
 Local `6010d3ac8bf574273f94d31bfa5bac929e58c815` executed every case
 from fresh discovery. **230 passed, one failed, zero skipped, retried or
@@ -35,7 +157,7 @@ now have direct evidence. The complete run used one Chromium worker
 and took 21 minutes 20 seconds. Playwright and the release coverage verifier
 returned nonzero. This run did not qualify the release. See the [targeted follow-up](#targeted-follow-up).
 
-**HIST-8 · Migration acceptance is open.** The command lists
+**HIST-8 · Failure at this earlier checkpoint.** The command lists
 `namespace-not-enabled` when an excluded page cannot receive a copy.
 Scoped migration still showed the image annotation. Completing the
 wiki changed how bare names resolve everywhere. The unchanged Project
@@ -57,25 +179,6 @@ layer sets. Include custom namespaces such as `CC:`. Check templates
 both on their own pages and on the ordinary pages that use them.
 Do not change the default namespaces or switch an active installation
 to work around the failure. See the [approved safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md).
-
-### Next assignment
-
-1. **OPS-3/4.** Rebuild all twelve disposable sites with both fixes
-   present. Run the complete suite from discovery. Keep the previous
-   failed report intact. Require zero failures, skips, retries or flaky
-   cases. Confirm the migration comparisons include Project, Template,
-   both CC displays and the consumer. Check both PDF members.
-2. **TYPES-2, FEAT-4.** Repeat the [marker sequence](PDF_MARKER_NUMBERING.md)
-   on the combined candidate. Check both first Save and an existing set.
-   On the legacy site wait for the matching page image and data. Keep
-   the [early-click case](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md) separate.
-   Do not change click handling without owner approval.
-3. **HIST-8, OPS-1.** Review the blocked command output and the reader
-   screenshots. Rehearse recovery separately for an already switched site.
-   Do not treat success on a fresh installation as a recovery procedure.
-4. Keep existing report visibility, visual and S7 decisions and
-   exact-commit hosted qualification open. Continue the independent
-   work while the owner handles the Cargo maintainer conversation.
 
 ### Synthetic SOP comparison
 

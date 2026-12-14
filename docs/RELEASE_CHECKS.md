@@ -294,9 +294,15 @@ The extension itself has no container dependency.
    and `LAYERS_SEED_PASSWORD` and a new private receipt path in
    `LAYERS_M4_<LANE>_SEED` with the lane in uppercase. For each site run
    `node tests/e2e/fixtures/seed-migration-sites.js <lane> http://localhost:8080/<wikiid>`.
-   Keep the three receipt paths. Put the corresponding accounts in
-   `LAYERS_M4_<LANE>_USERNAME` and `LAYERS_M4_<LANE>_PASSWORD`.
-   Remove the setup variables. Wait at least ten minutes after seeding.
+   Keep the three receipts. For each site, pass the **same editor that
+   wrote its seed revisions** through `LAYERS_M4_<LANE>_USERNAME` and
+   `LAYERS_M4_<LANE>_PASSWORD`. Keep these values in the local process
+   and clear the setup variables. Never include them in a receipt or log.
+   Allow ten minutes after the last seed edit on any site. Before launch,
+   check the authenticated username against the owner revision on `bare`
+   and `shown` and the file revisions on `migration`. A second editor
+   with identical rights still fails the author check. Preserve the
+   report and use new sites if an author differs.
 4. Run `shown-set-search.spec.js` before conversion on its own site.
    The `bare` seeder converts only its site for
    `bare-names-after-migration.spec.js`. The `migration` site stays

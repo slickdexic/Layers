@@ -369,6 +369,40 @@ New search features, Cargo and layer-object links remain later milestones.
 Cleanup of the existing search index is a required part of this ownership
 upgrade under the approved November 7 release boundary.
 
+### Recovery after an earlier switch
+
+**HIST-8, DATA-1, SRCH-1.** Work from an isolated restore. Keep the
+pre-switch backup and a snapshot of the current wiki including its newer
+edits and uploads. A second global run cannot establish what disappeared.
+
+1. Inventory affected owners using the earlier render and the current
+   wikitext. Include pages displaying a template, the template itself,
+   direct embeds and plain controls. Record page and revision IDs, both
+   slots, the original file revision and upload identity, the layer set
+   and any later changes.
+2. Confirm the affected namespace is intended to own layer sets. Enable
+   only approved namespaces in the rehearsal. Capture the preview with
+   `php extensions/Layers/maintenance/migrateLayersToPageHistory.php --page=CC:Direct`
+   for each owner, substituting its exact title. Check the proposed source,
+   destination and current parent against the inventory.
+3. If they match, repeat that scoped command with `--commit`. Check the
+   new revision and both slots before proceeding to the next owner.
+   A later edit can remove the indexed reference even when the same
+   template call remains on the page. **An empty preview is inconclusive.**
+4. For a missing reference, verify the original shared source and exact
+   revision independently. In the rehearsal, use the existing Copy
+   confirmation only when it identifies the intended layer set and owner.
+   Confirm **Copy to this page** and recheck the new parent. Stop if the
+   source, destination, or route is ambiguous. Preserve the evidence for
+   review. The rehearsal used a known Copy destination. It did not test
+   discovering the route on an article without an editor entry point.
+5. Compare the current visible annotations, file pin and both slots against
+   the inventory. Verify unrelated owners, later edits and plain controls.
+   Check for duplicate proposals before repeating any action. After search
+   reindexing verify full-text results and open the matched owners.
+   Recovery adds current revisions. Earlier revisions stay intact and
+   their past display may still differ.
+
 ## Current-candidate migration check — October 25, 2026
 
 This advances Milestone 1 / HIST-8 / HIST-9 / DATA-1 / OPS-1. The maintained
