@@ -6,6 +6,21 @@ handlers. They are separate from the extension's standalone PHPUnit suite.
 The [release acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) remains authoritative;
 passing this suite does not qualify HTTP, browser or owner acceptance.
 
+## December 14 · Local report candidate
+
+**CARGO-1/3/4, SEC-2, OPS-3.** Local PHP changes after `06f3ed80`.
+The two isolated SQLite installations on localhost:8080 ran the native
+CI selection with Cargo absent. Both ran 585 cases with 568 passes and
+17 Cargo-only skips. MediaWiki 1.44.6 reported 9,119 assertions and 1.45.3
+reported 9,163. The case lists and skips matched. Both passed all 22
+mandatory checks. Marking each new required case skipped in a copy of
+the results caused six separate rejections.
+
+The [stock Cargo write checks](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--report-writes)
+used MediaWiki 1.45.3 with Cargo 3.8.5. All 17 skips had passing results
+in the installed runs. The native CI selection is a subset of the full
+suite. Repeat full discovery and hosted workflows on the release SHA.
+
 ## Required Cargo-free run
 
 CARGO-4 applies to every candidate. From the MediaWiki root with Layers and
@@ -132,7 +147,9 @@ The runner discovers the tests once with `--list-tests`, keeps each class
 together and starts a fresh PHP process per group of about 400 cases.
 It retains the inventory, logs and JUnit files. A missing, extra or duplicate
 case, PHPUnit failure or nonzero exit fails the run. A successful Cargo-free
-run also checks the 16 required cases against the combined `full.xml`.
+run also checks the 22 required cases against the combined `full.xml`.
+These include owner, pinned image and PDF report checks that run without
+Cargo. Verify the separate saved-row and rebuild case with Cargo enabled.
 Require a zero exit **and** account for every skip. A skipped test needs
 a separate result from a suitable environment. Keep failures for diagnosis.
 If one batch changes, report any combined evidence as such. Never represent

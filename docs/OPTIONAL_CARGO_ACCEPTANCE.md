@@ -67,6 +67,105 @@ account role, revisions, browser, results, skips and cleanup for each run.
    shipped path before sign-off. Do not deploy a prototype or mark a failure
    passed because the feature is optional.
 
+## December 14 · Report writes
+
+**Local candidate based on `06f3ed80` · CARGO-1/3/4, SEC-2, OPS-3.**
+This is the write-side part of step 5. The [read contract](CARGO_READ_CONTRACT.md#authorized-consumption)
+describes its limits. The extension manifest, services, schemas, template
+syntax, gallery selection and field inputs are unchanged. Cargo remains optional.
+
+Use [PageOwnedCargoStoreTest](../tests/phpunit/core/PageOwnedCargoStoreTest.php)
+on disposable localhost:8080 fixtures. Run the complete class once without
+Cargo and once with stock Cargo. Use a normal editor for publication and
+keep the two existing table layouts. Compare the full six and eight declared
+fields and Cargo owner ID, including duplicates, after each operation.
+
+| Stage | Surface / layer rows | Acceptance |
+| --- | --- | --- |
+| Baseline | 4 / 5 | Two pinned PDF pages, a sibling slide and a second owner's control slide. One layer points only to the source. |
+| Make the archived pin unavailable, Save, then populate twice | 4 / 4 | Keep both notes and the independent link. Omit the source-only layer. Check actual SQL nulls even with distinct template fallback values. |
+| Restore the pin and repopulate | 4 / 5 | Original identifiers and link-only row return once. |
+| Revoke public owner access and repopulate | 1 / 1 | Only the second owner remains. |
+| Restore owner access and repopulate | 4 / 5 | Both modes match their eligible rows exactly. |
+
+The native fixture changes visibility flags and uses a temporary read rule.
+It measures what Layers supplies during subsequent writes. Separate checks
+cover an older parser record, a denied file title, a hidden image, an
+independent link with a similar filename, and ordinary members-only storage.
+All six checks are required by the Cargo-free test verifier.
+
+**Evidence.** On MediaWiki 1.45.3 with Cargo 3.8.5 and separate SQLite
+storage the focused suite passed 153 tests and 2,438 assertions. Local
+Cargo-free native results are recorded in [native verification](NATIVE_REGRESSION_TESTING.md#december-14--local-report-candidate).
+The former 231-case browser run and hosted checks predate this PHP change.
+
+**Delivery review remains separate.** Use the existing private evidence.
+Require the correct report audience for each owner, including signed-in
+readers and any reader allowed to see a report page. Check results already
+in storage and cached reports at access change and after restoration.
+Keep clean controls for direct parameters, native search, field values and
+generated cards. Do not use a forced rebuild or purge as proof of immediate
+visibility. No production testing, private fork or new service is required.
+
+## December 14 · Disable and return
+
+**CARGO-2/3/4, TYPES-2/4, HIST-2/6, SRCH-1/2, FEAT-9, DATA-1.**
+Step 4 passed on a second disposable MediaWiki 1.45.3 installation at
+`06f3ed80`. Use the same local roles, browser and separate SQLite files
+as in the editor rehearsal below. Keep all tables and uploads in place.
+Revision numbers here belong to this second fixture only.
+
+| Stage | Expected and observed |
+| --- | --- |
+| Baseline | Create the image, three cells, copy and PDF without Cargo. Enable stock 3.8.5, add the gallery and change its input. Record all five owners and 20 revisions. Capture both card orders and inline and full-size text. |
+| Disable | Confirm the Cargo query module is absent and Layers publication remains available. Compare page and revision IDs, parents and every available slot hash. All 20 matched. The three cells rendered. All six native search controls passed. |
+| Export | Use the full-size controls for Pressure, the station image and the two-page PDF. The slide painted `bravolume Bench A` and the image painted `amberwick`. PNG downloads and Print frames were 800 × 600. Mean absolute differences per colour channel stayed below 1.25 on a 0–255 scale. Both PDF Print images occurred byte for byte in the downloaded PDF in order at 1600 × 800 and 1600 × 3200. The test captured the browser print handoff without a physical printer. |
+| Edit and Restore | In the image editor change the callout and Save. Check search, diff and Restore. Revision 28 followed 6. Restore created 29 with the original layers. Search followed the change both ways. The original 20 revisions and all other owners matched. |
+| Re-enable | Restore the existing configuration without updating, rebuilding or purging. Confirm both API modules. Compare all 22 revisions and both gallery orders again. Current 27 displayed Beta Check outlet then Alpha Close inlet. Earlier 24 displayed Alpha then Beta with their saved tokens. Every inline and full-size value matched its baseline. |
+
+All 1,965 runtime files matched before and after the transitions. The
+disposable roots were removed and shared site metadata matched preflight.
+The local evidence in `tmp/m4-return-06f3/` includes the four revision
+comparisons and the export checks in `day/comparison.json`. Retain the
+separate review of existing reports. No Layers reporting table was used.
+
+## December 14 · Editor rehearsal on 06f3ed80
+
+**HIST-2/4/6, DATA-1, SRCH-1/2, FEAT-9, TYPES-2/4, CARGO-2/3/4, UI-10.**
+MediaWiki 1.45.3, SQLite, Chromium 145.0.7632.6, synthetic localhost:8080.
+A signed-in autoconfirmed editor used the normal controls. API and maintenance
+helpers prepared articles, templates, media, optional gallery data and jobs.
+Read back revisions independently. All 1,965 runtime files matched the
+[pushed checkpoint](https://github.com/slickdexic/Layers/commit/06f3ed8032c327ce6e6870b0129278753bea2ea6).
+The manifest still reports 1.8.3. Identify this build by SHA.
+
+| Repeat in order | Observed result |
+| --- | --- |
+| S1 without Cargo · Add an arrow and callout. Save, reopen, edit the callout, compare and Restore. | 3 → 4 → 5 → 6. The text changed from `amberwick` to `elmbright`. The diff identified both versions. Restore reproduced 4 with parent 5. Search followed both terms and the page text stayed unchanged. |
+| S3 without Cargo · Use the toolbar to add text, a shape and an imported image to each of three cells. Fit each image with Properties. | Setup, Pressure and Review were saved separately. Compare 7 → 8 → 9 → 10 → 12 → 13 → 14. The template supplied Bench A at 11. The Pressure canvas painted `bravolume Bench A` and the saved text kept `bravolume {{station}}`. Open the middle slide full size. |
+| Copy Pressure to an owner with an existing Inspection slide. Edit only the copy. | 15 → 16 → 17 → 18. Copy produced its own ID. Search found both owners before editing. Afterward the three original terms found only the source and `deltarunez` found only the destination. The source and Inspection stayed intact. |
+| Put a named PDF page 2, named image and plain PDF page 1 on one page using direct embeds. Open both named editors. Turn 2 → 1 → 2 and save a rectangle. | 22 → 25. Only page 2 had a saved member and the backup stayed plain. This is separate from the CC template controls. |
+| Enable stock Cargo 3.8.5 with separate SQLite storage. Reverse two rows selecting one file. Edit the supplied instruction and create a fresh article revision. | 32 → 33 → 35. Both orders matched on first and repeat views and all four editor targets matched. Inline and full-size canvases at 35 showed Beta Check outlet and Alpha Close inlet. At 32 both showed their own saved tokens. All three layer slots matched. No Layers reporting table was needed. |
+| Disable Cargo on the same database. Compare all five chains before new editing. | All 20 revision IDs, parents, page identities and every available slot digest matched. Six anonymous native search checks passed. New slide Saves and recovery worked without Cargo. |
+
+**Recovery control · HIST-4, DATA-1.** Quick and delayed Save followed by
+Close and reopen needed no recovery. Browser navigation can leave a local
+session with Undo history even when Save succeeded. Continue draft at 41
+restored one rectangle. Undo removed it locally and Redo returned to clean.
+A fresh untouched session at 43 offered no draft. At 45, an extra unsaved
+rectangle recovered with the first. Undo returned to one and Redo to two.
+No recovery action published. Preserve the approved recovery choices.
+The first probe assumed every clean session lacked useful local state.
+The Undo control disproved that assumption.
+
+**Review and limits.** Open `tmp/m4-ui-06f3/owner.html` in the local
+qualification checkout. All 24 captures loaded offline. The temporary
+installation was removed and shared site metadata matched preflight.
+Record the owner's S1 and S3 decisions separately. S1 links belong to M5.
+Imported PNG bytes do not establish file references, usage or deduplication
+under FEAT-3c and PERF-7. A fresh article revision does not demonstrate
+automatic refresh of an unchanged report. The separate run above completes step 4. No production test is needed.
+
 ## December 13 · Signed-in rehearsal
 
 **M4 · S1/S3, HIST-2/6, SRCH-1/2, CARGO-2/3/4, TYPES-2/4, UI-10.**
@@ -97,9 +196,9 @@ The updated value used a separate SQLite comparison. See the
 population as an automatic update. This test covers ordinary SOP inputs
 only. The two shipped-report visibility decisions remain independent.
 
-**Owner review.** In the local qualification checkout, open
-`tmp/m4-s13/owner.html`. During the normal-login replay also perform
-the API-assisted edits in the UI. Confirm the applicable M4 results
+**Earlier review.** The December 14 rehearsal above repeated the image,
+slide and copy edits through the UI. Retain the December 13 packet
+`tmp/m4-s13/owner.html` for comparison. Confirm the applicable M4 results
 separately. S1 still needs the M5 link. The S3 trial loaded an uploaded
 PNG as embedded bytes. FEAT-3c and PERF-7 still require references, file
 usage and proof that unrelated edits do not duplicate image data.

@@ -4,8 +4,10 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Cargo;
 
+use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Revision\PageDrawingSearchText;
 use MediaWiki\Extension\Layers\Revision\PageRevisionWriter;
+use MediaWiki\Extension\Layers\Revision\SourceVersionResolver;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\PPFrame;
@@ -52,7 +54,7 @@ final class PageOwnedCargoStore {
 		if ( $rowsMode !== null && $rowsMode !== 'layers' ) {
 			return self::error( $parser );
 		}
-		if ( class_exists( \CargoStore::class ) ) {
+		if ( self::cargoIsStoring() ) {
 			$rows = $rowsMode === 'layers' ? self::layerRows( $parser ) : self::rows( $parser );
 			$stores = $rowsMode === 'layers' ? self::layerStoreArguments( $table, $rows ) :
 				self::storeArguments( $table, $rows );
@@ -68,32 +70,19 @@ final class PageOwnedCargoStore {
 	 * @return array[] One row per stored surface of the revision being parsed; empty outside page-owned scope
 	 */
 	public static function rows( Parser $parser ): array {
-		$services = MediaWikiServices::getInstance();
-		$revision = $parser->getRevisionRecordObject();
-		$title = $parser->getTitle();
-		if ( !$revision && $parser->getRevisionId() === null && self::cargoIsStoring() ) {
-			// Cargo stores after a save (or on "recreate data") by reparsing the page's current text
-			// without a revision ID, which the parser treats as a preview. Use the matching revision.
-			$revision = $services->getRevisionLookup()->getRevisionByTitle( $title, 0,
-				IDBAccessObject::READ_LATEST );
-		}
-		if ( !$revision ||
-			!$revision->getId() || $revision->getPageId() !== $title->getArticleID() ||
-			!$revision->hasSlot( PageRevisionWriter::SLOT ) || $revision->isDeleted( RevisionRecord::DELETED_TEXT ) ||
-			!$services->getService( 'LayersPageOwnedPilot' )->getScope()->includesRevision( $title, $revision )
-		) {
+		$revision = self::revision( $parser );
+		if ( !$revision ) {
 			return [];
 		}
 		$rows = [];
-		$content = $revision->getContent( PageRevisionWriter::SLOT, RevisionRecord::RAW );
-		foreach ( $content ? PageDrawingSearchText::surfaces( $content ) : [] as $surface ) {
-			$source = is_array( $surface['source'] ?? null ) ? $surface['source'] : [];
+		foreach ( self::surfaces( $revision ) as [ $surface, $sourceReadable ] ) {
+			$source = $sourceReadable ? ( $surface['source'] ?? [] ) : [];
 			$rows[] = [
-				'surface_id' => is_string( $surface['id'] ?? null ) ? $surface['id'] : '',
-				'surface_label' => is_string( $surface['label'] ?? null ) ? $surface['label'] : '',
-				'surface_kind' => is_string( $surface['kind'] ?? null ) ? $surface['kind'] : '',
-				'source_file' => is_string( $source['fileTitle'] ?? null ) ? $source['fileTitle'] : '',
-				'source_page' => is_int( $source['page'] ?? null ) ? (string)$source['page'] : '',
+				'surface_id' => $sourceReadable ? $surface['id'] : '',
+				'surface_label' => $sourceReadable ? $surface['label'] : '',
+				'surface_kind' => $surface['kind'],
+				'source_file' => $source['fileTitle'] ?? '',
+				'source_page' => (string)( $source['page'] ?? '' ),
 				'drawing_text' => PageDrawingSearchText::layerText( $surface )
 			];
 		}
@@ -105,47 +94,29 @@ final class PageOwnedCargoStore {
 	 * @return array[] One row for each layer with projected visible text or a link target
 	 */
 	public static function layerRows( Parser $parser ): array {
-		$services = MediaWikiServices::getInstance();
-		$title = $parser->getTitle();
-		$revision = $parser->getRevisionRecordObject();
-		if ( !$revision && $parser->getRevisionId() === null && self::cargoIsStoring() ) {
-			// Cargo stores after a save or a data rebuild without a revision ID; bind to that current revision.
-			$revision = $services->getRevisionLookup()->getRevisionByTitle( $title, 0,
-				IDBAccessObject::READ_LATEST );
-		}
-		if ( !$revision ||
-			!$revision->getId() || $revision->getPageId() !== $title->getArticleID() ||
-			!$revision->hasSlot( PageRevisionWriter::SLOT ) || $revision->isDeleted( RevisionRecord::DELETED_TEXT ) ||
-			!$services->getService( 'LayersPageOwnedPilot' )->getScope()->includesRevision( $title, $revision )
-		) {
+		$revision = self::revision( $parser );
+		if ( !$revision ) {
 			return [];
 		}
-
-		$content = $revision->getContent( PageRevisionWriter::SLOT, RevisionRecord::RAW );
-		if ( !$content ) {
-			return [];
-		}
-		$page = $title->getDBkey();
+		$page = $parser->getTitle()->getDBkey();
 		$rows = [];
-		foreach ( PageDrawingSearchText::surfaces( $content ) as $surface ) {
-			$label = is_string( $surface['label'] ?? null ) ? $surface['label'] : '';
-			$kind = is_string( $surface['kind'] ?? null ) ? $surface['kind'] : '';
-			foreach ( is_array( $surface['layers'] ?? null ) ? $surface['layers'] : [] as $layer ) {
-				if ( !is_array( $layer ) ) {
-					continue;
-				}
+		foreach ( self::surfaces( $revision ) as [ $surface, $sourceReadable ] ) {
+			foreach ( $surface['layers'] as $layer ) {
 				// Reuse the search projection so rich text and hidden text follow the same rule.
 				$text = PageDrawingSearchText::layerText( [ 'layers' => [ $layer ] ] );
 				$link = is_string( $layer['link'] ?? null ) ? $layer['link'] : '';
+				if ( !$sourceReadable && $link !== '' ) {
+					$link = self::independentLink( $link, $surface['source'] );
+				}
 				if ( $text === '' && $link === '' ) {
 					continue;
 				}
 				$rows[] = [
 					'page' => $page,
 					'revision' => (string)$revision->getId(),
-					'layer_set' => $label,
-					'kind' => $kind,
-					'layer' => is_string( $layer['id'] ?? null ) ? $layer['id'] : '',
+					'layer_set' => $sourceReadable ? $surface['label'] : '',
+					'kind' => $surface['kind'],
+					'layer' => $sourceReadable ? $layer['id'] : '',
 					'type' => is_string( $layer['type'] ?? null ) ? $layer['type'] : '',
 					'text' => $text,
 					'link_target' => $link,
@@ -153,6 +124,83 @@ final class PageOwnedCargoStore {
 			}
 		}
 		return $rows;
+	}
+
+	/** Select the exact saved revision again, even when the parser already holds an older record. */
+	private static function revision( Parser $parser ): ?RevisionRecord {
+		$services = MediaWikiServices::getInstance();
+		$title = $parser->getTitle();
+		$lookup = $services->getRevisionLookup();
+		$id = $parser->getRevisionId();
+		if ( $id === null && self::cargoIsStoring() ) {
+			// Cargo reparses saved wikitext without an ID on Save and during table population.
+			$revision = $lookup->getRevisionByTitle( $title, 0, IDBAccessObject::READ_LATEST );
+		} elseif ( $id && $id > 0 ) {
+			$revision = $lookup->getRevisionById( $id, IDBAccessObject::READ_LATEST );
+		} else {
+			return null;
+		}
+		if ( !$revision || !$revision->getId() ||
+			$revision->getPageId() !== $title->getArticleID( IDBAccessObject::READ_LATEST ) ||
+			!$revision->getPage()->isSamePageAs( $title ) ||
+			!$revision->hasSlot( PageRevisionWriter::SLOT ) || $revision->isDeleted( RevisionRecord::DELETED_TEXT ) ||
+			!$services->getService( 'LayersPageOwnedPilot' )->getScope()->includesRevision( $title, $revision )
+		) {
+			return null;
+		}
+		return $revision;
+	}
+
+	/** @return iterable<array{array, bool}> Stored surfaces and eligibility of their exact source metadata. */
+	private static function surfaces( RevisionRecord $revision ): iterable {
+		$services = MediaWikiServices::getInstance();
+		// A public wiki must at least respect guest read restrictions, regardless of who runs the rebuild.
+		// This is a necessary check, not proof of the audience for a shared or cached report.
+		$guest = $services->getUserFactory()->newAnonymous();
+		$publicWiki = $guest->isAllowed( 'read' );
+		if ( $publicWiki && !$guest->authorizeRead( 'read', $revision->getPage() ) ) {
+			return;
+		}
+		$content = $revision->getContent( PageRevisionWriter::SLOT, RevisionRecord::FOR_PUBLIC );
+		if ( !$content instanceof LayersDocumentContent || !$content->isReadable() ) {
+			return;
+		}
+		$resolver = null;
+		foreach ( PageDrawingSearchText::surfaces( $content ) as $surface ) {
+			if ( $surface['kind'] === 'slide' ) {
+				yield [ $surface, true ];
+				continue;
+			}
+
+			$resolver ??= new SourceVersionResolver( $services->getRepoGroup()->getLocalRepo(),
+				$services->getTitleFactory() );
+			yield [ $surface, $resolver->hasVisiblePin( $surface, $publicWiki ? $guest : null ) ];
+		}
+	}
+
+	/** Keep unrelated authored links while withholding direct references to the unreadable pin. */
+	private static function independentLink( string $link, array $source ): string {
+		$filename = self::linkKey( substr( $source['fileTitle'], strlen( 'File:' ) ) );
+		// Match a complete file name in a title, path, archive name or query parameter.
+		// A different file may have the same suffix. Compare both URL and form encoding.
+		$pattern = '~(?:^|[:/=!?&#])' . preg_quote( $filename, '~' ) . '(?:$|[/?&#])~';
+		$targets = [ $link, rawurldecode( $link ) ];
+		$query = parse_url( $link, PHP_URL_QUERY );
+		if ( is_string( $query ) && str_contains( $query, '+' ) ) {
+			$targets[] = urldecode( $query );
+		}
+		foreach ( $targets as $target ) {
+			$key = self::linkKey( $target );
+			if ( preg_match( $pattern, $key ) || str_contains( $key, $source['timestamp'] ) ||
+				str_contains( $key, $source['sha1'] ) ) {
+				return '';
+			}
+		}
+		return $link;
+	}
+
+	private static function linkKey( string $value ): string {
+		return mb_strtolower( str_replace( ' ', '_', $value ) );
 	}
 
 	/** @return bool Whether Cargo is currently storing data (page save or "recreate data") */

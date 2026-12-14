@@ -2,6 +2,32 @@
 
 ## Optional Cargo release checks
 
+**December 14 · Local report correction · CARGO-1/3/4, SEC-2, OPS-3.**
+The [Save and rebuild checks](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--report-writes)
+passed on stock Cargo 3.8.5. Both modes recheck the exact revision. Layers
+withholds identifying fields for an unavailable upload and preserves
+independent notes. Removing one public owner's eligibility left the
+independent control. Both restoration checks passed. The changes are local
+on top of `06f3ed80`. Its hosted results apply only to that earlier commit.
+
+**Two delivery decisions remain open.** Confirm the actual shared
+audience and previously published results separately. A rebuild cannot
+prove what a reader received before it ran. Keep these decisions separate
+from the optional field and gallery workflows, which use no Layers
+reporting tables. Continue release work without waiting for upstream.
+
+**December 14 · Hosted checkpoint passed · OPS-3/4, HIST-2/4/6, SRCH-1/2, CARGO-2/3/4.**
+Published [`06f3ed80`](https://github.com/slickdexic/Layers/commit/06f3ed8032c327ce6e6870b0129278753bea2ea6)
+on `codex/v2-cargo-optional`. [General CI](https://github.com/slickdexic/Layers/actions/runs/49367136566)
+passed all 19,311 JavaScript tests and 13 benchmark controls.
+[Native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/49367136640)
+ran 579 tests with 8,869 assertions and 16 skips on Cargo-free 1.44.6.
+All 16 required Cargo-free cases were confirmed separately.
+The [editor rehearsal](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--editor-rehearsal-on-06f3ed80)
+covered image history, three slides, Copy, PDF page selection and optional
+gallery inputs. All 20 revisions matched after disabling Cargo.
+The branch push leaves `main` and v1.84 unchanged.
+
 **December 14 · M4 browser qualification passed locally · OPS-3/4, TYPES-2, FEAT-4, HIST-4/8, DATA-1.**
 The combined v2 runtime at `35b0b1d2` passed [all 231 browser cases](M4_BROWSER_QUALIFICATION.md#latest-full-run)
 in one Chromium run. Zero skips, failures, retries or flaky results.
@@ -16,9 +42,12 @@ data and decoded image are ready. All 19,311 JavaScript tests passed at
 `b633233d` after a test-only update. The published v1.84 tag is unchanged.
 
 **M4 remains open.** Follow the [next assignment](M4_BROWSER_QUALIFICATION.md#next-assignment).
-Review existing report visibility, owner journeys and hosted CI on the
-exact checkpoint. Track S7 separately. Keep Cargo optional. The owner
-handles contact with Yaron. Use synthetic localhost:8080 fixtures only.
+The [disable and return run](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--disable-and-return)
+passed with 22 matching revisions. Review the S1 and S3 screens and
+review delivery of existing reports. Track S7 separately.
+The owner will contact Yaron. Reproduced MediaWiki and Cargo defects,
+upstream tickets, replies and fixes do not gate M5 or release. Preserve
+standalone use and SEC-2. Use synthetic localhost:8080 fixtures only.
 
 **December 13 · Browser qualification · OPS-3/4, UI-3/7, HIST-4, DATA-1/3, TYPES-4.**
 The owner will contact Yaron. Continue standalone Layers and browser work
@@ -56,8 +85,7 @@ review. No promotion, tag or shared installation change.
 
 **Local evidence.** The current test branch includes the historical caption
 assertion, PHP style correction and image/PDF overlay helper. Lint passed.
-The helper ran against the disposable mixed-media page. The complete seeded
-browser suite remains open. This checkpoint used the earlier 230-case inventory.
+The helper ran against the disposable mixed-media page. This older checkpoint used the 230-case inventory.
 Use the latest full run above for current assignments.
 
 **December 12, 2026 · M4 · CARGO-1–4, SRCH-1/2, FEAT-9, TYPES-4, HIST-2/6, UI-10, SEC-2.**
@@ -102,33 +130,26 @@ A wiki using those inputs needs its own query provider. No Layers report is requ
    [MediaWiki follow-up](MEDIAWIKI_PDF_THUMBNAIL_FOLLOWUP.md).
    The owner will notify Yaron. Recheck after any upstream change.
    Do not add a purge, viewer or overlay to plain media.
-3. **Existing reports · CARGO-1/3, SEC-2, OPS-2.** The lead reviewed the
-   recorded findings on December 13. Both owner and source visibility
-   remain release blockers. Keep the independent layer text rule when
-   only the source is unavailable. Track ordinary grouped freshness and
-   undelete separately. Do not deploy a fork or require Cargo. The private
-   decision record is in the unserved candidate checkout under
-   `tmp/m4-release-review`. The latest unsent note is listed below. The lead records a private
-   maintainer reference and a supported approach before assigning the
-   existing visibility replay. Require both row modes and independent
-   controls before and after recovery. No public diagnostic evidence.
+3. **Existing reports · CARGO-1/3, SEC-2, OPS-2.** Preserve the
+   [verified write cases](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--report-writes).
+   Use the private disposition in `tmp/m4-release-review` for shared
+   audiences and previously published rows. Trace each remaining decision
+   to a supported Layers action or a behaviour brief for the owner.
+   Follow the [acceptance conditions](M4_BROWSER_QUALIFICATION.md#next-assignment).
+   No upstream reference is required. The owner handles Cargo contact.
+   Preserve the separate records for ordinary upstream compatibility.
 4. **S1 and S3 · HIST-2/6, SRCH-1/2, CARGO-2/3/4, FEAT-3c.**
-   Start with the [signed-in rehearsal](OPTIONAL_CARGO_ACCEPTANCE.md#december-13--signed-in-rehearsal).
-   The unserved qualification checkout contains `tmp/m4-s13/owner.html`
-   with 17 screens and `tmp/m4-s13/Email-to-Yaron.txt` with the updated
-   unsent note. The fixture has been removed. Recreate a disposable copy
-   for owner review. Verify actual loaded modules in each configuration.
-   Use the first-Save overlay after it mounts. Include a plain backup.
-   Preserve normal editor, Restore, search, copy and gallery checks.
-   Obtain the owner's decisions for the applicable parts of S1 and S3.
-   Track the link portion under M5. The imported slide image in this run
-   stores bytes. Leave file references, usage and deduplication open under
-   FEAT-3c and PERF-7. Do not declare full S3 acceptance.
+   Use the [December 14 editor run](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--editor-rehearsal-on-06f3ed80)
+   and `tmp/m4-ui-06f3/owner.html` for owner review. The separate
+   disable and return run passed all five owner comparisons. Do not
+   infer full S3 acceptance from embedded image bytes. Keep references,
+   usage and deduplication under FEAT-3c and PERF-7. S1 links follow in M5.
+   The earlier unsent Cargo note remains in `tmp/m4-s13/Email-to-Yaron.txt`.
 
    **Independent compatibility check.** The ordinary Cargo input remained
    stale with one SQLite file. See the [shared-file draft](CARGO_SQLITE_SHARED_UPSTREAM.md).
    A fresh Cargo-only installation reproduced the two missed updates.
-   Ask the maintainer about the supported SQLite configuration. On a
+   Leave the SQLite question with the owner for Yaron. On a
    suggested fix, compare saved text, SQL and the anonymous query after
    each Save before manual population. Keep MySQL evidence separate. Never
    use a separate Cargo file as a new Layers requirement.

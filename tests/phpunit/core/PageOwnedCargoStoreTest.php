@@ -10,6 +10,7 @@ use MediaWiki\Extension\Layers\Revision\PageDrawingSearchText;
 use MediaWiki\Extension\Layers\Revision\PageHistoryAccess;
 use MediaWiki\Extension\Layers\Revision\PageRevisionWriter;
 use MediaWiki\FileRepo\File\File;
+use MediaWiki\FileRepo\RepoGroup;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Permissions\Authority;
@@ -27,6 +28,14 @@ require_once __DIR__ . '/RealAssetTestCase.php';
  * @group Database
  */
 class PageOwnedCargoStoreTest extends RealAssetTestCase {
+	protected function setUp(): void {
+		parent::setUp();
+		$this->setGroupPermissions( '*', 'read', true );
+		$repos = $this->createMock( RepoGroup::class );
+		$repos->method( 'getLocalRepo' )->willReturn( $this->repo );
+		$this->setService( 'RepoGroup', $repos );
+	}
+
 	/** @return array [ title, first revision, second revision ] */
 	private function owner( ?object $document = null ): array {
 		$title = $this->getNonexistingTestPage()->getTitle();
@@ -259,37 +268,195 @@ class PageOwnedCargoStoreTest extends RealAssetTestCase {
 		}
 	}
 
-	public function testSuppressedPdfSourceIsUnavailableWhileItsSlotMetadataStillProjects(): void {
+	public function testReusedParserRechecksExactRevisionBeforeProjectingEitherMode(): void {
+		[ $owner, $first, $current ] = $this->owner();
+		$parser = $this->parserForRevision( $owner, $first );
+		$this->assertSame( $first, $parser->getRevisionRecordObject()->getId() );
+		$surfaces = PageOwnedCargoStore::rows( $parser );
+		$layers = PageOwnedCargoStore::layerRows( $parser );
+		$this->assertCount( 1, $surfaces );
+		$this->assertSame( [ (string)$first ], array_column( $layers, 'revision' ) );
+
+		foreach ( [ RevisionRecord::DELETED_TEXT, RevisionRecord::DELETED_TEXT | RevisionRecord::DELETED_RESTRICTED,
+			0 ] as $visibility ) {
+			$this->getDb()->newUpdateQueryBuilder()->update( 'revision' )->set( [ 'rev_deleted' => $visibility ] )
+				->where( [ 'rev_id' => $first ] )->caller( __METHOD__ )->execute();
+			$this->assertSame( $visibility ? [] : $surfaces, PageOwnedCargoStore::rows( $parser ) );
+			$this->assertSame( $visibility ? [] : $layers, PageOwnedCargoStore::layerRows( $parser ) );
+			$this->assertSame( [ (string)$current ], array_column(
+				PageOwnedCargoStore::layerRows( $this->parserForRevision( $owner, $current ) ), 'revision' ) );
+		}
+	}
+
+	private function denyGuestRead( Title $owner ): \Closure {
+		$denied = true;
+		$this->setTemporaryHook( 'getUserPermissionsErrors', static function ( $title, $user, $action, &$result )
+			use ( $owner, &$denied ) {
+			if ( $denied && $action === 'read' && !$user->isRegistered() && $title->equals( $owner ) ) {
+				$result = [ 'badaccess-group0' ];
+				return false;
+			}
+			return true;
+		} );
+		return static function () use ( &$denied ) {
+			$denied = false;
+		};
+	}
+
+	public function testPublicSourceDenialWithholdsOnlyTheAffectedPin(): void {
+		$this->overrideConfigValue( 'LayersPageDrawingNamespaces', null );
+		$owner = $this->getNonexistingTestPage()->getTitle();
+		[ $pdf, , $other, $file ] = $this->pdfSurfaces();
+		$pdf['layers'][0]['link'] = $pdf['source']['fileTitle'];
+		$revision = $this->publisher->publish( $owner, $this->actor(), 0,
+			$this->buildDocument( [ $pdf, $other ] ), 'PDF pair', new WikitextContent( 'PDF owner' ) );
+		$parser = $this->parserForRevision( $owner, $revision,
+			ParserOptions::newFromUser( $this->getTestSysop()->getUser() ) );
+		$allowed = PageOwnedCargoStore::rows( $parser );
+		$before = PageOwnedCargoStore::layerRows( $parser );
+		$restore = $this->denyGuestRead( $file->getTitle() );
+		$this->assertSame( [ '', $other['source']['fileTitle'] ],
+			array_column( PageOwnedCargoStore::rows( $parser ), 'source_file' ) );
+		$this->assertSame( [ array_replace( $before[0], [ 'layer_set' => '', 'layer' => '', 'link_target' => '' ] ),
+			$before[1] ], PageOwnedCargoStore::layerRows( $parser ) );
+		$restore();
+		$this->assertSame( $allowed, PageOwnedCargoStore::rows( $parser ) );
+		$this->assertSame( $before, PageOwnedCargoStore::layerRows( $parser ) );
+	}
+
+	public function testPublicOwnerDenialLeavesIndependentRowsIntact(): void {
+		[ $owner, , $current ] = $this->owner();
+		[ $other, , $control ] = $this->owner();
+		$parser = $this->parserForRevision( $owner, $current,
+			ParserOptions::newFromUser( $this->getTestSysop()->getUser() ) );
+		$this->assertCount( 1, PageOwnedCargoStore::rows( $parser ) );
+		$this->denyGuestRead( $owner );
+		$this->assertFalse( $this->getServiceContainer()->getUserFactory()->newAnonymous()
+			->authorizeRead( 'read', $owner ) );
+		$this->assertSame( [], PageOwnedCargoStore::rows( $parser ) );
+		$this->assertSame( [], PageOwnedCargoStore::layerRows( $parser ) );
+		$this->assertCount( 1, $this->rows( $other, $control ) );
+		$this->assertSame( [ (string)$control ], array_column(
+			PageOwnedCargoStore::layerRows( $this->parserForRevision( $other, $control ) ), 'revision' ) );
+	}
+
+	public function testMembersOnlyWikiKeepsOrdinaryRowsAndStillChecksArchivedPins(): void {
+		$this->overrideConfigValue( 'LayersPageDrawingNamespaces', null );
+		$owner = $this->getNonexistingTestPage()->getTitle();
+		[ $pdf, , , $file ] = $this->pdfSurfaces();
+		$revision = $this->publisher->publish( $owner, $this->actor(), 0,
+			$this->buildDocument( [ $pdf, $this->makeSlideSurface() ] ), 'Member notes',
+			new WikitextContent( 'Member page' ) );
+		$this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
+			$pdf['source']['fileTitle'], '20260907120000', 'Replace PDF' );
+		$parser = $this->parserForRevision( $owner, $revision );
+		$before = PageOwnedCargoStore::rows( $parser );
+		$notes = PageOwnedCargoStore::layerRows( $parser );
+		$this->setGroupPermissions( '*', 'read', false );
+		$this->setGroupPermissions( 'user', 'read', true );
+		$this->assertFalse( $this->getServiceContainer()->getUserFactory()->newAnonymous()->isAllowed( 'read' ) );
+		$this->assertTrue( $this->getTestUser()->getUser()->authorizeRead( 'read', $owner ) );
+		$this->assertSame( $before, PageOwnedCargoStore::rows( $parser ) );
+		$this->assertSame( $notes, PageOwnedCargoStore::layerRows( $parser ) );
+		$this->setArchivedVisibility( $file, $pdf['source']['timestamp'], File::DELETED_FILE );
+		$this->assertSame( [ '', '' ], array_column( PageOwnedCargoStore::rows( $parser ), 'source_file' ) );
+		$this->assertSame( [ '', $notes[1]['layer_set'] ],
+			array_column( PageOwnedCargoStore::layerRows( $parser ), 'layer_set' ) );
+		$this->assertSame( array_column( $notes, 'text' ),
+			array_column( PageOwnedCargoStore::layerRows( $parser ), 'text' ) );
+	}
+
+	public function testHiddenImagePreservesNoteAndIndependentSlide(): void {
+		$this->overrideConfigValue( 'LayersPageDrawingNamespaces', null );
+		$owner = $this->getNonexistingTestPage()->getTitle();
+		$name = 'File:Cargo-image-' . wfRandomString( 8 ) . '.png';
+		$file = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image.png', $name );
+		$image = $this->makeImageSurface( 'image', 'Equipment', $name, $file->getTimestamp(), $file->getSha1() );
+		$image['layers'][] = [ 'id' => 'image-note', 'type' => 'text', 'text' => 'Independent checklist',
+			'x' => 20, 'y' => 30, 'fontSize' => 24, 'link' => $name ];
+		$image['readingOrder'] = [ 'image-note' ];
+		$revision = $this->publisher->publish( $owner, $this->actor(), 0,
+			$this->buildDocument( [ $image, $this->makeSlideSurface() ] ), 'Image', new WikitextContent( 'Image' ) );
+		$this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image-replacement.png',
+			$name, '20260907120000', 'Replace image' );
+		$parser = $this->parserForRevision( $owner, $revision );
+		$before = PageOwnedCargoStore::rows( $parser );
+		$layers = PageOwnedCargoStore::layerRows( $parser );
+		$this->assertSame( $name, $before[0]['source_file'] );
+		$this->setArchivedVisibility( $file, $image['source']['timestamp'],
+			File::DELETED_FILE | File::DELETED_RESTRICTED );
+		$this->assertSame( [ array_replace( $before[0], [ 'surface_id' => '', 'surface_label' => '',
+			'source_file' => '', 'source_page' => '' ] ), $before[1] ], PageOwnedCargoStore::rows( $parser ) );
+		$this->assertSame( [ array_replace( $layers[0], [ 'layer_set' => '', 'layer' => '', 'link_target' => '' ] ),
+			$layers[1] ], PageOwnedCargoStore::layerRows( $parser ) );
+		$this->setArchivedVisibility( $file, $image['source']['timestamp'], 0 );
+		$this->assertSame( $before, PageOwnedCargoStore::rows( $parser ) );
+		$this->assertSame( $layers, PageOwnedCargoStore::layerRows( $parser ) );
+	}
+
+	public function testHiddenArchivedPdfWithholdsCargoIdentifiersAndPreservesIndependentText(): void {
 		$this->overrideConfigValue( 'LayersPageDrawingNamespaces', null );
 		$owner = $this->getNonexistingTestPage()->getTitle();
 		$editor = $this->actor();
-		[ $pageTwo, , $appendix, $file ] = $this->pdfSurfaces();
-		$revision = $this->publisher->publish( $owner, $editor, 0, $this->buildDocument( [ $pageTwo, $appendix ] ),
-			'Pinned PDF sources', new WikitextContent( 'PDF owner' ) );
-		$this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
-			$pageTwo['source']['fileTitle'], '20260907120000', 'Replace PDF source' );
+		[ $pageTwo, $pageOne, $appendix, $file ] = $this->pdfSurfaces();
+		$fileTitle = $pageTwo['source']['fileTitle'];
+		$pageTwo['layers'][0]['link'] = 'Media:' . $file->getName() . '#page=2';
+		$pageTwo['layers'][] = [ 'id' => 'manual-source-link', 'type' => 'rectangle', 'x' => 10, 'y' => 10,
+			'width' => 80, 'height' => 30, 'visible' => false,
+			'link' => 'https://example.test/index.php?title=' . urlencode( str_replace( '_', ' ', $fileTitle ) ) ];
+		$otherLink = 'File:Other' . $file->getName();
+		$pageOne['layers'][0]['link'] = $otherLink;
+		$slide = $this->makeSlideSurface();
+		$revision = $this->publisher->publish( $owner, $editor, 0,
+			$this->buildDocument( [ $pageTwo, $pageOne, $appendix, $slide ] ), 'Pinned PDF sources',
+			new WikitextContent( 'PDF owner' ) );
+		$replacement = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
+			$fileTitle, '20260907120000', 'Replace PDF source' );
+		$this->assertNotSame( $pageTwo['source']['sha1'], $replacement->getSha1() );
 		$lookup = $this->getServiceContainer()->getRevisionLookup();
 		$access = new PageHistoryAccess( $lookup );
 		$content = $access->read( $owner, $revision, $editor );
-		$surfaces = [ 'manual-2', 'appendix-2' ];
+		$surfaces = [ 'manual-2', 'manual-1', 'appendix-2' ];
 		$visibleFiles = $this->resolver->resolveIndividually( $content, $editor, $surfaces );
 		$this->assertSame( $surfaces, array_keys( $visibleFiles ) );
-		$this->getDb()->newUpdateQueryBuilder()->update( 'oldimage' )
-			->set( [ 'oi_deleted' => File::DELETED_FILE | File::DELETED_RESTRICTED ] )
-			->where( [ 'oi_name' => $file->getName(), 'oi_timestamp' => $pageTwo['source']['timestamp'] ] )
-			->caller( __METHOD__ )->execute();
-		$this->assertSame( 1, $this->getDb()->affectedRows() );
+		$readableSurfaces = $this->rows( $owner, $revision );
+		$readableLayers = PageOwnedCargoStore::layerRows( $this->parserForRevision( $owner, $revision ) );
+		$this->assertSame( [ $fileTitle, $fileTitle, $appendix['source']['fileTitle'], '' ],
+			array_column( $readableSurfaces, 'source_file' ) );
+		$this->assertSame( [ '2', '1', '2', '' ], array_column( $readableSurfaces, 'source_page' ) );
+		$this->assertSame( [ 'note', 'manual-source-link', 'note', 'note', 'title' ],
+			array_column( $readableLayers, 'layer' ) );
+		$this->setArchivedVisibility( $file, $pageTwo['source']['timestamp'], File::DELETED_FILE );
 		$this->assertSame( [ 'appendix-2' ], array_keys( $this->resolver->resolveIndividually( $content, $editor,
 			$surfaces ) ) );
-		$parsed = $this->parserForRevision( $owner, $revision );
+		$this->assertTrue( $replacement->isVisible() );
+		$parsed = $this->parserForRevision( $owner, $revision,
+			ParserOptions::newFromUser( $this->getTestSysop()->getUser() ) );
 		$rows = PageOwnedCargoStore::rows( $parsed );
-		$this->assertSame( [ 'Original page two', 'Other file control' ], array_column( $rows, 'drawing_text' ) );
-		$this->assertSame( [ $pageTwo['source']['fileTitle'], $appendix['source']['fileTitle'] ],
-			array_column( $rows, 'source_file' ) );
-		$this->assertSame( [ '2', '2' ], array_column( $rows, 'source_page' ) );
-		$this->assertSame( [ 'Original page two', 'Other file control' ],
-			array_column( PageOwnedCargoStore::layerRows( $parsed ), 'text' ) );
+		$withheld = [ 'surface_id' => '', 'surface_label' => '', 'source_file' => '', 'source_page' => '' ];
+		$this->assertSame( [ array_replace( $readableSurfaces[0], $withheld ),
+			array_replace( $readableSurfaces[1], $withheld ), $readableSurfaces[2], $readableSurfaces[3] ], $rows );
+		$this->assertSame( [ 'surface_id=', 'surface_label=', 'surface_kind=pdf', 'source_file=', 'source_page=',
+			'drawing_text=Original page two' ], PageOwnedCargoStore::storeArguments( '', $rows )[0] );
+		$layers = PageOwnedCargoStore::layerRows( $parsed );
+		$this->assertSame( $otherLink, $layers[1]['link_target'] );
+		$withheldLayer = [ 'layer_set' => '', 'layer' => '', 'link_target' => '' ];
+		$this->assertSame( [ array_replace( $readableLayers[0], $withheldLayer ),
+			array_replace( $readableLayers[2], [ 'layer_set' => '', 'layer' => '' ] ),
+			$readableLayers[3], $readableLayers[4] ], $layers );
+		$this->assertContains( 'link_target=', PageOwnedCargoStore::layerStoreArguments( '', $layers )[0] );
 		$this->assertSame( $content->serialize(), $access->read( $owner, $revision, $editor )->serialize() );
+		$this->setArchivedVisibility( $file, $pageTwo['source']['timestamp'], 0 );
+		$this->assertSame( $readableSurfaces, $this->rows( $owner, $revision ) );
+		$this->assertSame( $readableLayers,
+			PageOwnedCargoStore::layerRows( $this->parserForRevision( $owner, $revision ) ) );
+	}
+
+	private function setArchivedVisibility( File $file, string $timestamp, int $visibility ): void {
+		$this->getDb()->newUpdateQueryBuilder()->update( 'oldimage' )->set( [ 'oi_deleted' => $visibility ] )
+			->where( [ 'oi_name' => $file->getName(), 'oi_timestamp' => $timestamp ] )
+			->caller( __METHOD__ )->execute();
+		$this->assertSame( 1, $this->getDb()->affectedRows() );
 	}
 
 	public function testRowsDuringSaveDescribeTheSavedRevision(): void {
@@ -325,6 +492,139 @@ class PageOwnedCargoStoreTest extends RealAssetTestCase {
 		} finally {
 			\CargoStore::$settings = $settings;
 		}
+	}
+
+	public function testCargoRebuildStoresNullsAndRemovesSourceOnlyRowsForHiddenPin(): void {
+		$this->markTestSkippedIfExtensionNotLoaded( 'Cargo' );
+		$this->overrideConfigValues( [
+			'LayersPageDrawingNamespaces' => null, 'CargoStoreUseTemplateArgsFallback' => true,
+		] );
+		$settings = \CargoStore::$settings;
+		$tableNames = [];
+		try {
+			$surfaceTable = $this->declareStoreTable( $tableNames, '', [
+				'surface_id' => 'String', 'surface_label' => 'String', 'surface_kind' => 'String',
+				'source_file' => 'Page', 'source_page' => 'Integer', 'drawing_text' => 'Text',
+			] );
+			$layerTable = $this->declareStoreTable( $tableNames, '|_rows=layers', [
+				'page' => 'String', 'revision' => 'Integer', 'layer_set' => 'String', 'kind' => 'String',
+				'layer' => 'String', 'type' => 'String', 'text' => 'Text', 'link_target' => 'Text',
+			] );
+			$owner = $this->getNonexistingTestPage()->getTitle();
+			[ $pageTwo, $pageOne, , $file ] = $this->pdfSurfaces();
+			$fileTitle = $pageTwo['source']['fileTitle'];
+			$pageOne['layers'][0]['link'] = 'Public notes';
+			$pageTwo['layers'][0]['link'] = $fileTitle;
+			$pageTwo['layers'][] = [ 'id' => 'link-only', 'type' => 'rectangle', 'x' => 10, 'y' => 10,
+				'width' => 80, 'height' => 30, 'link' => $fileTitle ];
+			$wikitext = '{{' . $surfaceTable . '|surface_id=fallback-id|surface_label=fallback-label'
+				. '|source_file=File:Fallback.pdf|source_page=98765}}'
+				. '{{' . $layerTable . '|layer_set=fallback-set|layer=fallback-layer|link_target=Fallback}}';
+			$editor = $this->actor();
+			$document = $this->buildDocument( [ $pageTwo, $pageOne, $this->makeSlideSurface() ] );
+			$revision = $this->publisher->publish( $owner, $editor, 0, $document, 'Cargo fixture',
+				new WikitextContent( $wikitext ) );
+			$other = $this->getNonexistingTestPage()->getTitle();
+			$control = $this->makeSlideSurface( 'control', 'Public check' );
+			$control['layers'][0]['text'] = 'Independent control ready';
+			$controlId = $this->publisher->publish( $other, $editor, 0,
+				$this->buildDocument( [ $control ] ), 'Control', new WikitextContent( $wikitext ) );
+			$this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
+				$fileTitle, '20260907120000', 'Replace PDF source' );
+
+			$rebuild = function ( Title $page ) use ( $tableNames ): void {
+				foreach ( $tableNames as $table ) {
+					$job = new \CargoPopulateTableJob( $page, [ 'dbTableName' => $table, 'replaceOldRows' => true ] );
+					$this->assertTrue( $job->run() );
+				}
+			};
+			$assertStored = function ( int $sets, int $layers ) use (
+				$surfaceTable, $layerTable, $owner, $other, &$revision, $controlId
+			): void {
+				$target = $this->parserForRevision( $owner, $revision );
+				$sibling = $this->parserForRevision( $other, $controlId );
+				$this->assertStoredRows( $surfaceTable, PageOwnedCargoStore::FIELDS, $sets,
+					[ $owner->getArticleID() => PageOwnedCargoStore::rows( $target ),
+						$other->getArticleID() => PageOwnedCargoStore::rows( $sibling ) ] );
+				$this->assertStoredRows( $layerTable, PageOwnedCargoStore::LAYER_FIELDS, $layers,
+					[ $owner->getArticleID() => PageOwnedCargoStore::layerRows( $target ),
+						$other->getArticleID() => PageOwnedCargoStore::layerRows( $sibling ) ] );
+			};
+			$rebuild( $other );
+			$rebuild( $owner );
+			$assertStored( 4, 5 );
+			$this->setArchivedVisibility( $file, $pageTwo['source']['timestamp'], File::DELETED_FILE );
+			$revision = $this->publisher->publish( $owner, $editor, $revision, $document, 'Refresh report',
+				new WikitextContent( $wikitext . "\nUpdated instruction" ) );
+			$assertStored( 4, 4 );
+			for ( $pass = 0; $pass < 2; $pass++ ) {
+				$rebuild( $owner );
+				$assertStored( 4, 4 );
+				$cargo = \CargoUtils::getDB();
+				$this->assertSame( [ null, null, null, null, 'Original page two' ], array_values( (array)$cargo
+					->newSelectQueryBuilder()->select( [
+						'surface_id', 'surface_label', 'source_file', 'source_page', 'drawing_text'
+					] )->from( $surfaceTable )->where( [ 'drawing_text' => 'Original page two' ] )
+					->caller( __METHOD__ )->fetchRow() ) );
+				$this->assertSame( [ null, null, 'Page one control', 'Public notes' ], array_values( (array)$cargo
+					->newSelectQueryBuilder()->select( [ 'layer_set', 'layer', 'text', 'link_target' ] )
+					->from( $layerTable )->where( [ 'text' => 'Page one control' ] )
+					->caller( __METHOD__ )->fetchRow() ) );
+				$this->assertSame( 0, $cargo->newSelectQueryBuilder()->select( '_pageID' )->from( $layerTable )
+					->where( [ 'link_target' => $fileTitle ] )->caller( __METHOD__ )->fetchRowCount() );
+			}
+			$this->setArchivedVisibility( $file, $pageTwo['source']['timestamp'], 0 );
+			$rebuild( $owner );
+			$assertStored( 4, 5 );
+
+			$restore = $this->denyGuestRead( $owner );
+			$rebuild( $owner );
+			$assertStored( 1, 1 );
+			$restore();
+			$rebuild( $owner );
+			$assertStored( 4, 5 );
+		} finally {
+			foreach ( $tableNames as $table ) {
+				\SpecialDeleteCargoTable::deleteTable( $table, [], [] );
+			}
+			\CargoStore::$settings = $settings;
+		}
+	}
+
+	/** Compare all declared fields, owner identity, duplicate counts and explicit SQL nulls. */
+	private function assertStoredRows( string $table, array $fields, int $count, array $owners ): void {
+		$expected = [];
+		foreach ( $owners as $id => $rows ) {
+			foreach ( $rows as $row ) {
+				$expected[] = [ '_pageID' => (string)$id ] +
+					array_map( static fn ( $value ) => $value === '' ? null : $value, $row );
+			}
+		}
+		$actual = [];
+		$result = \CargoUtils::getDB()->newSelectQueryBuilder()->select( array_merge( [ '_pageID' ], $fields ) )
+			->from( $table )->caller( __METHOD__ )->fetchResultSet();
+		foreach ( $result as $row ) {
+			$actual[] = array_map( static fn ( $value ) => $value === null ? null : (string)$value, (array)$row );
+		}
+		sort( $expected );
+		sort( $actual );
+		$this->assertCount( $count, $actual );
+		$this->assertSame( $expected, $actual );
+	}
+
+	private function declareStoreTable( array &$tables, string $mode, array $fields ): string {
+		$table = 'Layers_visibility_' . wfRandomString( 8 );
+		$title = Title::makeTitle( NS_TEMPLATE, $table );
+		$schema = '';
+		foreach ( $fields as $name => $type ) {
+			$schema .= "|$name=$type";
+		}
+		$this->editPage( $title, "<noinclude>{{#cargo_declare:_table=$table$schema}}</noinclude>"
+			. "<includeonly>{{#layers_cargo_store:$mode}}</includeonly>" );
+		$this->assertTrue( \CargoUtils::recreateDBTablesForTemplate( $title->getArticleID(), false,
+			$this->getTestUser()->getUser(), $table ) );
+		$tables[] = $table;
+		return $table;
 	}
 
 	public function testAnotherPageNeverProjectsThisPagesStoredSurfaces(): void {

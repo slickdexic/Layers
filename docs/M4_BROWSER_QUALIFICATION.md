@@ -6,6 +6,32 @@ Never point missing configuration at the shared wiki or production.
 
 ## Targeted follow-up
 
+**December 14 · Local report correction · CARGO-1/3/4, SEC-2, OPS-3.**
+The [Save and rebuild checks](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--report-writes)
+passed on stock Cargo 3.8.5. Both modes recheck the exact revision. Layers
+withholds identifying fields for an unavailable upload and preserves
+independent notes. Removing one public owner's eligibility left the
+independent control. Both restoration checks passed. The changes are local
+on top of `06f3ed80`. Its hosted results apply only to that earlier commit.
+
+**Two delivery decisions remain open.** Confirm the actual shared
+audience and previously published results separately. A rebuild cannot
+prove what a reader received before it ran. Keep these decisions separate
+from the optional field and gallery workflows, which use no Layers
+reporting tables. Continue release work without waiting for upstream.
+
+**December 14 · Hosted checkpoint passed · OPS-3/4, HIST-2/4/6, SRCH-1/2, CARGO-2/3/4.**
+Published [`06f3ed80`](https://github.com/slickdexic/Layers/commit/06f3ed8032c327ce6e6870b0129278753bea2ea6)
+on `codex/v2-cargo-optional`. [General CI](https://github.com/slickdexic/Layers/actions/runs/49367136566)
+passed all 19,311 JavaScript tests and 13 benchmark controls.
+[Native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/49367136640)
+ran 579 tests with 8,869 assertions and 16 skips on Cargo-free 1.44.6.
+All 16 required Cargo-free cases were confirmed separately.
+The [editor rehearsal](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--editor-rehearsal-on-06f3ed80)
+covered image history, three slides, Copy, PDF page selection and optional
+gallery inputs. All 20 revisions matched after disabling Cargo.
+The branch push leaves `main` and v1.84 unchanged.
+
 **December 14 · M4 browser qualification passed locally · OPS-3/4, TYPES-2, FEAT-4, HIST-4/8, DATA-1.**
 The combined v2 runtime at `35b0b1d2` passed [all 231 browser cases](#latest-full-run)
 in one Chromium run. Zero skips, failures, retries or flaky results.
@@ -20,9 +46,12 @@ data and decoded image are ready. All 19,311 JavaScript tests passed at
 `b633233d` after a test-only update. The published v1.84 tag is unchanged.
 
 **M4 remains open.** Follow the [next assignment](#next-assignment).
-Review existing report visibility, owner journeys and hosted CI on the
-exact checkpoint. Track S7 separately. Keep Cargo optional. The owner
-handles contact with Yaron. Use synthetic localhost:8080 fixtures only.
+The [disable and return run](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--disable-and-return)
+passed with 22 matching revisions. Review the S1 and S3 screens and
+review delivery of existing reports. Track S7 separately.
+The owner will contact Yaron. Reproduced MediaWiki and Cargo defects,
+upstream tickets, replies and fixes do not gate M5 or release. Preserve
+standalone use and SEC-2. Use synthetic localhost:8080 fixtures only.
 
 ## Latest full run
 
@@ -59,7 +88,7 @@ and the shared wiki metadata matched the preflight.
 **TYPES-2, FEAT-4, DATA-1.** The owner approved the [selection change](PDF_PAGE_SELECTION_BEHAVIOUR_BRIEF.md)
 and [loading change](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md) on December 14.
 The v1.84 numbering change is already present. These two additional
-repairs are local to the v2 branch.
+repairs are on the published v2 qualification branch.
 
 | Check | Expected and observed on the combined runtime |
 | --- | --- |
@@ -87,27 +116,36 @@ controls. Keep hosted CI and final package identity separate.
 
 ### Next assignment
 
-1. **HIST-4/8, TYPES-2/4, UI-3.** Review S1 and S3 with the owner using
-   the two local review pages and the [optional integration checklist](OPTIONAL_CARGO_ACCEPTANCE.md).
-   Include CC template output, plain media, both PDF members, historical
-   labels and the new page-turn states. Record acceptance or a specific
-   difference with the case ID and screenshot. Preserve existing controls.
-2. **CARGO-1/3/4, SEC-2.** Keep existing report owner access and archived
-   source visibility as two independent release decisions. Maintain the
-   private records and the standalone and Cargo-free checks. A passing
-   synthetic report lifecycle alone does not close either decision.
-   Continue without waiting for upstream replies. Leave expanded reporting
-   and automatic synchronization deferred.
-3. **OPS-3/4.** Review the candidate diff and confirm only tests and
-   documentation changed after the recorded browser runtime. Build the
-   exact checkpoint, run both hosted workflows on that SHA and record
-   the links and counts. If runtime changes, rerun the affected controls
-   and full browser qualification from fresh discovery. Follow the
+1. **CARGO-1/3, SEC-2.** The private write and delivery decisions
+   are recorded. Preserve the stock Save and population checks. Review
+   which current audiences can share a result under stock configuration,
+   including members-only wikis with a publicly readable report page.
+   Never infer the entire audience from the Save actor or a single guest.
+2. **HIST-4/8, TYPES-2/4, UI-3.** Review the new 24-screen S1/S3 packet
+   alongside the two local pages above. Include CC template output, plain
+   media, both PDF members, historical labels and the new page-turn states.
+   Record each owner decision or a specific difference and screenshot.
+   Preserve recovery of local Undo history after browser navigation.
+3. **CARGO-1/3, SEC-2.** Review the two existing Layers report decisions
+   separately on supported installations. Require evidence that an
+   unreadable owner contributes no result or count. For a readable owner
+   with an unavailable pinned source, preserve independent notes and
+   withhold identifying source fields. Compare surface and layer results,
+   fresh and warmed views and the restored state. Keep evidence private.
+   Scope a supported Layers change if necessary. Any change to existing
+   behaviour needs a separate owner-approved brief. No fork, new report
+   infrastructure or upstream acknowledgement is required.
+4. **OPS-3/4.** Both hosted jobs passed on `06f3ed80`. Between that revision
+   and the earlier browser run only a Jest test and documentation changed. General CI
+   verified 3,018 package files with SHA-256
+   `36374a2e3b953e6d95d0dcf62002e0414ffdf2e63f646914bd1533ffd554060a`.
+   The local report correction changes PHP. Repeat affected controls and
+   full discovery on the new candidate, including the
    [migration author checks](RELEASE_CHECKS.md#three-migration-fixtures).
-4. **OPS-1, HIST-8.** Keep [S7](UPGRADE_PATH_ACCEPTANCE.md) separate.
-   Schedule the local owner rehearsal on the reviewed candidate. Check
-   historical labels, the pinned upload, individual PDF pages and untouched
-   siblings. Record the decision before final release.
+5. **OPS-1, HIST-8.** Keep [S7](UPGRADE_PATH_ACCEPTANCE.md) separate.
+   Review the local synthetic upgrade with the owner. Check historical
+   labels, the pinned upload, individual PDF pages and untouched siblings.
+   Record the decision before release.
 
 ### Earlier combined run and migration replay
 

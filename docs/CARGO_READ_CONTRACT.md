@@ -9,7 +9,8 @@ acceptance checks in [Milestone 4](PROJECT_CHARTER.md#31-owner-prioritized-deliv
 ## Revision and identity
 
 `PageOwnedCargoStore` begins with MediaWiki's parser title and revision
-record. Each saved `layers` slot is a complete snapshot for that owner and
+ID. The local December 14 candidate reloads that exact revision from the
+primary before each projection, even when the parser holds an earlier record. Each saved `layers` slot is a complete snapshot for that owner and
 revision. The native owner identity is the page ID. A named set is scoped to
 the owner and its canonical file title or standalone slide namespace. Within
 that scope, name comparison folds case, whitespace and underscores. A named
@@ -24,7 +25,7 @@ current enrollment. If Cargo sets a store origin and the parser has
 neither a revision record nor a requested revision ID, it resolves the current
 revision for that title. An unresolved explicit revision bypasses this
 fallback. A revisionless preview without a Cargo store origin yields no rows.
-The parser projection reads the raw slot. Revisionless save and table rebuild
+The candidate reads a valid, publicly visible revision slot. Revisionless Save and table rebuild
 contexts can set a Cargo store origin. The origin controls lookup and supplies
 no reader authority. [Extractor](../src/Cargo/PageOwnedCargoStore.php)
 
@@ -40,13 +41,17 @@ caller keeps the checked page and revision IDs alongside the surface ID,
 file and internal page from that same slot. [History reader](../src/Revision/PageHistoryAccess.php) · [Text projection](../src/Revision/PageDrawingSearchText.php)
 
 `PageReadService` uses this boundary and checks source access when delivering
-media. The raw parser projection operates separately and has no requester
-`Authority` parameter. A direct parser call can produce both row shapes for
-an owner the parser user cannot read. Cargo 3.8.5's save and rebuild callers
-use anonymous parser options. Its SQL query paths do not check access to each
-projected owner revision. Admission to shared tables, source metadata and
-removal of old rows after visibility changes require a publication policy.
-The November 30 review accepted the native read evidence. On December 1 the
+media. Report extraction has a different purpose. It supplies one set of
+values for a shared table. On a wiki with general guest read access the
+candidate also requires native guest read permission for the owner.
+Neither an administrator running a rebuild nor parser options establish
+which people can read a report. A guest check cannot certify every
+authenticated reader. On a members-only site, losing general guest read
+alone does not empty the reports. The candidate still checks the exact
+revision and the availability of each pinned upload. Shared report reader
+eligibility and previously written or cached results remain open.
+
+On December 1 the
 owner approved the following Cargo rule for both row modes. When the result
 audience can read the owning revision but cannot access its pinned image or
 PDF, keep independently readable layer text and withhold source-identifying
@@ -63,6 +68,14 @@ opt-in `layerRows()` emits one row per layer with projected text, a stored link
 target, or both. Rows follow stored surface order and, for layer rows, stored
 layer order. The extractor uses `''` for missing or ill-typed projected string
 fields. Valid snapshots require the stored identifiers, kind and label.
+
+**Local December 14 candidate · CARGO-1/3, SEC-2.** The table below describes
+readable pins. When a pin is unavailable, the surface row explicitly blanks
+`surface_id`, `surface_label`, `source_file` and `source_page`. The layer
+row blanks `layer_set` and `layer`. It drops a link identifying the pin and
+omits a row that consequently has neither text nor a target. Retain visible
+text and independent links. The owner revision, sibling media and slides
+remain intact. These transformations affect the report only.
 
 | Mode | Field | Source and empty value |
 | --- | --- | --- |
@@ -129,13 +142,15 @@ checks refusal in both modes. [Native fixture](../tests/phpunit/core/PageOwnedCa
 | --- | --- | --- |
 | Two `Review` members have layer ID `note` and text `Original page two` | `manual-2` and `manual-1` still identify pages 2 and 1 of the same file. The appendix has a separate file title. A second owner has its own page and revision IDs. | The manual's two layer rows are identical. |
 | Explicit revision has no slot, is missing, or has suppressed text | An ordinary reader receives `layers-revision-unavailable`. | Both modes return `[]`. Revision B stays current and supplies no substitute rows. |
-| Reader has no page-read permission | The exact slot read returns `layers-revision-unavailable`. | A direct call with that parser user still yields rows from its revision context. |
-| PDF upload pinned by a readable revision is suppressed | The saved slot remains readable. Exact media resolution omits the suppressed upload and still resolves the independent appendix. | Both modes retain the page-owned text. Surface rows also retain the stored file title and `'2'` source page. |
+| Reader has no page-read permission | The exact slot read returns `layers-revision-unavailable`. | The parser user does not define the audience. Denial for the guest on a generally public wiki withholds both kinds of rows at extraction. |
+| PDF upload pinned by a readable revision is suppressed | The saved slot remains readable. Exact media resolution omits the suppressed upload and still resolves the independent appendix. | Both modes retain the page-owned text. The candidate withholds the affected pin's identifying fields, including file and internal page. |
 | Save or rebuild parse guards | An authorized consumer supplies an explicit revision ID. | With an origin and no parser revision ID, both modes use the current revision. With the same origin, an explicit historical ID yields its own rows and an unresolved explicit ID yields none. A preview with no origin yields none. |
 
 The native tests compare the serialized slot before and after extraction and
-visibility checks. The save and rebuild test simulates Cargo's parser context.
-Cargo table writes, stale rows and query output remain Milestone 4 cases.
+visibility checks. The parser-origin test simulates Cargo's context. The
+[stock storage check](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--report-writes)
+also runs a native Save and actual Cargo population jobs. Previously
+stored rows and report delivery need separate evidence.
 [Native tests](../tests/phpunit/core/PageOwnedCargoStoreTest.php)
 
 ## Qualification record

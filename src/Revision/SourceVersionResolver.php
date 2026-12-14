@@ -8,6 +8,7 @@ use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\FileRepo\File\File;
 use MediaWiki\FileRepo\LocalRepo;
 use MediaWiki\Permissions\Authority;
+use MediaWiki\Title\Title;
 use MediaWiki\Title\TitleFactory;
 
 /** Internal publication gate for exact, visible local source versions. */
@@ -87,28 +88,60 @@ class SourceVersionResolver {
 		return $files;
 	}
 
+	/**
+	 * Check an already validated surface for shared reporting. Never return the file or its contents.
+	 * The archive check applies even on a members-only wiki with no public reader.
+	 * @param array $surface Validated image or PDF surface
+	 * @param Authority|null $reader Additional title access check when the audience includes this reader
+	 * @return bool Whether the pin still exists, is visible and meets the supplied read check
+	 */
+	public function hasVisiblePin( array $surface, ?Authority $reader ): bool {
+		try {
+			$pin = (object)[ 'kind' => $surface['kind'], 'source' => (object)$surface['source'] ];
+			$title = $this->sourceTitle( $pin->source );
+			if ( $reader && !$reader->authorizeRead( 'read', $title ) ) {
+				return false;
+			}
+			$this->visibleFile( $pin, $title );
+			return true;
+		} catch ( \DomainException $e ) {
+			return false;
+		}
+	}
+
 	private function resolveSource( \stdClass $surface, Authority $authority ): File {
-			$source = $surface->source;
-			$title = $this->titleFactory->newFromText( $source->fileTitle );
-			// Store canonical namespace-independent File: titles with DB-key spelling.
-		if ( !$title || !$title->canExist() || $title->getNamespace() !== NS_FILE ||
-				$source->fileTitle !== 'File:' . $title->getDBkey() ||
-				!$authority->authorizeRead( 'read', $title ) ) {
+		$title = $this->sourceTitle( $surface->source );
+		if ( !$authority->authorizeRead( 'read', $title ) ) {
 			throw new \DomainException( 'layers-source-unavailable' );
 		}
-			$file = $this->repo->findFile( $title, [
-				'time' => $source->timestamp,
-				'ignoreRedirect' => true,
-				'latest' => true
-			] );
-			// Do not request private versions, even for privileged publishers: ordinary
-			// rendering must never create public thumbnails of hidden file content.
+		return $this->visibleFile( $surface, $title );
+	}
+
+	private function sourceTitle( \stdClass $source ): Title {
+		$title = $this->titleFactory->newFromText( $source->fileTitle );
+		// Store canonical namespace-independent File: titles with DB-key spelling.
+		if ( !$title || !$title->canExist() || $title->getNamespace() !== NS_FILE ||
+			$source->fileTitle !== 'File:' . $title->getDBkey() ) {
+			throw new \DomainException( 'layers-source-unavailable' );
+		}
+		return $title;
+	}
+
+	private function visibleFile( \stdClass $surface, Title $title ): File {
+		$source = $surface->source;
+		$file = $this->repo->findFile( $title, [
+			'time' => $source->timestamp,
+			'ignoreRedirect' => true,
+			'latest' => true
+		] );
+		// Do not request private versions, even for privileged publishers: ordinary
+		// rendering must never create public thumbnails of hidden file content.
 		if ( !$file || $file->getRepo() !== $this->repo || !$file->isVisible() ||
 				$file->isDeleted( File::DELETED_FILE ) || $file->getName() !== $title->getDBkey() ||
 				$file->getTimestamp() !== $source->timestamp || $file->getSha1() !== $source->sha1 ) {
 			throw new \DomainException( 'layers-source-unavailable' );
 		}
-			$path = $file->getPath();
+		$path = $file->getPath();
 		if ( !$path || !$this->repo->fileExists( $path ) ) {
 			throw new \DomainException( 'layers-source-unavailable' );
 		}
@@ -120,6 +153,6 @@ class SourceVersionResolver {
 		} elseif ( !in_array( $file->getMediaType(), [ 'BITMAP', 'DRAWING' ], true ) ) {
 			throw new \DomainException( 'layers-source-unavailable' );
 		}
-			return $file;
+		return $file;
 	}
 }
