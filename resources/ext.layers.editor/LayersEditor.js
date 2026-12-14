@@ -1604,25 +1604,13 @@ class LayersEditor {
 	navigateToPage ( targetPage ) {
 		const pageCount = this.pageCount || 1;
 		const page = Math.max( 1, Math.min( parseInt( targetPage, 10 ) || 1, pageCount ) );
-		if ( page === this.page ) {
+		if ( page === this.page && !this.pendingPdfPage ) {
 			return Promise.resolve( false );
 		}
-		const navigator = pdfNavigator( this.apiManager );
-		if ( navigator ) {
-			return navigator.turn( page );
-		}
-
-		return this.performPageNavigation( page ).then( () => true );
+		return this.performPageNavigation( page );
 	}
 
-	/**
-	 * Drop this page's unsaved work so it cannot resurface on the next page.
-	 *
-	 * Clearing the draft is the important half: the autosaved copy used to
-	 * survive a "discard" and was then recovered onto whatever page loaded next.
-	 *
-	 * @private
-	 */
+	/** Drop both the in-memory page and its crash-recovery draft. */
 	discardPageChanges () {
 		if ( this.draftManager && typeof this.draftManager.clearDraft === 'function' ) {
 			const currentSetName = this.stateManager ?
@@ -1647,13 +1635,9 @@ class LayersEditor {
 	 * @private
 	 */
 	stashCurrentPage () {
-		if ( !this.pageBuffer || !this.stateManager ) {
+		if ( !this.pageBuffer || !this.stateManager?.get( 'isDirty' ) ) {
 			return;
 		}
-		if ( !this.stateManager.get( 'isDirty' ) ) {
-			return;
-		}
-
 		if ( this.draftManager && typeof this.draftManager.saveDraft === 'function' ) {
 			// Still on the old page, so this writes under the old page's key.
 			try {
@@ -1679,24 +1663,11 @@ class LayersEditor {
 		} );
 	}
 
-	/**
-	 * Put a page the reader edited earlier back on the canvas, from memory.
-	 *
-	 * @param {Object} entry Buffered page state
-	 * @private
-	 */
-	restoreBufferedPage ( entry ) {
+	restoreBufferedPage ( entry, stage ) {
 		if ( !entry ) {
 			return;
 		}
-
-		this.applyPageData( {
-			imageUrl: entry.imageUrl,
-			baseWidth: entry.baseWidth,
-			baseHeight: entry.baseHeight,
-			layers: entry.layers
-		}, entry );
-
+		this.applyPageData( entry, entry, stage );
 		if ( this.stateManager ) {
 			// It was dirty when it was set aside, and nothing has saved it since.
 			this.stateManager.set( 'isDirty', true );
@@ -1723,63 +1694,95 @@ class LayersEditor {
 			this.pageBuffer.getOtherPageMarkerValue( this.page, this.stateManager.get( 'currentSetName' ) ) : 1;
 	}
 
-	// Set the destination before loading. API, drafts and freshness checks all use this.page.
-	performPageNavigation ( page ) {
-		const navigator = pdfNavigator( this.apiManager );
+	async performPageNavigation ( page ) {
+		const api = this.apiManager, navigator = pdfNavigator( api );
 		if ( navigator ) {
 			return navigator.turn( page );
+		}
+		if ( !api || typeof api.loadLayers !== 'function' ) {
+			return this.reloadAtPage( page );
 		}
 		const generation = ( this.pageNavigationGeneration || 0 ) + 1;
 		this.pageNavigationGeneration = generation;
 		const isCurrent = () => !this.isDestroyed && this.pageNavigationGeneration === generation;
-		if ( !this.apiManager || typeof this.apiManager.loadLayers !== 'function' ) {
-			return Promise.resolve( this.reloadAtPage( page ) );
-		}
-
-		const previousPage = this.page;
-		if ( this.pageBuffer && /\.pdf$/i.test( this.filename ) && this.stateManager ) {
-			this.pageBuffer.rememberMarkers( this.page, this.stateManager.get( 'currentSetName' ), this.layers );
-		}
-		this.stashCurrentPage();
-
-		this.page = page;
-		this.syncPageInUrl( page );
-		this.resetPerPageState();
-
-		const buffered = this.pageBuffer && this.pageBuffer.get( page );
-		if ( buffered ) {
-			// Edited earlier in this session; the server copy would be staler.
-			// Taken rather than copied: the buffer holds pages that are *not* on
-			// screen. Leaving it in would save this page twice, and the buffered
-			// copy would go stale the moment the reader touched anything.
-			this.pageBuffer.forget( page );
-			this.restoreBufferedPage( buffered );
-			return Promise.resolve();
-		}
-
-		return this.apiManager.loadLayers()
-			.then( ( data ) => {
-				if ( !isCurrent() ) {
-					return;
+		const previousPage = this.page, buffered = this.pageBuffer?.get( page );
+		const pdf = this.pageBuffer && /\.pdf$/i.test( this.filename ) && this.stateManager;
+		const stagePdf = pdf && this.canvasManager?.stageExactBackground && api.requestLayersInfo;
+		let data, stage;
+		try {
+			if ( stagePdf ) {
+				this.pendingPdfStage?.dispose();
+				this.pendingPdfStage = null;
+				if ( page === previousPage ) {
+					return false;
 				}
-				this.applyPageData( data );
-			} )
-			.catch( ( error ) => {
-				if ( !isCurrent() ) {
-					return;
+				// Keep the active page, drafts and history intact until both reads succeed.
+				this.pendingPdfPage = page;
+				api.setPageLoading( true );
+				this.refreshPageControls();
+				try {
+					data = buffered ? null : await api.requestLayersInfo( page );
+					if ( !isCurrent() ) {
+						return false;
+					}
+					const info = buffered || data?.layersinfo;
+					if ( !info?.imageUrl || ( info.page && Number( info.page ) !== page ) ) {
+						throw new Error( 'layers-page-load-failed' );
+					}
+					stage = this.canvasManager.stageExactBackground( info.imageUrl );
+					this.pendingPdfStage = stage;
+					await stage.promise;
+					if ( !isCurrent() ) {
+						stage.dispose();
+						return false;
+					}
+					this.canvasManager.preflightStagedBackground( stage );
+				} catch ( error ) {
+					stage?.dispose();
+					if ( isCurrent() ) {
+						this.notifyPdfPageNavigationFailure( page );
+					}
+					return false;
 				}
-				this.debugLog( '[LayersEditor] In-place page navigation failed:', error );
-				this.recoverFromFailedNavigation( previousPage, page );
-			} );
+			}
+			if ( pdf ) {
+				this.pageBuffer.rememberMarkers( this.page, this.stateManager.get( 'currentSetName' ), this.layers );
+			}
+			this.stashCurrentPage();
+			this.page = page;
+			this.syncPageInUrl( page );
+			this.resetPerPageState();
+			if ( buffered ) {
+				// A held page becomes the editable copy. Never include it twice in Save.
+				this.pageBuffer.forget( page );
+				this.restoreBufferedPage( buffered, stage );
+			} else if ( stage ) {
+				this.applyPageData( api.acceptLayersInfo( data ), null, stage );
+			} else {
+				try {
+					data = await api.loadLayers();
+					if ( isCurrent() ) {
+						this.applyPageData( data );
+					}
+				} catch ( error ) {
+					if ( isCurrent() ) {
+						this.recoverFromFailedNavigation( previousPage, page );
+					}
+					return false;
+				}
+			}
+		} finally {
+			if ( stagePdf && isCurrent() ) {
+				this.pendingPdfPage = this.pendingPdfStage = null;
+				api.setPageLoading( false );
+				this.refreshPageControls();
+			}
+		}
+		return isCurrent();
 	}
 
 	/**
-	 * Return to the page the reader was on when the next one would not load.
-	 *
-	 * The old fallback was a full reload, which was safe when a page turn could
-	 * not carry unsaved work across it. It no longer is: the buffer is memory
-	 * only, so reloading would discard every edited page to recover from a
-	 * single failed fetch. Reload only when there is nothing to lose.
+	 * Reload only when the in-memory buffer has no edits to lose.
 	 *
 	 * @param {number} previousPage Page the reader was on
 	 * @param {number} attemptedPage Page that failed to load
@@ -1825,9 +1828,10 @@ class LayersEditor {
 	 *
 	 * @param {Object} data Result of APIManager.loadLayers()
 	 * @param {Object} [buffered] Buffered page state, when restoring from memory
+	 * @param {Object} [stage] Decoded PDF page ready to install
 	 * @private
 	 */
-	applyPageData ( data, buffered ) {
+	applyPageData ( data, buffered, stage ) {
 		if ( data && data.pageCount ) {
 			this.pageCount = data.pageCount;
 		}
@@ -1835,9 +1839,9 @@ class LayersEditor {
 		if ( data && data.imageUrl ) {
 			this.imageUrl = data.imageUrl;
 			this.config.imageUrl = data.imageUrl;
-			if ( this.canvasManager &&
-				typeof this.canvasManager.setBackgroundImageUrl === 'function'
-			) {
+			if ( stage ) {
+				this.canvasManager.commitStagedBackground( stage );
+			} else if ( this.canvasManager?.setBackgroundImageUrl ) {
 				this.canvasManager.setBackgroundImageUrl( data.imageUrl );
 			}
 		}

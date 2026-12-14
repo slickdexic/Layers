@@ -45,9 +45,20 @@ time, so the editor remembers numbers for **visited pages in this session**
 only. A fresh legacy session cannot count a page it has never loaded.
 No new requests run on placement. Existing duplicate numbers stay as saved.
 
-The [early-click issue](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md) is separate.
-The legacy editor can lose a click before page 2 has finished loading.
-Both stock and patched builds showed this. Changing how the editor handles
-these clicks awaits approval. Local evidence, screenshots and replay notes
-are in `tmp/m4-browser/marker-183/README.md` and the adjacent
-`marker-legacy/` folder. No production testing or deployment.
+## Page turns in the v2 candidate
+
+The published v1.84 marker correction keeps the count across pages. The
+following two changes are separate and approved for the v2 candidate.
+
+- [Saved PDFs](PDF_PAGE_SELECTION_BEHAVIOUR_BRIEF.md) clear the old selection
+  when a new page becomes active, even if the destination reuses a layer ID.
+  A failed turn keeps the previous selection, Properties and edits.
+- [Legacy PDFs](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md) keep the active page
+  until the requested data and decoded image are ready. Early marker clicks
+  create no layer or Undo entry and use no number. Click again once ready.
+  Returning while waiting cancels the turn. A failed turn leaves edits intact.
+
+The original local comparison is in `tmp/m4-browser/marker-183/README.md`
+and the adjacent `marker-legacy/` folder. The v2 evidence is in
+`marker-v2-60d3/` and `marker-v2loading-60d3/` under the same parent.
+No production testing or deployment.

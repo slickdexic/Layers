@@ -54,6 +54,122 @@ function attachLoader( inst ) {
 	return requests;
 }
 
+describe( 'Legacy PDF turns', () => {
+	function pdf() {
+		const inst = editor(), images = [], requests = attachLoader( inst );
+		inst.imageUrl = '/1.png';
+		inst.stateManager.set( 'layers', [ { id: 'page1' } ] );
+		inst.stateManager.set( 'isDirty', true );
+		inst.historyManager = { clearHistory: jest.fn(), saveInitialState: jest.fn() };
+		Object.assign( inst.canvasManager, {
+			stageExactBackground: jest.fn( url => {
+				const stage = { url, ...deferred(), dispose: jest.fn() };
+				images.push( stage );
+				return stage;
+			} ),
+			preflightStagedBackground: jest.fn(),
+			commitStagedBackground: jest.fn( () => {
+				expect( inst.stateManager.get( 'isLoading' ) ).toBe( true );
+			} )
+		} );
+		return { inst, images, requests };
+	}
+
+	const page = n => ( { layersinfo: { page: n, imageUrl: '/' + n + '.png', layers: [ { id: 'page' + n } ] } } );
+
+	it( 'waits for both reads before switching and stages a buffered return without fetching its data', async () => {
+		const { inst, requests, images } = pdf();
+		const turn = inst.navigateToPage( 2 );
+		expect( inst.pendingPdfPage ).toBe( 2 );
+		expect( inst.stateManager.get( 'isLoading' ) ).toBe( true );
+		expect( requests[ 0 ].page ).toBe( 2 );
+		requests[ 0 ].resolve( page( 2 ) );
+		await Promise.resolve();
+		expect( images[ 0 ].url ).toBe( '/2.png' );
+		expect( inst.page ).toBe( 1 );
+		expect( inst.apiManager.hideSpinner ).not.toHaveBeenCalled();
+		expect( inst.historyManager.clearHistory ).not.toHaveBeenCalled();
+		expect( inst.apiManager.processLayersData ).not.toHaveBeenCalled();
+		images[ 0 ].resolve();
+		await expect( turn ).resolves.toBe( true );
+		expect( inst.page ).toBe( 2 );
+		expect( inst.stateManager.get( 'layers' ) ).toEqual( [ { id: 'page2' } ] );
+		expect( inst.pendingPdfPage ).toBeNull();
+		const back = inst.navigateToPage( 1 );
+		expect( requests ).toHaveLength( 1 );
+		expect( images[ 1 ].url ).toBe( '/1.png' );
+		expect( inst.pageBuffer.has( 1 ) ).toBe( true );
+		expect( inst.pendingPdfPage ).toBe( 1 );
+		images[ 1 ].resolve();
+		await expect( back ).resolves.toBe( true );
+		expect( inst.apiManager.hideSpinner ).toHaveBeenCalledTimes( 2 );
+		expect( inst.stateManager.get( 'isLoading' ) ).toBe( false );
+		expect( inst.stateManager.get( 'layers' ) ).toEqual( [ { id: 'page1' } ] );
+		expect( inst.stateManager.get( 'isDirty' ) ).toBe( true );
+		expect( inst.pageBuffer.isEmpty() ).toBe( true );
+		expect( inst.canvasManager.commitStagedBackground ).toHaveBeenCalledTimes( 2 );
+		expect( inst.canvasManager.setBackgroundImageUrl ).not.toHaveBeenCalled();
+	} );
+
+	it.each( [ 'data', 'wrong page', 'missing URL', 'image', 'preflight' ] )(
+		'keeps the active edits and history when %s fails', async reason => {
+			const { inst, requests, images } = pdf();
+			const turn = inst.navigateToPage( 2 );
+			if ( reason === 'data' ) {
+				requests[ 0 ].reject( new Error() );
+			} else {
+				requests[ 0 ].resolve( reason === 'missing URL' ? { layersinfo: {} } : page( reason === 'wrong page' ? 3 : 2 ) );
+				await Promise.resolve();
+				if ( reason === 'image' ) {
+					images[ 0 ].reject( new Error() );
+				} else if ( reason === 'preflight' ) {
+					inst.canvasManager.preflightStagedBackground.mockImplementation( () => { throw new Error(); } );
+					images[ 0 ].resolve();
+				}
+			}
+			await expect( turn ).resolves.toBe( false );
+			expect( inst.page ).toBe( 1 );
+			expect( inst.stateManager.get( 'layers' ) ).toEqual( [ { id: 'page1' } ] );
+			expect( inst.stateManager.get( 'isDirty' ) ).toBe( true );
+			expect( inst.historyManager.clearHistory ).not.toHaveBeenCalled();
+			expect( inst.pendingPdfPage ).toBeNull();
+			expect( inst.stateManager.get( 'isLoading' ) ).toBe( false );
+			expect( inst.notifyUser ).toHaveBeenCalledTimes( 1 );
+		} );
+
+	it( 'cancels a pending turn immediately and ignores a late response', async () => {
+		const { inst, requests, images } = pdf();
+		const first = inst.navigateToPage( 2 );
+		await expect( inst.navigateToPage( 1 ) ).resolves.toBe( false );
+		expect( inst.pendingPdfPage ).toBeNull();
+		expect( inst.stateManager.get( 'isLoading' ) ).toBe( false );
+		requests[ 0 ].resolve( page( 2 ) );
+		await expect( first ).resolves.toBe( false );
+		expect( images ).toHaveLength( 0 );
+		expect( inst.notifyUser ).not.toHaveBeenCalled();
+	} );
+
+	it( 'a superseded image cannot clear loading on a newer page or replace it', async () => {
+		const { inst, requests, images } = pdf();
+		const second = inst.navigateToPage( 2 );
+		requests[ 0 ].resolve( page( 2 ) );
+		await Promise.resolve();
+		const third = inst.navigateToPage( 3 );
+		expect( images[ 0 ].dispose ).toHaveBeenCalled();
+		images[ 0 ].resolve();
+		await expect( second ).resolves.toBe( false );
+		expect( inst.pendingPdfPage ).toBe( 3 );
+		expect( inst.apiManager.hideSpinner ).not.toHaveBeenCalled();
+		requests[ 1 ].resolve( page( 3 ) );
+		await Promise.resolve();
+		images[ 1 ].resolve();
+		await expect( third ).resolves.toBe( true );
+		expect( inst.page ).toBe( 3 );
+		expect( inst.imageUrl ).toBe( '/3.png' );
+		expect( inst.apiManager.hideSpinner ).toHaveBeenCalledTimes( 1 );
+	} );
+} );
+
 describe( 'Document save and page isolation', () => {
 	test( 'Save on close keeps failed pages open, then closes after a successful retry', async () => {
 		const inst = editor();

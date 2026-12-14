@@ -357,61 +357,58 @@
 		this.pageLoadRequest = request;
 		const isCurrent = () => this.editor && !this.editor.isDestroyed &&
 			this.editor.pageNavigationGeneration === generation && this.pageLoadRequest === request;
+		this.setPageLoading( true );
 		return new Promise( ( resolve, reject ) => {
-			this._setLoadGeneration = ( this._setLoadGeneration || 0 ) + 1;
-			const loadId = this._setLoadGeneration;
-
-			// Set loading state to prevent user interactions during load
-			if ( this.editor.stateManager ) {
-				this.editor.stateManager.set( 'isLoading', true );
-			}
-			this.showSpinner( this.getMessage( 'layers-loading' ) );
-
-			this.api.get( {
-				action: 'layersinfo',
-				filename: this.editor.filename,
-				page: ( this.editor && this.editor.page ) || 1,
-				format: 'json',
-				formatversion: 2
-			} ).then( ( data ) => {
+			this.requestLayersInfo( this.editor.page ).then( data => {
 				if ( !isCurrent() ) {
 					resolve( null );
 					return;
 				}
-				this.hideSpinner();
-				this.processLayersData( data );
-				// Clear loading state after processing
-				if ( this.editor.stateManager ) {
-					this.editor.stateManager.set( 'isLoading', false );
-				}
-				// imageUrl/page/pageCount are passed through rather than stored:
-				// in-place page navigation needs the new page's raster URL, and
-				// the server is the only thing that knows how to build it.
-				const info = ( data && data.layersinfo ) || {};
-				resolve( {
-					layers: this.editor.stateManager.get( 'layers' ) || [],
-					baseWidth: this.editor.stateManager.get( 'baseWidth' ),
-					baseHeight: this.editor.stateManager.get( 'baseHeight' ),
-					allLayerSets: this.editor.stateManager.get( 'allLayerSets' ) || [],
-					currentLayerSetId: this.editor.stateManager.get( 'currentLayerSetId' ),
-					imageUrl: info.imageUrl || null,
-					page: parseInt( info.page, 10 ) || null,
-					pageCount: parseInt( info.pageCount, 10 ) || null
-				} );
+				const page = this.acceptLayersInfo( data );
+				this.setPageLoading( false );
+				resolve( page );
 			}, ( code, result ) => {
 				if ( !isCurrent() ) {
 					resolve( null );
 					return;
 				}
-				this.hideSpinner();
-				// Clear loading state on error
-				if ( this.editor.stateManager ) {
-					this.editor.stateManager.set( 'isLoading', false );
-				}
-				const standardizedError = this.handleLoadError( code, result );
-				reject( standardizedError );
+				this.setPageLoading( false );
+				reject( this.handleLoadError( code, result ) );
 			} );
 		} );
+	}
+
+	setPageLoading( loading ) {
+		this.editor.stateManager?.set( 'isLoading', loading );
+		if ( loading ) {
+			this._setLoadGeneration = ( this._setLoadGeneration || 0 ) + 1;
+			this.showSpinner( this.getMessage( 'layers-loading' ) );
+		} else {
+			this.hideSpinner();
+		}
+	}
+
+	// A legacy PDF turn needs the server's raster URL before changing editor state.
+	requestLayersInfo( page ) {
+		return this.api.get( {
+			action: 'layersinfo', filename: this.editor.filename, page: page || 1,
+			format: 'json', formatversion: 2
+		} );
+	}
+
+	acceptLayersInfo( data ) {
+		this.processLayersData( data );
+		const info = data?.layersinfo || {}, state = this.editor.stateManager;
+		return {
+			layers: state.get( 'layers' ) || [],
+			baseWidth: state.get( 'baseWidth' ),
+			baseHeight: state.get( 'baseHeight' ),
+			allLayerSets: state.get( 'allLayerSets' ) || [],
+			currentLayerSetId: state.get( 'currentLayerSetId' ),
+			imageUrl: info.imageUrl || null,
+			page: parseInt( info.page, 10 ) || null,
+			pageCount: parseInt( info.pageCount, 10 ) || null
+		};
 	}
 
 	/** Independent writer, with one transactional fallback connection shared by this editor's stores. */
@@ -531,23 +528,10 @@
 				} );
 			}
 
-			// Process all layer sets for the revision selector (batch update for performance)
-			if ( Array.isArray( layersInfo.all_layersets ) ) {
-				this.editor.stateManager.update( {
-					allLayerSets: layersInfo.all_layersets,
-					setRevisions: layersInfo.all_layersets
-				} );
-			} else {
-				this.editor.stateManager.update( {
-					allLayerSets: [],
-					setRevisions: []
-				} );
-			}
-
-			// Process named sets for the set selector
+			const sets = Array.isArray( layersInfo.all_layersets ) ? layersInfo.all_layersets : null;
+			this.editor.stateManager.update( { allLayerSets: sets || [], setRevisions: sets || [] } );
 			if ( Array.isArray( layersInfo.named_sets ) ) {
 				this.editor.stateManager.set( 'namedSets', layersInfo.named_sets );
-				// Build the set selector UI
 				this.editor.buildSetSelector();
 			}
 

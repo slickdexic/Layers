@@ -190,7 +190,10 @@
 
 		handleMouseDown( e ) {
 			const cm = this.cm;
-			if ( this.touchNavigation ) { return; }
+			if ( this.touchNavigation || ( cm.currentTool === 'marker' && cm.editor?.pendingPdfPage &&
+				e.button === 0 && !cm.spacePressed ) ) {
+				return;
+			}
 
 			// If inline text editing is active, finish it first
 			// This allows clicking elsewhere to deselect properly

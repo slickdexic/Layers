@@ -1566,17 +1566,10 @@
 					el.addEventListener( 'click', handler );
 				}
 			};
-			// Read the current page at click time because the toolbar survives page turns.
-			track( prevBtn, () => {
-				if ( editor && typeof editor.navigateToPage === 'function' ) {
-					editor.navigateToPage( ( editor.page || 1 ) - 1 );
-				}
-			} );
-			track( nextBtn, () => {
-				if ( editor && typeof editor.navigateToPage === 'function' ) {
-					editor.navigateToPage( ( editor.page || 1 ) + 1 );
-				}
-			} );
+			// Rapid turns are relative to the requested page, even while its image loads.
+			const turn = offset => editor?.navigateToPage?.( ( editor.pendingPdfPage || editor.page || 1 ) + offset );
+			track( prevBtn, () => turn( -1 ) );
+			track( nextBtn, () => turn( 1 ) );
 
 			navGroup.appendChild( prevBtn );
 			navGroup.appendChild( label );
@@ -1606,7 +1599,7 @@
 			}
 			const editor = this.editor;
 			const state = editor && editor.stateManager;
-			const currentPage = ( editor && editor.page ) || 1;
+			const currentPage = editor?.pendingPdfPage || editor?.page || 1;
 			const pageCount = ( editor && editor.pageCount ) || 1;
 			const annotated = ( state && state.get( 'pagesWithLayers' ) ) || [];
 			const unsaved = ( editor && typeof editor.unsavedPages === 'function' ) ?

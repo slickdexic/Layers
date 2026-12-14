@@ -210,6 +210,18 @@ describe( 'CanvasEvents', () => {
 	} );
 
 	describe( 'handleMouseDown', () => {
+		it( 'ignores a pending PDF marker press without replaying it when ready', () => {
+			mockCanvasManager.currentTool = 'marker';
+			mockCanvasManager.editor.pendingPdfPage = 2;
+			const event = { clientX: 100, clientY: 200, button: 0 };
+			canvasEvents.handleMouseDown( event );
+			mockCanvasManager.editor.pendingPdfPage = null;
+			expect( mockCanvasManager.getMousePoint ).not.toHaveBeenCalled();
+			expect( mockCanvasManager.isDrawing ).toBe( false );
+			canvasEvents.handleMouseDown( event );
+			expect( mockCanvasManager.getMousePoint ).toHaveBeenCalledTimes( 1 );
+		} );
+
 		it( 'should set start point and drag start point', () => {
 			const event = { clientX: 100, clientY: 200, button: 0 };
 			canvasEvents.handleMouseDown( event );

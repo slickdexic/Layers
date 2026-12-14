@@ -1,6 +1,6 @@
 # Marker clicks while a PDF page loads
 
-**December 14, 2026 · Proposed for owner review · TYPES-2, DATA-1, FEAT-4, OPS-3/4**
+**December 14, 2026 · Approved by the owner · TYPES-2, DATA-1, FEAT-4, OPS-3/4**
 
 ## Reproduction
 
@@ -10,7 +10,7 @@ visible. Clicking placed a marker. When the portrait page 2 arrived, the
 marker disappeared. This also occurred while testing the numbering change.
 The number sequence works once the destination page is ready.
 
-## Proposed behavior
+## Approved behavior
 
 Readers see no change. In the legacy PDF editor keep the Marker tool
 selected and **Auto-number** as set. While a page turn is pending, keep
