@@ -1,4 +1,4 @@
-/* eslint-env node */
+/* eslint-env node, es2020 */
 /**
  * J94 Acceptance: Migration acceptance on the fixtures
  * Advances HIST-8, moving existing layer sets into page history.
@@ -14,8 +14,8 @@
  *    'layers-page-drawing', is authored by 'Layers migration' (bot edit), and contains
  *    expected summaries, layer sets and wikitext.
  * 5. Post-migration: checks every fixture page in the browser. Embeds paint identically;
- *    compares screenshots within tolerance and reports the largest difference. Project: fixture
- *    is unchanged; Slide:Layers migration fixture slide two exists with its layer sets.
+ *    compares screenshots within tolerance and reports the largest difference. Excluded pages
+ *    require explicit configuration before a full migration can switch the meaning of bare names.
  * 6. Rerun idempotency: reruns all committed commands and verifies each reports nothing left to
  *    do with zero new revisions created.
  */
@@ -30,7 +30,7 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 	test.setTimeout( 300000 );
 	const startTime = Date.now();
 
-	const { base, api, runMigration, username } = await migrationSite( context, 'migration' );
+	const { base, api, runMigration, username, enableOwnerNamespaces } = await migrationSite( context, 'migration' );
 	const project = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'namespaces' } ) ).query.namespaces[ 4 ].name;
 
 	// Helper to compare two PNG buffers in browser canvas and return pixel diff ratio
@@ -113,8 +113,17 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		'Layers migration fixture/Template',
 		'Layers migration fixture/Taken',
 		'Layers migration fixture/Uses C',
-		'Project:Layers migration fixture'
+		'Project:Layers migration fixture', 'CC:Steps', 'CC:Direct'
 	];
+	const excluded = [ 'Template:Layers migration fixture frame', 'Project:Layers migration fixture', 'CC:Steps', 'CC:Direct' ];
+	const plain = [ 'CC:Plain', 'Talk:Plain' ];
+	const readPages = async ( titles ) => ( await api( { action: 'query', prop: 'revisions',
+		titles: titles.join( '|' ), rvprop: 'ids|content', rvslots: '*' } ) ).query.pages;
+	const plainBefore = await readPages( plain );
+	expect( plainBefore.every( record => record.revisions?.length === 1 ) ).toBe( true );
+	expect( plainBefore.map( record => record.ns ).sort( ( a, b ) => a - b ) ).toEqual( [ 1, 3000 ] );
+	const canonical = title => title.replace( /^Project:/, project + ':' );
+	const attachment = title => title.replace( /[ :/]/g, '-' );
 
 	const uploads = async () => {
 		const result = await api( { action: 'query', prop: 'imageinfo|revisions',
@@ -163,7 +172,7 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		[ anatomy, anatomy, legacyLayersData.fileA_labels, null, null,
 			legacyLayersData.fileB_notes_p1, legacyLayersData.fileB_notes_p3 ],
 		[ legacyLayersData.slideOne ], [ legacyLayersData.slideOne, null ],
-		[ anatomy ], [ anatomy ], [ anatomy ], [ null ], [ anatomy ]
+		[ anatomy ], [ anatomy ], [ anatomy ], [ null ], [ anatomy ], [ anatomy ], [ anatomy ]
 	];
 	const expectedCounts = expectedLayers.map( row => row.length );
 	for ( const title of fixturePages ) {
@@ -308,6 +317,39 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		}
 	};
 
+	// The preview and both refused commits must leave the original or partially migrated state intact.
+	const checkBlocked = async ( phase ) => {
+		const titles = [ ...fixturePages, ...plain, 'Slide:Layers migration fixture slide two' ];
+		const pages = await readPages( titles );
+		const media = await uploads();
+		let output;
+		if ( phase === 'preview' ) {
+			output = runMigration( null );
+			expect( output ).toContain( 'Step 3:' );
+		} else {
+			let refusal;
+			try {
+				runMigration( null, true );
+			} catch ( error ) {
+				refusal = error;
+			}
+			expect( refusal?.status ).toBeGreaterThan( 0 );
+			output = refusal.stdout + refusal.stderr;
+			expect( output ).not.toContain( 'Step 1:' );
+		}
+		await test.info().attach( phase, { body: output, contentType: 'text/plain' } );
+		const diagnostic = ' shows shared layers in a namespace that cannot own layer sets.';
+		expect( output.split( /\r?\n/ ).filter( line => line.endsWith( diagnostic ) ).sort() )
+			.toEqual( excluded.map( title => canonical( title ) + diagnostic ).sort() );
+		expect( output ).toContain( 'Migration cannot finish. Review the listed pages and enabled owner namespaces, ' +
+			'then run the preview again. Shared layer sets are still active.' );
+		expect( ( await api( { action: 'query', meta: 'siteinfo' } ) ).query.general.layerspagehistorymigrated ).toBe( false );
+		expect( await readPages( titles ) ).toEqual( pages );
+		expect( await uploads() ).toEqual( media );
+	};
+	await checkBlocked( 'preview' );
+	await checkBlocked( 'refusal' );
+
 	// 1. Files
 	compareDryRun(
 		'Layers migration fixture A.png',
@@ -399,12 +441,12 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		{ type: 'slide', key: 'Slide two', title: 'Slide:Layers migration fixture slide two', option: '--slide=Layers_migration_fixture_slide_two' }
 	];
 
-	// Recheck all 11 seeded revisions after the dry runs and before the first write.
+	// Recheck all seeded revisions after the dry runs and before the first write.
 	const parents = new Map( before.map( file => [ file.pageid, file.revisions[ 0 ].revid ] ) );
 	for ( const record of Object.values( preMigrationData ) ) {
 		parents.set( record.pageId, record.preRevId );
 	}
-	expect( parents.size ).toBe( 11 );
+	expect( parents.size ).toBe( 13 );
 	const current = ( await api( { action: 'query', prop: 'info',
 		pageids: [ ...parents.keys() ].join( '|' ) } ) ).query.pages;
 	expect( current ).toHaveLength( parents.size );
@@ -436,11 +478,11 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 	expect( reportedRevisions[ 'Slide two' ].length ).toBe( 1 ); // step 2 commit on created page
 
 	// =========================================================================
-	// The two excluded owners still show shared data after the scoped commits.
+	// The excluded owners still show shared data after the scoped commits.
 	// Confirm their layer pixels again before switching the meaning of bare names.
-	const excluded = [ 'Template:Layers migration fixture frame', 'Project:Layers migration fixture' ];
+	await checkBlocked( 'partial-refusal' );
 	const compareExcluded = async ( title, phase, figure ) => {
-		const key = title.split( ':' )[ 0 ] + '-' + phase;
+		const key = attachment( title ) + '-' + phase;
 		const canvas = figure.locator( 'canvas' );
 		const pixels = await canvas.evaluateAll( elements => elements.map( c => {
 			const data = c.getContext( '2d' ).getImageData( 0, 0, c.width, c.height ).data;
@@ -453,13 +495,13 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 			}
 			return painted;
 		} ) );
-		const raw = await figure.locator( 'img' ).first().getAttribute( 'data-layer-data' );
-		const layers = raw ? JSON.parse( raw ).layers : null;
-		console.log( key + ' painted text pixels ' + JSON.stringify( pixels ) +
-			', legacy layer IDs ' + JSON.stringify( layers?.map( layer => layer.id ) || [] ) );
+		console.log( key + ' painted text pixels ' + JSON.stringify( pixels ) );
 		await test.info().attach( key, { body: await figure.screenshot(), contentType: 'image/png' } );
 		expect.soft( pixels.some( n => n > 0 ), key + ' must paint the visible label' ).toBe( true );
-		expect.soft( normalizeLayers( layers ), key + ' must retain the layer data' ).toEqual( normalizeLayers( anatomy ) );
+		if ( phase === 'scoped' ) {
+			const raw = await figure.locator( 'img' ).first().getAttribute( 'data-layer-data' );
+			expect( normalizeLayers( JSON.parse( raw ).layers ) ).toEqual( normalizeLayers( anatomy ) );
+		}
 	};
 	for ( const title of excluded ) {
 		await page.goto( base + '/index.php?title=' + encodeURIComponent( title ) );
@@ -469,10 +511,25 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		await compareExcluded( title, 'scoped', figure );
 	}
 
-	// Only completing the isolated site changes the interpretation of bare names.
+	// An explicit administrator correction allows exactly the remaining four edits.
+	enableOwnerNamespaces();
+	expect( runMigration( null ) ).not.toContain( 'Migration cannot finish' );
 	const completed = runMigration( null, true );
 	expect( completed ).toContain( 'Migration recorded as complete' );
-	expect( completed ).not.toContain( 'saved revision' );
+	await test.info().attach( 'corrected-commit', { body: completed, contentType: 'text/plain' } );
+	expect( completed.match( /saved revision/g ) ).toHaveLength( excluded.length );
+	const corrected = {};
+	for ( const title of excluded ) {
+		const record = ( await readPages( [ title ] ) )[ 0 ];
+		const revision = record.revisions[ 0 ];
+		expect( record.pageid ).toBe( preMigrationData[ title ].pageId );
+		expect( completed ).toContain( canonical( title ) + ': saved revision ' + revision.revid );
+		expect( revision.slots.main.content ).toBe( preMigrationData[ title ].wikitext );
+		corrected[ title ] = JSON.parse( revision.slots.layers.content ).surfaces;
+		expect( corrected[ title ].map( surface => surface.label ) ).toEqual( [ 'anatomy' ] );
+		reportedRevisions[ title ] = [ revision.revid ];
+	}
+	expect( await readPages( plain ) ).toEqual( plainBefore );
 	expect( ( await api( { action: 'query', meta: 'siteinfo' } ) ).query.general.layerspagehistorymigrated ).toBe( true );
 	// Step 4: Check through the API that each revision is tagged and bot-flagged
 	// =========================================================================
@@ -675,6 +732,7 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 
 	// Map of page titles to their committed revision slot layers surfaces
 	const postMigrationSurfaces = {
+		...corrected,
 		'Layers migration fixture/Direct': directSnapshot.surfaces,
 		'Layers migration fixture/Slides 1': slides1Snapshot.surfaces,
 		'Layers migration fixture/Slides 2': slides2Snapshot.surfaces,
@@ -692,10 +750,12 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 
 		const pre = preMigrationData[ title ];
 
-		if ( title === 'Project:Layers migration fixture' ) {
-			// Project page must be completely unchanged
-			const projectQuery = await api( { action: 'query', prop: 'info', titles: title } );
-			expect( projectQuery.query.pages[ 0 ].lastrevid ).toBe( pre.preRevId );
+		if ( excluded.includes( title ) || title === 'Layers migration fixture/Template' ) {
+			const pin = fileASnapshot.surfaces.find( surface => surface.label === 'anatomy' ).source;
+			const file = before[ 0 ].imageinfo[ 0 ];
+			expect( pin.sha1 ).toBe( BigInt( '0x' + file.sha1 ).toString( 36 ).padStart( 31, '0' ) );
+			expect( pin.timestamp ).toBe( file.timestamp.replace( /\D/g, '' ) );
+			expect( postMigrationSurfaces[ title ][ 0 ].source ).toEqual( pin );
 		}
 
 		// Re-fetch embed locators
@@ -722,8 +782,8 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 			const postShot = await item.locator.screenshot();
 			const preEmbed = pre.embeds[ i ];
 
-			if ( excluded.includes( title ) ) {
-				await test.info().attach( title.split( ':' )[ 0 ] + '-initial',
+			if ( excluded.includes( title ) || title === 'Layers migration fixture/Template' ) {
+				await test.info().attach( attachment( title ) + '-initial',
 					{ body: preEmbed.screenshot, contentType: 'image/png' } );
 				await compareExcluded( title, 'complete', item.locator );
 			}
@@ -817,17 +877,16 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 			'Layers migration fixture/Direct': 'Direct',
 			'Layers migration fixture/Slides 1': 'Slides 1',
 			'Layers migration fixture/Slides 2': 'Slides 2',
-			'Template:Layers migration fixture frame': 'Template frame',
 			'Layers migration fixture/Template': 'Template',
 			'Layers migration fixture/Taken': 'Taken',
-			'Layers migration fixture/Uses C': 'Uses C',
-			'Project:Layers migration fixture': 'Project'
+			'Layers migration fixture/Uses C': 'Uses C'
 		};
-		const key = pageKeyMap[ title ];
+		const key = pageKeyMap[ title ] || title;
 		const expectedRev = ( key && reportedRevisions[ key ]?.[ 0 ] ) || preMigrationData[ title ].preRevId;
 		expect( latestRev ).toBe( expectedRev );
 	}
 
+	expect( await readPages( plain ) ).toEqual( plainBefore );
 	const slideTwoQ = await api( { action: 'query', prop: 'info', titles: 'Slide:Layers migration fixture slide two' } );
 	expect( slideTwoQ.query.pages[ 0 ].lastrevid ).toBe( reportedRevisions[ 'Slide two' ][ 0 ] );
 

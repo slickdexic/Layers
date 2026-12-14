@@ -30,7 +30,7 @@ function maintenance( name, header ) {
 		if ( commit ) {
 			command.push( '--commit' );
 		}
-		return execFileSync( 'docker', command, { encoding: 'utf8' } );
+		return execFileSync( 'docker', command, { encoding: 'utf8', stdio: 'pipe' } );
 	};
 }
 
@@ -78,7 +78,11 @@ async function migrationSite( context, lane ) {
 
 	if ( lane === 'migration' ) {
 		const runMigration = maintenance( name, response.headers()[ 'x-layers-e2e-identity' ] );
-		return { api, base, runMigration, username };
+		// Simulate the administrator's settings change only after both identity checks.
+		const enableOwnerNamespaces = () => {
+			execFileSync( 'docker', [ 'exec', 'mediawiki-145', 'touch', '/tmp/' + name + '/enable-owner-namespaces' ] );
+		};
+		return { api, base, runMigration, username, enableOwnerNamespaces };
 	}
 	const owner = 'Layers_browser_acceptance';
 	expect( config.owner ).toBe( owner );

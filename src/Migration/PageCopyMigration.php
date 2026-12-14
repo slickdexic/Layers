@@ -125,7 +125,7 @@ class PageCopyMigration {
 		}
 		$plan['title'] = $title;
 		$plan['baseRevisionId'] = $base->getId();
-		if ( !$this->scope->includes( $title ) ) {
+		if ( !$this->scope->includesRevision( $title, $base ) ) {
 			$plan['problem'] = 'namespace-not-enabled';
 			return $plan;
 		}

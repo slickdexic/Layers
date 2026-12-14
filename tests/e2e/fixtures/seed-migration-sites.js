@@ -66,7 +66,13 @@ async function seed() {
 	const runMigration = maintenance( name, before.digest );
 	const seeder = new MigrationFixtureSeeder( base, username, password );
 	await seeder.login();
-	for ( const apnamespace of [ 0, 4, 6, 10 ] ) {
+	const namespaces = [ 0, 4, 6, 10 ];
+	if ( lane === 'migration' ) {
+		const info = await seeder.api( { action: 'query', meta: 'siteinfo', siprop: 'namespaces', formatversion: 2 } );
+		assert.equal( info.query.namespaces[ 3000 ].name, 'CC' );
+		namespaces.push( 1, 3000 );
+	}
+	for ( const apnamespace of namespaces ) {
 		const pages = await seeder.api( { action: 'query', list: 'allpages', apnamespace } );
 		assert( pages.query.allpages.every( page => page.ns === 0 && page.title === 'Main Page' ),
 			'Require a new disposable wiki' );
@@ -74,6 +80,14 @@ async function seed() {
 	const config = { base };
 	if ( lane === 'migration' ) {
 		await seeder.seed();
+		for ( const [ title, text ] of Object.entries( {
+			'CC:Steps': '{{Layers migration fixture frame}}',
+			'CC:Direct': '[[File:Layers migration fixture A.png|thumb|layerset=anatomy]]',
+			'CC:Plain': '[[File:Layers migration fixture A.png|thumb]]',
+			'Talk:Plain': 'Unrelated page'
+		} ) ) {
+			await seeder.editPage( title, text, 'Preflight fixture' );
+		}
 	} else {
 		const owner = 'Layers_browser_acceptance';
 		const edit = await seeder.editPage( owner, 'Dedicated automated Layers history acceptance page.', 'Seed baseline' );

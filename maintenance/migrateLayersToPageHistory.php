@@ -29,6 +29,7 @@ use MediaWiki\Maintenance\Maintenance;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Permissions\UltimateAuthority;
 use MediaWiki\User\User;
+use Wikimedia\Rdbms\IDBAccessObject;
 
 /**
  * Without --commit nothing is written and every planned change is listed. A rerun continues where an
@@ -63,10 +64,13 @@ class MigrateLayersToPageHistory extends Maintenance {
 	/** @inheritDoc */
 	public function execute() {
 		$commit = $this->hasOption( 'commit' );
-		$user = $commit ? $this->actor() : $this->planner();
 		$this->output( $commit ? "Migrating.\n" : "Dry run: nothing is written. Add --commit to make these edits.\n" );
 		$pilot = $this->getServiceContainer()->getService( 'LayersPageOwnedPilot' );
 		$scoped = $this->hasOption( 'file' ) || $this->hasOption( 'page' ) || $this->hasOption( 'slide' );
+		if ( !$scoped && !$this->hasOption( 'undo' ) ) {
+			$this->checkNamespaces( $pilot->getScope(), $commit );
+		}
+		$user = $commit ? $this->actor() : $this->planner();
 		if ( $this->hasOption( 'undo' ) ) {
 			$this->undo( $pilot->newMigrationUndo(), $user, $commit, $scoped );
 			return true;
@@ -81,7 +85,7 @@ class MigrateLayersToPageHistory extends Maintenance {
 		if ( !$scoped || $this->hasOption( 'page' ) ) {
 			$this->output( "Step 2: copies for the pages that show shared sets and slides.\n" );
 			$migration = $pilot->newPageCopyMigration( true );
-			foreach ( $this->pages( $pilot->getScope() ) as $pageId ) {
+			foreach ( $this->pages() as $pageId ) {
 				$this->migratePage( $migration, $pageId, $user, $commit );
 			}
 		}
@@ -94,6 +98,7 @@ class MigrateLayersToPageHistory extends Maintenance {
 			$this->fatalError( $this->failures . " edit(s) failed; run the script again to retry them." );
 		}
 		if ( $commit && !$scoped ) {
+			$this->checkNamespaces( $pilot->getScope(), true );
 			MigrationState::markComplete( $this->getPrimaryDB() );
 			$this->output( "Migration recorded as complete: bare set and slide names now mean each page's own " .
 				"layer sets and slides.\n" );
@@ -181,8 +186,7 @@ class MigrateLayersToPageHistory extends Maintenance {
 			[ str_replace( ' ', '_', trim( (string)$this->getOption( 'slide' ) ) ) ] : $slides->listSlides();
 		if ( $this->hasOption( 'slide' ) ) {
 			// Step 2 did not run, so read every page to learn which slides are shown; page properties can be stale.
-			$scope = $this->getServiceContainer()->getService( 'LayersPageOwnedPilot' )->getScope();
-			foreach ( $this->pages( $scope ) as $pageId ) {
+			foreach ( $this->pages() as $pageId ) {
 				foreach ( $copies->plan( $pageId, $user )['slides'] as $shown ) {
 					$this->shownSlides[$shown] = true;
 				}
@@ -290,10 +294,9 @@ class MigrateLayersToPageHistory extends Maintenance {
 
 	/**
 	 * Pages in the configured namespaces, then pages elsewhere that showed shared sets when last parsed.
-	 * @param PageOwnedScope $scope
 	 * @return iterable<int>
 	 */
-	private function pages( PageOwnedScope $scope ): iterable {
+	private function pages(): iterable {
 		if ( $this->hasOption( 'page' ) ) {
 			$title = $this->getServiceContainer()->getTitleFactory()->newFromText( (string)$this->getOption( 'page' ) );
 			if ( !$title || !$title->exists() ) {
@@ -302,29 +305,71 @@ class MigrateLayersToPageHistory extends Maintenance {
 			yield $title->getArticleID();
 			return;
 		}
-		$namespaces = PageOwnedScope::configuredNamespaces( $this->getConfig() );
-		$db = $this->getReplicaDB();
 		foreach ( [ true, false ] as $inScope ) {
-			$last = 0;
-			do {
-				$query = $db->newSelectQueryBuilder()->select( 'page_id' )->from( 'page' )
-					->where( $db->expr( 'page_id', '>', $last ) )->orderBy( 'page_id' )->limit( $this->getBatchSize() );
-				if ( $inScope ) {
-					$query->where( [ 'page_namespace' => $namespaces ?: [ -1 ] ] );
-				} else {
-					$query->join( 'page_props', null, 'pp_page = page_id' )
-						->where( [ 'pp_propname' => ShownLayerSets::PROPERTY ] );
-					if ( $namespaces ) {
-						$query->where( $db->expr( 'page_namespace', '!=', $namespaces ) );
-					}
-				}
-				$ids = $query->caller( __METHOD__ )->fetchFieldValues();
-				foreach ( $ids as $id ) {
-					$last = (int)$id;
-					yield $last;
-				}
-			} while ( count( $ids ) === $this->getBatchSize() );
+			foreach ( $this->pageRows( $inScope ) as $row ) {
+				yield (int)$row->page_id;
+			}
 		}
+	}
+
+	/**
+	 * Check recorded uses before writing and again before the global name switch.
+	 * An owner moved to a disabled namespace still owns its existing layer sets.
+	 * @param PageOwnedScope $scope
+	 * @param bool $commit
+	 */
+	private function checkNamespaces( PageOwnedScope $scope, bool $commit ): void {
+		if ( MigrationState::isComplete( $this->getPrimaryDB() ) ) {
+			return;
+		}
+		$titles = $this->getServiceContainer()->getTitleFactory();
+		$blocked = false;
+		foreach ( $this->pageRows( false ) as $row ) {
+			$title = $titles->makeTitle( (int)$row->page_namespace, $row->page_title );
+			if ( $scope->includes( $title, IDBAccessObject::READ_LATEST ) ) {
+				continue;
+			}
+			$blocked = true;
+			$this->output( $title->getPrefixedText() .
+				" shows shared layers in a namespace that cannot own layer sets.\n" );
+		}
+		if ( $blocked ) {
+			$message = 'Migration cannot finish. Review the listed pages and enabled owner namespaces, ' .
+				'then run the preview again. Shared layer sets are still active.';
+			if ( $commit ) {
+				$this->fatalError( $message );
+			}
+			$this->output( $message . "\n" );
+		}
+	}
+
+	/**
+	 * @param bool $inScope All pages in configured namespaces, or only recorded uses outside them
+	 * @return iterable<stdClass>
+	 */
+	private function pageRows( bool $inScope ): iterable {
+		$namespaces = PageOwnedScope::configuredNamespaces( $this->getConfig() );
+		$db = $this->getPrimaryDB();
+		$last = 0;
+		do {
+			$query = $db->newSelectQueryBuilder()->select( [ 'page_id', 'page_namespace', 'page_title' ] )
+				->from( 'page' )
+				->where( $db->expr( 'page_id', '>', $last ) )->orderBy( 'page_id' )->limit( $this->getBatchSize() );
+			if ( $inScope ) {
+				$query->where( [ 'page_namespace' => $namespaces ?: [ -1 ] ] );
+			} else {
+				$query->join( 'page_props', null, 'pp_page = page_id' )
+					->where( [ 'pp_propname' => ShownLayerSets::PROPERTY ] );
+				if ( $namespaces ) {
+					$query->where( $db->expr( 'page_namespace', '!=', $namespaces ) );
+				}
+			}
+			$rows = $query->caller( __METHOD__ )->fetchResultSet();
+			foreach ( $rows as $row ) {
+				$last = (int)$row->page_id;
+				yield $row;
+			}
+		} while ( count( $rows ) === $this->getBatchSize() );
 	}
 
 	/**
