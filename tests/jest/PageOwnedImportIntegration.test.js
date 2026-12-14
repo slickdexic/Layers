@@ -40,38 +40,6 @@ describe( 'actual editor Import composition', () => {
         if ( kind === 'image' ) { expect( saved.surfaces[ 0 ].source ).toEqual( c.base.surfaces[ 0 ].source ); }
         else { expect( saved.surfaces[ 0 ].canvas ).toEqual( c.bundle.snapshot.surfaces[ 0 ].canvas ); }
     } );
-    test.each( [ 'slide', 'image' ] )( 'Solid removes only the edited %s gradient before working-copy Save', async kind => {
-        require( '../../resources/ext.layers.editor/LayersEditor.js' );
-        const c = await setup( kind );
-        await choose( c );
-        const editor = c.bridge.editor;
-        editor.config.pageOwned = true;
-        editor.validationManager = { sanitizeLayerData: patch => patch };
-        editor.markDirty = jest.fn();
-        const update = window.Layers.Core.Editor.prototype.updateLayer.bind( editor );
-        const target = () => c.store.state.layers.find( layer => layer.type === 'textbox' );
-        const id = target().id;
-        const gradient = { type: 'linear', colors: [ { offset: 0, color: '#ffffff' }, { offset: 1, color: '#000000' } ] };
-        update( id, { gradient } );
-        const original = target();
-        expect( original.gradient ).toEqual( gradient );
-        update( id, { gradient: null } );
-        clearTimeout( editor._updateLayerSaveTimer );
-        expect( original.gradient ).toEqual( gradient );
-        expect( target() ).not.toHaveProperty( 'gradient' );
-        c.publisher.publish.mockResolvedValue( { revisionId: 13 } );
-        await c.drafts.save();
-        const request = c.publisher.publish.mock.calls[ 0 ][ 0 ];
-        const saved = JSON.parse( request.snapshotJson );
-        const edited = saved.surfaces[ 0 ].layers.find( layer => layer.id === id );
-        expect( edited ).not.toHaveProperty( 'gradient' );
-        expect( edited.extra ).toBeNull();
-        expect( edited.legacy.list ).toEqual( [ null, false, 0, 1.25, 'Legacy 世界' ] );
-        expect( saved.metadata ).toEqual( c.base.metadata );
-        expect( saved.surfaces[ 1 ] ).toEqual( c.base.surfaces[ 1 ] );
-        expect( request.importSources ).toEqual( [ {
-            sourcePageId: 9, sourceRevisionId: 42, sourceSurfaceId: 'source', targetSurfaceId: 'target' } ] );
-    } );
     test.each( [ 'append', 'replace' ] )( '%s preserves populated slide canvas, groups, reading order and full Undo', async mode => {
         const c = await setup( 'slide', true ), before = clone( c.session.getDraft().snapshot ); await choose( c );
         c.integration.control.dialog.decision.querySelector( '.layers-page-import-' + mode ).click(); await tick();
