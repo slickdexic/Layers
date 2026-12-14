@@ -1,9 +1,9 @@
 /* eslint-env node */
 /**
- * J80 Acceptance: Search finds a page by the shared drawing it shows
+ * J80 Acceptance: Search finds a page by the shared layer set it shows
  * Proves in real Chromium on the test wiki (http://localhost:8080) that:
  * 1. Special:Search finds a page by words that exist only in a shared layer set or slide the page shows.
- * 2. Special:Search shows the drawing text as the snippet with the search word highlighted (.searchmatch).
+ * 2. Special:Search shows the layer text as the snippet with the search word highlighted (.searchmatch).
  * 3. Saving a new revision of the shared set updates search results without editing the owner page.
  * 4. Deleting the slide (layersdelete) stops finding the owner for the slide word.
  * 5. Restoring the owner and deleting the shared set stops finding the owner for the revised set word.
@@ -12,106 +12,36 @@
  * namespace by default, so every search here also asks for the File namespace (ns6).
  */
 const { test, expect } = require( '@playwright/test' );
-const fs = require( 'fs' );
-const path = require( 'path' );
-const { isWikiMigrated } = require( './helpers/migration' );
+const { migrationSite } = require( './helpers/migration-site' );
 
 test.describe.configure( { mode: 'serial' } );
 
 test( 'search finds a page by words in a shared layer set and slide it shows, and updates on set change or deletion', async ( { page, context } ) => {
 	test.setTimeout( 240000 );
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-	test.skip( await isWikiMigrated( { request: context.request } ), 'shared sets are read-only after the migration' );
-
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.protocol ).toBe( 'http:' );
-	expect( url.port ).toBe( '8080' );
-	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
-	const base = url.origin;
-
-	if ( ( url.pathname && url.pathname !== '/' && url.pathname !== '/index.php' ) ||
-		config.base.includes( '/tmp/' ) || config.base.includes( 'browser-' )
-	) {
-		throw new Error( 'Acceptance configuration must target the original wiki root' );
-	}
-
-	const owner = 'Layers_browser_acceptance';
-
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ?
-			await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-
-	// Authenticate as QA actor
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	const login = await api( {
-		action: 'login',
-		lgname: config.username,
-		lgpassword: config.password,
-		lgtoken: loginToken
-	}, true );
-	expect( login.login.result ).toBe( 'Success' );
-	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
-
-	// Ten-minute quiet rule check on owner
-	const siteGeneral = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'general' } ) ).query.general;
-	const serverTime = new Date( siteGeneral.time ).getTime();
-
-	const initialOwnerQuery = await api( {
-		action: 'query',
-		prop: 'info|revisions',
-		titles: owner,
-		rvprop: 'ids|timestamp|user|content',
-		rvslots: 'main'
-	} );
-	const initialPageData = initialOwnerQuery.query.pages[ 0 ];
-	expect( initialPageData.missing ).toBeUndefined();
-	const pageId = initialPageData.pageid;
-	expect( typeof pageId ).toBe( 'number' );
-	expect( pageId ).toBe( 228 );
-
-	const initialRev = initialPageData.revisions[ 0 ];
-	const initialRevId = initialRev.revid;
-	const initialMainText = initialRev.slots.main.content;
-	const diffMinutes = ( serverTime - new Date( initialRev.timestamp ).getTime() ) / 60000;
-	const isPrecedingTestCleanup = initialRev.user === config.username &&
-		initialMainText === 'Dedicated automated Layers history acceptance page.';
-	if ( diffMinutes < 10 && !isPrecedingTestCleanup ) {
-		throw new Error( `Owner ${ owner } was modified ${ diffMinutes.toFixed( 1 ) } minutes ago (within last 10 minutes); stopping per J65 wiki rules` );
-	}
-
-	// Record initial snapshot (must be restored in cleanup, never an empty one)
-	const initialLayers = await api( { action: 'layersread', owner, revid: String( initialRevId ) } );
-	const initialSnapshot = initialLayers.layersread.snapshot;
-
-	// Discover first JPEG or PNG fixture
-	const imageFiles = ( await api( {
-		action: 'query',
-		list: 'allimages',
-		aimime: 'image/jpeg|image/png',
-		ailimit: 1,
-		aiprop: 'timestamp|sha1|size'
-	} ) ).query.allimages;
-	test.skip( !imageFiles.length, 'Requires at least one JPEG or PNG file on the wiki' );
-	const imageFile = imageFiles[ 0 ];
-
+	const { api, base, owner, initialRevId, initialMainText, initialSnapshot,
+		csrfToken, acknowledge, restore } = await migrationSite( context, 'shown' );
+	const imageFile = { name: 'Shown.png' };
 	const setName = 'j80-search-probe';
 	const filePage = 'File:' + imageFile.name;
 	const slide = 'J80_Search_Probe';
 
-	// Tracking state for safe exact-base CAS cleanup
-	let lastOwnedRevision = null;
-	let needsRestore = false;
-	let fileSetCreated = false;
-	let slideCreated = false;
-	let slideSetName = null;
+	const image = { filename: imageFile.name, setname: setName };
+	const slideKey = { slidename: slide };
+	const current = async key => {
+		const data = await api( { action: 'layersinfo', ...key } );
+		expect( data.error ).toBeUndefined();
+		return data.layersinfo.layerset;
+	};
+	expect( await current( image ) ).toBeFalsy();
+	expect( await current( slideKey ) ).toBeFalsy();
+	const pending = new Map();
+	const remove = async key => {
+		const set = await current( key );
+		expect( String( set.id ), 'Refusing to remove another edit' ).toBe( String( pending.get( key ) ) );
+		const deleted = await api( { action: 'layersdelete', ...key, setname: set.name, token: csrfToken }, true );
+		expect( deleted.layersdelete?.success ).toBeTruthy();
+		pending.delete( key );
+	};
 
 	// Generate three distinct random words: letters only, at least ten characters long
 	const randomWord = ( prefix ) => {
@@ -187,7 +117,6 @@ test( 'search finds a page by words in a shared layer set and slide it shows, an
 		//         and slide J80_Search_Probe with text layer containing word 2.
 		//         Publish owner main text plus embeds via exact-base publication.
 		// =========================================================================
-		needsRestore = true;
 
 		// Save shared set j80-search-probe on first JPEG or PNG
 		const savedFileSet = await api( {
@@ -208,7 +137,7 @@ test( 'search finds a page by words in a shared layer set and slide it shows, an
 			token: csrfToken
 		}, true );
 		expect( savedFileSet.layerssave?.success ).toBeTruthy();
-		fileSetCreated = true;
+		pending.set( image, savedFileSet.layerssave.layersetid );
 
 		// Save slide J80_Search_Probe with word 2
 		const savedSlide = await api( {
@@ -232,10 +161,7 @@ test( 'search finds a page by words in a shared layer set and slide it shows, an
 			token: csrfToken
 		}, true );
 		expect( savedSlide.layerssave?.success ).toBeTruthy();
-		slideCreated = true;
-		const slideSet = ( await api( { action: 'layersinfo', filename: 'Slide:' + slide } ) ).layersinfo.layerset;
-		expect( slideSet ).toBeTruthy();
-		slideSetName = slideSet.name;
+		pending.set( slideKey, savedSlide.layerssave.layersetid );
 
 		// Publish owner's main text plus embeds by exact-base publication, snapshot unchanged
 		const seededMainText = `${ initialMainText }\n\n[[File:${ imageFile.name }|layerset=${ setName }|200px]]\n\n{{#Slide:${ slide }}}`;
@@ -251,7 +177,7 @@ test( 'search finds a page by words in a shared layer set and slide it shows, an
 		expect( pubSeed.layerspublish?.result ).toBe( 'Success' );
 		const seedRevId = pubSeed.layerspublish.revid;
 		expect( seedRevId ).toBeGreaterThan( initialRevId );
-		lastOwnedRevision = seedRevId;
+		await acknowledge( pubSeed.layerspublish );
 
 		// =========================================================================
 		// Step 3: In Chromium, open Special:Search with fulltext=1 for words 1 & 2:
@@ -267,7 +193,7 @@ test( 'search finds a page by words in a shared layer set and slide it shows, an
 		// eslint-disable-next-line no-console
 		console.log( `[J80] Word 1 ("${ word1 }") indexed on owner in ${ search1.elapsedSeconds }s` );
 
-		// The file's own page is found by its set's text (it has no drawing snippet, a known limit)
+		// The file's own page is found by its set's text (it has no layer text snippet, a known limit)
 		expect( ( await searchUntil( word1, filePage, true, 60000 ) ).found ).toBe( true );
 
 		const search2 = await searchUntil( word2, owner, true, 60000 );
@@ -299,6 +225,7 @@ test( 'search finds a page by words in a shared layer set and slide it shows, an
 			token: csrfToken
 		}, true );
 		expect( saveSetRev2.layerssave?.success ).toBeTruthy();
+		pending.set( image, saveSetRev2.layerssave.layersetid );
 
 		// Check owner revision was not edited
 		const ownerRevCheck = await api( {
@@ -329,14 +256,7 @@ test( 'search finds a page by words in a shared layer set and slide it shows, an
 		// =========================================================================
 		// Step 5: Delete the slide with layersdelete. Word 2 no longer finds owner.
 		// =========================================================================
-		const delSlide = await api( {
-			action: 'layersdelete',
-			slidename: slide,
-			setname: slideSetName,
-			token: csrfToken
-		}, true );
-		expect( delSlide.layersdelete?.success ).toBeTruthy();
-		slideCreated = false;
+		await remove( slideKey );
 
 		// Word 2 no longer finds the owner
 		const search2No = await searchUntil( word2, owner, false, 60000 );
@@ -348,27 +268,8 @@ test( 'search finds a page by words in a shared layer set and slide it shows, an
 		// Step 6: Restore owner to text and snapshot recorded in step 1 with
 		//         exact-base cleanup, then delete the set. Word 3 no longer finds owner.
 		// =========================================================================
-		const restoreOwner = await api( {
-			action: 'layerspublish',
-			owner,
-			baserevid: String( lastOwnedRevision ),
-			data: JSON.stringify( initialSnapshot ),
-			maintext: initialMainText,
-			summary: 'J80: restore owner baseline text and snapshot',
-			token: csrfToken
-		}, true );
-		expect( restoreOwner.layerspublish?.result ).toBe( 'Success' );
-		lastOwnedRevision = restoreOwner.layerspublish.revid;
-		needsRestore = false;
-
-		const delSet = await api( {
-			action: 'layersdelete',
-			filename: imageFile.name,
-			setname: setName,
-			token: csrfToken
-		}, true );
-		expect( delSet.layersdelete?.success ).toBeTruthy();
-		fileSetCreated = false;
+		await restore();
+		await remove( image );
 
 		// Word 3 no longer finds the owner or the file
 		const search3No = await searchUntil( word3, owner, false, 60000 );
@@ -388,50 +289,9 @@ test( 'search finds a page by words in a shared layer set and slide it shows, an
 		expect( verifyClean.query.pages[ 0 ].revisions[ 0 ].slots.main.content ).toBe( initialMainText );
 
 	} finally {
-		// Cleanup safety net: whatever happened, restore recorded snapshot and delete set and slide
-		if ( needsRestore && lastOwnedRevision ) {
-			try {
-				await api( {
-					action: 'layerspublish',
-					owner,
-					baserevid: String( lastOwnedRevision ),
-					data: JSON.stringify( initialSnapshot ),
-					maintext: initialMainText,
-					summary: 'J80 cleanup: restore automated owner state',
-					token: csrfToken
-				}, true );
-			} catch ( cleanupErr ) {
-				// eslint-disable-next-line no-console
-				console.error( 'Error restoring owner in finally:', cleanupErr.message );
-			}
-		}
-
-		if ( fileSetCreated ) {
-			try {
-				await api( {
-					action: 'layersdelete',
-					filename: imageFile.name,
-					setname: setName,
-					token: csrfToken
-				}, true );
-			} catch ( delSetErr ) {
-				// eslint-disable-next-line no-console
-				console.error( 'Error deleting set in finally:', delSetErr.message );
-			}
-		}
-
-		if ( slideCreated && slideSetName ) {
-			try {
-				await api( {
-					action: 'layersdelete',
-					slidename: slide,
-					setname: slideSetName,
-					token: csrfToken
-				}, true );
-			} catch ( delSlideErr ) {
-				// eslint-disable-next-line no-console
-				console.error( 'Error deleting slide in finally:', delSlideErr.message );
-			}
+		await restore();
+		for ( const key of pending.keys() ) {
+			await remove( key );
 		}
 	}
 } );

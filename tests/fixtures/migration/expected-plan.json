@@ -26,8 +26,8 @@
       "problem": null,
       "summary": "Moved 2 shared layer sets into page history: \"anatomy\", \"labels\"",
       "expectedScriptOutput": [
-        "File:Layers migration fixture A.png: add drawing \"anatomy\" from set \"anatomy\" page 1 (layer_sets row <legacyId>)",
-        "File:Layers migration fixture A.png: add drawing \"labels\" from set \"labels\" page 1 (layer_sets row <legacyId>)"
+        "File:Layers migration fixture A.png: add layer set \"anatomy\" from set \"anatomy\" page 1 (layer_sets row <legacyId>)",
+        "File:Layers migration fixture A.png: add layer set \"labels\" from set \"labels\" page 1 (layer_sets row <legacyId>)"
       ]
     },
     "Layers migration fixture B.pdf": {
@@ -42,19 +42,19 @@
           "sourceRevision": 1
         },
         {
-          "name": "notes (page 3)",
+          "name": "notes",
           "set": "notes",
           "page": 3,
           "sourceRevision": 1,
-          "notes": "PDF set on page other than 1 is named '<set> (page N)' in content language"
+          "notes": "Pages 1 and 3 share a single PDF layer set. The source page distinguishes its two members."
         }
       ],
       "notMoved": [],
       "problem": null,
-      "summary": "Moved 2 shared layer sets into page history: \"notes\", \"notes (page 3)\"",
+      "summary": "Moved a shared layer set into page history: \"notes\"",
       "expectedScriptOutput": [
-        "File:Layers migration fixture B.pdf: add drawing \"notes\" from set \"notes\" page 1 (layer_sets row <legacyId>)",
-        "File:Layers migration fixture B.pdf: add drawing \"notes (page 3)\" from set \"notes\" page 3 (layer_sets row <legacyId>)"
+        "File:Layers migration fixture B.pdf: add layer set \"notes\" from set \"notes\" page 1 (layer_sets row <legacyId>)",
+        "File:Layers migration fixture B.pdf: add layer set \"notes\" from set \"notes\" page 3 (layer_sets row <legacyId>)"
       ]
     },
     "Layers migration fixture C.png": {
@@ -104,46 +104,22 @@
           "kind": "pdf",
           "source": "File:Layers migration fixture B.pdf",
           "embeds": 1,
-          "template": false
+          "template": false,
+          "page": 1
         },
         {
-          "name": "notes (page 3)",
+          "name": "notes",
           "kind": "pdf",
           "source": "File:Layers migration fixture B.pdf",
           "embeds": 1,
-          "template": false
+          "template": false,
+          "page": 3
         }
       ],
       "embedRewrites": [
         {
-          "from": "[[File:Layers migration fixture A.png|thumb|layerset=anatomy]]",
-          "to": "[[File:Layers migration fixture A.png|thumb|layerset=<pageId>:anatomy]]"
-        },
-        {
-          "from": "[[File:Layers migration fixture A.png|thumb|layerset=anatomy]]",
-          "to": "[[File:Layers migration fixture A.png|thumb|layerset=<pageId>:anatomy]]"
-        },
-        {
           "from": "[[File:Layers migration fixture A.png|thumb|layerset=on]]",
-          "to": "[[File:Layers migration fixture A.png|thumb|layerset=<pageId>:labels]]"
-        },
-        {
-          "from": "[[File:Layers migration fixture A.png|thumb|layerset=off]]",
-          "to": "[[File:Layers migration fixture A.png|thumb|layerset=off]]",
-          "notes": "layerset=off is left alone"
-        },
-        {
-          "from": "[[File:Layers migration fixture A.png|thumb]]",
-          "to": "[[File:Layers migration fixture A.png|thumb]]",
-          "notes": "embed with no layerset= is left alone"
-        },
-        {
-          "from": "[[File:Layers migration fixture B.pdf|page=1|thumb|layerset=notes]]",
-          "to": "[[File:Layers migration fixture B.pdf|page=1|thumb|layerset=<pageId>:notes]]"
-        },
-        {
-          "from": "[[File:Layers migration fixture B.pdf|page=3|thumb|layerset=notes]]",
-          "to": "[[File:Layers migration fixture B.pdf|page=3|thumb|layerset=<pageId>:notes (page 3)]]"
+          "to": "[[File:Layers migration fixture A.png|thumb|layerset=labels]]"
         }
       ],
       "notMoved": [],
@@ -152,13 +128,13 @@
         "Layers migration fixture/Direct: copy \"anatomy\" from File:Layers migration fixture A.png (after step 1), named by 2 embed(s)",
         "Layers migration fixture/Direct: copy \"labels\" from File:Layers migration fixture A.png (after step 1), named by 1 embed(s)",
         "Layers migration fixture/Direct: copy \"notes\" from File:Layers migration fixture B.pdf (after step 1), named by 1 embed(s)",
-        "Layers migration fixture/Direct: copy \"notes (page 3)\" from File:Layers migration fixture B.pdf (after step 1), named by 1 embed(s)"
+        "Layers migration fixture/Direct: copy \"notes\" from File:Layers migration fixture B.pdf (after step 1), named by 1 embed(s)"
       ]
     },
     "Layers migration fixture/Slides 1": {
       "pageTitle": "Layers migration fixture/Slides 1",
       "step": 2,
-      "action": "copy-and-rewrite",
+      "action": "copy-with-bare-name",
       "templateCopy": false,
       "copies": [
         {
@@ -169,12 +145,7 @@
           "template": false
         }
       ],
-      "embedRewrites": [
-        {
-          "from": "{{#Slide:Layers_migration_fixture_slide_one}}",
-          "to": "{{#Slide:<pageId>:Layers_migration_fixture_slide_one}}"
-        }
-      ],
+      "embedRewrites": [],
       "notMoved": [],
       "problem": null,
       "expectedScriptOutput": [
@@ -184,7 +155,7 @@
     "Layers migration fixture/Slides 2": {
       "pageTitle": "Layers migration fixture/Slides 2",
       "step": 2,
-      "action": "copy-and-rewrite",
+      "action": "copy-with-bare-name",
       "templateCopy": false,
       "copies": [
         {
@@ -195,12 +166,7 @@
           "template": false
         }
       ],
-      "embedRewrites": [
-        {
-          "from": "{{#Slide:Layers_migration_fixture_slide_one}}",
-          "to": "{{#Slide:<pageId>:Layers_migration_fixture_slide_one}}"
-        }
-      ],
+      "embedRewrites": [],
       "notMoved": [
         {
           "what": "{{#Slide:Layers migration fixture invalid spaced slide}}",
@@ -223,7 +189,10 @@
       "embedRewrites": [],
       "notMoved": [],
       "problem": "namespace-not-enabled",
-      "notes": "Template namespace (NS 10) is not in $wgLayersPageDrawingNamespaces. Embed remains in template unchanged."
+      "notes": "Template namespace (NS 10) is not in $wgLayersPageDrawingNamespaces. Embed remains in template unchanged.",
+      "expectedScriptOutput": [
+        "Template:Layers migration fixture frame: not changed (namespace-not-enabled)"
+      ]
     },
     "Layers migration fixture/Template": {
       "pageTitle": "Layers migration fixture/Template",
@@ -250,28 +219,23 @@
     "Layers migration fixture/Taken": {
       "pageTitle": "Layers migration fixture/Taken",
       "step": 2,
-      "action": "copy-and-rewrite-with-renaming",
+      "action": "copy-with-bare-name",
       "templateCopy": false,
       "copies": [
         {
-          "name": "anatomy 2",
+          "name": "anatomy",
           "kind": "image",
           "source": "File:Layers migration fixture A.png",
           "embeds": 1,
           "template": false,
-          "notes": "Name 'anatomy' is already taken by existing page drawing; copy gets first free number 'anatomy 2'"
+          "notes": "A slide and a file on the same page have distinct scopes. Both retain the name anatomy."
         }
       ],
-      "embedRewrites": [
-        {
-          "from": "[[File:Layers migration fixture A.png|thumb|layerset=anatomy]]",
-          "to": "[[File:Layers migration fixture A.png|thumb|layerset=<pageId>:anatomy 2]]"
-        }
-      ],
+      "embedRewrites": [],
       "notMoved": [],
       "problem": null,
       "expectedScriptOutput": [
-        "Layers migration fixture/Taken: copy \"anatomy 2\" from File:Layers migration fixture A.png (after step 1), named by 1 embed(s)"
+        "Layers migration fixture/Taken: copy \"anatomy\" from File:Layers migration fixture A.png (after step 1), named by 1 embed(s)"
       ]
     },
     "Layers migration fixture/Uses C": {
@@ -304,7 +268,7 @@
       "problem": "namespace-not-enabled",
       "notes": "Project namespace (NS 4) is outside $wgLayersPageDrawingNamespaces. Listed and left alone.",
       "expectedScriptOutput": [
-        "PV:Layers migration fixture: not changed (namespace-not-enabled)"
+        "<project>:Layers migration fixture: not changed (namespace-not-enabled)"
       ]
     }
   },
@@ -331,7 +295,7 @@
           "embeds": 1
         }
       ],
-      "rewrittenMain": "{{#Slide:<pageId>:Layers_migration_fixture_slide_two}}",
+      "rewrittenMain": "{{#Slide:Layers_migration_fixture_slide_two}}",
       "problem": null,
       "expectedScriptOutput": [
         "Slide:Layers migration fixture slide two: create, showing slide \"Layers_migration_fixture_slide_two\" set(s) default"

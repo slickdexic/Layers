@@ -1,11 +1,10 @@
 /* eslint-env node */
 /**
  * J94 Acceptance: Migration acceptance on the fixtures
- * Advances: HIST-8 (Move existing drawings into page history - D3 design).
+ * Advances HIST-8, moving existing layer sets into page history.
  *
  * Proves on the test wiki (http://localhost:8080) that:
  * 1. Pre-migration: records a screenshot of every embed on every fixture page and the page's text.
- *    (Uses the pre-migration revision so reruns verify against historical pre-migration baseline).
  * 2. Dry run: runs migrateLayersToPageHistory.php without --commit for each fixture, compares
  *    output against tests/fixtures/migration/expected-plan.json, and documents any differences
  *    without modifying expected-plan.json.
@@ -13,18 +12,17 @@
  *    files A, B, C; then every fixture page; then slide two. Records all created revisions.
  * 4. API verification: asserts each created revision is tagged 'layers-migration' and
  *    'layers-page-drawing', is authored by 'Layers migration' (bot edit), and contains
- *    expected summaries, drawings and wikitext.
+ *    expected summaries, layer sets and wikitext.
  * 5. Post-migration: checks every fixture page in the browser. Embeds paint identically;
  *    compares screenshots within tolerance and reports the largest difference. Project: fixture
- *    is unchanged; Slide:Layers migration fixture slide two exists with its drawings.
+ *    is unchanged; Slide:Layers migration fixture slide two exists with its layer sets.
  * 6. Rerun idempotency: reruns all committed commands and verifies each reports nothing left to
  *    do with zero new revisions created.
  */
 const { test, expect } = require( '@playwright/test' );
-const { execFileSync } = require( 'child_process' );
 const fs = require( 'fs' );
 const path = require( 'path' );
-const { isWikiMigrated } = require( './helpers/migration' );
+const { migrationSite } = require( './helpers/migration-site' );
 
 test.describe.configure( { mode: 'serial' } );
 
@@ -32,36 +30,8 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 	test.setTimeout( 300000 );
 	const startTime = Date.now();
 
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-	test.skip( await isWikiMigrated( { request: context.request } ),
-		'the fixtures were migrated with the whole wiki; the spec needs them unmigrated' );
-
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.protocol ).toBe( 'http:' );
-	expect( url.port ).toBe( '8080' );
-	const base = url.origin;
-
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ?
-			await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-
-	// Authenticate as QA actor
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	const login = await api( {
-		action: 'login',
-		lgname: config.username,
-		lgpassword: config.password,
-		lgtoken: loginToken
-	}, true );
-	expect( login.login.result ).toBe( 'Success' );
+	const { base, api, runMigration, username } = await migrationSite( context, 'migration' );
+	const project = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'namespaces' } ) ).query.namespaces[ 4 ].name;
 
 	// Helper to compare two PNG buffers in browser canvas and return pixel diff ratio
 	const comparePngBuffers = async ( buf1, buf2 ) => {
@@ -115,7 +85,7 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		}, [ buf1.toString( 'base64' ), buf2.toString( 'base64' ) ] );
 	};
 
-	// Helper to normalize layer arrays for reliable drawing data comparison
+	// Helper to normalize layer arrays for reliable comparison
 	const normalizeLayers = ( layers ) => {
 		if ( !Array.isArray( layers ) ) {
 			return layers;
@@ -146,20 +116,20 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		'Project:Layers migration fixture'
 	];
 
-	// Run maintenance script helper inside container
-	const runMigration = ( option, commit = false ) => {
-		const args = [
-			'exec',
-			'mediawiki-145',
-			'php',
-			'extensions/Layers/maintenance/migrateLayersToPageHistory.php',
-			option
-		];
-		if ( commit ) {
-			args.push( '--commit' );
-		}
-		return execFileSync( 'docker', args, { encoding: 'utf8' } );
+	const uploads = async () => {
+		const result = await api( { action: 'query', prop: 'imageinfo|revisions',
+			titles: 'File:Layers migration fixture A.png|File:Layers migration fixture B.pdf|File:Layers migration fixture C.png',
+			iiprop: 'timestamp|sha1|size', iilimit: '5', rvprop: 'ids|user|timestamp' } );
+		return result.query.pages.sort( ( a, b ) => a.title.localeCompare( b.title ) );
 	};
+	const before = await uploads();
+	expect( before.map( file => file.imageinfo.length ) ).toEqual( [ 1, 1, 2 ] );
+	expect( before[ 2 ].imageinfo[ 0 ].sha1 ).not.toBe( before[ 2 ].imageinfo[ 1 ].sha1 );
+	const quietSince = Date.parse( ( await api( { action: 'query', meta: 'siteinfo' } ) ).query.general.time ) - 600000;
+	for ( const file of before ) {
+		expect( file.revisions[ 0 ].user ).toBe( username );
+		expect( Date.parse( file.revisions[ 0 ].timestamp ) ).toBeLessThanOrEqual( quietSince );
+	}
 
 	// =========================================================================
 	// Step 1: Pre-migration recording
@@ -167,7 +137,7 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 	console.log( '\n=== Step 1: Pre-migration recording ===' );
 	const preMigrationData = {};
 
-	// Authoritative legacy drawing data fetched via API
+	// Authoritative legacy layer data fetched via API
 	const legacyLayersData = {};
 	const fAAnat = await api( { action: 'layersinfo', filename: 'Layers_migration_fixture_A.png', setname: 'anatomy' } );
 	legacyLayersData.fileA_anatomy = fAAnat.layersinfo?.layerset?.data?.layers || [];
@@ -182,6 +152,20 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 	const s2 = await api( { action: 'layersinfo', slidename: 'Layers_migration_fixture_slide_two' } );
 	legacyLayersData.slideTwo = s2.layersinfo?.layerset?.data?.layers || [];
 
+	expect( legacyLayersData.fileA_labels.map( layer => layer.text ) ).toEqual( [ 'Fixture A labels v3' ] );
+	expect( legacyLayersData.fileB_notes_p1.map( layer => layer.id ) ).toEqual( [ 'note_p1' ] );
+	expect( legacyLayersData.fileB_notes_p3.map( layer => layer.id ) ).toEqual( [ 'note_p3' ] );
+	expect( legacyLayersData.slideOne.map( layer => layer.id ) ).toEqual( [ 'slide_1_text' ] );
+	expect( legacyLayersData.slideTwo.map( layer => layer.id ) ).toEqual( [ 'slide_2_text' ] );
+	const anatomy = legacyLayersData.fileA_anatomy;
+	expect( anatomy.map( layer => layer.id ) ).toEqual( [ 'layer_anatomy' ] );
+	const expectedLayers = [
+		[ anatomy, anatomy, legacyLayersData.fileA_labels, null, null,
+			legacyLayersData.fileB_notes_p1, legacyLayersData.fileB_notes_p3 ],
+		[ legacyLayersData.slideOne ], [ legacyLayersData.slideOne, null ],
+		[ anatomy ], [ anatomy ], [ anatomy ], [ null ], [ anatomy ]
+	];
+	const expectedCounts = expectedLayers.map( row => row.length );
 	for ( const title of fixturePages ) {
 		// Read revision metadata and wikitext from API (fetch up to 10 revisions to locate pre-migration state)
 		const revQuery = await api( {
@@ -194,24 +178,19 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		} );
 		const pageData = revQuery.query.pages[ 0 ];
 		const revs = pageData.revisions;
-		// If page was already migrated by Layers migration (without undo), pre-migration revision is revs[1]
-		const isAlreadyMigrated = revs[ 0 ]?.tags?.includes( 'layers-migration' ) &&
-			!revs[ 0 ]?.tags?.includes( 'layers-migration-undo' );
-		const preRev = isAlreadyMigrated ? revs[ 1 ] : revs[ 0 ];
+		const preRev = revs[ 0 ];
+		expect( preRev.user ).toBe( username );
+		expect( Date.parse( preRev.timestamp ) ).toBeLessThanOrEqual( quietSince );
+		expect( preRev.tags ).not.toContain( 'layers-migration' );
 		const preRevId = preRev.revid;
 		const preText = preRev.slots.main.content;
-
-		// Visit pre-migration revision in browser
-		const visitUrl = isAlreadyMigrated ?
-			`${ base }/index.php?title=${ encodeURIComponent( title ) }&oldid=${ preRevId }` :
-			`${ base }/index.php?title=${ encodeURIComponent( title ) }`;
-		await page.goto( visitUrl );
+		await page.goto( base + '/index.php?title=' + encodeURIComponent( title ) );
 		await page.waitForLoadState( 'networkidle' );
 		if ( title.includes( 'Slides' ) ) {
 			await page.evaluate( () => mw.loader.using( 'ext.layers' ) );
 		}
 		// Allow viewer scripts to settle
-		await page.waitForTimeout( 1500 );
+		await page.waitForTimeout( 500 );
 
 		const contentText = ( await page.locator( '#mw-content-text' ).innerText() ).trim();
 
@@ -222,19 +201,23 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		for ( let i = 0; i < figureCount; i++ ) {
 			embedLocators.push( { type: 'figure', locator: figures.nth( i ) } );
 		}
-		const slideElements = page.locator( '#mw-content-text .layers-slide-container, #mw-content-text .layers-bound-slide, #mw-content-text .layers-slide-error' );
+		const slideElements = page.locator(
+			'#mw-content-text .layers-slide-container, #mw-content-text .layers-bound-slide, ' +
+			'#mw-content-text .layers-slide-error, #mw-content-text .layers-creation-slide'
+		);
 		const slideCount = await slideElements.count();
 		for ( let i = 0; i < slideCount; i++ ) {
 			embedLocators.push( { type: 'slide', locator: slideElements.nth( i ) } );
 		}
 
+		expect( embedLocators, title ).toHaveLength( expectedCounts[ fixturePages.indexOf( title ) ] );
 		const embedScreenshots = [];
 		for ( let i = 0; i < embedLocators.length; i++ ) {
 			const item = embedLocators[ i ];
 			const shot = await item.locator.screenshot();
 			const hasCanvas = ( await item.locator.locator( 'canvas' ).count() ) > 0;
 
-			// Extract drawing data as presented on this embed pre-migration
+			// Extract layer data as presented on this embed pre-migration
 			let drawingData = null;
 			let embedInfo = {};
 			if ( item.type === 'figure' ) {
@@ -265,6 +248,9 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 				}
 			}
 
+			const expected = expectedLayers[ fixturePages.indexOf( title ) ][ i ];
+			expect( normalizeLayers( drawingData ), title + ' legacy embed ' + i ).toEqual( normalizeLayers( expected ) );
+			expect( hasCanvas, title + ' legacy canvas ' + i ).toBe( Boolean( expected ) );
 			embedScreenshots.push( {
 				index: i,
 				type: item.type,
@@ -297,18 +283,20 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 
 	// Helper to check dry run output against expected lines
 	const compareDryRun = ( fixtureKey, option, expectedLines, notes = '' ) => {
-		const out = runMigration( option, false );
+		let out = runMigration( option, false );
 		dryRunOutputs[ fixtureKey ] = out;
 
 		for ( const exp of expectedLines ) {
 			const pattern = new RegExp(
-				exp
+				exp.replace( '<project>:', project + ':' )
 					.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' )
 					.replace( /<legacyId>/g, '\\d+' )
 					.replace( /<rev>/g, '\\d+' )
 					.replace( /<pageId>/g, '\\d+' )
 			);
-			if ( !pattern.test( out ) ) {
+			if ( pattern.test( out ) ) {
+				out = out.replace( pattern, '' );
+			} else {
 				dryRunDifferences.push( {
 					fixture: fixtureKey,
 					option,
@@ -356,7 +344,7 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 	compareDryRun(
 		'Template:Layers migration fixture frame',
 		'--page=Template:Layers migration fixture frame',
-		[ 'Template:Layers migration fixture frame: not changed (namespace-not-enabled)' ]
+		expectedPlan.pages[ 'Template:Layers migration fixture frame' ].expectedScriptOutput
 	);
 	compareDryRun(
 		'Layers migration fixture/Template',
@@ -390,7 +378,7 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 	for ( const diff of dryRunDifferences ) {
 		console.log( ` - [${ diff.fixture }]: ${ diff.notes || diff.expectedLine }` );
 	}
-	expect( dryRunDifferences ).toHaveLength( 0 );
+	expect( dryRunDifferences ).toEqual( [] );
 
 	// =========================================================================
 	// Step 3: Run with --commit in exact order
@@ -411,29 +399,25 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		{ type: 'slide', key: 'Slide two', title: 'Slide:Layers migration fixture slide two', option: '--slide=Layers_migration_fixture_slide_two' }
 	];
 
+	// Recheck all 11 seeded revisions after the dry runs and before the first write.
+	const parents = new Map( before.map( file => [ file.pageid, file.revisions[ 0 ].revid ] ) );
+	for ( const record of Object.values( preMigrationData ) ) {
+		parents.set( record.pageId, record.preRevId );
+	}
+	expect( parents.size ).toBe( 11 );
+	const current = ( await api( { action: 'query', prop: 'info',
+		pageids: [ ...parents.keys() ].join( '|' ) } ) ).query.pages;
+	expect( current ).toHaveLength( parents.size );
+	for ( const record of current ) {
+		expect( record.lastrevid ).toBe( parents.get( record.pageid ) );
+	}
 	const reportedRevisions = {};
 
 	for ( const step of commitSequence ) {
 		const out = runMigration( step.option, true );
 		// Extract reported revisions if run in this process
 		const savedMatches = [ ...out.matchAll( /saved revision (\d+)/g ) ].map( ( m ) => parseInt( m[ 1 ], 10 ) );
-		if ( savedMatches.length > 0 ) {
-			reportedRevisions[ step.key ] = savedMatches;
-		} else {
-			// If already committed in an earlier run, resolve the migration revision from page history
-			const revQ = await api( {
-				action: 'query',
-				prop: 'info|revisions',
-				titles: step.title,
-				rvlimit: '10',
-				rvprop: 'ids|user'
-			} );
-			const pageEntry = revQ.query.pages[ 0 ];
-			const migrationRevs = ( pageEntry.revisions || [] )
-				.filter( ( r ) => r.user === 'Layers migration' )
-				.map( ( r ) => r.revid );
-			reportedRevisions[ step.key ] = migrationRevs.slice( 0, 1 );
-		}
+		reportedRevisions[ step.key ] = savedMatches;
 		console.log( `${ step.key } (${ step.option }): ${ reportedRevisions[ step.key ].length ? 'revisions ' + reportedRevisions[ step.key ].join( ', ' ) : '0 revisions' }` );
 	}
 
@@ -452,6 +436,44 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 	expect( reportedRevisions[ 'Slide two' ].length ).toBe( 1 ); // step 2 commit on created page
 
 	// =========================================================================
+	// The two excluded owners still show shared data after the scoped commits.
+	// Confirm their layer pixels again before switching the meaning of bare names.
+	const excluded = [ 'Template:Layers migration fixture frame', 'Project:Layers migration fixture' ];
+	const compareExcluded = async ( title, phase, figure ) => {
+		const key = title.split( ':' )[ 0 ] + '-' + phase;
+		const canvas = figure.locator( 'canvas' );
+		const pixels = await canvas.evaluateAll( elements => elements.map( c => {
+			const data = c.getContext( '2d' ).getImageData( 0, 0, c.width, c.height ).data;
+			// The synthetic image is solid blue. Only the black text is dark on all channels.
+			let painted = 0;
+			for ( let i = 0; i < data.length; i += 4 ) {
+				if ( data[ i + 3 ] && data[ i ] < 70 && data[ i + 1 ] < 70 && data[ i + 2 ] < 70 ) {
+					painted++;
+				}
+			}
+			return painted;
+		} ) );
+		const raw = await figure.locator( 'img' ).first().getAttribute( 'data-layer-data' );
+		const layers = raw ? JSON.parse( raw ).layers : null;
+		console.log( key + ' painted text pixels ' + JSON.stringify( pixels ) +
+			', legacy layer IDs ' + JSON.stringify( layers?.map( layer => layer.id ) || [] ) );
+		await test.info().attach( key, { body: await figure.screenshot(), contentType: 'image/png' } );
+		expect.soft( pixels.some( n => n > 0 ), key + ' must paint the visible label' ).toBe( true );
+		expect.soft( normalizeLayers( layers ), key + ' must retain the layer data' ).toEqual( normalizeLayers( anatomy ) );
+	};
+	for ( const title of excluded ) {
+		await page.goto( base + '/index.php?title=' + encodeURIComponent( title ) );
+		const figure = page.locator( '#mw-content-text figure:not(.ext-layers-historical-view)' );
+		await expect( figure.locator( 'canvas' ) ).toBeVisible();
+		await page.waitForLoadState( 'networkidle' );
+		await compareExcluded( title, 'scoped', figure );
+	}
+
+	// Only completing the isolated site changes the interpretation of bare names.
+	const completed = runMigration( null, true );
+	expect( completed ).toContain( 'Migration recorded as complete' );
+	expect( completed ).not.toContain( 'saved revision' );
+	expect( ( await api( { action: 'query', meta: 'siteinfo' } ) ).query.general.layerspagehistorymigrated ).toBe( true );
 	// Step 4: Check through the API that each revision is tagged and bot-flagged
 	// =========================================================================
 	console.log( '\n=== Step 4: API verification of committed revisions ===' );
@@ -498,7 +520,13 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 			rvprop: 'ids|timestamp|user|comment|tags|content',
 			rvslots: '*'
 		} );
-		const rev = revQuery.query.pages[ 0 ].revisions[ 0 ];
+		const record = revQuery.query.pages[ 0 ];
+		const rev = record.revisions[ 0 ];
+		if ( record.pageid === slideTwoPage.pageid ) {
+			expect( rev.parentid ).toBe( rev.revid === slideTwoRevs[ 0 ].revid ? slideTwoRevs[ 1 ].revid : 0 );
+		} else {
+			expect( rev.parentid ).toBe( parents.get( record.pageid ) );
+		}
 
 		// Must be authored by Layers migration
 		expect( rev.user ).toBe( 'Layers migration' );
@@ -508,7 +536,7 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		expect( rev.tags ).toContain( 'layers-page-drawing' );
 	}
 
-	// Verify specific revision summaries and drawings
+	// Verify specific revision summaries and layer sets
 	// 1. File A
 	const fileARev = ( await api( {
 		action: 'query',
@@ -533,13 +561,17 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		rvprop: 'ids|comment|content',
 		rvslots: '*'
 	} ) ).query.pages[ 0 ].revisions[ 0 ];
-	expect( fileBRev.comment ).toBe( 'Moved 2 shared layer sets into page history: "notes", "notes (page 3)"' );
+	expect( fileBRev.comment ).toBe( expectedPlan.files[ 'Layers migration fixture B.pdf' ].summary );
 	const fileBSnapshot = JSON.parse( fileBRev.slots.layers.content );
-	expect( fileBSnapshot.surfaces.map( ( s ) => s.label ).sort() ).toEqual( [ 'notes', 'notes (page 3)' ] );
-	expect( normalizeLayers( fileBSnapshot.surfaces.find( ( s ) => s.label === 'notes' ).layers ) )
-		.toEqual( normalizeLayers( legacyLayersData.fileB_notes_p1 ) );
-	expect( normalizeLayers( fileBSnapshot.surfaces.find( ( s ) => s.label === 'notes (page 3)' ).layers ) )
-		.toEqual( normalizeLayers( legacyLayersData.fileB_notes_p3 ) );
+	const verifyPdf = ( snapshot ) => {
+		const members = snapshot.surfaces.filter( surface => surface.kind === 'pdf' );
+		expect( members.map( surface => [ surface.label, surface.source.page ] ) )
+			.toEqual( [ [ 'notes', 1 ], [ 'notes', 3 ] ] );
+		expect( normalizeLayers( members[ 0 ].layers ) ).toEqual( normalizeLayers( legacyLayersData.fileB_notes_p1 ) );
+		expect( normalizeLayers( members[ 1 ].layers ) ).toEqual( normalizeLayers( legacyLayersData.fileB_notes_p3 ) );
+	};
+	expect( fileBSnapshot.surfaces ).toHaveLength( 2 );
+	verifyPdf( fileBSnapshot );
 
 	// 3. Direct
 	const directRev = ( await api( {
@@ -551,22 +583,14 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 	} ) ).query.pages[ 0 ].revisions[ 0 ];
 	const directSnapshot = JSON.parse( directRev.slots.layers.content );
 	expect( directSnapshot.surfaces.map( ( s ) => s.label ).sort() )
-		.toEqual( [ 'anatomy', 'labels', 'notes', 'notes (page 3)' ] );
+		.toEqual( [ 'anatomy', 'labels', 'notes', 'notes' ] );
 	expect( normalizeLayers( directSnapshot.surfaces.find( ( s ) => s.label === 'anatomy' ).layers ) )
 		.toEqual( normalizeLayers( legacyLayersData.fileA_anatomy ) );
 	expect( normalizeLayers( directSnapshot.surfaces.find( ( s ) => s.label === 'labels' ).layers ) )
 		.toEqual( normalizeLayers( legacyLayersData.fileA_labels ) );
-	expect( normalizeLayers( directSnapshot.surfaces.find( ( s ) => s.label === 'notes' ).layers ) )
-		.toEqual( normalizeLayers( legacyLayersData.fileB_notes_p1 ) );
-	expect( normalizeLayers( directSnapshot.surfaces.find( ( s ) => s.label === 'notes (page 3)' ).layers ) )
-		.toEqual( normalizeLayers( legacyLayersData.fileB_notes_p3 ) );
-	// Embeds rewritten
-	const directPageId = preMigrationData[ 'Layers migration fixture/Direct' ].pageId;
-	expect( directRev.slots.main.content ).toContain( `layerset=${ directPageId }:anatomy` );
-	expect( directRev.slots.main.content ).toContain( `layerset=${ directPageId }:labels` );
-	expect( directRev.slots.main.content ).toContain( `layerset=${ directPageId }:notes` );
-	expect( directRev.slots.main.content ).toContain( `layerset=${ directPageId }:notes (page 3)` );
-	expect( directRev.slots.main.content ).toContain( 'layerset=off' );
+	verifyPdf( directSnapshot );
+	const directBefore = preMigrationData[ 'Layers migration fixture/Direct' ].wikitext;
+	expect( directRev.slots.main.content ).toBe( directBefore.replace( 'layerset=on', 'layerset=labels' ) );
 
 	// 4. Slides 1
 	const slides1Rev = ( await api( {
@@ -576,8 +600,7 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		rvprop: 'ids|comment|content',
 		rvslots: '*'
 	} ) ).query.pages[ 0 ].revisions[ 0 ];
-	const slides1PageId = preMigrationData[ 'Layers migration fixture/Slides 1' ].pageId;
-	expect( slides1Rev.slots.main.content ).toBe( `{{#Slide:${ slides1PageId }:Layers_migration_fixture_slide_one}}` );
+	expect( slides1Rev.slots.main.content ).toBe( '{{#Slide:Layers_migration_fixture_slide_one}}' );
 	const slides1Snapshot = JSON.parse( slides1Rev.slots.layers.content );
 	expect( slides1Snapshot.surfaces.map( ( s ) => s.label ) ).toEqual( [ 'Layers_migration_fixture_slide_one' ] );
 	expect( normalizeLayers( slides1Snapshot.surfaces[ 0 ].layers ) )
@@ -591,9 +614,8 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		rvprop: 'ids|comment|content',
 		rvslots: '*'
 	} ) ).query.pages[ 0 ].revisions[ 0 ];
-	const slides2PageId = preMigrationData[ 'Layers migration fixture/Slides 2' ].pageId;
 	expect( slides2Rev.slots.main.content ).toBe(
-		`{{#Slide:${ slides2PageId }:Layers_migration_fixture_slide_one}}\n{{#Slide:Layers migration fixture invalid spaced slide}}`
+		'{{#Slide:Layers_migration_fixture_slide_one}}\n{{#Slide:Layers migration fixture invalid spaced slide}}'
 	);
 	const slides2Snapshot = JSON.parse( slides2Rev.slots.layers.content );
 	expect( slides2Snapshot.surfaces.map( ( s ) => s.label ) ).toEqual( [ 'Layers_migration_fixture_slide_one' ] );
@@ -623,11 +645,12 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		rvslots: '*'
 	} ) ).query.pages[ 0 ].revisions[ 0 ];
 	const takenSnapshot = JSON.parse( takenRev.slots.layers.content );
-	expect( takenSnapshot.surfaces.map( ( s ) => s.label ).sort() ).toEqual( [ 'anatomy', 'anatomy 2' ] );
-	expect( normalizeLayers( takenSnapshot.surfaces.find( ( s ) => s.label === 'anatomy 2' ).layers ) )
+	expect( takenSnapshot.surfaces.map( surface => [ surface.kind, surface.label ] ) )
+		.toEqual( [ [ 'slide', 'anatomy' ], [ 'image', 'anatomy' ] ] );
+	expect( takenSnapshot.surfaces[ 0 ].id ).toBe( 'surface_taken_anatomy' );
+	expect( normalizeLayers( takenSnapshot.surfaces[ 1 ].layers ) )
 		.toEqual( normalizeLayers( legacyLayersData.fileA_anatomy ) );
-	const takenPageId = preMigrationData[ 'Layers migration fixture/Taken' ].pageId;
-	expect( takenRev.slots.main.content ).toContain( `layerset=${ takenPageId }:anatomy 2` );
+	expect( takenRev.slots.main.content ).toBe( preMigrationData[ 'Layers migration fixture/Taken' ].wikitext );
 
 	// 8. Slide two
 	const slideTwoRev = ( await api( {
@@ -637,20 +660,18 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		rvprop: 'ids|comment|content',
 		rvslots: '*'
 	} ) ).query.pages[ 0 ].revisions[ 0 ];
-	const slideTwoPageId = slideTwoPage.pageid;
-	expect( slideTwoRev.slots.main.content ).toBe( `{{#Slide:${ slideTwoPageId }:Layers_migration_fixture_slide_two}}` );
+	expect( slideTwoRev.slots.main.content ).toBe( expectedPlan.slides.Layers_migration_fixture_slide_two.rewrittenMain );
 	const slideTwoSnapshot = JSON.parse( slideTwoRev.slots.layers.content );
 	expect( slideTwoSnapshot.surfaces.map( ( s ) => s.label ) ).toEqual( [ 'Layers_migration_fixture_slide_two' ] );
 	expect( normalizeLayers( slideTwoSnapshot.surfaces[ 0 ].layers ) )
 		.toEqual( normalizeLayers( legacyLayersData.slideTwo ) );
 
 	// =========================================================================
-	// Step 5: Post-migration visual verification & embed drawing data comparison
+	// Step 5: Post-migration visual verification & embed layer data comparison
 	// =========================================================================
-	console.log( '\n=== Step 5: Post-migration visual & drawing data verification ===' );
+	console.log( '\n=== Step 5: Post-migration visual and layer data verification ===' );
 	let maxDiffRatio = 0.0;
 	let comparedEmbedCount = 0;
-	const drawingDataFindings = [];
 
 	// Map of page titles to their committed revision slot layers surfaces
 	const postMigrationSurfaces = {
@@ -667,7 +688,7 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		if ( title.includes( 'Slides' ) ) {
 			await page.evaluate( () => mw.loader.using( 'ext.layers' ) );
 		}
-		await page.waitForTimeout( 1500 );
+		await page.waitForTimeout( 500 );
 
 		const pre = preMigrationData[ title ];
 
@@ -684,12 +705,16 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		for ( let i = 0; i < figureCount; i++ ) {
 			embedLocators.push( { type: 'figure', locator: figures.nth( i ) } );
 		}
-		const slideElements = page.locator( '#mw-content-text .layers-slide-container, #mw-content-text .layers-bound-slide, #mw-content-text .layers-slide-error' );
+		const slideElements = page.locator(
+			'#mw-content-text .layers-slide-container, #mw-content-text .layers-bound-slide, ' +
+			'#mw-content-text .layers-slide-error, #mw-content-text .layers-creation-slide'
+		);
 		const slideCount = await slideElements.count();
 		for ( let i = 0; i < slideCount; i++ ) {
 			embedLocators.push( { type: 'slide', locator: slideElements.nth( i ) } );
 		}
 
+		expect( embedLocators, title ).toHaveLength( pre.embeds.length );
 		const surfacesForPage = postMigrationSurfaces[ title ] || [];
 
 		for ( let i = 0; i < embedLocators.length; i++ ) {
@@ -697,94 +722,56 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 			const postShot = await item.locator.screenshot();
 			const preEmbed = pre.embeds[ i ];
 
+			if ( excluded.includes( title ) ) {
+				await test.info().attach( title.split( ':' )[ 0 ] + '-initial',
+					{ body: preEmbed.screenshot, contentType: 'image/png' } );
+				await compareExcluded( title, 'complete', item.locator );
+			}
 			// 1. Screenshot comparison (single threshold: <= 10%)
 			if ( preEmbed ) {
 				const diff = await comparePngBuffers( preEmbed.screenshot, postShot );
 				comparedEmbedCount++;
-				if ( diff.diffRatio > maxDiffRatio ) {
+				if ( !preEmbed.embedInfo.isError && diff.diffRatio > maxDiffRatio ) {
 					maxDiffRatio = diff.diffRatio;
 				}
 				console.log( `Embed ${ title } [${ i }]: diff ${( diff.diffRatio * 100 ).toFixed( 2 ) }% (${ diff.diffPixels } / ${ diff.totalPixels } px)` );
-				expect( diff.match ).toBe( true );
-			}
-
-			// 2. Drawing data comparison
-			let postDrawingData = null;
-			if ( item.type === 'figure' ) {
-				const postInfo = await item.locator.evaluate( ( el ) => {
-					const canvas = el.querySelector( 'canvas.ext-layers-historical-canvas' );
-					const ariaLabel = canvas?.getAttribute( 'aria-label' );
-					const label = ariaLabel?.includes( '—' ) ? ariaLabel.split( '—' )[ 1 ].trim() : null;
-					const rawData = el.querySelector( 'img' )?.getAttribute( 'data-layer-data' );
-					return { label, rawData };
-				} );
-
-				if ( postInfo.label ) {
-					const matchedSurface = surfacesForPage.find( ( s ) => s.label === postInfo.label );
-					postDrawingData = matchedSurface?.layers || null;
-				} else if ( postInfo.rawData ) {
-					try {
-						postDrawingData = JSON.parse( postInfo.rawData ).layers || null;
-					} catch ( e ) {
-						postDrawingData = null;
-					}
-				}
-			} else if ( item.type === 'slide' ) {
-				const postSlideInfo = await item.locator.evaluate( ( el ) => {
-					const canvas = el.querySelector( 'canvas.ext-layers-historical-canvas' );
-					const ariaLabel = canvas?.getAttribute( 'aria-label' );
-					const label = ariaLabel?.includes( '—' ) ? ariaLabel.split( '—' )[ 1 ].trim() : null;
-					const binding = el.getAttribute( 'data-layers-binding' );
-					const isError = el.classList.contains( 'layers-slide-error' );
-					return { label, binding, isError };
-				} );
-				if ( postSlideInfo.label || postSlideInfo.binding ) {
-					const surfaceId = postSlideInfo.binding ? postSlideInfo.binding.split( ':' ).pop() : null;
-					const matchedSurface = surfacesForPage.find( ( s ) =>
-						( postSlideInfo.label && s.label === postSlideInfo.label ) ||
-						( surfaceId && s.id === surfaceId )
-					);
-					postDrawingData = matchedSurface?.layers || null;
-				}
-			}
-
-			// Compare pre-migration embed drawing data vs post-migration embed drawing data
-			const preLayersNorm = normalizeLayers( preEmbed?.drawingData );
-			const postLayersNorm = normalizeLayers( postDrawingData );
-
-			const isSameData = JSON.stringify( preLayersNorm ) === JSON.stringify( postLayersNorm );
-			if ( !isSameData ) {
-				const finding = {
-					page: title,
-					embedIndex: i,
-					preLayers: preLayersNorm,
-					postLayers: postLayersNorm,
-					reason: ''
-				};
-				if ( title === 'Layers migration fixture/Direct' && i === 6 ) {
-					finding.reason = 'File B page 3 PDF embed: pre-migration legacy view incorrectly displayed page 1 notes (note_p1) due to ImageLinkProcessor::resolveLayerSetFromParam() ignoring page=; post-migration correctly displays page 3 notes (note_p3).';
-					expect( postLayersNorm ).toEqual( normalizeLayers( legacyLayersData.fileB_notes_p3 ) );
+				if ( preEmbed.embedInfo.isError ) {
+					// This was never a valid legacy slide. Spaced names can start a new set after migration.
+					await expect( item.locator ).toHaveClass( /layers-creation-slide/ );
+					await expect( item.locator.locator( 'canvas' ) ).toHaveCount( 0 );
+					await expect( item.locator.locator( '.layers-viewer-overlay-btn--edit' ) ).toBeAttached();
 				} else {
-					finding.reason = 'Unexpected drawing data mismatch';
+					expect.soft( diff.match, title + ' visual match at ' + i ).toBe( true );
 				}
-				drawingDataFindings.push( finding );
-				console.log( `Embed ${ title } [${ i }] DRAWING DATA FINDING: ${ finding.reason }` );
-			} else {
-				console.log( `Embed ${ title } [${ i }]: drawing data matches (${ postLayersNorm ? postLayersNorm.length + ' layer(s)' : 'no drawing' })` );
 			}
+
+			// Bind the exact surface, including the page-specific member of a whole PDF.
+			const host = item.type === 'figure' ? item.locator.locator( '[data-layers-binding]' ).first() : item.locator;
+			let actual = null;
+			if ( await host.count() ) {
+				const binding = await host.getAttribute( 'data-layers-binding' );
+				if ( binding ) {
+					const member = surfacesForPage.find( surface => binding === 'v1:' + pre.pageId + ':' + surface.id );
+					expect( member, title + ' binding ' + binding ).toBeDefined();
+					const latest = ( await api( { action: 'query', titles: title, prop: 'info' } ) ).query.pages[ 0 ];
+					expect( await host.getAttribute( 'data-layers-revision' ) ).toBe( String( latest.lastrevid ) );
+					await expect( host.locator( 'canvas' ).first() ).toBeVisible();
+					actual = member.layers;
+				}
+			}
+			if ( surfacesForPage.length === 0 ) {
+				const raw = await item.locator.locator( 'img' ).first().getAttribute( 'data-layer-data' );
+				actual = raw ? JSON.parse( raw ).layers : null;
+			}
+			expect.soft( normalizeLayers( actual ), title + ' embed ' + i ).toEqual( normalizeLayers( preEmbed.drawingData ) );
 		}
 	}
-
-	// Verify that the only drawing data difference across all embeds is the known PDF page= finding
-	expect( drawingDataFindings ).toHaveLength( 1 );
-	expect( drawingDataFindings[ 0 ].page ).toBe( 'Layers migration fixture/Direct' );
-	expect( drawingDataFindings[ 0 ].embedIndex ).toBe( 6 );
-	expect( drawingDataFindings[ 0 ].reason ).toContain( 'File B page 3 PDF embed' );
+	expect( comparedEmbedCount ).toBe( expectedCounts.reduce( ( count, value ) => count + value, 0 ) );
 
 	// Verify Slide:Layers migration fixture slide two in browser
 	await page.goto( `${ base }/index.php?title=${ encodeURIComponent( 'Slide:Layers migration fixture slide two' ) }` );
 	await page.waitForLoadState( 'networkidle' );
-	await page.waitForTimeout( 1500 );
+	await page.waitForTimeout( 500 );
 	const slideTwoBound = page.locator( '.layers-bound-slide' );
 	await expect( slideTwoBound ).toBeVisible();
 	const slideTwoCanvas = slideTwoBound.locator( 'canvas' );
@@ -802,7 +789,7 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 	} );
 	expect( slideTwoPainted ).toBe( true );
 	console.log( 'Verified Slide:Layers migration fixture slide two exists and is painted.' );
-	console.log( `Largest visual difference across ${ comparedEmbedCount } compared embed(s): ${( maxDiffRatio * 100 ).toFixed( 2 ) }%` );
+	console.log( `Largest valid-embed visual difference among ${ comparedEmbedCount } compared embed(s): ${( maxDiffRatio * 100 ).toFixed( 2 ) }%` );
 
 	// =========================================================================
 	// Step 6: Rerun committed commands (idempotency check)
@@ -816,6 +803,12 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		console.log( `Rerun ${ step.key }: clean (0 new revisions)` );
 	}
 
+	expect( runMigration( null, true ) ).not.toContain( 'saved revision' );
+	const after = await uploads();
+	expect( after.map( file => file.imageinfo ) ).toEqual( before.map( file => file.imageinfo ) );
+	expect( after.map( file => file.revisions[ 0 ].revid ) ).toEqual( [
+		reportedRevisions[ 'File A' ][ 0 ], reportedRevisions[ 'File B' ][ 0 ], before[ 2 ].revisions[ 0 ].revid
+	] );
 	// Double-check no new revisions appeared on any fixture page
 	for ( const title of fixturePages ) {
 		const q = await api( { action: 'query', prop: 'info', titles: title } );
@@ -839,5 +832,5 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 	expect( slideTwoQ.query.pages[ 0 ].lastrevid ).toBe( reportedRevisions[ 'Slide two' ][ 0 ] );
 
 	const duration = ( ( Date.now() - startTime ) / 1000 ).toFixed( 1 );
-	console.log( `\nJ94 Migration Acceptance completed successfully in ${ duration }s.` );
+	console.log( `\nJ94 migration checks finished in ${ duration }s.` );
 } );

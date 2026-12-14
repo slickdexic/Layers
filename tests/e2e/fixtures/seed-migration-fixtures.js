@@ -149,7 +149,7 @@ class MigrationFixtureSeeder {
 	}
 
 	async api( params, method = 'GET', body = null ) {
-		const url = new URL( '/api.php', this.base );
+		const url = new URL( 'api.php', this.base.replace( /\/?$/, '/' ) );
 		let reqBody = body;
 		const headers = { Cookie: this.getCookieHeader() };
 
@@ -168,6 +168,7 @@ class MigrationFixtureSeeder {
 
 		const res = await fetch( url.toString(), {
 			method,
+			redirect: 'error',
 			headers,
 			body: reqBody
 		} );
@@ -190,7 +191,7 @@ class MigrationFixtureSeeder {
 			lgtoken: loginToken
 		}, 'POST' );
 		if ( loginRes.login?.result !== 'Success' ) {
-			throw new Error( `Login failed: ${ JSON.stringify( loginRes ) }` );
+			throw new Error( 'Synthetic fixture login failed' );
 		}
 
 		const csrfRes = await this.api( { action: 'query', meta: 'tokens', type: 'csrf' } );
@@ -343,7 +344,7 @@ class MigrationFixtureSeeder {
 	async seed() {
 		console.log( 'Starting J95 migration fixture seeding on test wiki...' );
 		await this.login();
-		console.log( `Authenticated as ${ this.username } (CSRF token acquired).` );
+		console.log( 'Synthetic fixture login succeeded.' );
 
 		const png400x300A = makePng( 400, 300, 32, 96, 192 );
 		const png400x300Cv1 = makePng( 400, 300, 32, 192, 96 );
