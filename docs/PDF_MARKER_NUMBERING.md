@@ -18,3 +18,36 @@ Verify on the synthetic local wiki with Cargo absent. Check both directions,
 first Save, reopen from a different page and the existing on/off behavior.
 Keep before and after screens for owner review. Check older per-page storage
 separately from the page-owned whole-document editor.
+
+## December 14 verification
+
+Local `7defa8ee` changes seven runtime files, identical in the v1.83
+backport and the 2.0 candidate. No database migration or Cargo dependency.
+On two disposable MediaWiki 1.45.3 sites on `localhost:8080`, Chromium
+reproduced the reset on stock `2f5511ce`. Placing two markers per page and
+one on return produced **1, 2 → 1, 2 → 3**. The backport produced
+**1, 2 → 3, 4 → 5**. A fresh login on page 2 placed **6**, then **7**
+on page 1. The two saved revisions contained exactly these numbers.
+
+| Fixture | Evidence |
+| --- | --- |
+| New PDF layer set | Revisions 40 → 41 → 42. Open page 2 after the first Save. |
+| Existing PDF layer set | Revisions 6 → 43 → 44. Open page 1 after the first Save. |
+| Auto-number off | Both builds placed 1 on each blank page, then returned to the pointer. |
+| Legacy per-page storage | Three runs after the destination loaded gave 1, 2 → 3, 4 → 5. |
+| Jest | 705 focused tests passed in each checkout. Controls include manual values, Undo, a cancelled placement, unrelated files and sets, and the first Save during a new session. |
+
+The active canvas is authoritative. In a page-owned PDF the other pages
+come from this set's working copy, including unvisited saved pages.
+The creation path reads only a number during a gesture. It cannot capture
+a partial stroke as a draft. The older per-page API loads one page at a
+time, so the editor remembers numbers for **visited pages in this session**
+only. A fresh legacy session cannot count a page it has never loaded.
+No new requests run on placement. Existing duplicate numbers stay as saved.
+
+The [early-click issue](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md) is separate.
+The legacy editor can lose a click before page 2 has finished loading.
+Both stock and patched builds showed this. Changing how the editor handles
+these clicks awaits approval. Local evidence, screenshots and replay notes
+are in `tmp/m4-browser/marker-183/README.md` and the adjacent
+`marker-legacy/` folder. No production testing or deployment.

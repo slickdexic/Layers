@@ -86,6 +86,8 @@ Changes the owner has approved (the only removals allowed):
 
 | Date | Change | Where decided |
 | --- | --- | --- |
+| December 14, 2026 | Keep Auto-number incremental when turning pages in a PDF layer set. | Owner requested the [marker correction](PDF_MARKER_NUMBERING.md) directly (TYPES-2, FEAT-4). |
+| December 14, 2026 | Stop a wiki-wide migration when an excluded page has recorded shared displays. | Owner approved the [migration safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md) before implementation (HIST-4/8, DATA-1). |
 | December 12, 2026 | Keep the selected saved PDF when a repeated template uses its original bare layer-set name. | Owner approved the [PDF template selection brief](PDF_TEMPLATE_SELECTION_BEHAVIOUR_BRIEF.md) before implementation (HIST-8, HIST-6, TYPES-4, UI-10). |
 | December 11, 2026 | Give saved PDF requests a dedicated limit and show the approved retry message on a saved PDF HTTP 429. Keep other failures and PDF creation behavior unchanged. | The owner approved the dedicated limit, exact wording and screens for the [integration change](https://github.com/slickdexic/Layers/commit/dfb00b0fb9c36954d028cfcc068c303a919d2f17) (TYPES-2, HIST-4, UI-10, SEC-4). |
 | December 11, 2026 | Activate explicit, readable saved layer sets on standalone legacy Cargo and native gallery cards, including matching helper selections. Preserve existing plain-media behavior. | The owner approved the revised gallery activation brief (TYPES-1/2, UI-10, CARGO-4). |

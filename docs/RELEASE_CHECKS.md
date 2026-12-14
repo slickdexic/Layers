@@ -302,4 +302,10 @@ The extension itself has no container dependency.
    `bare-names-after-migration.spec.js`. The `migration` site stays
    unconverted until `migration-fixtures.spec.js` runs. Check the plan,
    stored surfaces, upload versions, rendered results and repeat run.
+   On the migration fixture leave the original namespace scope in place
+   through preview, refusal and scoped writes. The test explicitly enables
+   the affected namespaces only on that disposable site for the resumed
+   run. Keep the marker file absent at setup. Check both CC displays,
+   Project, Template, the consumer and both plain controls. Record the
+   visible layer text or shapes and the source pins as well as revisions.
    For another attempt use new sites. Keep failed evidence separate.

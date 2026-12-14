@@ -196,6 +196,15 @@ Preserve the old state for review; do not discard fields or rename sets to force
 the migration through.
 
 **Check pages outside enabled owner namespaces before committing.**
+The [namespace safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md) in the
+2.0 candidate lists recorded references in the preview. It refuses an
+unscoped commit before writing and checks again before changing lookup.
+If a new reference blocks completion, keep the freeze, review the listed
+pages and rerun the preview after correction. Earlier scoped or partial
+writes remain. Verify their histories. An empty list alone cannot prove
+the index is complete. Keep the indexing checks and inspect the embeds.
+
+On older builds without this safeguard, the following risk applies.
 A page marked `namespace-not-enabled` can keep its original revision
 and still lose visible annotations when the full migration changes how
 the wiki interprets bare names. Record each affected title and its current

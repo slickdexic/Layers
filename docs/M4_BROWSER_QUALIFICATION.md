@@ -4,6 +4,27 @@
 Use the local synthetic fixtures in [Release checks](RELEASE_CHECKS.md#local-browser-fixtures).
 Never point missing configuration at the shared wiki or production.
 
+## Targeted follow-up
+
+**December 14 · PDF markers and migration · TYPES-2/4, FEAT-4, HIST-4/8, DATA-1, OPS-1/3/4.**
+Local `7defa8ee` restores [Auto-number across PDF pages](PDF_MARKER_NUMBERING.md).
+On a synthetic v1.83 checkout with the seven runtime changes, new and
+existing page-owned sets counted 1 through 7 across page turns, Save
+and reopen. The [legacy loading issue](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md)
+is separate and awaits behavior review. No production changes.
+
+Local `26c5b2f1` implements the [approved migration safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md).
+The previously failing case passed in isolation, including 17 embed
+comparisons. A separate late edit stopped completion. Scoped Undo and
+retry passed. The full JavaScript suite passed 19,300 tests in 339 suites.
+
+**M4 stays open.** The [last full run](#latest-full-run)
+on `6010d3ac` remains 230 of 231. Follow the
+[next assignment](#next-assignment) on a
+fresh combined candidate. Preserve standalone operation. Keep report
+visibility, owner review, S7 and exact-commit hosted checks open.
+The owner handles the Cargo maintainer conversation.
+
 ## Latest full run
 
 Local `6010d3ac8bf574273f94d31bfa5bac929e58c815` executed every case
@@ -12,7 +33,7 @@ flaky.** All 223 previous passes held. All 231 case IDs and 42 test files
 matched. The [eight previously skipped cases](#eight-previously-skipped-cases)
 now have direct evidence. The complete run used one Chromium worker
 and took 21 minutes 20 seconds. Playwright and the release coverage verifier
-returned nonzero. The migration failure blocks browser sign-off.
+returned nonzero. This run did not qualify the release. See the [targeted follow-up](#targeted-follow-up).
 
 **HIST-8 · Migration acceptance is open.** The command lists
 `namespace-not-enabled` when an excluded page cannot receive a copy.
@@ -35,24 +56,23 @@ shared annotation. Confirm whether each affected namespace can own
 layer sets. Include custom namespaces such as `CC:`. Check templates
 both on their own pages and on the ordinary pages that use them.
 Do not change the default namespaces or switch an active installation
-to work around the failure. See the [proposed safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md).
+to work around the failure. See the [approved safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md).
 
 ### Next assignment
 
-1. **HIST-8, OPS-1.** Review the [namespace safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md).
-   Keep the current failure until the owner approves the change. Preserve
-   both excluded-page controls. The passing explicit configuration is a
-   diagnostic. Record the original settings before any test.
-2. **After approval**, begin with dry-run and commit tests proving a
-   blocked migration leaves every revision, upload and the global flag
-   unchanged. Check affected, unaffected and newly affected pages.
-   Verify a resumed migration and the completed conversion on a fresh
-   fixture with the intended scope. Check the standalone template and
-   the consuming article separately. Preserve the scoped command paths.
-3. **OPS-3/4.** Rebuild all disposable fixtures and run the complete
-   suite from discovery. Require zero failed, skipped, retried or flaky
-   attempts. Preserve this failed report unchanged. Recheck the actual
-   labels and both PDF members. Attach the owner review captures.
+1. **OPS-3/4.** Rebuild all twelve disposable sites with both fixes
+   present. Run the complete suite from discovery. Keep the previous
+   failed report intact. Require zero failures, skips, retries or flaky
+   cases. Confirm the migration comparisons include Project, Template,
+   both CC displays and the consumer. Check both PDF members.
+2. **TYPES-2, FEAT-4.** Repeat the [marker sequence](PDF_MARKER_NUMBERING.md)
+   on the combined candidate. Check both first Save and an existing set.
+   On the legacy site wait for the matching page image and data. Keep
+   the [early-click case](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md) separate.
+   Do not change click handling without owner approval.
+3. **HIST-8, OPS-1.** Review the blocked command output and the reader
+   screenshots. Rehearse recovery separately for an already switched site.
+   Do not treat success on a fresh installation as a recovery procedure.
 4. Keep existing report visibility, visual and S7 decisions and
    exact-commit hosted qualification open. Continue the independent
    work while the owner handles the Cargo maintainer conversation.

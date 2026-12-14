@@ -2,26 +2,24 @@
 
 ## Optional Cargo release checks
 
-**December 14 · M4 browser qualification · OPS-1/2/3/4, HIST-4/5/6/8, TYPES-2/3/4, SRCH-1/2, CARGO-1/3.**
-Local `6010d3ac` ran [all 231 Chromium cases](M4_BROWSER_QUALIFICATION.md#latest-full-run).
-**230 passed, one failed, zero skips or retries.** All 223 previous passes
-held. Adoption on slides, images and PDF page two, both Copy cases, both
-search cases, bare names and the separate public Cargo case passed.
-The runtime remains unchanged. No release promotion or tag.
+**December 14 · PDF markers and migration · TYPES-2/4, FEAT-4, HIST-4/8, DATA-1, OPS-1/3/4.**
+Local `7defa8ee` restores [Auto-number across PDF pages](PDF_MARKER_NUMBERING.md).
+On a synthetic v1.83 checkout with the seven runtime changes, new and
+existing page-owned sets counted 1 through 7 across page turns, Save
+and reopen. The [legacy loading issue](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md)
+is separate and awaits behavior review. No production changes.
 
-**M4 stays open.** The wiki-wide migration can hide previously visible
-annotations on pages outside enabled owner namespaces. The
-[synthetic SOP comparison](M4_BROWSER_QUALIFICATION.md#synthetic-sop-comparison)
-reproduced the loss with direct and templated images in an excluded
-custom namespace. An enabled comparison preserved both. Stop at the
-preview if affected pages cannot receive copies. Review the
-[proposed safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md) before
-changing the migration command. Keep the failing test.
+Local `26c5b2f1` implements the [approved migration safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md).
+The previously failing case passed in isolation, including 17 embed
+comparisons. A separate late edit stopped completion. Scoped Undo and
+retry passed. The full JavaScript suite passed 19,300 tests in 339 suites.
 
-The [next assignment](M4_BROWSER_QUALIFICATION.md#next-assignment)
-preserves standalone Layers. Existing report visibility, visual review,
-S7 and hosted checks on the exact candidate remain open. The owner
-will contact Yaron separately. Keep progressing without requiring Cargo.
+**M4 stays open.** The [last full run](M4_BROWSER_QUALIFICATION.md#latest-full-run)
+on `6010d3ac` remains 230 of 231. Follow the
+[next assignment](M4_BROWSER_QUALIFICATION.md#next-assignment) on a
+fresh combined candidate. Preserve standalone operation. Keep report
+visibility, owner review, S7 and exact-commit hosted checks open.
+The owner handles the Cargo maintainer conversation.
 
 **December 13 · Browser qualification · OPS-3/4, UI-3/7, HIST-4, DATA-1/3, TYPES-4.**
 The owner will contact Yaron. Continue standalone Layers and browser work
