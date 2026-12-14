@@ -3,8 +3,8 @@
 const { expect } = require( '@playwright/test' );
 const { historyFixture, readOwner, verifyHistoryFixture } = require( './history-fixture' );
 
-async function editorJourney( context, key ) {
-	const { owner, api, base, config, isolated } = await historyFixture( context, key );
+async function editorJourney( context, key, legacy = false ) {
+	const { owner, api, base, config, isolated } = await historyFixture( context, key, legacy );
 	const original = await readOwner( api, owner );
 	const pageId = original.pageid;
 	if ( !isolated && key !== 'move' ) {
@@ -24,11 +24,20 @@ async function editorJourney( context, key ) {
 	let current = first;
 	let title = owner;
 	let returning = false;
+	let pending = false;
 
 	const verifyCurrent = async () => {
 		const record = await readOwner( api, title );
 		expect( record.pageid ).toBe( pageId );
 		expect( record.revisions[ 0 ] ).toEqual( current );
+		return current;
+	};
+
+	const beginWrite = async () => {
+		expect( pending ).toBe( false );
+		const baseRevision = await verifyCurrent();
+		pending = true;
+		return baseRevision;
 	};
 
 	// An unacknowledged write, unexpected author or intervening edit must stop cleanup.
@@ -41,6 +50,7 @@ async function editorJourney( context, key ) {
 			expect( head.slots ).toEqual( current.slots );
 		}
 		current = head;
+		pending = false;
 	};
 
 	const missing = async ( target ) => {
@@ -72,6 +82,7 @@ async function editorJourney( context, key ) {
 	};
 
 	const cleanup = async () => {
+		expect( pending, 'Unconfirmed publication. Preserve the owner and shared layer sets for review.' ).toBe( false );
 		if ( title !== owner ) {
 			await move( owner );
 		}
@@ -132,7 +143,7 @@ async function editorJourney( context, key ) {
 	};
 
 	return { owner, api, base, pageId, initialRevId: first.revid, initialMainText,
-		initialSnapshot, csrfToken, accept, open, close, restore, move, missing, cleanup, verifyCurrent };
+		initialSnapshot, csrfToken, beginWrite, accept, open, close, restore, move, missing, cleanup, verifyCurrent };
 }
 
 module.exports = { editorJourney, verifyHistoryFixture };
