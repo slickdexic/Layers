@@ -281,16 +281,12 @@ class DrawingController {
 	 * @param {Object} style - Style options (includes markerDefaults)
 	 */
 	startMarkerTool( point, style ) {
-		// Get next marker value from existing layers
-		// Layers are on editor.layers, not canvasManager.layers
-		const layers = this.canvasManager && this.canvasManager.editor && this.canvasManager.editor.layers ?
-			this.canvasManager.editor.layers : [];
-		const MarkerRenderer = ( typeof window !== 'undefined' &&
-			window.Layers && window.Layers.MarkerRenderer ) ?
-			window.Layers.MarkerRenderer : null;
-
-		const nextValue = MarkerRenderer ?
-			MarkerRenderer.getNextValue( layers ) : 1;
+		const editor = this.canvasManager && this.canvasManager.editor;
+		const renderer = typeof window !== 'undefined' && window.Layers && window.Layers.MarkerRenderer;
+		let nextValue = renderer ? renderer.getNextValue( ( editor && editor.layers ) || [] ) : 1;
+		if ( renderer && style.autoNumber && editor && editor.getOtherPageMarkerValue ) {
+			nextValue = Math.max( nextValue, editor.getOtherPageMarkerValue() );
+		}
 
 		this.tempLayer = {
 			type: 'marker',

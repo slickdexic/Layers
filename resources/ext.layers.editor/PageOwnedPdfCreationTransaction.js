@@ -709,6 +709,11 @@
 			importPlans.delete( plan.liveHandle ); importPublicationRecoveries.delete( handle );
 		}
 
+		getOtherPageMarkerValue() {
+			const record = data( this );
+			return window.Layers.MarkerRenderer.getOtherPageValue( record.members.values(), record.page );
+		}
+
 		getEditorState() { return state( data( this ) ); }
 		getDraft() { if ( importModes.has( this ) ) throw unavailable(); const record = data( this ); return clone( record.adapter, envelope( record ) ); }
 		getPublicationAttempt() { const record = data( this ); return clone( record.adapter, record.attempt ); }
