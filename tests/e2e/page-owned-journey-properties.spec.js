@@ -1,95 +1,21 @@
 /* eslint-env node */
-/**
- * J78 Properties panel changes through the page-owned editor acceptance:
- * Proves in real Chromium on the original test wiki (http://localhost:8080) that
- * every control the properties panel shows saves as set, including false and 0
- * values, gradient cleared back to solid publishes as absent, and no layer carries
- * a key the seed and panel did not write. Reopening without changes creates no new revision.
- */
+/** M4 · OPS-3/4, UI-3/7, HIST-4/6. Property round trips and unchanged Save. */
 const { test, expect } = require( '@playwright/test' );
-const fs = require( 'fs' );
-const path = require( 'path' );
+const { editorJourney, verifyHistoryFixture } = require( './helpers/editor-journey' );
+
+test.afterEach( verifyHistoryFixture );
 
 test.describe.configure( { mode: 'serial' } );
 
 test( 'properties panel changes save as set, clear gradients, and create no revision on clean save', async ( { page, context } ) => {
 	test.setTimeout( 480000 );
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.protocol ).toBe( 'http:' );
-	expect( url.port ).toBe( '8080' );
-	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
-	const base = url.origin;
-
-	if ( ( url.pathname && url.pathname !== '/' && url.pathname !== '/index.php' ) ||
-		config.base.includes( '/tmp/' ) || config.base.includes( 'browser-' )
-	) {
-		throw new Error( 'Acceptance configuration must target the original wiki root' );
-	}
-
-	const owner = 'Layers_browser_acceptance';
-
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ?
-			await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-
-	// Authenticate as QA actor
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	const login = await api( {
-		action: 'login',
-		lgname: config.username,
-		lgpassword: config.password,
-		lgtoken: loginToken
-	}, true );
-	expect( login.login.result ).toBe( 'Success' );
-	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
-
-	// Ten-minute rule: verify owner has not changed in the last 10 minutes
-	const siteGeneral = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'general' } ) ).query.general;
-	const serverTime = new Date( siteGeneral.time ).getTime();
-
-	const initialOwnerQuery = await api( {
-		action: 'query',
-		prop: 'info|revisions',
-		titles: owner,
-		rvprop: 'ids|timestamp|user|content',
-		rvslots: 'main'
-	} );
-	const initialPageData = initialOwnerQuery.query.pages[ 0 ];
-	expect( initialPageData.missing ).toBeUndefined();
-	const pageId = initialPageData.pageid;
-	expect( typeof pageId ).toBe( 'number' );
-	expect( pageId ).toBe( 228 );
-
-	const initialRev = initialPageData.revisions[ 0 ];
-	const initialRevId = initialRev.revid;
-	const initialMainText = initialRev.slots.main.content;
-	const diffMinutes = ( serverTime - new Date( initialRev.timestamp ).getTime() ) / 60000;
-	const isPrecedingTestCleanup = initialRev.user === config.username &&
-		initialMainText === 'Dedicated automated Layers history acceptance page.';
-	if ( diffMinutes < 10 && !isPrecedingTestCleanup ) {
-		throw new Error( `Owner ${ owner } was modified ${ diffMinutes.toFixed( 1 ) } minutes ago (within last 10 minutes); stopping per J65/J78 wiki rules` );
-	}
-
-	// Record initial snapshot (must be restored in cleanup, never an empty one)
-	const initialLayers = await api( { action: 'layersread', owner, revid: String( initialRevId ) } );
-	const initialSnapshot = initialLayers.layersread.snapshot;
-
-	let lastOwnedRevision = null;
-	let needsRestore = false;
+	page.setDefaultTimeout( 30000 );
+	const journey = await editorJourney( context, 'properties' );
+	const { api, owner, pageId, initialMainText, initialRevId, base, csrfToken } = journey;
 
 	// UI interaction helpers for the properties panel
 	const selectLayerItem = async ( layerId ) => {
-		const item = page.locator( `.layer-item[data-layer-id="${ layerId }"]` );
+		const item = page.locator( `.layer-item[data-layer-id="${ layerId }"] .layer-grab-area` );
 		await expect( item ).toBeVisible();
 		await item.click();
 		await page.waitForTimeout( 100 );
@@ -112,7 +38,7 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		const input = field.locator( 'input, textarea' ).first();
 		await expect( input ).toBeVisible();
 		await input.fill( String( value ) );
-		await input.dispatchEvent( 'change' );
+		await input.blur();
 		await page.waitForTimeout( 150 );
 	};
 
@@ -122,7 +48,7 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		const input = field.locator( 'input.compact-number, input[type="number"]' ).first();
 		await expect( input ).toBeVisible();
 		await input.fill( String( value ) );
-		await input.dispatchEvent( 'input' );
+		await input.blur();
 		await page.waitForTimeout( 150 );
 	};
 
@@ -169,7 +95,6 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		// =========================================================================
 		// Step 1: Seed owner with 8 layers directly in snapshot, open edit link
 		// =========================================================================
-		needsRestore = true;
 		const surfaceId = 'slide_journey_properties';
 		const binding = `v1:${ pageId }:${ surfaceId }`;
 
@@ -351,27 +276,10 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		expect( pubSeed.layerspublish?.result ).toBe( 'Success' );
 		const seedRevId = pubSeed.layerspublish.revid;
 		expect( seedRevId ).toBeGreaterThan( initialRevId );
-		lastOwnedRevision = seedRevId;
-
-		// Open edit link through the page
+		await journey.accept( seedRevId );
 		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
-		const editLink = page.locator( '.layers-page-edit-link' );
-		await expect( editLink ).toBeVisible();
-
-		const [ editorResponse ] = await Promise.all( [
-			page.waitForNavigation(),
-			editLink.click()
-		] );
-		expect( editorResponse.status() ).toBe( 200 );
-		expect( ( editorResponse.headers()[ 'cache-control' ] || '' ).toLowerCase() ).toContain( 'no-store' );
-
-		await expect( page.locator( '.layers-canvas' ) ).toBeVisible();
-		await page.waitForFunction( () => ( window.layersEditorInstance?.stateManager?.get( 'layers' ) || [] ).length === 8 );
-
-		// Wait until apiManager.pageOwnedDrafts.ready is true and check that no recovery dialog is shown
-		await page.waitForFunction( () => window.layersEditorInstance.apiManager.pageOwnedDrafts?.ready === true,
-			null, { timeout: 30000 } );
-		await expect( page.locator( 'dialog.layers-page-recovery' ) ).toHaveCount( 0 );
+		await journey.open( page, surfaceId );
+		await page.waitForFunction( () => window.layersEditorInstance.stateManager.get( 'layers' ).length === 8 );
 
 		// =========================================================================
 		// Step 2: Through layer list & properties panel only, change every control
@@ -392,10 +300,15 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		// Gradient toggle on rectangle: switch to linear gradient, then switch back to solid
 		const gradSelect = page.locator( '.gradient-editor .gradient-type-select' );
 		await expect( gradSelect ).toBeVisible();
+		const gradient = () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )
+			.find( l => l.id === 'layer_rect' ).gradient );
 		await gradSelect.selectOption( 'linear' );
-		await page.waitForTimeout( 200 );
+		await expect.poll( gradient ).toMatchObject( { type: 'linear' } );
+		await test.info().attach( 'properties-gradient', {
+			contentType: 'image/png', body: await page.screenshot()
+		} );
 		await gradSelect.selectOption( 'solid' );
-		await page.waitForTimeout( 200 );
+		await expect.poll( gradient ).toBeFalsy();
 
 		await setColor( 'Fill Color', '#abcdef', 'Appearance' );
 		await setSlider( 'Fill Opacity', 75, 'Appearance' );
@@ -460,7 +373,7 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		await setInput( 'Shadow Offset Y', 3, 'Effects' );
 
 		// Hide polygon in layer list (step 2: "hide another")
-		await page.locator( '.layer-item[data-layer-id="layer_poly"] .layer-visibility' ).dispatchEvent( 'click' );
+		await page.locator( '.layer-item[data-layer-id="layer_poly"] .layer-visibility' ).click();
 		await expect.poll( () => page.evaluate( () => {
 			return window.layersEditorInstance.stateManager.get( 'layers' )?.find( ( l ) => l.id === 'layer_poly' )?.visible;
 		} ) ).toBe( false );
@@ -587,7 +500,7 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		await setInput( 'Tolerance (±)', '0.05', 'Tolerance' );
 
 		// Lock dimension layer in layer list (step 2: "Lock one layer")
-		await page.locator( '.layer-item[data-layer-id="layer_dim"] .layer-lock' ).dispatchEvent( 'click' );
+		await page.locator( '.layer-item[data-layer-id="layer_dim"] .layer-lock' ).click();
 		await expect.poll( () => page.evaluate( () => {
 			return window.layersEditorInstance.stateManager.get( 'layers' )?.find( ( l ) => l.id === 'layer_dim' )?.locked;
 		} ) ).toBe( true );
@@ -600,20 +513,13 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 
 		await page.locator( '.save-button' ).click();
 		const savedResponse = await savePromise;
-		const postData = savedResponse.request().postData();
 		const saved = await savedResponse.json();
-		if ( saved.layerspublish?.result !== 'Success' ) {
-			// eslint-disable-next-line no-console
-			console.error( 'PUBLISH FAILED:', JSON.stringify( saved, null, 2 ) );
-			// eslint-disable-next-line no-console
-			console.error( 'POST DATA:', postData );
-		}
-		expect( saved.layerspublish?.result ).toBe( 'Success' );
+		expect( saved.error?.code ).toBeUndefined();
 
 		const rev1 = saved.layerspublish.revid;
 		expect( Number.isInteger( rev1 ) ).toBe( true );
 		expect( rev1 ).toBeGreaterThan( seedRevId );
-		lastOwnedRevision = rev1;
+		await journey.accept( rev1 );
 
 		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges(), null, { timeout: 30000 } );
 
@@ -882,8 +788,7 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 			expect( await page.locator( 'text=This Layers revision is unavailable' ).count() ).toBe( 0 );
 		};
 
-		// 3.9 On the page
-		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
+		await journey.close( page );
 		await expect( page.locator( '.layers-bound-slide canvas' ).first() ).toBeVisible();
 		await assertNoRenderErrors();
 
@@ -912,69 +817,19 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		// Step 4: Reopen editor (no recovery dialog), save without changes: no new rev
 		// =========================================================================
 		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
-		const editLink2 = page.locator( '.layers-page-edit-link' );
-		await expect( editLink2 ).toBeVisible();
-
-		const [ editorResponse2 ] = await Promise.all( [
-			page.waitForNavigation(),
-			editLink2.click()
-		] );
-		expect( editorResponse2.status() ).toBe( 200 );
-		expect( ( editorResponse2.headers()[ 'cache-control' ] || '' ).toLowerCase() ).toContain( 'no-store' );
-
-		await expect( page.locator( '.layers-canvas' ) ).toBeVisible();
-		await page.waitForFunction( () => ( window.layersEditorInstance?.stateManager?.get( 'layers' ) || [] ).length === 8 );
-
-		// The backup kept after the first save matches this revision, so nothing may be offered for recovery.
-		await page.waitForFunction( () => window.layersEditorInstance.apiManager.pageOwnedDrafts?.ready === true,
-			null, { timeout: 15000 } );
-		await expect( page.locator( 'dialog.layers-page-recovery' ) ).toHaveCount( 0 );
+		await journey.open( page, surfaceId );
+		await page.waitForFunction( () => window.layersEditorInstance.stateManager.get( 'layers' ).length === 8 );
 
 		// Save without changing anything
-		let saveRequestDispatched = false;
-		page.on( 'request', ( req ) => {
-			if ( req.url().includes( 'api.php' ) && ( req.postData() || '' ).includes( 'action=layerspublish' ) ) {
-				saveRequestDispatched = true;
-			}
-		} );
-
-		await page.locator( '.save-button' ).click();
-		await page.waitForTimeout( 1000 );
-
-		// Check whether a new revision was created in history
-		const historyAfterCleanSave = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'ids',
-			rvlimit: 2
-		} );
-		const latestRevAfterClean = historyAfterCleanSave.query.pages[ 0 ].revisions[ 0 ].revid;
-		expect( latestRevAfterClean, `Clean save must not create a new revision (dispatched: ${ saveRequestDispatched })` ).toBe( rev1 );
+		const [ cleanResponse ] = await Promise.all( [
+			page.waitForResponse( response => response.url().startsWith( base + '/api.php' ) &&
+				new URLSearchParams( response.request().postData() ).get( 'action' ) === 'layerspublish' ),
+			page.locator( '.save-button' ).click()
+		] );
+		expect( ( await cleanResponse.json() ).layerspublish ).toMatchObject( { result: 'Success', revid: rev1 } );
+		await page.waitForFunction( () => !window.layersEditorInstance.apiManager.pageOwnedDrafts.saving );
+		await journey.verifyCurrent();
 	} finally {
-		// =========================================================================
-		// Step 5: Restore owner to recorded baseline text and snapshot
-		// =========================================================================
-		if ( needsRestore && lastOwnedRevision ) {
-			const cleanupRes = await api( {
-				action: 'layerspublish',
-				owner,
-				baserevid: String( lastOwnedRevision ),
-				data: JSON.stringify( initialSnapshot ),
-				maintext: initialMainText,
-				summary: 'J78: restore baseline after acceptance run',
-				token: csrfToken
-			}, true );
-			expect( cleanupRes.layerspublish?.result ).toBe( 'Success' );
-
-			const verifyClean = await api( {
-				action: 'query',
-				prop: 'revisions',
-				titles: owner,
-				rvprop: 'content',
-				rvslots: 'main'
-			} );
-			expect( verifyClean.query.pages[ 0 ].revisions[ 0 ].slots.main.content ).toBe( initialMainText );
-		}
+		await journey.cleanup();
 	}
 } );

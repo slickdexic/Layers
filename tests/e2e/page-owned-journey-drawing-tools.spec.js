@@ -1,91 +1,17 @@
 /* eslint-env node */
-/**
- * J77 Every drawing tool and text formatting through the page-owned editor acceptance:
- * Proves in real Chromium on the original test wiki (http://localhost:8080) that
- * a drawing made with every other tool (rectangle, circle, ellipse, polygon,
- * star, line, arrow, pen stroke, text, text box, callout, dimension, angle
- * dimension), with text formatting applied in the editor, saves and shows everywhere.
- */
+/** M4 · OPS-3/4, UI-3/7, HIST-4/6. Drawing tools and text formatting. */
 const { test, expect } = require( '@playwright/test' );
-const fs = require( 'fs' );
-const path = require( 'path' );
+const { editorJourney, verifyHistoryFixture } = require( './helpers/editor-journey' );
+
+test.afterEach( verifyHistoryFixture );
 
 test.describe.configure( { mode: 'serial' } );
 
 test( 'every drawing tool and text formatting through page-owned editor saves, renders, compares on diff, and updates', async ( { page, context } ) => {
 	test.setTimeout( 480000 );
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.protocol ).toBe( 'http:' );
-	expect( url.port ).toBe( '8080' );
-	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
-	const base = url.origin;
-
-	if ( ( url.pathname && url.pathname !== '/' && url.pathname !== '/index.php' ) ||
-		config.base.includes( '/tmp/' ) || config.base.includes( 'browser-' )
-	) {
-		throw new Error( 'Acceptance configuration must target the original wiki root' );
-	}
-
-	const owner = 'Layers_browser_acceptance';
-
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ?
-			await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-
-	// Authenticate as QA actor
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	const login = await api( {
-		action: 'login',
-		lgname: config.username,
-		lgpassword: config.password,
-		lgtoken: loginToken
-	}, true );
-	expect( login.login.result ).toBe( 'Success' );
-	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
-
-	// Ten-minute rule: verify owner has not changed in the last 10 minutes
-	const siteGeneral = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'general' } ) ).query.general;
-	const serverTime = new Date( siteGeneral.time ).getTime();
-
-	const initialOwnerQuery = await api( {
-		action: 'query',
-		prop: 'info|revisions',
-		titles: owner,
-		rvprop: 'ids|timestamp|user|content',
-		rvslots: 'main'
-	} );
-	const initialPageData = initialOwnerQuery.query.pages[ 0 ];
-	expect( initialPageData.missing ).toBeUndefined();
-	const pageId = initialPageData.pageid;
-	expect( typeof pageId ).toBe( 'number' );
-	expect( pageId ).toBe( 228 );
-
-	const initialRev = initialPageData.revisions[ 0 ];
-	const initialRevId = initialRev.revid;
-	const initialMainText = initialRev.slots.main.content;
-	const diffMinutes = ( serverTime - new Date( initialRev.timestamp ).getTime() ) / 60000;
-	const isPrecedingTestCleanup = initialRev.user === config.username &&
-		initialMainText === 'Dedicated automated Layers history acceptance page.';
-	if ( diffMinutes < 10 && !isPrecedingTestCleanup ) {
-		throw new Error( `Owner ${ owner } was modified ${ diffMinutes.toFixed( 1 ) } minutes ago (within last 10 minutes); stopping per J65/J77 wiki rules` );
-	}
-
-	// Record initial snapshot (must be restored in cleanup, never an empty one)
-	const initialLayers = await api( { action: 'layersread', owner, revid: String( initialRevId ) } );
-	const initialSnapshot = initialLayers.layersread.snapshot;
-
-	let lastOwnedRevision = null;
-	let needsRestore = false;
+	page.setDefaultTimeout( 30000 );
+	const journey = await editorJourney( context, 'formats' );
+	const { api, owner, pageId, initialMainText, initialRevId, base, csrfToken } = journey;
 
 	// Helper to select tools from the toolbar (handling both dropdowns and standalone buttons)
 	const selectToolbarTool = async ( toolId, groupId = null ) => {
@@ -150,7 +76,6 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 		// =========================================================================
 		// Step 1: Seed owner with one bound slide by exact-base publication, open edit link
 		// =========================================================================
-		needsRestore = true;
 		const surfaceId = 'slide_journey_drawing_tools';
 		const binding = `v1:${ pageId }:${ surfaceId }`;
 
@@ -201,27 +126,9 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 		expect( pubSeed.layerspublish?.result ).toBe( 'Success' );
 		const seedRevId = pubSeed.layerspublish.revid;
 		expect( seedRevId ).toBeGreaterThan( initialRevId );
-		lastOwnedRevision = seedRevId;
-
-		// Open edit link through the page
+		await journey.accept( seedRevId );
 		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
-		const editLink = page.locator( '.layers-page-edit-link' );
-		await expect( editLink ).toBeVisible();
-
-		const [ editorResponse ] = await Promise.all( [
-			page.waitForNavigation(),
-			editLink.click()
-		] );
-		expect( editorResponse.status() ).toBe( 200 );
-		expect( ( editorResponse.headers()[ 'cache-control' ] || '' ).toLowerCase() ).toContain( 'no-store' );
-
-		await expect( page.locator( '.layers-canvas' ) ).toBeVisible();
-		await page.waitForFunction( () => ( window.layersEditorInstance?.stateManager?.get( 'layers' ) || [] ).length > 0 );
-
-		// Wait until apiManager.pageOwnedDrafts.ready is true and check that no recovery dialog is shown
-		await page.waitForFunction( () => window.layersEditorInstance.apiManager.pageOwnedDrafts?.ready === true,
-			null, { timeout: 30000 } );
-		await expect( page.locator( 'dialog.layers-page-recovery' ) ).toHaveCount( 0 );
+		await journey.open( page, surfaceId );
 
 		// =========================================================================
 		// Step 2: Through toolbar, canvas and panels only: draw every tool, text formatting
@@ -422,7 +329,7 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 		const rev1 = saved.layerspublish.revid;
 		expect( Number.isInteger( rev1 ) ).toBe( true );
 		expect( rev1 ).toBeGreaterThan( seedRevId );
-		lastOwnedRevision = rev1;
+		await journey.accept( rev1 );
 
 		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges(), null, { timeout: 30000 } );
 
@@ -548,10 +455,12 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 			expect( await page.locator( 'text=This Layers revision is unavailable' ).count() ).toBe( 0 );
 		};
 
-		// 3a. On the page
-		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
+		await journey.close( page );
 		const pageCanvas = page.locator( '.layers-bound-slide canvas' ).first();
 		await sampleDrawingPixels( pageCanvas );
+		await test.info().attach( 'tools-article', {
+			contentType: 'image/png', body: await pageCanvas.screenshot()
+		} );
 		await assertNoErrors();
 
 		// 3b. In the viewer for rev1
@@ -580,26 +489,10 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 		// Step 4: Reopen editor (no recovery dialog), change one layer's colour, save
 		// =========================================================================
 		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
-		const editLink2 = page.locator( '.layers-page-edit-link' );
-		await expect( editLink2 ).toBeVisible();
-
-		const [ editorResponse2 ] = await Promise.all( [
-			page.waitForNavigation(),
-			editLink2.click()
-		] );
-		expect( editorResponse2.status() ).toBe( 200 );
-		expect( ( editorResponse2.headers()[ 'cache-control' ] || '' ).toLowerCase() ).toContain( 'no-store' );
-
-		await expect( page.locator( '.layers-canvas' ) ).toBeVisible();
-		await page.waitForFunction( () => ( window.layersEditorInstance?.stateManager?.get( 'layers' ) || [] ).length > 0 );
-
-		// The backup kept after the first save matches this revision, so nothing may be offered for recovery.
-		await page.waitForFunction( () => window.layersEditorInstance.apiManager.pageOwnedDrafts?.ready === true,
-			null, { timeout: 15000 } );
-		await expect( page.locator( 'dialog.layers-page-recovery' ) ).toHaveCount( 0 );
+		await journey.open( page, surfaceId );
 
 		// Select the drawn rectangle by ID and change its stroke colour in the properties panel
-		await page.locator( `.layer-item[data-layer-id="${ rect.id }"]` ).click();
+		await page.locator( `.layer-item[data-layer-id="${ rect.id }"] .layer-grab-area` ).click();
 		const colorField = page.locator( '.property-field' ).filter( { hasText: 'Stroke Color' } ).first();
 		await expect( colorField ).toBeVisible();
 		await colorField.locator( 'button' ).first().click();
@@ -620,7 +513,7 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 
 		const rev2 = saved2.layerspublish.revid;
 		expect( rev2 ).toBeGreaterThan( rev1 );
-		lastOwnedRevision = rev2;
+		await journey.accept( rev2 );
 
 		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges(), null, { timeout: 30000 } );
 
@@ -639,29 +532,6 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 			.layersread.snapshot.surfaces[ 0 ].layers;
 		expect( publishedLayers2 ).toEqual( publishedLayers1.map( ( l ) => l.id === rect.id ? { ...l, stroke: '#00aa00' } : l ) );
 	} finally {
-		// =========================================================================
-		// Step 5: Restore owner to recorded baseline text and snapshot
-		// =========================================================================
-		if ( needsRestore && lastOwnedRevision ) {
-			const cleanupRes = await api( {
-				action: 'layerspublish',
-				owner,
-				baserevid: String( lastOwnedRevision ),
-				data: JSON.stringify( initialSnapshot ),
-				maintext: initialMainText,
-				summary: 'J77: restore baseline after acceptance run',
-				token: csrfToken
-			}, true );
-			expect( cleanupRes.layerspublish?.result ).toBe( 'Success' );
-
-			const verifyClean = await api( {
-				action: 'query',
-				prop: 'revisions',
-				titles: owner,
-				rvprop: 'content',
-				rvslots: 'main'
-			} );
-			expect( verifyClean.query.pages[ 0 ].revisions[ 0 ].slots.main.content ).toBe( initialMainText );
-		}
+		await journey.cleanup();
 	}
 } );

@@ -1,96 +1,23 @@
 /* eslint-env node */
-/**
- * J76 Every layer type through the page-owned editor acceptance:
- * Proves in real Chromium on the original test wiki (http://localhost:8080) that
- * a page-owned drawing created with every tool (marker, Shape Library shape,
- * emoji, image import, folder/group, blend mode multiply) saves, displays on the
- * page, in history, on a diff, in the viewer, and can be restored.
- */
+/** M4 · OPS-3/4, UI-3/7, HIST-4/6. Layer types, grouping and Restore. */
 const { test, expect } = require( '@playwright/test' );
-const fs = require( 'fs' );
 const path = require( 'path' );
+const { editorJourney, verifyHistoryFixture } = require( './helpers/editor-journey' );
+
+test.afterEach( verifyHistoryFixture );
 
 test.describe.configure( { mode: 'serial' } );
 
 test( 'every layer type created through page-owned editor saves, renders, compares on diff, and restores', async ( { page, context } ) => {
 	test.setTimeout( 480000 );
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.protocol ).toBe( 'http:' );
-	expect( url.port ).toBe( '8080' );
-	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
-	const base = url.origin;
-
-	if ( ( url.pathname && url.pathname !== '/' && url.pathname !== '/index.php' ) ||
-		config.base.includes( '/tmp/' ) || config.base.includes( 'browser-' )
-	) {
-		throw new Error( 'Acceptance configuration must target the original wiki root' );
-	}
-
-	const owner = 'Layers_browser_acceptance';
-
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ?
-			await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-
-	// Authenticate as the QA actor
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	const login = await api( {
-		action: 'login',
-		lgname: config.username,
-		lgpassword: config.password,
-		lgtoken: loginToken
-	}, true );
-	expect( login.login.result ).toBe( 'Success' );
-	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
-
-	// Ten-minute rule: verify owner has not changed in the last 10 minutes
-	const siteGeneral = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'general' } ) ).query.general;
-	const serverTime = new Date( siteGeneral.time ).getTime();
-
-	const initialOwnerQuery = await api( {
-		action: 'query',
-		prop: 'info|revisions',
-		titles: owner,
-		rvprop: 'ids|timestamp|user|content',
-		rvslots: 'main'
-	} );
-	const initialPageData = initialOwnerQuery.query.pages[ 0 ];
-	expect( initialPageData.missing ).toBeUndefined();
-	const pageId = initialPageData.pageid;
-	expect( typeof pageId ).toBe( 'number' );
-	expect( pageId ).toBe( 228 );
-
-	const initialRev = initialPageData.revisions[ 0 ];
-	const initialRevId = initialRev.revid;
-	const initialMainText = initialRev.slots.main.content;
-	const diffMinutes = ( serverTime - new Date( initialRev.timestamp ).getTime() ) / 60000;
-	const isPrecedingTestCleanup = initialRev.user === config.username &&
-		initialMainText === 'Dedicated automated Layers history acceptance page.';
-	if ( diffMinutes < 10 && !isPrecedingTestCleanup ) {
-		throw new Error( `Owner ${ owner } was modified ${ diffMinutes.toFixed( 1 ) } minutes ago (within last 10 minutes); stopping per J65/J76 wiki rules` );
-	}
-
-	const initialLayers = await api( { action: 'layersread', owner, revid: String( initialRevId ) } );
-	const initialSnapshot = initialLayers.layersread.snapshot;
-
-	let lastOwnedRevision = null;
-	let needsRestore = false;
+	page.setDefaultTimeout( 30000 );
+	const journey = await editorJourney( context, 'types' );
+	const { api, owner, pageId, initialMainText, initialRevId, base, csrfToken } = journey;
 
 	try {
 		// =========================================================================
 		// Step 1: Seed owner with one bound slide by exact-base publication, open edit link
 		// =========================================================================
-		needsRestore = true;
 		const surfaceId = 'slide_journey_layer_types';
 		const binding = `v1:${ pageId }:${ surfaceId }`;
 
@@ -141,22 +68,9 @@ test( 'every layer type created through page-owned editor saves, renders, compar
 		expect( pubSeed.layerspublish?.result ).toBe( 'Success' );
 		const seedRevId = pubSeed.layerspublish.revid;
 		expect( seedRevId ).toBeGreaterThan( initialRevId );
-		lastOwnedRevision = seedRevId;
-
-		// Open edit link through the page
+		await journey.accept( seedRevId );
 		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
-		const editLink = page.locator( '.layers-page-edit-link' );
-		await expect( editLink ).toBeVisible();
-
-		const [ editorResponse ] = await Promise.all( [
-			page.waitForNavigation(),
-			editLink.click()
-		] );
-		expect( editorResponse.status() ).toBe( 200 );
-		expect( ( editorResponse.headers()[ 'cache-control' ] || '' ).toLowerCase() ).toContain( 'no-store' );
-
-		await expect( page.locator( '.layers-canvas' ) ).toBeVisible();
-		await page.waitForFunction( () => ( window.layersEditorInstance?.stateManager?.get( 'layers' ) || [] ).length > 0 );
+		await journey.open( page, surfaceId );
 
 		// =========================================================================
 		// Step 2: Through toolbar only: marker, shape, emoji, image, folder, multiply
@@ -175,8 +89,9 @@ test( 'every layer type created through page-owned editor saves, renders, compar
 		// 2b. Insert Shape Library shape
 		await page.locator( '.shape-library-button' ).click();
 		await expect( page.locator( '.layers-shape-library-panel' ) ).toBeVisible( { timeout: 10000 } );
-		await expect( page.locator( '.layers-shape-library-item' ).first() ).toBeVisible( { timeout: 10000 } );
-		await page.locator( '.layers-shape-library-item' ).first().click();
+		const warningShape = page.locator( '.layers-shape-library-item[title="W001"]' );
+		await expect( warningShape ).toBeVisible( { timeout: 10000 } );
+		await warningShape.click();
 		await expect( page.locator( '.layers-shape-library-panel' ) ).not.toBeVisible( { timeout: 5000 } );
 		await page.waitForFunction( () =>
 			( window.layersEditorInstance?.stateManager?.get( 'layers' ) || [] ).some( ( l ) => l.type === 'customShape' )
@@ -230,7 +145,7 @@ test( 'every layer type created through page-owned editor saves, renders, compar
 				emoji: shapes.find( ( l ) => l.blendMode !== 'multiply' ).id
 			};
 		} );
-		const layerRow = ( id ) => page.locator( `.layer-item[data-layer-id="${ id }"]` );
+		const layerRow = ( id ) => page.locator( `.layer-item[data-layer-id="${ id }"] .layer-grab-area` );
 
 		// Select the newly imported image layer and scale it to 60x60 in the properties panel
 		await layerRow( editorLayerIds.image ).click();
@@ -262,7 +177,7 @@ test( 'every layer type created through page-owned editor saves, renders, compar
 		const rev1 = saved.layerspublish.revid;
 		expect( Number.isInteger( rev1 ) ).toBe( true );
 		expect( rev1 ).toBeGreaterThan( seedRevId );
-		lastOwnedRevision = rev1;
+		await journey.accept( rev1 );
 
 		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges(), null, { timeout: 30000 } );
 
@@ -322,9 +237,9 @@ test( 'every layer type created through page-owned editor saves, renders, compar
 					const sample = ( x, y ) => Array.from( ctx.getImageData( x, y, 1, 1 ).data );
 					const img = sample( coords.imgX, coords.imgY );
 					const mult = sample( coords.mX, coords.mY );
-					return img[ 3 ] === 255 && mult[ 3 ] === 255;
+					return [ img, mult ];
 				}, { imgX: imageSampleX, imgY: imageSampleY, mX: multSampleX, mY: multSampleY } );
-			}, { timeout: 15000 } ).toBe( true );
+			}, { timeout: 15000 } ).toEqual( [ [ 32, 96, 192, 255 ], [ 0, 168, 0, 255 ] ] );
 
 			const samples = await canvasLocator.evaluate( ( c, coords ) => {
 				const ctx = c.getContext( '2d' );
@@ -399,8 +314,7 @@ test( 'every layer type created through page-owned editor saves, renders, compar
 			expect( await page.locator( 'text=This Layers revision is unavailable' ).count() ).toBe( 0 );
 		};
 
-		// 3a. Verify on page
-		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
+		await journey.close( page );
 		const pageCanvas = page.locator( '.layers-bound-slide canvas' ).first();
 		await sampleLayerPixels( pageCanvas );
 		await assertNoErrors();
@@ -431,20 +345,7 @@ test( 'every layer type created through page-owned editor saves, renders, compar
 		// Step 4: Hide folder in editor and save; verify members disappear
 		// =========================================================================
 		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
-		const editLink2 = page.locator( '.layers-page-edit-link' );
-		await expect( editLink2 ).toBeVisible();
-		await Promise.all( [
-			page.waitForNavigation(),
-			editLink2.click()
-		] );
-
-		await expect( page.locator( '.layers-canvas' ) ).toBeVisible();
-		await page.waitForFunction( () => ( window.layersEditorInstance?.stateManager?.get( 'layers' ) || [] ).length > 0 );
-
-		// The backup kept after the first save matches this revision, so nothing may be offered for recovery.
-		await page.waitForFunction( () => window.layersEditorInstance.apiManager.pageOwnedDrafts?.ready === true,
-			null, { timeout: 15000 } );
-		await expect( page.locator( 'dialog.layers-page-recovery' ) ).toHaveCount( 0 );
+		await journey.open( page, surfaceId );
 
 		// Locate the folder/group in the layer list and toggle its visibility
 		const groupLayerItem = page.locator( '.layer-item.layer-item-group' );
@@ -463,11 +364,10 @@ test( 'every layer type created through page-owned editor saves, renders, compar
 
 		const rev2 = saved2.layerspublish.revid;
 		expect( rev2 ).toBeGreaterThan( rev1 );
-		lastOwnedRevision = rev2;
+		await journey.accept( rev2 );
 		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges(), null, { timeout: 30000 } );
 
-		// Check on page for rev2: folder members must disappear, non-members stay
-		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
+		await journey.close( page );
 		const pageCanvas2 = page.locator( '.layers-bound-slide canvas' ).first();
 		await expect( pageCanvas2 ).toBeVisible();
 
@@ -568,16 +468,9 @@ test( 'every layer type created through page-owned editor saves, renders, compar
 		await assertNoErrors();
 
 		// =========================================================================
-		// Step 5: Restore rev1 drawing from viewer
+		// Restore the layer set from the first Save.
 		// =========================================================================
-		const restoreBtn = page.locator( '.mw-htmlform-submit button, button[type=submit]' ).first();
-		await expect( restoreBtn ).toBeVisible();
-		await expect( restoreBtn ).toContainText( 'Restore this version' );
-
-		await Promise.all( [
-			page.waitForURL( ( u ) => u.searchParams.get( 'title' ) === owner || u.pathname.endsWith( '/' + owner ) ),
-			restoreBtn.click()
-		] );
+		const restored = await journey.restore( page );
 
 		// History must gain exactly one new tagged revision
 		const historyAfterRestore = await api( {
@@ -590,41 +483,21 @@ test( 'every layer type created through page-owned editor saves, renders, compar
 		} );
 		const restoredRevRecord = historyAfterRestore.query.pages[ 0 ].revisions[ 0 ];
 		const rev3 = restoredRevRecord.revid;
+		expect( rev3 ).toBe( restored );
 		expect( rev3 ).toBeGreaterThan( rev2 );
-		lastOwnedRevision = rev3;
+		await journey.accept( rev3 );
 		expect( restoredRevRecord.tags ).toContain( 'layers-page-drawing' );
 		// Main wikitext remains unchanged
 		expect( restoredRevRecord.slots.main.content ).toBe( seedMainText );
 
-		// Page shows restored drawing: members visible again
+		// The restored layer set shows both group members again.
 		const restoredPageCanvas = page.locator( '.layers-bound-slide canvas' ).first();
 		await sampleLayerPixels( restoredPageCanvas );
+		await test.info().attach( 'types-restored', {
+			contentType: 'image/png', body: await restoredPageCanvas.screenshot()
+		} );
 		await assertNoErrors();
 	} finally {
-		// =========================================================================
-		// Step 6: Restore owner with exact-base CAS cleanup
-		// =========================================================================
-		if ( needsRestore && lastOwnedRevision ) {
-			const cleanupRes = await api( {
-				action: 'layerspublish',
-				owner,
-				baserevid: String( lastOwnedRevision ),
-				data: JSON.stringify( initialSnapshot ),
-				maintext: initialMainText,
-				summary: 'J76: restore baseline after acceptance run',
-				token: csrfToken
-			}, true );
-			expect( cleanupRes.layerspublish?.result ).toBe( 'Success' );
-
-			// Verify clean baseline state
-			const verifyClean = await api( {
-				action: 'query',
-				prop: 'revisions',
-				titles: owner,
-				rvprop: 'content',
-				rvslots: 'main'
-			} );
-			expect( verifyClean.query.pages[ 0 ].revisions[ 0 ].slots.main.content ).toBe( initialMainText );
-		}
+		await journey.cleanup();
 	}
 } );

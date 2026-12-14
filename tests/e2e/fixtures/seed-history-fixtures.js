@@ -6,7 +6,8 @@ const { request } = require( 'playwright' );
 
 const keys = [
 	'draft', 'conflict', 'old', 'flags', 'lost', 'summary', 'diff', 'tools', 'refusal',
-	'inline', 'bound', 'file', 'named', 'rename', 'fields', 'create', 'default'
+	'inline', 'bound', 'file', 'named', 'rename', 'fields', 'create', 'default',
+	'formats', 'types', 'properties', 'move'
 ];
 
 async function seed() {

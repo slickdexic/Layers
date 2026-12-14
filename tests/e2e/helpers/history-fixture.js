@@ -32,7 +32,8 @@ async function historyFixture( context, key, legacy = false ) {
 		owner += '_' + batch + '_' + key;
 		expect( seed[ key ].title ).toBe( owner );
 		expect( seed.witness.title ).toBe( 'Layers_browser_acceptance_' + batch + '_witness' );
-		const prefix = key === 'tools' ? 'LAYERS_HISTORY_TOOLS_' : group;
+		const roles = { tools: 'LAYERS_HISTORY_TOOLS_', move: 'LAYERS_HISTORY_MOVE_' };
+		const prefix = roles[ key ] || group;
 		config = {
 			base: process.env[ group + 'SERVER' ],
 			username: process.env[ prefix + 'USERNAME' ],
