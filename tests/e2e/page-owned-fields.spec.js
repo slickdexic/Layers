@@ -1,32 +1,13 @@
 /* eslint-env node */
 /** Opt-in: a page-owned drawing shows values the page gives through {{#layers_fields:}}. */
 const { test, expect } = require( '@playwright/test' );
-const fs = require( 'fs' );
-const path = require( 'path' );
-const { isWikiMigrated } = require( './helpers/migration' );
+const { historyFixture, verifyHistoryFixture, readOwner } = require( './helpers/history-fixture' );
+const { randomBytes } = require( 'crypto' );
+test.afterEach( verifyHistoryFixture );
 
 test( 'a bound drawing shows the page\'s layers_fields values in place of its {{name}} tokens', async ( { page, context } ) => {
 	test.setTimeout( 240000 );
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.port ).toBe( '8080' );
-	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
-	const base = url.origin;
-	const owner = 'Layers_browser_acceptance';
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ? await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	const login = await api( { action: 'login', lgname: config.username, lgpassword: config.password,
-		lgtoken: loginToken }, true );
-	expect( login.login.result ).toBe( 'Success' );
+	const { base, owner, api, config } = await historyFixture( context, 'fields' );
 	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
 
 	// Ten-minute rule, unless the last change is another run's cleanup by the QA actor.
@@ -61,9 +42,14 @@ test( 'a bound drawing shows the page\'s layers_fields values in place of its {{
 	try {
 		publicationPending = true;
 		const seeded = await api( { action: 'layerspublish', owner, baserevid: String( initial.revid ),
-			data: JSON.stringify( snapshot ), maintext: mainText, summary: 'Fields acceptance: seed a drawing with a token',
+			data: JSON.stringify( snapshot ), maintext: mainText, summary: 'Fields acceptance: seed a slide with a token',
 			token: csrfToken }, true );
 		expect( seeded.layerspublish && seeded.layerspublish.result ).toBe( 'Success' );
+		const published = await readOwner( api, owner );
+		expect( published.pageid ).toBe( record.pageid );
+		expect( published.revisions[ 0 ] ).toMatchObject( {
+			revid: seeded.layerspublish.revid, parentid: initial.revid, user: config.username
+		} );
 		lastOwnedRevision = seeded.layerspublish.revid;
 		publicationPending = false;
 
@@ -91,7 +77,7 @@ test( 'a bound drawing shows the page\'s layers_fields values in place of its {{
 		const literal = await inkExtent( onPage, 90, 260 );
 		await expect.poll( () => inkExtent( onPage, 340, 510 ) ).toEqual( literal );
 
-		// The history viewer shows the drawing as saved, token included, so the token row is wider there.
+		// The history viewer shows the slide as saved, token included, so the token row is wider there.
 		await page.goto( `${ base }/index.php?title=Special:ViewLayersPage&owner=${ owner }&revid=${ lastOwnedRevision }` +
 			`&surface=${ surfaceId }` );
 		const viewer = '#layers-history-container canvas';
@@ -124,25 +110,8 @@ test( 'a bound drawing shows the page\'s layers_fields values in place of its {{
 
 test( 'shared file sets and slides show the page\'s layers_fields values in place of their {{name}} tokens', async ( { page, context } ) => {
 	test.setTimeout( 240000 );
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-	test.skip( await isWikiMigrated( { request: context.request } ), 'shared sets are read-only after the migration' );
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.port ).toBe( '8080' );
-	const base = url.origin;
-	const owner = 'Layers_browser_acceptance';
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ? await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	expect( ( await api( { action: 'login', lgname: config.username, lgpassword: config.password,
-		lgtoken: loginToken }, true ) ).login.result ).toBe( 'Success' );
+	const { base, owner, api, config, migrated } = await historyFixture( context, 'shared', true );
+	test.skip( migrated, 'Shared sets are read-only after migration' );
 	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
 	const serverTime = new Date( ( await api( { action: 'query', meta: 'siteinfo', siprop: 'general' } ) )
 		.query.general.time ).getTime();
@@ -161,8 +130,9 @@ test( 'shared file sets and slides show the page\'s layers_fields values in plac
 		aiprop: 'size' } ) ).query.allimages;
 	test.skip( !files.length, 'Requires at least one JPEG or PNG file on the wiki' );
 	const file = files[ 0 ];
-	const slide = 'FieldsProbeSlide';
-	const setName = 'fields-probe';
+	const suffix = randomBytes( 6 ).toString( 'hex' );
+	const slide = 'FieldsProbeSlide' + suffix;
+	const setName = 'fields-probe-' + suffix;
 	// A literal row and a token row that must look identical once the page fills the token.
 	const rows = ( width, height ) => [ 0.25, 0.7 ].map( ( at, i ) => ( { id: `row${ i }`, type: 'text',
 		x: Math.round( width * 0.05 ), y: Math.round( height * at ), fontSize: Math.max( 12, Math.round( height / 10 ) ),
@@ -189,6 +159,11 @@ test( 'shared file sets and slides show the page\'s layers_fields values in plac
 			data: JSON.stringify( initialSnapshot ), maintext: mainText,
 			summary: 'Fields acceptance: embed a shared file set and slide with tokens', token: csrfToken }, true );
 		expect( seeded.layerspublish && seeded.layerspublish.result ).toBe( 'Success' );
+		const published = await readOwner( api, owner );
+		expect( published.pageid ).toBe( record.pageid );
+		expect( published.revisions[ 0 ] ).toMatchObject( {
+			revid: seeded.layerspublish.revid, parentid: initial.revid, user: config.username
+		} );
 		lastOwnedRevision = seeded.layerspublish.revid;
 		publicationPending = false;
 
@@ -233,12 +208,14 @@ test( 'shared file sets and slides show the page\'s layers_fields values in plac
 				expect( restored.layerspublish && restored.layerspublish.result ).toBe( 'Success' );
 			}
 			if ( fileSaved ) {
-				await api( { action: 'layersdelete', filename: file.name, setname: setName, token: csrfToken }, true );
+				const deleted = await api( { action: 'layersdelete', filename: file.name, setname: setName, token: csrfToken }, true );
+				expect( deleted.layersdelete?.success ).toBeTruthy();
 			}
 			if ( slideSaved ) {
-				const saved = ( await api( { action: 'layersinfo', slidename: slide } ) ).layersinfo.layerset;
-				await api( { action: 'layersdelete', slidename: slide, setname: saved ? saved.name : 'default',
+				const saved = ( await api( { action: 'layersinfo', filename: 'Slide:' + slide } ) ).layersinfo.layerset;
+				const deleted = await api( { action: 'layersdelete', slidename: slide, setname: saved.name,
 					token: csrfToken }, true );
+				expect( deleted.layersdelete?.success ).toBeTruthy();
 			}
 		};
 		await restore();

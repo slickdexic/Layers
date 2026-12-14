@@ -1,49 +1,33 @@
 /* eslint-env node */
 /* global BigInt */
 /**
- * Opt-in: binds an existing wiki image to a page-owned drawing on the dedicated
- * Layers_browser_acceptance owner, checks the page view, and restores the owner with an exact-base publication.
+ * HIST-4, TYPES-4. Bind a wiki image to a dedicated test page, check its overlay,
+ * and restore the original slots with an exact-base publication.
  */
 const { test, expect } = require( '@playwright/test' );
-const fs = require( 'fs' );
-const path = require( 'path' );
+const { historyFixture, readOwner, verifyHistoryFixture } = require( './helpers/history-fixture' );
 
 test.describe.configure( { mode: 'serial' } );
+test.afterEach( verifyHistoryFixture );
 
 test( 'a bound file embed shows the page-owned drawing over its exact file version', async ( { page, context } ) => {
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.port ).toBe( '8080' );
-	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
-	const base = url.origin;
-	const owner = 'Layers_browser_acceptance';
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ? await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	const login = await api( { action: 'login', lgname: config.username, lgpassword: config.password,
-		lgtoken: loginToken }, true );
-	expect( login.login.result ).toBe( 'Success' );
+	const { api, base, config, isolated, owner } = await historyFixture( context, 'file' );
 	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
 	const latest = async () => {
-		const record = ( await api( { action: 'query', prop: 'revisions', titles: owner, rvprop: 'ids|content',
-			rvslots: 'main' } ) ).query.pages[ 0 ];
-		return { pageId: record.pageid, revision: record.revisions[ 0 ].revid,
-			text: record.revisions[ 0 ].slots.main.content };
+		const record = await readOwner( api, owner );
+		const current = record.revisions[ 0 ];
+		return { pageId: record.pageid, revision: current.revid, parent: current.parentid,
+			user: current.user, text: current.slots.main.content, slots: current.slots };
 	};
 
 	// Any existing bitmap on the wiki; the test only reads it.
 	const files = ( await api( { action: 'query', list: 'allimages', aimime: 'image/jpeg|image/png', ailimit: 1,
 		aiprop: 'timestamp|sha1|size' } ) ).query.allimages;
-	test.skip( !files.length, 'Requires at least one JPEG or PNG file on the wiki' );
+	test.skip( !isolated && !files.length, 'Requires at least one JPEG or PNG file on the wiki' );
 	const file = files[ 0 ];
+	if ( isolated ) {
+		expect( file ).toMatchObject( { name: 'LegacyCanvas.png', width: 800, height: 600 } );
+	}
 	expect( file.width ).toBeLessThanOrEqual( 4096 );
 	expect( file.height ).toBeLessThanOrEqual( 4096 );
 
@@ -66,29 +50,45 @@ test( 'a bound file embed shows the page-owned drawing over its exact file versi
 	} );
 
 	let lastOwnedRevision = null;
+	const acknowledge = async ( revision ) => {
+		const current = await latest();
+		expect( current.pageId ).toBe( initial.pageId );
+		expect( current.revision ).toBe( revision );
+		expect( current.parent ).toBe( lastOwnedRevision || initial.revision );
+		expect( current.user ).toBe( config.username );
+		lastOwnedRevision = revision;
+	};
 	let publicationPending = false;
 	try {
 		publicationPending = true;
-		const published = await api( { action: 'layerspublish', owner, baserevid: String( initial.revision ),
+		const published = await api( { action: 'layerspublish', owner, pageid: String( initial.pageId ),
+			baserevid: String( initial.revision ),
 			data: JSON.stringify( snapshot ),
 			maintext: `${ initial.text }\n\n[[File:${ file.name }|300px|layersbinding=${ binding }|Bound photo]]`,
 			summary: 'Bound file acceptance: bind an image', token: csrfToken }, true );
 		expect( published.layerspublish && published.layerspublish.result ).toBe( 'Success' );
-		lastOwnedRevision = published.layerspublish.revid;
+		await acknowledge( published.layerspublish.revid );
 		publicationPending = false;
 
-		const read = page.waitForResponse( ( r ) => r.url().includes( 'action=layersread' ) &&
-			r.url().includes( 'binding=' ) );
+		const read = page.waitForResponse( ( r ) => {
+			const request = new URL( r.url() );
+			const params = request.searchParams;
+			return request.origin + request.pathname === base + '/api.php' &&
+				params.get( 'action' ) === 'layersread' && params.get( 'binding' ) === binding &&
+				params.get( 'owner' ) === owner && params.get( 'revid' ) === String( lastOwnedRevision );
+		} );
 		const response = await page.goto( `${ base }/index.php?title=${ owner }` );
 		// The option never leaks into caption, alt or title text (the edit link's query may carry it).
 		expect( await response.text() ).not.toMatch( /(?:alt|title)="[^"]*layersbinding/ );
 		expect( await page.locator( '#mw-content-text' ).innerText() ).not.toContain( 'layersbinding' );
 		const bundle = ( await ( await read ).json() ).layersread.bindings[ binding ];
-		expect( bundle.revisionId ).toBe( lastOwnedRevision );
+		expect( bundle ).toMatchObject( {
+			pageId: initial.pageId, revisionId: lastOwnedRevision, surface: { id: surfaceId }
+		} );
 		expect( bundle.source.url ).toContain( encodeURIComponent( file.name ).replace( /%20/g, '_' ).split( '.' )[ 0 ] );
 
 		// The canvas replaces core's image inside the same file link, at the same display width.
-		const host = page.locator( 'a .layers-bound-file-view' );
+		const host = page.locator( `a .layers-bound-file-view[data-layers-binding="${ binding }"][data-layers-revision="${ lastOwnedRevision }"]` );
 		await expect( host ).toHaveCount( 1 );
 		await expect( page.locator( 'img.layers-bound-file' ) ).toHaveCount( 0 );
 		expect( await host.evaluate( ( el ) => el.style.width ) ).toBe( '300px' );
@@ -105,11 +105,18 @@ test( 'a bound file embed shows the page-owned drawing over its exact file versi
 		// Without thumb, core uses the caption as the image's alt text; the canvas keeps it as its name.
 		await expect( canvas ).toHaveAttribute( 'aria-label', 'Bound photo' );
 
-		// The page's edit link opens the image surface in image mode over the same pinned rendition.
-		const editLink = page.locator( '.layers-page-edit-link' ).filter( { hasText: file.name } );
-		await expect( editLink ).toHaveCount( 1 );
-		await Promise.all( [ page.waitForNavigation(), editLink.click() ] );
-		const init = await page.evaluate( () => mw.config.get( 'wgLayersEditorInit' ) );
+		// The overlay must open this exact owner revision and pinned upload.
+		const editLink = host.locator( '.layers-viewer-overlay-btn--edit' );
+		await expect( editLink ).toBeAttached( { timeout: 30000 } );
+		await host.hover();
+		await expect( editLink ).toBeVisible();
+		await editLink.click();
+		await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready === true );
+		expect( page.url().startsWith( base + '/' ) ).toBe( true );
+		const init = await page.evaluate( () => window.wgLayersEditorInit || mw.config.get( 'wgLayersEditorInit' ) );
+		expect( init.pageOwned ).toMatchObject( {
+			owner, pageId: initial.pageId, revisionId: lastOwnedRevision, surfaceId, readOnly: false
+		} );
 		expect( [ init.isSlide, init.baseWidth, init.baseHeight, init.imageUrl, init.pageOwned.surfaceId ] )
 			.toEqual( [ false, file.width, file.height, bundle.source.url, surfaceId ] );
 		await page.waitForFunction( () => window.layersEditorInstance?.stateManager?.get( 'layers' )?.length > 0 &&
@@ -121,17 +128,20 @@ test( 'a bound file embed shows the page-owned drawing over its exact file versi
 		} );
 		expect( editor ).toEqual( { isSlide: false, width: file.width, height: file.height,
 			background: bundle.source.url } );
-		await page.locator( '.layer-item:not(.background-layer-item) .layer-grab-area' ).first().click();
+		await page.locator( '.layer-item[data-layer-id="mark"] .layer-grab-area' ).click();
 		await page.keyboard.press( 'ArrowRight' );
 		const edited = await page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' ) );
 		expect( edited[ 0 ].x ).toBe( 21 );
-		const saving = page.waitForResponse( ( r ) => r.url().includes( 'api.php' ) &&
+		const saving = page.waitForResponse( ( r ) => r.url().split( '?' )[ 0 ] === base + '/api.php' &&
 			( r.request().postData() || '' ).includes( 'action=layerspublish' ) );
 		publicationPending = true;
 		await page.locator( '.save-button' ).click();
-		const saved = await ( await saving ).json();
+		const responseSave = await saving;
+		const form = new URLSearchParams( responseSave.request().postData() );
+		expect( form.get( 'baserevid' ) ).toBe( String( lastOwnedRevision ) );
+		const saved = await responseSave.json();
 		expect( saved.layerspublish && saved.layerspublish.result ).toBe( 'Success' );
-		lastOwnedRevision = saved.layerspublish.revid;
+		await acknowledge( saved.layerspublish.revid );
 		publicationPending = false;
 		const after = ( await api( { action: 'layersread', owner, revid: String( lastOwnedRevision ) } ) )
 			.layersread.snapshot.surfaces.find( ( item ) => item.id === surfaceId );
@@ -151,13 +161,18 @@ test( 'a bound file embed shows the page-owned drawing over its exact file versi
 			if ( current.pageId !== initial.pageId || current.revision !== lastOwnedRevision ) {
 				throw new Error( 'Bound file cleanup requires review: another edit intervened; no restore attempted' );
 			}
-			const restored = await api( { action: 'layerspublish', owner, baserevid: String( lastOwnedRevision ),
+			const restored = await api( { action: 'layerspublish', owner, pageid: String( initial.pageId ),
+				baserevid: String( lastOwnedRevision ),
 				data: JSON.stringify( initialSnapshot ), maintext: initial.text,
 				summary: 'Bound file acceptance cleanup: restore automated owner state', token: csrfToken }, true );
 			if ( !restored.layerspublish || restored.layerspublish.result !== 'Success' ) {
 				throw new Error( 'Bound file cleanup failed; no retry or forced overwrite attempted' );
 			}
-			expect( ( await latest() ).text ).toBe( initial.text );
+			const verified = await latest();
+			expect( verified.pageId ).toBe( initial.pageId );
+			expect( verified.revision ).toBe( restored.layerspublish.revid );
+			expect( verified.parent ).toBe( lastOwnedRevision );
+			expect( verified.slots ).toEqual( initial.slots );
 		};
 		await restore();
 	}

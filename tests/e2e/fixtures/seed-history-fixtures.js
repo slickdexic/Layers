@@ -6,7 +6,7 @@ const { request } = require( 'playwright' );
 
 const keys = [
 	'draft', 'conflict', 'old', 'flags', 'lost', 'summary', 'diff', 'tools', 'refusal',
-	'inline', 'bound', 'file', 'named', 'rename', 'fields'
+	'inline', 'bound', 'file', 'named', 'rename', 'fields', 'create', 'default'
 ];
 
 async function seed() {
@@ -42,7 +42,7 @@ async function seed() {
 			lgpassword: env.LAYERS_SEED_PASSWORD, lgtoken: ( await token( 'login' ) ).query.tokens.logintoken }, true );
 		assert.equal( login.login.result, 'Success' );
 		const csrf = ( await token( 'csrf' ) ).query.tokens.csrftoken;
-		const entries = [ ...( legacy ? [ 'shared' ] : keys ), 'witness' ];
+		const entries = [ ...( legacy ? [ 'shared', 'adopt', 'confirm', 'fileadopt' ] : keys ), 'witness' ];
 		const titleFor = ( key ) => 'Layers_browser_acceptance_' + batch + '_' + key;
 		const existing = ( await api( { action: 'query', titles: entries.map( titleFor ).join( '|' ) } ) ).query.pages;
 		assert.equal( existing.length, entries.length );

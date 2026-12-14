@@ -5,59 +5,23 @@
  * Advances: HIST-4, TYPES-4.
  *
  * Proves in real Chromium on the test wiki (http://localhost:8080) that:
- * 1. A page shows its own slide and image drawings through embeds that name them (<pageId>:<name>).
+ * 1. A page shows its own slide and image layer sets through embeds that name them (<pageId>:<name>).
  * 2. The page HTML contains no layer data, only data-layers-binding identities.
- * 3. Each drawing's edit link opens the editor, properties panel edits save as set,
+ * 3. Each layer set’s overlay opens the editor, properties panel edits save as set,
  *    and each save creates exactly one new tagged revision.
  * 4. Refused embed forms (another page ID, unknown name, 0: page ID, file embed naming slide)
  *    draw nothing, show no shared layers, and the page still renders.
  * 5. Exact-base CAS cleanup restores baseline wikitext and initial snapshot.
  */
 const { test, expect } = require( '@playwright/test' );
-const fs = require( 'fs' );
-const path = require( 'path' );
+const { historyFixture, readOwner, verifyHistoryFixture } = require( './helpers/history-fixture' );
 
 test.describe.configure( { mode: 'serial' } );
+test.afterEach( verifyHistoryFixture );
 
 test( 'named embeds show drawings, edit links save tagged revisions, and refused forms draw nothing', async ( { page, context } ) => {
 	test.setTimeout( 240000 );
-	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
-		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
-
-	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.protocol ).toBe( 'http:' );
-	expect( url.port ).toBe( '8080' );
-	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
-	const base = url.origin;
-
-	if ( ( url.pathname && url.pathname !== '/' && url.pathname !== '/index.php' ) ||
-		config.base.includes( '/tmp/' ) || config.base.includes( 'browser-' )
-	) {
-		throw new Error( 'Acceptance configuration must target the original wiki root' );
-	}
-
-	const owner = 'Layers_browser_acceptance';
-
-	const api = async ( data, post = false ) => {
-		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ?
-			await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
-	};
-
-	// Authenticate as QA actor
-	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
-	const login = await api( {
-		action: 'login',
-		lgname: config.username,
-		lgpassword: config.password,
-		lgtoken: loginToken
-	}, true );
-	expect( login.login.result ).toBe( 'Success' );
+	const { api, base, config, isolated, owner } = await historyFixture( context, 'named' );
 	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
 
 	// Ten-minute quiet rule check on owner
@@ -69,19 +33,21 @@ test( 'named embeds show drawings, edit links save tagged revisions, and refused
 		prop: 'info|revisions',
 		titles: owner,
 		rvprop: 'ids|timestamp|user|content',
-		rvslots: 'main'
+		rvslots: '*'
 	} );
 	const initialPageData = initialOwnerQuery.query.pages[ 0 ];
 	expect( initialPageData.missing ).toBeUndefined();
 	const pageId = initialPageData.pageid;
 	expect( typeof pageId ).toBe( 'number' );
-	expect( pageId ).toBe( 228 );
+	if ( !isolated ) {
+		expect( pageId ).toBe( 228 );
+	}
 
 	const initialRev = initialPageData.revisions[ 0 ];
 	const initialRevId = initialRev.revid;
 	const initialMainText = initialRev.slots.main.content;
 	const diffMinutes = ( serverTime - new Date( initialRev.timestamp ).getTime() ) / 60000;
-	const isPrecedingTestCleanup = initialRev.user === config.username &&
+	const isPrecedingTestCleanup = !isolated && initialRev.user === config.username &&
 		initialMainText === 'Dedicated automated Layers history acceptance page.';
 	if ( diffMinutes < 10 && !isPrecedingTestCleanup ) {
 		throw new Error( `Owner ${ owner } was modified ${ diffMinutes.toFixed( 1 ) } minutes ago (within last 10 minutes); stopping per J65 wiki rules` );
@@ -99,11 +65,21 @@ test( 'named embeds show drawings, edit links save tagged revisions, and refused
 		ailimit: 1,
 		aiprop: 'timestamp|sha1|size'
 	} ) ).query.allimages;
-	test.skip( !files.length, 'Requires at least one JPEG or PNG file on the wiki' );
+	test.skip( !isolated && !files.length, 'Requires at least one JPEG or PNG file on the wiki' );
 	const file = files[ 0 ];
+	if ( isolated ) {
+		expect( file ).toMatchObject( { name: 'LegacyCanvas.png', width: 800, height: 600 } );
+	}
 
 	let lastOwnedRevision = null;
-	let needsRestore = false;
+	const acknowledge = async ( revision ) => {
+		const current = await readOwner( api, owner );
+		expect( current.pageid ).toBe( pageId );
+		expect( current.revisions[ 0 ] ).toMatchObject( {
+			revid: revision, parentid: lastOwnedRevision || initialRevId, user: config.username
+		} );
+		lastOwnedRevision = revision;
+	};
 
 	// Desktop viewport for properties panel controls
 	await page.setViewportSize( { width: 1920, height: 1080 } );
@@ -126,7 +102,7 @@ test( 'named embeds show drawings, edit links save tagged revisions, and refused
 		await expect( input ).toBeVisible();
 		await input.fill( String( value ) );
 		await input.dispatchEvent( 'change' );
-		await page.waitForTimeout( 150 );
+		await input.press( 'Tab' );
 	};
 
 	try {
@@ -136,7 +112,6 @@ test( 'named embeds show drawings, edit links save tagged revisions, and refused
 		//         {{#Slide:<pageId>:named_probe_SLIDE}}
 		//         [[File:<file>|200px|layerset=<pageId>:Named probe photo]]
 		// =========================================================================
-		needsRestore = true;
 
 		const slideSurfaceId = 'slide_named_probe';
 		const fileSurfaceId = 'photo_named_probe';
@@ -213,11 +188,13 @@ test( 'named embeds show drawings, edit links save tagged revisions, and refused
 		};
 
 		// Case and underscore differences are deliberate per contract
-		const mainText1 = `${ initialMainText }\n\n== Named Embeds ==\n{{#Slide:${ pageId }:named_probe_SLIDE}}\n\n[[File:${ file.name }|200px|layerset=${ pageId }:Named probe photo]]`;
+		const mainText1 = `${ initialMainText }\n\n== Named Embeds ==\n{{#Slide:${ pageId }:named_probe_SLIDE}}\n\n[[File:${ file.name }|200px|layerset=${ pageId }:Named probe photo]]\n\n` +
+			`<div id="plain-image">[[File:${ file.name }|120px|Plain image]]</div>`;
 
 		const pub1 = await api( {
 			action: 'layerspublish',
 			owner,
+			pageid: String( pageId ),
 			baserevid: String( initialRevId ),
 			data: JSON.stringify( snapshot1 ),
 			maintext: mainText1,
@@ -227,10 +204,10 @@ test( 'named embeds show drawings, edit links save tagged revisions, and refused
 		expect( pub1.layerspublish?.result ).toBe( 'Success' );
 		const rev1 = pub1.layerspublish.revid;
 		expect( rev1 ).toBeGreaterThan( initialRevId );
-		lastOwnedRevision = rev1;
+		await acknowledge( rev1 );
 
 		// =========================================================================
-		// Step 2: View page: both drawings are drawn (slide rectangle, photo text),
+		// Step 2: View page: both layer sets appear (slide rectangle, photo text),
 		//         and page HTML contains no layer data, only data-layers-binding identities.
 		// =========================================================================
 		const response = await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
@@ -243,7 +220,7 @@ test( 'named embeds show drawings, edit links save tagged revisions, and refused
 		expect( pageHtml ).toContain( `data-layers-binding="${ slideBinding }"` );
 		expect( pageHtml ).toContain( `data-layers-binding="${ fileBinding }"` );
 
-		// Both drawings are drawn
+		// Both layer sets appear
 		const slideHost = page.locator( `.layers-bound-slide[data-layers-binding="${ slideBinding }"]` );
 		await expect( slideHost ).toBeVisible();
 		const slideCanvas = slideHost.locator( 'canvas' );
@@ -255,106 +232,82 @@ test( 'named embeds show drawings, edit links save tagged revisions, and refused
 			return Array.from( ctx.getImageData( 50, 50, 1, 1 ).data );
 		} ) ).toEqual( [ 255, 0, 0, 255 ] );
 
-		const fileHost = page.locator( '.layers-bound-file-view' );
+		const fileHost = page.locator( `.layers-bound-file-view[data-layers-binding="${ fileBinding }"]` );
 		await expect( fileHost ).toBeVisible();
 		const fileCanvas = fileHost.locator( 'canvas' );
 		await expect( fileCanvas ).toBeVisible();
 
 		// =========================================================================
-		// Step 3: Follow each drawing's edit link from the page.
-		//         Change one property in properties panel and save:
-		//         exactly one new tagged revision each time, and saved snapshot has change.
-		// =========================================================================
+		// Step 3. Use the exact owner and revision overlays. Verify the unmarked
+		// instance of this file stays plain while the named image has controls.
+		const plain = page.locator( '#plain-image' );
+		await expect( plain.locator( 'img' ) ).toBeVisible();
+		await plain.hover();
+		await expect( plain.locator( 'canvas, .layers-bound-controls, .layers-viewer-overlay-btn--edit' ) ).toHaveCount( 0 );
 
-		// --- 3a: Edit slide drawing ---
-		const slideEditLink = page.locator( '.layers-page-edit-link' ).filter( { hasText: 'Named probe slide' } );
-		await expect( slideEditLink ).toBeVisible();
+		const edit = async ( host, surface, field, value, section, property ) => {
+			const binding = `v1:${ pageId }:${ surface.id }`;
+			await expect( host ).toHaveAttribute( 'data-layers-binding', binding );
+			await expect( host ).toHaveAttribute( 'data-layers-revision', String( lastOwnedRevision ) );
+			const action = host.locator( '.layers-viewer-overlay-btn--edit' );
+			await expect( action ).toBeAttached( { timeout: 30000 } );
+			await host.hover();
+			await expect( action ).toBeVisible();
+			await action.click();
+			await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready === true );
+			expect( page.url().startsWith( base + '/' ) ).toBe( true );
+			const init = await page.evaluate( () => window.wgLayersEditorInit || mw.config.get( 'wgLayersEditorInit' ) );
+			expect( init.pageOwned ).toMatchObject( {
+				owner, pageId, revisionId: lastOwnedRevision, surfaceId: surface.id, readOnly: false
+			} );
+			expect( init.isSlide ).toBe( surface.kind === 'slide' );
 
-		await Promise.all( [
-			page.waitForNavigation(),
-			slideEditLink.click()
-		] );
+			const layerId = surface.layers[ 0 ].id;
+			await page.locator( `.layer-item[data-layer-id="${ layerId }"]` ).click();
+			await setInput( field, value, section );
+			await expect.poll( () => page.evaluate( ( { id, key } ) =>
+				window.layersEditorInstance.stateManager.get( 'layers' ).find( layer => layer.id === id )?.[ key ],
+			{ id: layerId, key: property } ) ).toBe( value );
 
-		await page.waitForFunction( () => window.layersEditorInstance?.stateManager?.get( 'layers' )?.length > 0 );
-		await page.locator( '.layer-item:not(.background-layer-item)' ).first().click();
+			const pending = page.waitForResponse( ( r ) => r.url().split( '?' )[ 0 ] === base + '/api.php' &&
+				new URLSearchParams( r.request().postData() || '' ).get( 'action' ) === 'layerspublish' );
+			await page.locator( '.save-button' ).click();
+			const saved = await pending;
+			const form = new URLSearchParams( saved.request().postData() );
+			expect( form.get( 'baserevid' ) ).toBe( String( lastOwnedRevision ) );
+			const publication = ( await saved.json() ).layerspublish;
+			expect( publication?.result ).toBe( 'Success' );
+			const revision = publication.revid;
+			expect( revision ).toBeGreaterThan( lastOwnedRevision );
+			await acknowledge( revision );
+			await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges() );
+			await expect.poll( async () => {
+				const record = ( await api( {
+					action: 'query', prop: 'revisions', titles: owner, rvprop: 'ids|tags', rvlimit: 1
+				} ) ).query.pages[ 0 ];
+				const current = record.revisions[ 0 ];
+				return record.pageid === pageId && current.revid === revision ? current.tags : [];
+			} ).toContain( 'layers-page-drawing' );
+			const read = await api( { action: 'layersread', owner, revid: String( revision ) } );
+			const surfaces = read.layersread.snapshot.surfaces;
+			const changed = surfaces.find( item => item.id === surface.id );
+			expect( changed.layers[ 0 ].id ).toBe( layerId );
+			expect( changed.layers[ 0 ][ property ] ).toBe( value );
+			return read.layersread.snapshot;
+		};
 
-		// Change strokeWidth in Appearance section from 0 to 6
-		await setInput( 'Stroke Width', 6, 'Appearance' );
+		const afterSlide = await edit( slideHost, slideSurface, 'Stroke Width', 6, 'Appearance', 'strokeWidth' );
+		expect( afterSlide.surfaces.find( s => s.id === fileSurfaceId ) ).toEqual( fileSurface );
 
-		const saveSlidePromise = page.waitForResponse( ( r ) => r.url().includes( 'api.php' ) &&
-			( r.request().postData() || '' ).includes( 'action=layerspublish' ) );
-		await page.locator( '.save-button' ).click();
-		const saveSlideRes = await ( await saveSlidePromise ).json();
-		expect( saveSlideRes.layerspublish?.result ).toBe( 'Success' );
-		const rev2 = saveSlideRes.layerspublish.revid;
-		expect( rev2 ).toBeGreaterThan( lastOwnedRevision );
-		const beforeSlideEdit = lastOwnedRevision;
-		lastOwnedRevision = rev2;
-		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges() );
-
-		// Check tagged revision in page history
-		const historyAfterSlideEdit = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'ids|tags',
-			rvlimit: 3
-		} );
-		const rev2Record = historyAfterSlideEdit.query.pages[ 0 ].revisions[ 0 ];
-		expect( [ rev2Record.revid, rev2Record.parentid ] ).toEqual( [ rev2, beforeSlideEdit ] );
-		expect( rev2Record.tags ).toContain( 'layers-page-drawing' );
-
-		// Check saved snapshot has strokeWidth 6
-		const readRev2 = await api( { action: 'layersread', owner, revid: String( rev2 ) } );
-		const rev2Slide = readRev2.layersread.snapshot.surfaces.find( ( s ) => s.id === slideSurfaceId );
-		expect( rev2Slide.layers[ 0 ].strokeWidth ).toBe( 6 );
-
-		// --- 3b: Edit photo drawing ---
-		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
-		const fileEditLink = page.locator( '.layers-page-edit-link' ).filter( { hasText: 'Named probe photo' } );
-		await expect( fileEditLink ).toBeVisible();
-
-		await Promise.all( [
-			page.waitForNavigation(),
-			fileEditLink.click()
-		] );
-
-		await page.waitForFunction( () => window.layersEditorInstance?.stateManager?.get( 'layers' )?.length > 0 );
-		await page.locator( '.layer-item:not(.background-layer-item)' ).first().click();
-
-		// Change X Position in Transform section from 30 to 45
-		await setInput( 'X Position', 45, 'Transform' );
-
-		const saveFilePromise = page.waitForResponse( ( r ) => r.url().includes( 'api.php' ) &&
-			( r.request().postData() || '' ).includes( 'action=layerspublish' ) );
-		await page.locator( '.save-button' ).click();
-		const saveFileRes = await ( await saveFilePromise ).json();
-		expect( saveFileRes.layerspublish?.result ).toBe( 'Success' );
-		const rev3 = saveFileRes.layerspublish.revid;
-		expect( rev3 ).toBeGreaterThan( lastOwnedRevision );
-		const beforeFileEdit = lastOwnedRevision;
-		lastOwnedRevision = rev3;
-		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges() );
-
-		// Check tagged revision in page history
-		const historyAfterFileEdit = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'ids|tags',
-			rvlimit: 3
-		} );
-		const rev3Record = historyAfterFileEdit.query.pages[ 0 ].revisions[ 0 ];
-		expect( [ rev3Record.revid, rev3Record.parentid ] ).toEqual( [ rev3, beforeFileEdit ] );
-		expect( rev3Record.tags ).toContain( 'layers-page-drawing' );
-
-		// Check saved snapshot has x 45
-		const readRev3 = await api( { action: 'layersread', owner, revid: String( rev3 ) } );
-		const rev3File = readRev3.layersread.snapshot.surfaces.find( ( s ) => s.id === fileSurfaceId );
-		expect( rev3File.layers[ 0 ].x ).toBe( 45 );
+		await page.getByRole( 'button', { name: 'Close', exact: true } ).click();
+		await page.waitForFunction( expected => window.mw?.config?.get( 'wgPageName' ) === expected, owner );
+		const afterFile = await edit( fileHost, fileSurface, 'X Position', 45, 'Transform', 'x' );
+		expect( afterFile.surfaces.find( s => s.id === slideSurfaceId ) )
+			.toEqual( afterSlide.surfaces.find( s => s.id === slideSurfaceId ) );
+		expect( afterFile.surfaces.find( s => s.id === fileSurfaceId ).source ).toEqual( fileSurface.source );
 
 		// =========================================================================
-		// Step 4: Publish main text (drawings unchanged) with these embeds:
+		// Step 4: Publish main text (layer sets unchanged) with these embeds:
 		//   - another page ID with the same names
 		//   - an unknown name
 		//   - 0: as the page ID
@@ -375,8 +328,9 @@ test( 'named embeds show drawings, edit links save tagged revisions, and refused
 		const pubRefused = await api( {
 			action: 'layerspublish',
 			owner,
+			pageid: String( pageId ),
 			baserevid: String( lastOwnedRevision ),
-			data: JSON.stringify( readRev3.layersread.snapshot ),
+			data: JSON.stringify( afterFile ),
 			maintext: refusedMainText,
 			summary: 'J82 step 4: publish refused embed forms',
 			token: csrfToken
@@ -384,7 +338,7 @@ test( 'named embeds show drawings, edit links save tagged revisions, and refused
 		expect( pubRefused.layerspublish?.result ).toBe( 'Success' );
 		const rev4 = pubRefused.layerspublish.revid;
 		expect( rev4 ).toBeGreaterThan( lastOwnedRevision );
-		lastOwnedRevision = rev4;
+		await acknowledge( rev4 );
 
 		// Navigate to page in Chromium and verify
 		const refusedResponse = await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
@@ -406,48 +360,25 @@ test( 'named embeds show drawings, edit links save tagged revisions, and refused
 		expect( await contentArea.locator( 'img' ).count() ).toBeGreaterThan( 0 );
 
 		// =========================================================================
-		// Step 5: Restore owner to text and snapshot recorded in step 1 with
-		//         exact-base cleanup.
-		// =========================================================================
-		const restorePub = await api( {
-			action: 'layerspublish',
-			owner,
-			baserevid: String( lastOwnedRevision ),
-			data: JSON.stringify( initialSnapshot ),
-			maintext: initialMainText,
-			summary: 'J82 cleanup: restore automated owner baseline state',
-			token: csrfToken
-		}, true );
-		expect( restorePub.layerspublish?.result ).toBe( 'Success' );
-		lastOwnedRevision = restorePub.layerspublish.revid;
-		needsRestore = false;
-
-		// Verify owner wikitext matches initial baseline
-		const verifyClean = await api( {
-			action: 'query',
-			prop: 'revisions',
-			titles: owner,
-			rvprop: 'content',
-			rvslots: 'main'
-		} );
-		expect( verifyClean.query.pages[ 0 ].revisions[ 0 ].slots.main.content ).toBe( initialMainText );
-
+		// Step 5. Restore both slots only from the exact revision this case owns.
 	} finally {
-		if ( needsRestore && lastOwnedRevision ) {
-			try {
-				await api( {
-					action: 'layerspublish',
-					owner,
-					baserevid: String( lastOwnedRevision ),
-					data: JSON.stringify( initialSnapshot ),
-					maintext: initialMainText,
-					summary: 'J82 cleanup: restore automated owner state in finally',
-					token: csrfToken
-				}, true );
-			} catch ( cleanupErr ) {
-				// eslint-disable-next-line no-console
-				console.error( 'Error restoring owner in finally:', cleanupErr.message );
-			}
+		if ( lastOwnedRevision ) {
+			const current = await readOwner( api, owner );
+			expect( current.pageid ).toBe( pageId );
+			expect( current.revisions[ 0 ].revid ).toBe( lastOwnedRevision );
+			const restorePub = await api( {
+				action: 'layerspublish', owner, pageid: String( pageId ),
+				baserevid: String( lastOwnedRevision ),
+				data: JSON.stringify( initialSnapshot ), maintext: initialMainText,
+				summary: 'J82 cleanup: restore automated owner baseline state',
+				token: csrfToken
+			}, true );
+			expect( restorePub.layerspublish?.result ).toBe( 'Success' );
+			const clean = await readOwner( api, owner );
+			expect( clean.pageid ).toBe( pageId );
+			expect( clean.revisions[ 0 ].revid ).toBe( restorePub.layerspublish.revid );
+			expect( clean.revisions[ 0 ].parentid ).toBe( lastOwnedRevision );
+			expect( clean.revisions[ 0 ].slots ).toEqual( initialRev.slots );
 		}
 	}
 } );
