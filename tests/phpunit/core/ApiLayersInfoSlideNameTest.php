@@ -32,6 +32,11 @@ class ApiLayersInfoSlideNameTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$info = fn ( array $extra ) => $this->doApiRequest(
 			[ 'action' => 'layersinfo', 'slidename' => $slide ] + $extra, null, false, $user )[0]['layersinfo'];
 
+		$empty = $info( [] );
+		$this->assertNull( $empty['layerset'] ?? null );
+		$this->assertSame( [], $empty['all_layersets'] );
+		$this->assertSame( [], $empty['named_sets'] );
+
 		$first = $save( 'First_set' );
 		$second = $save( 'Second_set' );
 		$latest = $info( [] );
@@ -42,5 +47,9 @@ class ApiLayersInfoSlideNameTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$byId = $info( [ 'layersetid' => $first ] );
 		$this->assertSame( 'First_set', $byId['layerset']['name'] );
 		$this->assertSame( [ $first ], array_column( $byId['all_layersets'], 'ls_id' ) );
+		$missing = $info( [ 'setname' => 'Missing_set' ] );
+		$this->assertNull( $missing['layerset'] ?? null );
+		$this->assertSame( [], $missing['all_layersets'] );
+		$this->assertCount( 2, $missing['named_sets'] );
 	}
 }

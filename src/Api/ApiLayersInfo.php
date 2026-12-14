@@ -464,10 +464,10 @@ class ApiLayersInfo extends ApiBase {
 			];
 		}
 
-		// Get revision history for this slide (use 'all_layersets' for consistency with file API)
-		$allLayerSets = $db->getSetRevisions( $normalizedName, $fileSha1, $setName, $limit );
-		$allLayerSets = $this->enrichWithUserNames( $allLayerSets );
-		$result['all_layersets'] = $allLayerSets;
+		// A new or deleted slide has no set name to look up and no revision history.
+		$result['all_layersets'] = $layerSet && $setName !== null ?
+			$this->enrichWithUserNames( $db->getSetRevisions( $normalizedName, $fileSha1, $setName, $limit ) ) :
+			[];
 
 		// Get named sets for this slide
 		$namedSets = $db->getNamedSetsForImage( $normalizedName, $fileSha1 );
