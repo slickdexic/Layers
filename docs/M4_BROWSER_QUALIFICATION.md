@@ -1,10 +1,136 @@
 # M4 browser qualification
 
-**December 13, 2026 · OPS-3/4, UI-3/7, DATA-1/3, HIST-1/2/3/4/6/7/8, TYPES-4, FEAT-9.**
+**December 13, 2026 · OPS-1/3/4, UI-3/7, DATA-1/3, HIST-1/2/3/4/6/7/8, TYPES-4, FEAT-4/9.**
 Use the local synthetic fixtures in [Release checks](RELEASE_CHECKS.md#local-browser-fixtures).
 Do not point a missing setup at the shared wiki. Never use production.
 
 ## Latest full run
+
+On December 13 local `68ed8a11076fb88642da319a6e2f7a3b5d36800d`
+matched all 231 Chromium case IDs in 42 files from the previous run.
+**223 passed, eight skipped, no failures, retries or flaky cases.**
+All 219 previous passes held. The four new passes were the three editor
+journeys and Move. The unfiltered run used one worker and took 17 minutes 44 seconds.
+Playwright exited 0. The coverage verifier exited 1 because the
+[eight remaining cases](#uncovered-fixture-work) still lack a pass.
+
+All six synthetic sites on localhost:8080 ran MediaWiki 1.45.3 without
+Cargo. Their 1,965 runtime files matched the candidate. Independent reads
+verified the revision chains and both restored slots on 25 seeded owners
+and both untouched witnesses. The separate PDF destination and source were
+restored exactly. The stale Save could not replace the newer font size 46.
+The accessibility run reported zero violations on the tested elements.
+The legacy site removed seven test layer sets. The temporary installations
+for both attempts were removed and the shared site's identity and extension
+list matched the initial checks.
+
+See `tmp/m4-browser/solid-full/` in the local qualification checkout.
+Open `review.html` for the screenshots and revision histories. See
+`browser-ledger.md` for each file's results, `editor/release/independent.json`
+for the readback and `editor/release/results.json` for the complete report.
+The report's SHA-256 is
+`3f18781c61fa8e2c0dbee5388bf5eb057c22797a4ffd6e5921e1af5cd677e1a5`.
+
+### Next assignment
+
+**HIST-4/6/8, DATA-1, TYPES-2/4 and OPS-3/4.** Start with the combined
+pre-migration adoption and history case, then the two Copy cases. See
+[all eight remaining cases](#uncovered-fixture-work).
+
+1. Extend the shared fixture in the [history guide](RELEASE_CHECKS.md#history-and-recovery-fixtures).
+   Reserve distinct adoption, second-owner and untouched witness pages.
+   Seed a synthetic slide, PNG and a PDF with at least two verified pages.
+   Require the PDF phase to execute. The current conditional can bypass it.
+2. Check every page ID, upload and quiet period before writing. Keep
+   slide, image and PDF adoption confirmations tied to the exact owner
+   revision, original embed bytes, byte offset and selected layer set.
+   Open saved edits through the overlay. Check the page-two canvas size,
+   pinned file and page number as well as the visible pixels.
+3. Verify the second owner at each step. If the test edits that page,
+   record each acknowledged revision separately. Restore the original
+   content only against a verified child. Remove only shared sets created
+   by this run. Recheck both slots and the untouched witness independently.
+4. Preserve the direct compatibility route as its own check. An article
+   link cannot be inferred from it. For Copy, start with the actual picker
+   and verify its preview. Do not add back a retired link to satisfy a test.
+   Repeat the full suite with new receipts before advancing the count.
+
+## Editor and Move qualification
+
+**December 13 · FEAT-4, DATA-1/3, HIST-4/6, UI-3/7 and OPS-3/4.**
+The four tests passed together on local `68ed8a11` in 89 seconds with
+one Chromium worker, no retries and no Cargo. Each test used a separate
+owner. The table lists the targeted run's revision chains. The last
+revision of each chain restores the test fixture. Never configure another
+run with these IDs.
+
+| Journey | Revisions, oldest first | Independent checks |
+| --- | --- | --- |
+| Tools and formatting | 38 → 135 → 136 → 137 → 138 | The slide showed the saved shapes and formatted text in the article, history and visual diff. A second Save changed only the selected rectangle's stroke. |
+| Layer types | 40 → 139 → 140 → 141 → 142 → 143 | Saved the marker, symbol, emoji, image and group. Hiding the group removed its members from view. Restore recovered the exact visible layer set from 140. |
+| Move | 44 → 144 → 145 → 146 → 147 → 148 → 149 | Both moves kept the page ID and left no redirect. The edit moved the rectangle one pixel. Restore returned it to its original position. |
+| Properties | 42 → 150 → 151 → 152 | All eight layers retained their property values, including false and zero. The rectangle retained its solid fill and the explicit clear marker. Saving without changes returned 151 again. |
+
+Fresh API reads confirmed the revision parents, the saved values, both
+original slots on all four pages and the unchanged independent witness.
+Six offline controls refused writes after an unexpected parent, author,
+unconfirmed revision, intervening Save, changed move source or occupied
+destination. The runner leaves interrupted batches unused. In the initial
+setup one batch was refused during seeding. Its partial pages were never
+used as a baseline. The [fixture guide](RELEASE_CHECKS.md#editor-and-move-fixtures)
+describes the disposable sites and account setup.
+
+### Why the earlier runs failed
+
+- The original tests looked for the retired edit link and assumed a fixed
+  page ID. Use the visible overlay for the recorded binding and revision.
+  Verify the destination and the loaded editor against those same values.
+- Navigating away directly kept recoverable editing history. A diagnostic
+  found the saved and local editor states matched. The supported **Close**
+  action ends that session. After Save and Close the editor reopened without
+  a recovery prompt. The existing interrupted-session checks still apply.
+- The property test used synthetic change events while a field had focus.
+  Committing the input on blur before clicking visibility or lock made the
+  real controls reliable. The test proves a linear gradient existed before
+  choosing Solid Color and checks that selection again after reopening.
+- The older Properties check expected an absent gradient. An attempted
+  editor change in `8541490e` passed that narrow check but broke the
+  existing Solid Color journey during the unfiltered run. The
+  [November contract](GRADIENT_REGRESSION_REPAIR_2026-11-18.md#solid-color-follow-up)
+  requires the native Save to keep `gradient: null`. Commit `d720875c`
+  reverted the runtime change. The corrected Properties check requires
+  that exact marker and rejects a missing property. The additional image
+  and slide integration checks retain unrelated imported nulls, metadata,
+  sibling surfaces and source citations. The simpler bridge without
+  working-copy history still has its own serialization test.
+
+The superseded attempts in `tmp/m4-browser/journey-0382/` and
+`journey-full/` are diagnostic only. Discard the entire superseded
+unfiltered run for qualification. Its runtime had the rejected change,
+and test files were subsequently corrected while that run finished.
+Use only the new full run from a fixed checkout and fresh sites.
+
+### Local checks on the corrected candidate
+
+- All 19,296 JavaScript tests in 339 suites passed. The 79 focused
+  checks included both editor publication paths. ESLint on the changed
+  browser files, the code growth check, version and compatibility checks,
+  22 release controls and 13 benchmark controls passed.
+- The local package had 3,005 files and 234 ResourceLoader references.
+  Its SHA-256 was
+  `f018adb6da3945e37c5bf1bad7eda47f58f010815c33da3b6247e6461df9d725`.
+  Every runtime file matched `0382f360`. The package still identifies as
+  1.8.3. No new release was built for distribution.
+- On MediaWiki 1.45.3 with MySQL 8.4.6 and no Cargo, the complete
+  `ForeignIdentifierSchemaUpgradeTest` passed **7 tests and 25 assertions**,
+  including both text and binary column upgrades. The final run used
+  MediaWiki's case-sensitive `includes/composer` path for the test loader.
+  It produced no bootstrap warning and no skips. Each disposable schema,
+  user and fixture was removed. See `mysql-clean.xml` and `mysql-clean.log`.
+  The previous full SQLite run remains evidence for its own commit.
+  Repeat the native matrix and both hosted jobs on the exact public SHA.
+
+## Previous full run on `f79be57e`
 
 On December 13, local commit `f79be57ee2dad23a5d72bf7714af0ba18b1ab961`
 matched all 231 discovered Chromium cases in 42 files. **219 passed and
@@ -37,19 +163,6 @@ Local evidence on `codex/v2-cargo-optional` is under
 inventory and `editor/release/independent.json` for the revision checks.
 The SHA-256 of `editor/release/results.json` is
 `0b7ef45e58b1628f25bbace7bab06bbf56768eff21b7b0adbaa2708635e45a6e`.
-
-### Next assignment
-
-**OPS-3/4, UI-3/7, DATA-1 and HIST-4/6.** Start with the three
-[editor journeys](#uncovered-fixture-work). Add a dedicated seeded owner
-for each to `tests/e2e/fixtures/seed-history-fixtures.js`. Use the existing
-`historyFixture` helper for account and script path checks. Preserve the
-ten-minute quiet period and require each Save's parent and author before
-cleanup. Open the current overlay and verify its target. Never recreate a
-retired article link to satisfy a selector. Keep the present 21-owner
-readback as a regression check. Add the three new chains separately.
-Run these cases together first, then repeat the complete suite on a fresh
-batch. Require a passing result for every discovered ID before sign-off.
 
 ### Additional M4 coverage
 
@@ -257,25 +370,26 @@ under the unserved qualification checkout.
 
 ## Uncovered fixture work
 
-These 12 cases in 12 files need passing evidence. File names omit
-`.spec.js`. Prefix the files in rows 1–4 and 6 with `page-owned-`. Begin with the
-three editor cases in the first row. Preserve the original acceptance
-conditions when replacing setup code and retired selectors.
+Eight cases in eight files still need passing evidence. Run the next case
+on a new disposable pre-migration fixture. Use each exact filename below.
 
-| Order | Cases | Files | Setup and acceptance |
-| --- | ---: | --- | --- |
-| 1 | 3 | `journey-drawing-tools`, `journey-layer-types`, `journey-properties` | Add three isolated migrated owners to the seeder. Test every tool, text format and property through the visible editor. Verify saved values, false and zero, gradient removal and no revision for an unchanged Save. Reopen, compare the diff and test Restore where specified. |
-| 2 | 2 | `journey-acceptance`, `journey-move` | Exercise shared slide, image and PDF page two before migration. Keep a separate untouched owner. For Move, use a disposable source and a verified unused destination, move without a redirect, track the page ID through Save and Restore, then verify the move back. |
-| 3 | 2 | `copy`, `copy-from-list` | Seed distinct source and destination owners plus the expected file. Check the preview's exact source revision, independent edits, collision handling and unchanged source. Keep compatibility URLs distinct from the current editor picker. |
-| 4 | 1 | `search-pdf-gallery` | Use a migrated site with the multipage fixture and two separate images. Check search results against each PDF page and verify the named, unmarked and never-annotated gallery cards individually. |
-| 5 | 3 | `migration-fixtures`, `bare-names-after-migration`, `shown-set-search` | Start on a disposable pre-migration database with all three uploads and both shared slides. Test shared search before migration. Verify the web and maintenance settings refer to that same database and uploads. Only then run migration and check bare names, history and search. |
-| 6 | 1 | `cargo` | Use a separate stock Cargo installation for the existing two reporting modes. Check the recorded values and revision after each Save. Keep the standalone fixtures Cargo-free. No maintainer response is needed to prepare this case. |
+| Order | File | Required evidence |
+| --- | --- | --- |
+| 1 | `page-owned-journey-acceptance.spec.js` | Adopt a slide, image and PDF page two. Require the PDF phase. Compare the old and current pixels, revision tags, pinned rendition and independent owner. |
+| 2 | `page-owned-copy.spec.js` | Use a dedicated source and destination. Check the retained copy confirmation route, exact preview revision, accessible Cancel without a write, copy summary and independent destination edit. |
+| 3 | `page-owned-copy-from-list.spec.js` | Seed the named source and file. Check the current editor picker, filtering, no matches, keyboard focus, confirmation, name collisions and unchanged source. |
+| 4 | `page-owned-search-pdf-gallery.spec.js` | Supply the multipage PDF and two images. Verify native search by page, the selected set on each gallery card and the plain controls. |
+| 5 | `shown-set-search.spec.js` | On a separate pre-migration site, verify indexing of text displayed on the page, updates after a shared edit and removal after deletion. |
+| 6 | `migration-fixtures.spec.js` | Start with all three uploads and both shared slides. Match maintenance and web wiki ID, settings, script path, database and upload directory before committing the disposable migration. Verify every conversion and an idempotent repeat. |
+| 7 | `bare-names-after-migration.spec.js` | Start after migration. Verify slide and file creation via eligible overlays, bare names, history and search. |
+| 8 | `page-owned-cargo.spec.js` | On a separate stock Cargo fixture, compare both shipped row modes, exact values and revisions after each Save. Keep all other sites Cargo-free. |
 
-Do not run the existing root-only migration command. Use the same isolated
-settings file as the HTTP fixture and verify both its wiki ID and script
-path. Never enable all remaining tests by supplying a shared pilot account.
-Use the [fixture guide](RELEASE_CHECKS.md#history-and-recovery-fixtures)
-and preserve a fresh batch for the complete replay.
+Discovery order differs from fixture order. Supply independent sites for
+incompatible migration states or use separate complete reports and the
+[coverage verifier](RELEASE_CHECKS.md#reconcile-browser-cases).
+Do not point the original root-only migration command at a shared site.
+Keep local receipts private. No production testing or maintainer reply
+is required for the browser work.
 
 ### Routes to check before enabling a case
 

@@ -2,23 +2,21 @@
 
 ## Optional Cargo release checks
 
-**December 13 · Latest M4 result · OPS-3/4, UI-3/7, DATA-1/3, HIST-1/2/3/4/6/7/8, TYPES-4.**
-Local `f79be57e` passed **219 of 231** in the
-[full browser run](M4_BROWSER_QUALIFICATION.md#latest-full-run).
-All nine history and recovery cases passed. Thirteen more skips became
-passes, including accessibility. **12 skipped, zero failures or retries.**
-A new or deleted slide now returns an empty revision history instead of
-an API error. Independent reads verified the saved histories and both
-original slots on 21 owners. The release coverage check remains open.
+**December 13 · M4 editor qualification · OPS-1/3/4, DATA-1/3, HIST-4/6, FEAT-4 and UI-3/7.**
+Local `68ed8a11` ran [all 231 Chromium cases](M4_BROWSER_QUALIFICATION.md#latest-full-run).
+**223 passed, eight skipped, zero failures or retries.** All 219 previous
+passes held. Tools and text formatting, layer types and Restore, Properties
+and Move now pass. The existing Solid Color contract is unchanged. A
+proposed change was reverted after the full browser test caught it.
+The runtime matches `0382f360` exactly. All 19,296 JavaScript tests and
+both MySQL column upgrade cases passed on the new candidate.
 
-Start the [three editor cases](M4_BROWSER_QUALIFICATION.md#next-assignment).
-Run both MySQL upgrade checks on the candidate. Hosted
-[CI](https://github.com/slickdexic/Layers/actions/runs/49154305499) and
-[native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/49154305410)
-passed the earlier `ed705a7b`. Repeat both on the exact public candidate.
-Continue without waiting for Yaron. Cargo stays optional. Resolve shipped
-report visibility and obtain owner review of S7 and the visual journeys
-before release sign-off. M4 remains open. No promotion or tag.
+Start the [pre-migration adoption and history case](M4_BROWSER_QUALIFICATION.md#next-assignment),
+including the second PDF page. The two Copy cases follow. Keep Cargo
+optional and continue without waiting for an upstream response. The owner
+will contact Yaron. Existing report visibility, visual review, S7 and
+qualification of the exact public SHA still need sign-off. M4 stays open.
+No release promotion or tag.
 
 **December 13 · Browser qualification · OPS-3/4, UI-3/7, HIST-4, DATA-1/3, TYPES-4.**
 The owner will contact Yaron. Continue standalone Layers and browser work
@@ -34,7 +32,7 @@ the outdated category list raised discovery to 231. Retain earlier results
 for diagnosis only. Fresh discovery and a complete report must agree on
 every test ID before recording browser sign-off. Use the
 [fixture assignments](M4_BROWSER_QUALIFICATION.md#uncovered-fixture-work)
-for the remaining 12 cases.
+for the remaining eight cases.
 
 **December 13 · M4 test checkpoint · OPS-3/4, HIST-2, TYPES-2, CARGO-4.**
 [45f3b1c3](https://github.com/slickdexic/Layers/commit/45f3b1c35f4b4d859602e120d882d19d2544ca5f)

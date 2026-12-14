@@ -116,11 +116,12 @@ Do not point these variables at the root wiki.
    then writes page names, IDs and revision IDs to the two receipts.
    After any interrupted seed, investigate the created pages and use a new
    batch. Never reset an existing page to make a check pass.
-3. Provide four synthetic account pairs. Append `USERNAME` and `PASSWORD`
+3. Provide five synthetic account pairs. Append `USERNAME` and `PASSWORD`
    to each prefix. Use `LAYERS_HISTORY_` for a normal layer editor,
    `LAYERS_HISTORY_TOOLS_` for a different layer editor with rollback,
    `LAYERS_HISTORY_LIMITED_` for an editor with text editing but no
-   `editlayers`, and `LAYERS_HISTORY_SHARED_` for the legacy site editor.
+   `editlayers`, `LAYERS_HISTORY_SHARED_` for the pre-migration editor and
+   `LAYERS_HISTORY_MOVE_` for the editor with move and suppressredirect.
    Keep the rollback tester distinct from the setup editor. Anonymous
    readers on the migrated fixture can read but cannot edit.
 4. Wait at least ten minutes after the last seed revision. Run the five
@@ -139,11 +140,11 @@ Do not point these variables at the root wiki.
    with retries disabled. Check the pre-migration field, slide and image
    cases on the shared-set fixture. An adoption form reached by its
    compatibility URL is a separate check from opening an article overlay.
-6. Each seed batch contains 18 migrated and five pre-migration pages,
+6. Each seed batch contains 22 migrated and five pre-migration pages,
    including a witness per site. The namespace case also creates a pair
    of previously absent main and Project pages. Retain these probes until
-   the independent readback. Inspect all 21 attachments across the three
-   groups. For each site, query the seeded IDs with `rvslots=*` and compare
+   the independent readback. Inspect the original 21 attachments plus
+   the four [editor and Move cases](#editor-and-move-fixtures). For each site, query the seeded IDs with `rvslots=*` and compare
    the complete revision chain, both final slots and the untouched witness
    against that site's receipt and original revisions. A draft without
    a Save must still have the same revision ID.
@@ -152,3 +153,40 @@ Do not point these variables at the root wiki.
    configuration unset with no fallback file present. Use the same commit
    and inventory throughout. Check the original reports, independent reads
    and fixture cleanup before removing the six disposable installations.
+
+### Editor and Move fixtures
+
+**OPS-3/4, UI-3/7, HIST-4/6.** The migrated seed now reserves four
+additional owners named `formats`, `types`, `properties` and `move`.
+Each starts with the same recorded two-slot baseline and its own page ID.
+Use the history setup above. Require a fresh batch if seeding is interrupted.
+Check the receipt for 22 pages before starting the ten-minute quiet period.
+Leave the reserved batch for the complete suite untouched.
+
+1. Give a dedicated synthetic editor `move` and `suppressredirect` on the
+   disposable site only. Supply `LAYERS_HISTORY_MOVE_USERNAME` and
+   `LAYERS_HISTORY_MOVE_PASSWORD`. Check effective rights for each account
+   through `meta=userinfo`. The text-only control must have `edit` and lack
+   `editlayers`. Explicit fixture groups can separate those rights.
+2. With the same local environment, run the four specs together.
+   `npx playwright test --workers=1 --retries=0 "page-owned-journey-(drawing-tools|layer-types|properties|move)\.spec\.js"`
+   Use a new output directory and retain the JSON report. The real overlay
+   must open the expected page ID, surface and revision. Confirm the URL,
+   editor initialization, `no-store` response and absence of a recovery dialog.
+   Use **Close** after saving. Direct navigation can retain editing history.
+3. For Move, the destination is the seeded title with `_moved` appended.
+   Stop on an occupied destination, unconfirmed publication, wrong author
+   or intervening edit. Verify the original ID and both slots through any
+   null revision created by MediaWiki. Check the moved page, history,
+   Restore and return move. Leave no redirect in either direction.
+4. Read the wiki again from an independent client. Verify the actor and
+   immediate parent on each step. Compare the final main and Layers slots
+   with the baseline, and check the witness. Keep failed attempts separate
+   and unmodified. Never reset a page to its last observed revision.
+5. Confirm a linear gradient reaches the model before choosing Solid Color.
+   The page-owned editor with working-copy history saves `gradient: null`.
+   Require that exact marker and the chosen fill through readback and reopen.
+   An unchanged Save must return success with the existing revision and both
+   original slots for that revision. Waiting for a timer alone proves nothing.
+   Keep the separate [Solid Color regression](GRADIENT_REGRESSION_REPAIR_2026-11-18.md#solid-color-follow-up)
+   for arrows, text, Undo, Redo and draft recovery in the full run.
