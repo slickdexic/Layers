@@ -420,7 +420,7 @@ each cell or index the latest result of an external query. A template can use
 Only wiki content that explicitly uses Cargo needs Cargo to produce that input.
 
 Use the [acceptance packet](OPTIONAL_CARGO_ACCEPTANCE.md) for each candidate.
-For 2.0, preserve existing reports and review their safety. Defer expanded
+Preserve existing reports by holding affected upgrades before deployment. Defer expanded
 per-layer reporting, automatic synchronisation and new infrastructure.
 An open visibility failure in shipped behaviour still requires resolution.
 Do not turn a failed check into a pass by deferring work. No private fork,
@@ -429,9 +429,9 @@ additional service or reporting schema may become a Layers prerequisite.
 | ID | Criterion | Baseline |
 | --- | --- | --- |
 | CARGO-0 | **Integration readiness, before Cargo implementation.** A documented and tested read/extraction contract carries owning-page and revision identity, file/slide and layer-set identity, internal PDF-page selectors and text fields without losing retained data. It respects visibility and exact historical revisions. Cargo can consume it without becoming a dependency of history, search, editing or rendering. | M3 qualified December 1 at `65b6beee`. Preserve the native read contract. |
-| CARGO-1 | Preserve optional `#layers_cargo_store`, the default surface rows, opt-in `_rows=layers`, existing fields, links and rebuild compatibility. | Existing syntax and data stay. Exact counts for identical notes and expanded shared reporting remain unqualified. Do not promote the reporting prototype. |
+| CARGO-1 | December 14 owner-approved [trial](SHARED_REPORT_UPGRADE.md). Preserve both store syntaxes and projections. Hold shared publication where safe delivery is unproven. | No shared Layers writes on stock installations. Stop affected upgrades before deployment. Preserve ordinary SOP fields, input and gallery workflows. |
 | CARGO-2 | Ordinary page and template inputs fill layer text. Optional Cargo values follow the same path. Each generated image or gallery card selects its own set, including repeated files and PDF page changes. | Verify both orders, inline and full-size views, permitted editor destinations and exports. Plain media keep their existing behaviour. |
-| CARGO-3 | Historical views never substitute current query results. Preserve saved tokens and existing Cargo rebuild paths. | Check historical fields independently of reporting. Shared report freshness and automatic recovery remain open. Enforce SEC-2 for every shipped path. |
+| CARGO-3 | Historical views never substitute current query results. Preserve saved tokens. Apply the approved shared publication hold to rebuilds. | Check historical fields independently of reporting. Shared report freshness and automatic recovery remain open. Enforce SEC-2 for every shipped path. |
 | CARGO-4 | Cargo must never be required by Layers. No required package, service, table, job or configuration. | Require a clean installation and an upgrade without Cargo, plus a restart after disabling it. Check editing, history, search, native fields, galleries, viewers and exports without any Cargo calls. |
 
 ### 5.10 Operable and maintainable (OPS)

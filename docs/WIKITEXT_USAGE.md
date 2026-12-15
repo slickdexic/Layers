@@ -251,7 +251,12 @@ takes precedence for that card only.
 
 ### Page-owned layer-set data in Cargo: `{{#layers_cargo_store:}}` (pilot)
 
-On a page whose layer sets are part of its revision history, Cargo can store
+**2.0 trial.** Both store modes are on hold. The function warns in preview
+and publishes no rows. See [existing reporting installations](SHARED_REPORT_UPGRADE.md)
+before upgrading. Ordinary Cargo inputs and galleries remain available.
+The following syntax documents the earlier pilot for inventory purposes.
+
+On a page whose layer sets are part of its revision history, the earlier pilot could store
 either one row per stored surface (the existing mode) or, in a separate table,
 one row per layer that contains text or a link. For PDF content, each stored
 annotated-page surface gets its own row in the existing mode. The parser

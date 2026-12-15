@@ -15,9 +15,9 @@ use MediaWiki\Revision\RevisionRecord;
 use Wikimedia\Rdbms\IDBAccessObject;
 
 /**
- * {{#layers_cargo_store:_table=Name}} stores one Cargo row per stored surface that the parsed revision owns.
- * Rows go through Cargo's own #cargo_store, so Cargo decides when they are written, replaced and deleted.
- * Without _table, Cargo uses the table declared by the calling template.
+ * Retain the two report projections and syntax for compatibility checks.
+ * Stock shared tables have no supported delivery guard for every reader.
+ * Do not publish from this parser function, including on Save or population.
  */
 final class PageOwnedCargoStore {
 	/** Fields a per-surface table may declare; Cargo ignores those it does not declare. */
@@ -35,16 +35,13 @@ final class PageOwnedCargoStore {
 	 * @return string|array Empty for supported modes, or a localized parser error for an unknown mode
 	 */
 	public static function parserFunction( Parser $parser, PPFrame $frame, array $args ) {
-		$table = '';
 		$rowsMode = null;
 		foreach ( $args as $arg ) {
 			$expanded = trim( $frame->expand( $arg ) );
 			$parts = explode( '=', $expanded, 2 );
 			if ( count( $parts ) === 2 ) {
 				$name = trim( $parts[0] );
-				if ( $name === '_table' ) {
-					$table = trim( $parts[1] );
-				} elseif ( $name === '_rows' ) {
+				if ( $name === '_rows' ) {
 					$rowsMode = trim( $parts[1] );
 				}
 			} elseif ( $expanded === '_rows' ) {
@@ -54,13 +51,9 @@ final class PageOwnedCargoStore {
 		if ( $rowsMode !== null && $rowsMode !== 'layers' ) {
 			return self::error( $parser );
 		}
-		if ( self::cargoIsStoring() ) {
-			$rows = $rowsMode === 'layers' ? self::layerRows( $parser ) : self::rows( $parser );
-			$stores = $rowsMode === 'layers' ? self::layerStoreArguments( $table, $rows ) :
-				self::storeArguments( $table, $rows );
-			foreach ( $stores as $store ) {
-				\CargoStore::run( $parser, $frame, $store );
-			}
+		// A parser warning belongs to the editor's preview, never to cached article HTML.
+		if ( $parser->getOptions()->getIsPreview() ) {
+			$parser->getOutput()->addWarningMsg( 'layers-cargo-report-unavailable' );
 		}
 		return '';
 	}

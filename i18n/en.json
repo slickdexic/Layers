@@ -1118,6 +1118,7 @@
 	"layers-revision-unavailable": "This Layers revision is unavailable.",
 	"layers-working-copy-import-unavailable": "The layer set could not be saved using that Import source.",
 	"layers-reading-failed": "The Layers revision could not be loaded.",
+	"layers-cargo-report-unavailable": "Shared Layers reporting is unavailable on this wiki. Saving this page still keeps its layers in page history.",
 	"layers-cargo-invalid-rows": "Unsupported Cargo row mode. Use _rows=layers for one row per layer, or omit _rows to use the existing layer-set table format.",
 	"layers-page-working-copy-recovered-edits": "Recovered layer edits",
 	"layers-page-import-button": "Import",

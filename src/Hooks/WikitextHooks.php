@@ -574,7 +574,7 @@ class WikitextHooks {
 		// {{#layers_fields:drawing|name=value}} fills {{name}} tokens in the text of a drawing the page shows.
 		$parser->setFunctionHook( 'layers_fields', [ DrawingFields::class, 'parserFunction' ] );
 
-		// {{#layers_cargo_store:}} hands page-owned drawing rows to Cargo's own #cargo_store.
+		// Keep the optional store syntax and preview warning separate from Cargo inputs.
 		if ( class_exists( \CargoStore::class ) ) {
 			$parser->setFunctionHook( 'layers_cargo_store', [ PageOwnedCargoStore::class, 'parserFunction' ],
 				Parser::SFH_OBJECT_ARGS );

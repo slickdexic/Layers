@@ -21,7 +21,8 @@ use Wikimedia\Rdbms\IDBAccessObject;
 require_once __DIR__ . '/RealAssetTestCase.php';
 
 /**
- * {{#layers_cargo_store:}} projects the layer sets of the parsed revision into Cargo rows.
+ * Check the two report projections and the shared publication hold.
+ * @covers \CheckLayersSharedReports
  * @covers \MediaWiki\Extension\Layers\Cargo\PageOwnedCargoStore
  * @covers \MediaWiki\Extension\Layers\Revision\PageDrawingSearchText
  * @covers \MediaWiki\Extension\Layers\Revision\PageHistoryAccess
@@ -494,7 +495,7 @@ class PageOwnedCargoStoreTest extends RealAssetTestCase {
 		}
 	}
 
-	public function testCargoRebuildStoresNullsAndRemovesSourceOnlyRowsForHiddenPin(): void {
+	public function testSharedReportsRemainUnpublishedDuringSaveAndPopulation(): void {
 		$this->markTestSkippedIfExtensionNotLoaded( 'Cargo' );
 		$this->overrideConfigValues( [
 			'LayersPageDrawingNamespaces' => null, 'CargoStoreUseTemplateArgsFallback' => true,
@@ -510,6 +511,7 @@ class PageOwnedCargoStoreTest extends RealAssetTestCase {
 				'page' => 'String', 'revision' => 'Integer', 'layer_set' => 'String', 'kind' => 'String',
 				'layer' => 'String', 'type' => 'String', 'text' => 'Text', 'link_target' => 'Text',
 			] );
+			$ordinary = $this->declareStoreTable( $tableNames, '', [ 'SOPStep' => 'String' ], true );
 			$owner = $this->getNonexistingTestPage()->getTitle();
 			[ $pageTwo, $pageOne, , $file ] = $this->pdfSurfaces();
 			$fileTitle = $pageTwo['source']['fileTitle'];
@@ -519,7 +521,8 @@ class PageOwnedCargoStoreTest extends RealAssetTestCase {
 				'width' => 80, 'height' => 30, 'link' => $fileTitle ];
 			$wikitext = '{{' . $surfaceTable . '|surface_id=fallback-id|surface_label=fallback-label'
 				. '|source_file=File:Fallback.pdf|source_page=98765}}'
-				. '{{' . $layerTable . '|layer_set=fallback-set|layer=fallback-layer|link_target=Fallback}}';
+				. '{{' . $layerTable . '|layer_set=fallback-set|layer=fallback-layer|link_target=Fallback}}'
+				. '{{' . $ordinary . '}}';
 			$editor = $this->actor();
 			$document = $this->buildDocument( [ $pageTwo, $pageOne, $this->makeSlideSurface() ] );
 			$revision = $this->publisher->publish( $owner, $editor, 0, $document, 'Cargo fixture',
@@ -538,51 +541,45 @@ class PageOwnedCargoStoreTest extends RealAssetTestCase {
 					$this->assertTrue( $job->run() );
 				}
 			};
-			$assertStored = function ( int $sets, int $layers ) use (
-				$surfaceTable, $layerTable, $owner, $other, &$revision, $controlId
+			$check = function ( int $sets, int $layers ) use (
+				$surfaceTable, $layerTable, $ordinary, $owner, $other, &$revision, $controlId
 			): void {
 				$target = $this->parserForRevision( $owner, $revision );
 				$sibling = $this->parserForRevision( $other, $controlId );
-				$this->assertStoredRows( $surfaceTable, PageOwnedCargoStore::FIELDS, $sets,
-					[ $owner->getArticleID() => PageOwnedCargoStore::rows( $target ),
-						$other->getArticleID() => PageOwnedCargoStore::rows( $sibling ) ] );
-				$this->assertStoredRows( $layerTable, PageOwnedCargoStore::LAYER_FIELDS, $layers,
-					[ $owner->getArticleID() => PageOwnedCargoStore::layerRows( $target ),
-						$other->getArticleID() => PageOwnedCargoStore::layerRows( $sibling ) ] );
+				// Prove publication was withheld even when the projections have data.
+				$this->assertCount( $sets, array_merge( PageOwnedCargoStore::rows( $target ),
+					PageOwnedCargoStore::rows( $sibling ) ) );
+				$this->assertCount( $layers, array_merge( PageOwnedCargoStore::layerRows( $target ),
+					PageOwnedCargoStore::layerRows( $sibling ) ) );
+				$this->assertStoredRows( $surfaceTable, PageOwnedCargoStore::FIELDS, 0, [] );
+				$this->assertStoredRows( $layerTable, PageOwnedCargoStore::LAYER_FIELDS, 0, [] );
+				$step = [ [ 'SOPStep' => 'Inspect' ] ];
+				$this->assertStoredRows( $ordinary, [ 'SOPStep' ], 2, [
+					$owner->getArticleID() => $step, $other->getArticleID() => $step,
+				] );
 			};
+			$check( 4, 5 );
 			$rebuild( $other );
 			$rebuild( $owner );
-			$assertStored( 4, 5 );
+			$check( 4, 5 );
 			$this->setArchivedVisibility( $file, $pageTwo['source']['timestamp'], File::DELETED_FILE );
 			$revision = $this->publisher->publish( $owner, $editor, $revision, $document, 'Refresh report',
 				new WikitextContent( $wikitext . "\nUpdated instruction" ) );
-			$assertStored( 4, 4 );
+			$check( 4, 4 );
 			for ( $pass = 0; $pass < 2; $pass++ ) {
 				$rebuild( $owner );
-				$assertStored( 4, 4 );
-				$cargo = \CargoUtils::getDB();
-				$this->assertSame( [ null, null, null, null, 'Original page two' ], array_values( (array)$cargo
-					->newSelectQueryBuilder()->select( [
-						'surface_id', 'surface_label', 'source_file', 'source_page', 'drawing_text'
-					] )->from( $surfaceTable )->where( [ 'drawing_text' => 'Original page two' ] )
-					->caller( __METHOD__ )->fetchRow() ) );
-				$this->assertSame( [ null, null, 'Page one control', 'Public notes' ], array_values( (array)$cargo
-					->newSelectQueryBuilder()->select( [ 'layer_set', 'layer', 'text', 'link_target' ] )
-					->from( $layerTable )->where( [ 'text' => 'Page one control' ] )
-					->caller( __METHOD__ )->fetchRow() ) );
-				$this->assertSame( 0, $cargo->newSelectQueryBuilder()->select( '_pageID' )->from( $layerTable )
-					->where( [ 'link_target' => $fileTitle ] )->caller( __METHOD__ )->fetchRowCount() );
+				$check( 4, 4 );
 			}
 			$this->setArchivedVisibility( $file, $pageTwo['source']['timestamp'], 0 );
 			$rebuild( $owner );
-			$assertStored( 4, 5 );
+			$check( 4, 5 );
 
 			$restore = $this->denyGuestRead( $owner );
 			$rebuild( $owner );
-			$assertStored( 1, 1 );
+			$check( 1, 1 );
 			$restore();
 			$rebuild( $owner );
-			$assertStored( 4, 5 );
+			$check( 4, 5 );
 		} finally {
 			foreach ( $tableNames as $table ) {
 				\SpecialDeleteCargoTable::deleteTable( $table, [], [] );
@@ -612,15 +609,18 @@ class PageOwnedCargoStoreTest extends RealAssetTestCase {
 		$this->assertSame( $expected, $actual );
 	}
 
-	private function declareStoreTable( array &$tables, string $mode, array $fields ): string {
+	private function declareStoreTable(
+		array &$tables, string $mode, array $fields, bool $ordinary = false
+	): string {
 		$table = 'Layers_visibility_' . wfRandomString( 8 );
 		$title = Title::makeTitle( NS_TEMPLATE, $table );
 		$schema = '';
 		foreach ( $fields as $name => $type ) {
 			$schema .= "|$name=$type";
 		}
+		$call = $ordinary ? '#cargo_store:SOPStep=Inspect' : "#layers_cargo_store:$mode";
 		$this->editPage( $title, "<noinclude>{{#cargo_declare:_table=$table$schema}}</noinclude>"
-			. "<includeonly>{{#layers_cargo_store:$mode}}</includeonly>" );
+			. '<includeonly>{{' . $call . '}}</includeonly>' );
 		$this->assertTrue( \CargoUtils::recreateDBTablesForTemplate( $title->getArticleID(), false,
 			$this->getTestUser()->getUser(), $table ) );
 		$tables[] = $table;
@@ -681,6 +681,45 @@ class PageOwnedCargoStoreTest extends RealAssetTestCase {
 				'layer_set=Welcome Slide', 'kind=slide', 'layer=link-only', 'type=rectangle', 'text=',
 				'link_target=Operations/Intake#Procedure' ],
 		], PageOwnedCargoStore::layerStoreArguments( 'LayerRows', $layerRows ) );
+	}
+
+	public function testInventorySeparatesOrdinaryQueriesFromBothStoreModes(): void {
+		require_once __DIR__ . '/../../../maintenance/checkLayersSharedReports.php';
+		$check = new \CheckLayersSharedReports();
+		$ordinary = $this->getNonexistingTestPage()->getTitle();
+		$this->editPage( $ordinary, '{{#cargo_query:tables=OrdinarySteps|fields=SOPStep}}' );
+		$first = $check->inventory( false );
+		$this->assertContains( 'prior-publication-and-cache-review-required', $first['reasons'] );
+		$this->assertNotContains( $ordinary->getArticleID(), $first['storePageIds'] );
+		$this->assertContains( $ordinary->getArticleID(), $first['possibleQueryPageIds'] );
+		$ids = [];
+		foreach ( [ '{{#layers_cargo_store:}}', '{{#LAYERS_CARGO_STORE:_table=Notes|_rows=layers}}' ] as $call ) {
+			$title = $this->getNonexistingTestPage()->getTitle();
+			$this->editPage( $title, $call );
+			$ids[] = $title->getArticleID();
+		}
+		$inventory = $check->inventory( true );
+		$this->assertSame( 'hold', $inventory['status'] );
+		$this->assertContains( 'store-reference', $inventory['reasons'] );
+		$this->assertNotContains( 'inventory-incomplete', $inventory['reasons'] );
+		$this->assertSame( [], array_diff( $ids, $inventory['storePageIds'] ) );
+	}
+
+	public function testPreviewWarnsOnceAndNeverAddsArticleText(): void {
+		$this->markTestSkippedIfExtensionNotLoaded( 'Cargo' );
+		$title = $this->getNonexistingTestPage()->getTitle();
+		$text = '{{#layers_cargo_store:}}{{#layers_cargo_store:_table=Notes|_rows=layers}}';
+		foreach ( [ false, true, false ] as $preview ) {
+			$options = ParserOptions::newFromAnon();
+			$options->setIsPreview( $preview );
+			$output = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $title, $options );
+			$this->assertSame( '', trim( strip_tags( $output->getRawText() ) ) );
+			$warnings = [];
+			foreach ( $output->getWarningMsgs() as $warning ) {
+				$warnings[] = $warning->getKey();
+			}
+			$this->assertSame( $preview ? [ 'layers-cargo-report-unavailable' ] : [], $warnings );
+		}
 	}
 
 	public function testUnsupportedLayerRowModeShowsLocalizedError(): void {

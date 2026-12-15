@@ -1,5 +1,7 @@
 # Upgrading layer sets to page revision history
 
+**2.0 trial · CARGO-1/3/4, SEC-2, OPS-1.** Check the [shared report hold](SHARED_REPORT_UPGRADE.md) before deploying files. Both report projections remain testable. The trial publishes neither to Cargo. Earlier writer results below apply only to the named builds.
+
 This guide covers the independent page-history release, **Layers 1.8**, and advances [Milestone 1 and OPS-1](PROJECT_CHARTER.md).
 The [release acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) tracks the remaining
 qualification. Layers uses MediaWiki's extension, database and maintenance

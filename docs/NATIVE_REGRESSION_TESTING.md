@@ -1,14 +1,18 @@
 # Native page-history regression tests
 
+**2.0 trial · CARGO-1/3/4, SEC-2, OPS-1.** Check the [shared report hold](SHARED_REPORT_UPGRADE.md) before deploying files. Both report projections remain testable. The trial publishes neither to Cargo. Earlier writer results below apply only to the named builds.
+
 These tests advance the independent page-history release's OPS-2/OPS-3 gate.
 They use MediaWiki's integration harness, real revision storage and native media
 handlers. They are separate from the extension's standalone PHPUnit suite.
 The [release acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) remains authoritative;
 passing this suite does not qualify HTTP, browser or owner acceptance.
 
-## December 14 · Local report candidate
+## December 14 · Report checkpoint
 
-**CARGO-1/3/4, SEC-2, OPS-3.** Local PHP changes after `06f3ed80`.
+**CARGO-1/3/4, SEC-2, OPS-3.** [Hosted 1.44.6](https://github.com/slickdexic/Layers/actions/runs/49381660924)
+on `b23cf628` ran 585 tests with 8,934 assertions, 17 expected skips
+and all 22 required checks passing. Local assertion counts differ.
 The two isolated SQLite installations on localhost:8080 ran the native
 CI selection with Cargo absent. Both ran 585 cases with 568 passes and
 17 Cargo-only skips. MediaWiki 1.44.6 reported 9,119 assertions and 1.45.3

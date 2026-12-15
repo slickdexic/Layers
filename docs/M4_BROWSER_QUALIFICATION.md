@@ -6,19 +6,221 @@ Never point missing configuration at the shared wiki or production.
 
 ## Targeted follow-up
 
-**December 14 · Local report correction · CARGO-1/3/4, SEC-2, OPS-3.**
-The [Save and rebuild checks](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--report-writes)
-passed on stock Cargo 3.8.5. Both modes recheck the exact revision. Layers
-withholds identifying fields for an unavailable upload and preserves
-independent notes. Removing one public owner's eligibility left the
-independent control. Both restoration checks passed. The changes are local
-on top of `06f3ed80`. Its hosted results apply only to that earlier commit.
+**December 15 · Combined M4 candidate · CARGO-1/3/4, SEC-2, OPS-1/3/4.**
+This checkpoint combines the Page Forms repair with the approved
+[shared report hold](SHARED_REPORT_UPGRADE.md). It stops publication
+through both Layers store modes. It cannot withdraw previously stored
+rows or cached output. Stop affected upgrades before deploying code.
+Keep native editing, history, search and templates independent of Cargo.
+Ordinary Cargo input and gallery selection remain supported.
 
-**Two delivery decisions remain open.** Confirm the actual shared
-audience and previously published results separately. A rebuild cannot
-prove what a reader received before it ran. Keep these decisions separate
-from the optional field and gallery workflows, which use no Layers
-reporting tables. Continue release work without waiting for upstream.
+**Qualification order**
+
+1. Test installation and native history without Page Forms or Cargo.
+   Match each optional skip to its result with Cargo. Check ordinary
+   SOP fields, galleries, both report modes and replacement tables.
+2. Run the pre-deployment inventory on the old v1.84 synthetic publisher.
+   Verify refusal, unchanged rows and recovery. Do not upgrade that wiki.
+3. Reconcile all Chromium cases with fresh discovery and check the two
+   hosted workflows and package digest on the same commit. Use the
+   [release fixtures](RELEASE_CHECKS.md) on localhost:8080 only.
+4. Review the preview, report warning, S1, S3 and S7 evidence separately
+   with the owner. M4 exit and approval of the M5 brief precede link work.
+   Upstream replies are outside the release criteria.
+
+**December 14 · Page Forms checkpoint · FEAT-9, HIST-6, TYPES-2/4, UI-3, CARGO-2/4, OPS-3/4.**
+The [preview](PAGE_FORMS_PREVIEW_BRIEF.md) is on
+[`codex/v2-cargo-optional` at `2016eb00`](https://github.com/slickdexic/Layers/commit/2016eb0062a52a74ef5d08e6d29717dcf5c8bb2a).
+[General CI](https://github.com/slickdexic/Layers/actions/runs/49467631034)
+and [native MediaWiki CI](https://github.com/slickdexic/Layers/actions/runs/49467631025)
+passed that exact commit. See [checkpoint results](M4_BROWSER_QUALIFICATION.md#page-forms-checkpoint-2016eb00).
+
+The fresh SOP replay passed with and without Cargo. All eight review
+screens matched before and after the size fix. Five targeted browser
+cases passed without retries, including three migration checks. All
+231 case IDs matched discovery. Full release coverage remains open.
+
+The earlier `2016eb00` preview checkpoint still contained the pilot
+writer. Keep its evidence separate from the combined qualification.
+Owner screens are in `tmp/m4-pf-2016eb00/Preview-review.html`.
+
+## Page Forms checkpoint 2016eb00
+
+**December 14 · FEAT-9, HIST-4/6/8, SRCH-1/2, UI-3, TYPES-2/4, CARGO-1/2/3/4, OPS-3/4.**
+[The initial preview commit](https://github.com/slickdexic/Layers/commit/f7b6107949639edc276442244a23a204e0ae41fa)
+passed the native workflow. [Its first general run](https://github.com/slickdexic/Layers/actions/runs/49466751960)
+passed all JavaScript tests but reported 80.3 KB against the history
+module's 80 KB limit. The one-file follow-up shares view disposal and
+rendering and uses the existing batch path for early reads. All 268
+focused viewer tests passed. The unchanged cap now measures 79.8 KB.
+
+| Final check | Result |
+| --- | --- |
+| Hosted general | 339 suites, 19,312 JavaScript tests, 1,716 PHP tests and 4,264 assertions. All 13 benchmark controls, two growth checks and 22 release tests passed. |
+| Hosted native | MediaWiki 1.44.6 without Cargo ran 587 tests, 8,949 assertions and 17 expected skips. All 22 mandatory checks passed. |
+| Local native | MediaWiki 1.45.3 ran 587 tests and 9,188 assertions without Page Forms or Cargo. All 22 mandatory cases passed. The 82-test Cargo run passed 2,554 assertions, including all 17 skips matched by class and test name. |
+| Package | Local and hosted checks agreed on 3,022 files, 234 ResourceLoader references and SHA-256 `06eb272e029d749b2e98395020740b03f9147b81ecdfc3fc930726589109d639`. |
+| Discovery | All 231 Chromium case IDs in 42 files matched earlier discovery. Count only executed cases below. |
+
+Use `tmp/m4-pf-checkpoint/checkpoint.json` for the workflow receipts
+and the cross-check of skipped cases. The first fixture on `f7b61079`
+clicked before the saved text box opened. The test now waits for that
+layer and uses its actual coordinates. No editor code changed. The fresh final archive passed this step. The native, search and
+migration sites were seeded before the one-file follow-up. Before the
+final checks all 1,966 runtime files on each site matched `2016eb00`.
+
+### Station 7 on the final checkpoint
+
+The full form rehearsal ran from a fresh archive of `2016eb00` at
+localhost:8080 on MediaWiki 1.45.3, Page Forms 6.0.3 and Chromium 145.
+The first pass ran without Cargo. The second used stock Cargo 3.8.5.
+All 1,966 runtime files matched the commit. The eight review screenshots
+matched the earlier `f7b61079` captures byte for byte. The size repair
+preserved the displayed results.
+
+- At revisions 20 and 23, Outlet previewed 19 bar and Inlet 15 bar on
+  the same photo. Both slide notes, PDF page 2 and the plain backup
+  appeared. Reordering, removal, Cancel, missing revision IDs, stale bases,
+  new pages and a simulated empty layer read passed in each configuration.
+- After a separate Save at 30, the independent Cargo card showed 9 bar
+  without another card edit. Removing and returning Inlet at 31 and 32
+  preserved all five layer sets. In a subsequent preview, full-size
+  Outlet showed 19 bar while the anonymous article response and ordinary
+  SOP table kept 9. An unmatched set left the adjacent saved set intact.
+- Readback compared all 21 SOP revisions and two card revisions, both
+  slots, all six form and template texts and the final SOP rows. No
+  draft values were stored. Historical inline and full-size views kept
+  the saved tokens. See `tmp/m4-pf-2016eb00/Preview-review.html`,
+  `proof/evidence.json`, `readback.json` and `runtime.json`.
+
+### M4 browser checks on 2016eb00
+
+Use `tmp/m4-pf-checkpoint` for the local evidence. Fresh installs on
+localhost:8080 ran MediaWiki 1.45.3. The sites kept synthetic page data
+through the one-file viewer update. All tests used one Chromium worker
+per run, no retries and the required ten-minute interval after seeding.
+
+- **Search, PDF and native gallery.** With Cargo absent, the search
+  witness cleared after restoration. The PDF selected page 2 and the
+  gallery card selected its own file and layer set. The eight-revision
+  owner history returned to both exact seed slots.
+- **Optional Cargo.** Stock Cargo 3.8.5 exercised the earlier writer on
+  public synthetic content. Both layouts tracked edits and the exact
+  restore. Removing the declarations cleared both tables. The two
+  owners' seven and three revisions returned to their seed slots.
+  Check `report/focused.json` and
+  `report/search/final-search-cargo-independent.json`.
+  These results do not qualify restricted reports or the separate local
+  hold. For the hold, repeat with its own no-publication assertions.
+- **Cargo-free migrations.** Verified the original authors of both
+  page seeds and all three file revisions. The bare-name, shown-set search
+  and migration cases passed. Readback covered 16 pages. The template,
+  its consumer, Project page and both CC pages retained the same source
+  pin and layers as the migrated file set. Both plain pages stayed at
+  their original revisions. The two search owners returned to their
+  original slots. See `migrations/authors.json`, `migrations/results.json`
+  and the before and after records.
+- **Coverage.** Five distinct suite cases passed with zero skips or
+  retries. Their IDs match the 231-case inventory in `candidate-list.json`.
+  See `browser-matches.json`. The separate Page Forms rehearsal adds
+  evidence outside that inventory. A full browser run is still required
+  on the eventual release candidate.
+
+## Earlier verification
+
+**December 14 · Page Forms SOP · FEAT-9, TYPES-2/4, HIST-2/6, SRCH-1/2, CARGO-2/3/4.**
+The [nested SOP test](PAGE_FORMS_SOP_ACCEPTANCE.md) passed saved-page
+checks without Cargo and with optional ordinary Cargo input. Inline and
+full-size text boxes followed their own file and set. Form edits, reorder,
+removal and return preserved the five saved surfaces. Deleting a form row
+does not delete its saved slide text from search. Readback covered 19
+revisions on two pages. The separate Cargo card changed from 8 to 9 bar
+without a card Save. Keep the shared report hold in force.
+
+**December 14 · Page Forms preview · FEAT-9, HIST-6, TYPES-2/4, UI-3, CARGO-4.**
+The [approved preview](PAGE_FORMS_PREVIEW_BRIEF.md#local-verification)
+passed the [Station 7 replay](PAGE_FORMS_SOP_ACCEPTANCE.md#form-preview)
+on synthetic 8080 with Cargo absent and installed. Draft pressures
+followed the correct saved sets. Both slides and PDF page 2 rendered
+read-only. Cancel preserved both slots. Stale forms stayed unbound.
+The new native regression also ran without Page Forms or Cargo.
+
+**December 14 · Approved shared report trial · CARGO-1/3/4, SEC-2, OPS-1/3.**
+The owner approved the [publication hold](SHARED_REPORT_UPGRADE.md).
+Local changes follow `b23cf628`. That commit's green workflows cover
+the earlier writer. Keep Cargo optional and continue native, field and
+gallery qualification independently of upstream work.
+
+- Check existing wikis **before** changing code. The v1.84 fixture stopped
+  with both declarations detected and its 4 / 5 report rows and one SOP
+  row intact. An isolated offline restore matched 2,992 files and ten
+  tables. Existing reporting installations remain on hold.
+- Fresh stock Cargo fixtures retained the ordinary SOP row and published
+  zero Layers rows to either active or replacement tables. Preview warned
+  once across both modes. Ordinary preview and two reader visits did not
+  warn. The ordinary-only inventory passed after historical review.
+- **Next.** Review the local screens, repeat native and browser checks
+  on the release SHA and confirm both hosted jobs. Preserve the old
+  publisher fixtures as baseline evidence only. A transition for existing
+  publishers still needs separate proof of audience, withdrawal and
+  rollback. Never bypass a hold with a rebuild or by disabling Cargo.
+
+**Local verification · MediaWiki 1.45.3, stock Cargo 3.8.5 where installed.**
+The Cargo-free CI selection ran 587 tests with 9,175 assertions, 18 expected
+skips and all 22 required checks passing. The focused store class passed
+all 18 tests with 249 assertions with Cargo. It ran 14 with four skips
+without Cargo. The earlier runner setup failures were resolved by loading
+the existing MediaWiki test helper in the isolated test bootstrap.
+
+Chromium discovered 231 cases and executed two. Search, PDF and native
+gallery coverage passed without Cargo. The first reporting run stopped
+before an owner edit because Cargo required an alias for `_pageID`.
+After adding the alias, the report case passed on two fresh tables using
+the unchanged seed revisions. It verified Save, visibility changes,
+Restore, rebuilds and removal of the declarations from the owner.
+Independent readback matched all 18 revisions on three pages. Keep both
+runs in `tmp/m4-hold-1214`. This is a focused replay, not a new full run.
+
+Review `mixed/proof/warning0.png` for both modes together, `warning3.png`
+for the ordinary SOP preview and `article1.png` for the reader. Use
+`upgrade/release.log` for the pre-upgrade decision. The backup comparison
+was offline. No existing reporting installation was upgraded or reopened.
+
+**December 14 · Published report checks · CARGO-1/3/4, SEC-2, OPS-3/4.**
+[`b23cf628`](https://github.com/slickdexic/Layers/commit/b23cf628885c8481e8f2315179781bab73c264f6)
+on `codex/v2-cargo-optional` passed [general CI](https://github.com/slickdexic/Layers/actions/runs/49381660927)
+and [native MediaWiki CI](https://github.com/slickdexic/Layers/actions/runs/49381660924).
+General CI passed 19,311 JavaScript tests, 1,716 PHP tests and 13 benchmark controls.
+Cargo-free MediaWiki 1.44.6 ran 585 tests with 8,934 assertions and
+17 expected skips. Each skipped test passed separately with Cargo installed.
+No promotion to `main` or release tag.
+
+The [stock upgrade and editor checks](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--checkpoint-b23cf628)
+preserved both existing report layouts and ordinary SOP data across a
+v1.84 upgrade. Removing and returning Cargo preserved all five owner
+histories. [Save and rebuild](OPTIONAL_CARGO_ACCEPTANCE.md#december-14--report-writes)
+checks cover owner eligibility and independent notes when a pin is unavailable.
+
+**M4 remains open.** A correct write cannot certify every reader or
+withdraw previously published results. The subsequent approved hold is recorded above. Continue standalone qualification,
+template values and gallery selection without waiting on upstream.
+
+### Earlier checkpoint browser replay · OPS-3/4, HIST-8, CARGO-1/3/4, SRCH-1/2, TYPES-2/4
+
+Fresh Chromium discovery on `b23cf628` matched all 231 earlier IDs, files
+and titles. Two focused cases ran in one pass without retries, skips or
+failures. The other 229 were discovered only on this commit.
+
+| Synthetic localhost:8080 site | Case | Independent readback |
+| --- | --- | --- |
+| Stock Cargo | `page-owned-cargo.spec.js` | Seven owner revisions and three control revisions. Restore matched the earlier snapshot. Both report queries ended empty. |
+| Cargo absent | `page-owned-search-pdf-gallery.spec.js` | Eight revisions after migration. Search, PDF page selection and native gallery checks passed. |
+
+Both 1,965-file runtime manifests matched the published SHA. Inspect
+`tmp/m4-report-b23cf628/discovery.json`, `focused.json` and
+`search/final-search-cargo-independent.json` in the local evidence folder.
+Retain the full-suite result below against its original commit. Run all
+cases on the release candidate after the remaining decisions.
 
 **December 14 · Hosted checkpoint passed · OPS-3/4, HIST-2/4/6, SRCH-1/2, CARGO-2/3/4.**
 Published [`06f3ed80`](https://github.com/slickdexic/Layers/commit/06f3ed8032c327ce6e6870b0129278753bea2ea6)
@@ -116,17 +318,16 @@ controls. Keep hosted CI and final package identity separate.
 
 ### Next assignment
 
-1. **CARGO-1/3, SEC-2.** The private write and delivery decisions
-   are recorded. Preserve the stock Save and population checks. Review
-   which current audiences can share a result under stock configuration,
-   including members-only wikis with a publicly readable report page.
-   Never infer the entire audience from the Save actor or a single guest.
-2. **HIST-4/8, TYPES-2/4, UI-3.** Review the new 24-screen S1/S3 packet
-   alongside the two local pages above. Include CC template output, plain
+1. **CARGO-1/3, SEC-2.** Review the approved warning and ordinary preview
+   in `tmp/m4-hold-1214/mixed/proof`. Recheck both table generations and
+   [existing publisher hold](SHARED_REPORT_UPGRADE.md).
+2. **HIST-4/8, TYPES-2/4, UI-3.** Review the 21 new screens in
+   `tmp/m4-return-b23cf628/owner.html` plus the earlier recovery and PDF
+   packets. Include CC template output, plain
    media, both PDF members, historical labels and the new page-turn states.
    Record each owner decision or a specific difference and screenshot.
    Preserve recovery of local Undo history after browser navigation.
-3. **CARGO-1/3, SEC-2.** Review the two existing Layers report decisions
+3. **CARGO-1/3, SEC-2.** Before enabling any shared writer, review both delivery decisions
    separately on supported installations. Require evidence that an
    unreadable owner contributes no result or count. For a readable owner
    with an unavailable pinned source, preserve independent notes and
@@ -135,12 +336,8 @@ controls. Keep hosted CI and final package identity separate.
    Scope a supported Layers change if necessary. Any change to existing
    behaviour needs a separate owner-approved brief. No fork, new report
    infrastructure or upstream acknowledgement is required.
-4. **OPS-3/4.** Both hosted jobs passed on `06f3ed80`. Between that revision
-   and the earlier browser run only a Jest test and documentation changed. General CI
-   verified 3,018 package files with SHA-256
-   `36374a2e3b953e6d95d0dcf62002e0414ffdf2e63f646914bd1533ffd554060a`.
-   The local report correction changes PHP. Repeat affected controls and
-   full discovery on the new candidate, including the
+4. **OPS-3/4.** Both hosted jobs passed on [the preview checkpoint](#page-forms-checkpoint-2016eb00).
+   Reconcile fresh discovery with the full release run. Repeat the verified
    [migration author checks](RELEASE_CHECKS.md#three-migration-fixtures).
 5. **OPS-1, HIST-8.** Keep [S7](UPGRADE_PATH_ACCEPTANCE.md) separate.
    Review the local synthetic upgrade with the owner. Check historical

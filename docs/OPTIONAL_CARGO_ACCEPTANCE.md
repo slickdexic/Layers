@@ -1,5 +1,101 @@
 # Optional Cargo acceptance for Layers 2.0
 
+**December 15 · Combined M4 candidate · CARGO-1/3/4, SEC-2, OPS-1/3/4.**
+This checkpoint combines the Page Forms repair with the approved
+[shared report hold](SHARED_REPORT_UPGRADE.md). It stops publication
+through both Layers store modes. It cannot withdraw previously stored
+rows or cached output. Stop affected upgrades before deploying code.
+Keep native editing, history, search and templates independent of Cargo.
+Ordinary Cargo input and gallery selection remain supported.
+
+**Qualification order**
+
+1. Test installation and native history without Page Forms or Cargo.
+   Match each optional skip to its result with Cargo. Check ordinary
+   SOP fields, galleries, both report modes and replacement tables.
+2. Run the pre-deployment inventory on the old v1.84 synthetic publisher.
+   Verify refusal, unchanged rows and recovery. Do not upgrade that wiki.
+3. Reconcile all Chromium cases with fresh discovery and check the two
+   hosted workflows and package digest on the same commit. Use the
+   [release fixtures](RELEASE_CHECKS.md) on localhost:8080 only.
+4. Review the preview, report warning, S1, S3 and S7 evidence separately
+   with the owner. M4 exit and approval of the M5 brief precede link work.
+   Upstream replies are outside the release criteria.
+
+**December 14 · Page Forms checkpoint · FEAT-9, HIST-6, TYPES-2/4, UI-3, CARGO-2/4, OPS-3/4.**
+The [preview](PAGE_FORMS_PREVIEW_BRIEF.md) is on
+[`codex/v2-cargo-optional` at `2016eb00`](https://github.com/slickdexic/Layers/commit/2016eb0062a52a74ef5d08e6d29717dcf5c8bb2a).
+[General CI](https://github.com/slickdexic/Layers/actions/runs/49467631034)
+and [native MediaWiki CI](https://github.com/slickdexic/Layers/actions/runs/49467631025)
+passed that exact commit. See [checkpoint results](M4_BROWSER_QUALIFICATION.md#page-forms-checkpoint-2016eb00).
+
+The fresh SOP replay passed with and without Cargo. All eight review
+screens matched before and after the size fix. Five targeted browser
+cases passed without retries, including three migration checks. All
+231 case IDs matched discovery. Full release coverage remains open.
+
+The earlier `2016eb00` preview checkpoint still contained the pilot
+writer. Keep its evidence separate from the combined qualification.
+Owner screens are in `tmp/m4-pf-2016eb00/Preview-review.html`.
+
+**December 14 · Page Forms SOP · FEAT-9, TYPES-2/4, HIST-2/6, SRCH-1/2, CARGO-2/3/4.**
+The [nested SOP test](PAGE_FORMS_SOP_ACCEPTANCE.md) passed saved-page
+checks without Cargo and with optional ordinary Cargo input. Inline and
+full-size text boxes followed their own file and set. Form edits, reorder,
+removal and return preserved the five saved surfaces. Deleting a form row
+does not delete its saved slide text from search. Readback covered 19
+revisions on two pages. The separate Cargo card changed from 8 to 9 bar
+without a card Save. Keep the shared report hold in force.
+
+**December 14 · Page Forms preview · FEAT-9, HIST-6, TYPES-2/4, UI-3, CARGO-4.**
+The [approved preview](PAGE_FORMS_PREVIEW_BRIEF.md#local-verification)
+passed the [Station 7 replay](PAGE_FORMS_SOP_ACCEPTANCE.md#form-preview)
+on synthetic 8080 with Cargo absent and installed. Draft pressures
+followed the correct saved sets. Both slides and PDF page 2 rendered
+read-only. Cancel preserved both slots. Stale forms stayed unbound.
+The new native regression also ran without Page Forms or Cargo.
+
+**December 14 · Approved shared report trial · CARGO-1/3/4, SEC-2, OPS-1/3.**
+The owner approved the [publication hold](SHARED_REPORT_UPGRADE.md).
+Local changes follow `b23cf628`. That commit's green workflows cover
+the earlier writer. Keep Cargo optional and continue native, field and
+gallery qualification independently of upstream work.
+
+- Check existing wikis **before** changing code. The v1.84 fixture stopped
+  with both declarations detected and its 4 / 5 report rows and one SOP
+  row intact. An isolated offline restore matched 2,992 files and ten
+  tables. Existing reporting installations remain on hold.
+- Fresh stock Cargo fixtures retained the ordinary SOP row and published
+  zero Layers rows to either active or replacement tables. Preview warned
+  once across both modes. Ordinary preview and two reader visits did not
+  warn. The ordinary-only inventory passed after historical review.
+- **Next.** Review the local screens, repeat native and browser checks
+  on the release SHA and confirm both hosted jobs. Preserve the old
+  publisher fixtures as baseline evidence only. A transition for existing
+  publishers still needs separate proof of audience, withdrawal and
+  rollback. Never bypass a hold with a rebuild or by disabling Cargo.
+
+**Local verification · MediaWiki 1.45.3, stock Cargo 3.8.5 where installed.**
+The Cargo-free CI selection ran 587 tests with 9,175 assertions, 18 expected
+skips and all 22 required checks passing. The focused store class passed
+all 18 tests with 249 assertions with Cargo. It ran 14 with four skips
+without Cargo. The earlier runner setup failures were resolved by loading
+the existing MediaWiki test helper in the isolated test bootstrap.
+
+Chromium discovered 231 cases and executed two. Search, PDF and native
+gallery coverage passed without Cargo. The first reporting run stopped
+before an owner edit because Cargo required an alias for `_pageID`.
+After adding the alias, the report case passed on two fresh tables using
+the unchanged seed revisions. It verified Save, visibility changes,
+Restore, rebuilds and removal of the declarations from the owner.
+Independent readback matched all 18 revisions on three pages. Keep both
+runs in `tmp/m4-hold-1214`. This is a focused replay, not a new full run.
+
+Review `mixed/proof/warning0.png` for both modes together, `warning3.png`
+for the ordinary SOP preview and `article1.png` for the reader. Use
+`upgrade/release.log` for the pre-upgrade decision. The backup comparison
+was offline. No existing reporting installation was upgraded or reopened.
+
 **December 12, 2026 · M4 · CARGO-1–4, FEAT-9, SRCH-1/2, TYPES-4, HIST-2/6, UI-10, SEC-2.**
 [Charter §5.9](PROJECT_CHARTER.md#59-cargo-cargo) governs the scope.
 Use synthetic fixtures on the existing local test installation only.
@@ -14,7 +110,7 @@ account role, revisions, browser, results, skips and cleanup for each run.
 | Show the step or pressure already recorded by a form | The template passes a value to `#layers_fields`. It can come directly from a parameter or from an existing Cargo query. The layer stores a token such as `{{step}}`. | Check the rendered value and separately inspect the saved token. A dynamic value is not automatically indexed as saved layer text. |
 | List or filter SOPs by area, equipment or approval | Keep structured fields in the wiki's existing SOP table if it uses Cargo. | Use the existing query. No Layers reporting table is needed. |
 | Display the selected set on an image or gallery card | The embed or query row selects the file and layer set. | Check the particular card, full-size view and authorised editor, including a repeated file. |
-| Group arbitrary notes typed on slides by page | This is an optional report over saved text. | Preserve existing declarations. Expanded reporting remains deferred. Native search does not provide grouped rows or a structured cell export. |
+| Group arbitrary notes typed on slides by page | Shared publication is on hold in the trial. | Preserve existing declarations. Expanded reporting remains deferred. Native search does not provide grouped rows or a structured cell export. |
 
 ## Run in this order
 
@@ -56,20 +152,74 @@ account role, revisions, browser, results, skips and cleanup for each run.
    Layers exception, unwanted save or replacement of a stored token. Restore
    the original configuration and repeat the optional controls. Never remove
    an operator's tables to run this check.
-5. **Existing reports · CARGO-1/3, SEC-2.** Separately compare the shipped
-   and proposed versions with existing surface and `_rows=layers` declarations.
-   Check column names, default granularity, eligible rows, links, ordinary
-   rebuild and mixed templates. Require no conversion, silent drop, duplicate
-   caused by upgrade or change to unrelated SOP fields. Test owner and source
-   visibility across stored and cached output. Retain independently readable
-   text when only the pinned source is unavailable. Withhold source identifiers.
-   Unreadable owners must not surface. Escalate any unresolved exposure in a
-   shipped path before sign-off. Do not deploy a prototype or mark a failure
-   passed because the feature is optional.
+5. **Shared reports · CARGO-1/3, SEC-2.** Follow the
+   [approved trial](SHARED_REPORT_UPGRADE.md). Preserve v1.84 data by
+   stopping before deployment. For fresh stores check empty results
+   alongside a working ordinary SOP. The following checkpoints describe
+   earlier builds and retain their original expectations.
+
+## December 14 · Checkpoint b23cf628
+
+**CARGO-1–4, HIST-2/6, SRCH-1/2, TYPES-2/4, OPS-1/3, SEC-2.**
+Synthetic installations on localhost:8080 used MediaWiki 1.45.3 and
+stock Cargo 3.8.5 with a separate SQLite database where installed.
+The hosted native lane runs without Cargo. These are separate checks.
+
+### Preserve a working installation
+
+1. Start on v1.84 (`3ba239d4`). Use the existing six-field surface and
+   eight-field layer declarations plus an ordinary two-field SOP template
+   on the same owner. Save a slide, an image and two PDF members. Include
+   a layer with a link only. Record the three template revision IDs,
+   owning page and revision, wikitext, Layers slot and exact pins.
+2. Compare every declared field and Cargo owner ID in SQL and the
+   anonymous API against the saved data. Expect four surface rows, five
+   layer rows and one SOP row. Compare unordered rows with multiplicity.
+   Repeat after stock population of all three tables.
+3. Install `b23cf628` over the tag and run MediaWiki's normal update.
+   Compare SQL before any population, then compare the API and slots.
+   Populate all three tables again and repeat the checks.
+4. Change only the slide note. Verify the new parent, all five layer
+   rows' revision IDs, the original saved snapshot and the unchanged
+   template revisions. Repeat population twice. Expect exactly one
+   copy of every expected row and the same SOP values.
+
+**Result.** Seven SQL/API comparisons passed. Complete SQL rows also matched across the updater before population. Owner revision 7 advanced
+to 8. The unchanged SOP row survived every step. Both runtime manifests
+matched all 1,965 files. Keep `tmp/m4-upgrade-b23cf628/proof` local.
+The tag reports 1.8.4 and this development branch reports 1.8.3.
+Use the SHA for qualification. Verify release metadata before packaging
+and repeat the upgrade against the actual release build.
+
+### Work with Cargo absent and bring it back
+
+The signed-in SOP rehearsal covered image Save, edit, diff and Restore,
+three slide cells, a same-session Copy after Save and Close, independent
+copy edits, native search, a direct page-2 PDF embed and a plain backup.
+Both gallery orders selected the correct editor on four repeated cards.
+The current article displayed the revised instructions. Historical
+inline and full-size views retained the saved tokens.
+
+Removing Cargo preserved 20 revisions on five pages. While absent, the
+editor exported the image and slide at 800 × 600. Both downloaded PDF
+pages contained the corresponding Print images byte for byte in order.
+An image edit and Restore brought the total to 22. Re-enabling Cargo
+without a rebuild preserved every checked revision, parent, pin and
+snapshot and restored the expected current and historical article views.
+The [earlier return procedure](#december-14--disable-and-return) applies.
+Review 21 captures in `tmp/m4-return-b23cf628/owner.html`. The offline
+packet passed narrow-screen, keyboard zoom and Escape checks. Owner
+acceptance remains separate.
+
+**Limits.** Public synthetic data proves compatibility for these cases.
+The upgrade does not establish safe delivery across audiences or withdrawal
+of old rows and cached results. Do not infer either from matching SQL,
+a rebuild, or restoration. Neither SOP field inputs nor gallery selection
+requires a Layers reporting table.
 
 ## December 14 · Report writes
 
-**Local candidate based on `06f3ed80` · CARGO-1/3/4, SEC-2, OPS-3.**
+**Published in `b23cf628` · CARGO-1/3/4, SEC-2, OPS-3.**
 This is the write-side part of step 5. The [read contract](CARGO_READ_CONTRACT.md#authorized-consumption)
 describes its limits. The extension manifest, services, schemas, template
 syntax, gallery selection and field inputs are unchanged. Cargo remains optional.

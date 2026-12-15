@@ -1,7 +1,8 @@
 /* eslint-env node */
 /**
- * CARGO-1/3. Exercise both shipped row modes on a separate stock Cargo site.
- * Preserve publication, visibility, Restore, isolation and cleanup checks.
+ * CARGO-1/3, SEC-2. A Save and Restore keep layer data in page history while
+ * both shared row modes are on hold. Keep the original test title for the
+ * release ledger and exercise real Cargo tables and rebuilds.
  */
 const { test, expect } = require( '@playwright/test' );
 const { reportFixture, verifyReportFixture } = require( './helpers/report-fixture' );
@@ -14,7 +15,7 @@ test( 'page-owned layer-set data projects to both Cargo row modes and stays curr
 	const { api, base, username, isolated, batch, csrfToken, confirm, owner, pageId,
 		initialRevId, initialMainText, initialSnapshot, isolationPageTitle, initialIsoPage
 	} = await reportFixture( context, 'cargo' );
-	const suffix = isolated ? '_' + batch : '';
+	const suffix = isolated ? '_hold_' + batch : '';
 	const cargoTable = 'Layers_cargo_acceptance' + suffix;
 	const layerRowsTable = 'Layers_cargo_layer_rows_acceptance' + suffix;
 	const templateTitle = 'Template:' + cargoTable;
@@ -42,43 +43,24 @@ test( 'page-owned layer-set data projects to both Cargo row modes and stays curr
 	let lastIsolationRevision = initialIsoPage.revisions[ 0 ].revid;
 	let isolationWithTemplatesText = initialIsoText;
 
-	const queryCargo = async ( where ) => {
-		const res = await api( {
-			action: 'cargoquery',
-			tables: cargoTable,
-			fields: '_pageID=pageID,surface_id=surface_id,surface_label=surface_label,surface_kind=surface_kind,' +
-				'source_file=source_file,source_page=source_page,drawing_text=drawing_text',
-			where
-		} );
-		expect( Array.isArray( res.cargoquery ) ).toBe( true );
-		return res.cargoquery.map( ( item ) => ( {
-			_pageID: item.title.pageID,
-			surface_id: item.title.surface_id,
-			surface_label: item.title.surface_label,
-			surface_kind: item.title.surface_kind,
-			source_file: item.title.source_file,
-			source_page: item.title.source_page,
-			drawing_text: item.title.drawing_text
-		} ) );
+	const expectUnpublished = async () => {
+		// Disposable tables must be entirely empty, including rows with an unexpected owner.
+		const filter = isolated ? {} : { where: `_pageID IN (${ pageId },${ isolationPageId })` };
+		for ( const [ tables, fields ] of [
+			[ cargoTable, '_pageID=owner,surface_id,surface_label,surface_kind,source_file,source_page,drawing_text' ],
+			[ layerRowsTable, '_pageID=owner,page,revision,layer_set,kind,layer,type,text,link_target' ]
+		] ) {
+			const res = await api( { action: 'cargoquery', tables, fields, ...filter } );
+			expect( res.cargoquery, tables ).toEqual( [] );
+		}
 	};
-	const queryLayerRows = async ( where ) => {
-		const res = await api( {
-			action: 'cargoquery',
-			tables: layerRowsTable,
-			fields: 'page=page,revision=revision,layer_set=layer_set,kind=kind,layer=layer,type=type,text=text,link_target=link_target',
-			where
-		} );
-		expect( Array.isArray( res.cargoquery ) ).toBe( true );
-		return res.cargoquery.map( ( item ) => ( {
-			page: item.title.page,
-			revision: item.title.revision,
-			layer_set: item.title.layer_set,
-			kind: item.title.kind,
-			layer: item.title.layer,
-			type: item.title.type,
-			text: item.title.text,
-			link_target: item.title.link_target
-		} ) );
+	const expectReaderPage = async () => {
+		await expect( page.locator( '#mw-content-text' ) ).toBeVisible();
+		if ( isolated ) {
+			await expect( page.locator( '#mw-content-text' ) ).toContainText( initialMainText.trim() );
+		}
+		await expect( page.locator( 'body' ) ).not.toContainText( 'Shared Layers reporting is unavailable on this wiki.' );
+		await expect( page.locator( 'body' ) ).not.toContainText( '#layers_cargo_store:' );
 	};
 	const recreateCargoTable = async ( title ) => {
 		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( title ) }` );
@@ -149,10 +131,7 @@ test( 'page-owned layer-set data projects to both Cargo row modes and stays curr
 		await recreateCargoTable( templateTitle );
 		await recreateCargoTable( layerRowsTemplateTitle );
 
-		// Confirm table exists by querying cargo (should be empty for now)
-		const initialCargoCheck = await queryCargo( `_pageID=${ pageId }` );
-		expect( initialCargoCheck ).toEqual( [] );
-		expect( await queryLayerRows( `_pageID=${ pageId }` ) ).toEqual( [] );
+		await expectUnpublished();
 		// Seed a link-only layer with an exact-base page-owned publication. The
 		// original snapshot is retained for exact CAS cleanup below.
 		const seededSnapshot = JSON.parse( JSON.stringify( initialSnapshot ) );
@@ -187,7 +166,7 @@ test( 'page-owned layer-set data projects to both Cargo row modes and stays curr
 		templateAddedToOwner = true;
 
 		// =========================================================================
-		// Step 2: Add template to owner by an ordinary edit; verify Cargo row
+		// Step 2: Add both templates and inspect the saved owner and reader view
 		// =========================================================================
 		ownerWithTemplateText = `${ templates }\n${ initialMainText }`;
 		const addTemplateRes = await api( {
@@ -203,41 +182,23 @@ test( 'page-owned layer-set data projects to both Cargo row modes and stays curr
 		const postTemplateRevId = addTemplateRes.edit.newrevid;
 		lastOwnedRevision = await confirm( postTemplateRevId );
 
-		// Verify one unchanged row per layer set and one row per text/link layer.
-		const expectSurface = async text => {
-			await expect.poll( () => queryCargo( '_pageID=' + pageId ) ).toEqual( [ {
-				_pageID: String( pageId ), surface_id: 'presentation',
-				surface_label: 'Welcome Slide', surface_kind: 'slide',
-				source_file: '', source_page: '', drawing_text: text
-			} ] );
-		};
-		await expectSurface( 'Visual ideas — 世界' );
-		const initialTextLayer = initialSnapshot.surfaces[ 0 ].layers.find( ( layer ) =>
+		const initialTextLayer = initialSnapshot.surfaces[ 0 ].layers.find( layer =>
 			layer.text === 'Visual ideas — 世界' );
 		expect( initialTextLayer ).toBeTruthy();
-		const expectedLayerRow = {
-			page: owner,
-			revision: String( postTemplateRevId ),
-			layer_set: 'Welcome Slide',
-			kind: 'slide',
-			layer: initialTextLayer.id,
-			type: initialTextLayer.type,
-			text: 'Visual ideas — 世界',
-			link_target: ''
+		const expectSaved = async ( text, visible ) => {
+			const result = await api( { action: 'query', prop: 'revisions', titles: owner,
+				rvprop: 'ids|content', rvslots: '*' } );
+			const revision = result.query.pages[ 0 ].revisions[ 0 ];
+			expect( revision.revid ).toBe( lastOwnedRevision );
+			expect( revision.slots.main.content ).toBe( ownerWithTemplateText );
+			const layers = JSON.parse( revision.slots.layers.content ).surfaces[ 0 ].layers;
+			expect( layers.find( layer => layer.id === initialTextLayer.id ) ).toMatchObject( { text, visible } );
+			expect( layers.find( layer => layer.id === linkLayer.id ) ).toMatchObject( { link: linkLayer.link } );
+			await expectUnpublished();
 		};
-		const expectedLinkRow = {
-			page: owner,
-			revision: String( postTemplateRevId ),
-			layer_set: 'Welcome Slide',
-			kind: 'slide',
-			layer: linkLayer.id,
-			type: linkLayer.type,
-			text: '',
-			link_target: linkLayer.link
-		};
-		const sortedRows = ( rows ) => rows.sort( ( a, b ) => a.layer.localeCompare( b.layer ) );
-		await expect.poll( async () => sortedRows( await queryLayerRows( `_pageID=${ pageId }` ) ) )
-			.toEqual( sortedRows( [ expectedLayerRow, expectedLinkRow ] ) );
+		await expectSaved( initialTextLayer.text, true );
+		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
+		await expectReaderPage();
 
 		// =========================================================================
 		// Step 3: Change one text layer through the page-owned editor (layer-only save)
@@ -276,20 +237,10 @@ test( 'page-owned layer-set data projects to both Cargo row modes and stays curr
 		lastOwnedRevision = await confirm( postEditTextRevId );
 		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges() );
 
-		// Cargo row must update to new text and omit old text
-		await expectSurface( updatedText );
-		await expect.poll( async () => sortedRows( await queryLayerRows( `_pageID=${ pageId }` ) ) )
-			.toEqual( sortedRows( [ {
-				...expectedLayerRow,
-				revision: String( postEditTextRevId ),
-				text: updatedText
-			}, {
-				...expectedLinkRow,
-				revision: String( postEditTextRevId )
-			} ] ) );
+		await expectSaved( updatedText, true );
 
 		// =========================================================================
-		// Step 4: Hide that layer and save: text must disappear from row
+		// Step 4: Hide the layer and save its visibility in the owner revision
 		// =========================================================================
 		await titleItem.locator( '.layer-visibility' ).click();
 		await expect.poll( () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )[ 0 ].visible ) )
@@ -305,15 +256,10 @@ test( 'page-owned layer-set data projects to both Cargo row modes and stays curr
 		lastOwnedRevision = await confirm( postHideRevId );
 		await page.waitForFunction( () => !window.layersEditorInstance.hasUnsavedChanges() );
 
-		// Cargo row text must disappear
-		await expectSurface( '' );
-		await expect.poll( async () => queryLayerRows( `_pageID=${ pageId }` ) ).toEqual( [ {
-			...expectedLinkRow,
-			revision: String( postHideRevId )
-		} ] );
+		await expectSaved( updatedText, false );
 
 		// =========================================================================
-		// Step 5: Restore the previous layer-set version: Cargo rows must follow
+		// Step 5: Restore the previous version while both reports remain empty
 		// =========================================================================
 		await page.goto( `${ base }/index.php?${ new URLSearchParams( {
 			title: 'Special:ViewLayersPage',
@@ -344,17 +290,8 @@ test( 'page-owned layer-set data projects to both Cargo row modes and stays curr
 		const restoredRevisionId = await confirm( shownRevision );
 		lastOwnedRevision = restoredRevisionId;
 
-		// Cargo rows must follow the restored layer set.
-		await expectSurface( updatedText );
-		await expect.poll( async () => sortedRows( await queryLayerRows( `_pageID=${ pageId }` ) ) )
-			.toEqual( sortedRows( [ {
-				...expectedLayerRow,
-				revision: String( restoredRevisionId ),
-				text: updatedText
-			}, {
-				...expectedLinkRow,
-				revision: String( restoredRevisionId )
-			} ] ) );
+		await expectSaved( updatedText, true );
+		await expectReaderPage();
 
 		// =========================================================================
 		// Step 6: Put both templates on the isolation page (owns no layer sets): stores no rows
@@ -374,11 +311,14 @@ test( 'page-owned layer-set data projects to both Cargo row modes and stays curr
 		templateAddedToIsolation = true;
 		lastIsolationRevision = await confirm( isoAddRes.edit.newrevid, isolationPageTitle );
 
-		// The isolation page owns no layer sets, so Cargo must store no rows for it.
-		await expect.poll( async () => ( await queryCargo( `_pageID=${ isolationPageId }` ) ).length ).toBe( 0 );
-		const step6Rows = await queryCargo( `_pageID=${ isolationPageId }` );
-		expect( step6Rows ).toEqual( [] );
-		expect( await queryLayerRows( `_pageID=${ isolationPageId }` ) ).toEqual( [] );
+		await expectUnpublished();
+		// Populate with both templates still in use on both pages. Empty initial
+		// tables alone would not exercise a post-Save population pass.
+		if ( isolated ) {
+			await recreateCargoTable( templateTitle );
+			await recreateCargoTable( layerRowsTemplateTitle );
+			await expectSaved( updatedText, true );
+		}
 
 		// =========================================================================
 		// Step 7: Remove template from both pages: both pages' rows must be gone.
@@ -397,9 +337,7 @@ test( 'page-owned layer-set data projects to both Cargo row modes and stays curr
 		templateAddedToIsolation = false;
 		lastIsolationRevision = await confirm( isoCleanRes.edit.newrevid, isolationPageTitle );
 
-		await expect.poll( async () => ( await queryCargo( `_pageID=${ isolationPageId }` ) ).length ).toBe( 0 );
-		expect( await queryCargo( `_pageID=${ isolationPageId }` ) ).toEqual( [] );
-		expect( await queryLayerRows( `_pageID=${ isolationPageId }` ) ).toEqual( [] );
+		await expectUnpublished();
 
 		// 7b. Restore owner via exact-base CAS publication with baseline snapshot and text
 		const latestOwnerQuery = await api( {
@@ -425,9 +363,7 @@ test( 'page-owned layer-set data projects to both Cargo row modes and stays curr
 		lastOwnedRevision = await confirm( ownerCleanRes.layerspublish.revid );
 
 		// Both Cargo tables must be empty and the owner must exactly match its baseline.
-		await expect.poll( async () => ( await queryCargo( `_pageID=${ pageId }` ) ).length ).toBe( 0 );
-		expect( await queryCargo( `_pageID=${ pageId }` ) ).toEqual( [] );
-		expect( await queryLayerRows( `_pageID=${ pageId }` ) ).toEqual( [] );
+		await expectUnpublished();
 		const finalOwnerQuery = await api( {
 			action: 'query',
 			prop: 'revisions',

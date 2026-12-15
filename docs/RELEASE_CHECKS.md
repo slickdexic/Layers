@@ -1,5 +1,7 @@
 # Qualifying the release package and browser suite
 
+**Before deploying the 2.0 trial** run the [shared report inventory](SHARED_REPORT_UPGRADE.md) against the old installation. Keep affected or uncertain upgrades on hold.
+
 These checks advance OPS-3 and OPS-4. Run them from the clean candidate
 checkout. Keep reports local with the commit SHA, wiki version, browser,
 loaded extensions, scenario, role and cleanup record.
@@ -267,8 +269,8 @@ for the report case. Each site uses a different setup and test editor.
    `recreatecargodata` and `runcargoqueries`.
 4. Run `page-owned-search-pdf-gallery.spec.js` and
    `page-owned-cargo.spec.js`. Check search results, page two and gallery
-   cards independently of Cargo. Compare the two Cargo table modes after
-   Save, Hide, Restore and template removal. Confirm empty tables, exact
+   cards independently of Cargo. Require both report modes to stay empty
+   after Save, Hide, Restore, rebuilds and template removal. Confirm exact
    slot restoration and parent chains. Keep both installations until
    independent readback. These checks cover ordinary public content.
 

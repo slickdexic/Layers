@@ -1,5 +1,7 @@
 # Page-owned Cargo read contract
 
+**2.0 trial · CARGO-1/3/4, SEC-2, OPS-1.** Check the [shared report hold](SHARED_REPORT_UPGRADE.md) before deploying files. Both report projections remain testable. The trial publishes neither to Cargo. Earlier writer results below apply only to the named builds.
+
 Packets M3.1 and M3.2 advance **CARGO-0**, **CARGO-4** and **SEC-2**. This
 describes the existing Cargo row arrays and the authorized exact-revision
 path for consumers that need the complete identity of a stored layer.
@@ -9,7 +11,7 @@ acceptance checks in [Milestone 4](PROJECT_CHARTER.md#31-owner-prioritized-deliv
 ## Revision and identity
 
 `PageOwnedCargoStore` begins with MediaWiki's parser title and revision
-ID. The local December 14 candidate reloads that exact revision from the
+ID. The local December 14 checkpoint (`b23cf628`) reloads that exact revision from the
 primary before each projection, even when the parser holds an earlier record. Each saved `layers` slot is a complete snapshot for that owner and
 revision. The native owner identity is the page ID. A named set is scoped to
 the owner and its canonical file title or standalone slide namespace. Within
