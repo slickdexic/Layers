@@ -83,8 +83,13 @@ final class PageDrawingSearchText {
 			}
 			// Rich text replaces the plain text property when present.
 			if ( is_array( $layer['richText'] ?? null ) ) {
-				$lines[] = implode( '', array_map( static fn ( $run ) =>
-					is_string( $run['text'] ?? null ) ? $run['text'] : '', $layer['richText'] ) );
+				// Keep literal words separated. Never index a reference or transient page value.
+				$lines[] = implode( '', array_map( static function ( $run ): string {
+					if ( is_array( $run ) && array_key_exists( 'fieldRef', $run ) ) {
+						return ' ';
+					}
+					return is_string( $run['text'] ?? null ) ? $run['text'] : '';
+				}, $layer['richText'] ) );
 			} elseif ( is_string( $layer['text'] ?? null ) ) {
 				$lines[] = $layer['text'];
 			}

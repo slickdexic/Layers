@@ -20,6 +20,13 @@ gate; completing the whole 2.0 roadmap is not a prerequisite.
 
 ## Read this first: the rules for everyone
 
+**Owner direction · December 15, 2026 · FEAT-9.** Include data-bound
+text fields in v2.0. Authors can select, place and format actual page
+values without typing tokens. Keep source values read-only in Layers.
+Neither Cargo nor Page Forms is a dependency. The owner approved the
+[field behaviour brief](DATA_BOUND_TEXT_FIELDS_BEHAVIOUR_BRIEF.md) under Rule 1.
+Review working screens before M4.4 exit.
+
 **Owner direction · December 12, 2026 · Cargo is always optional.** Layers
 must install, upgrade and work on its own. Section 5.9 governs the optional
 integration and supersedes earlier reporting priorities. All existing
@@ -87,6 +94,11 @@ Changes the owner has approved (the only removals allowed):
 
 | Date | Change | Where decided |
 | --- | --- | --- |
+| December 15, 2026 | Refresh affected Layers output when Cargo availability changes. Preserve native values and show the saved token for an unavailable Cargo query. | Owner approved the [saved-token fallback](OPTIONAL_FIELD_FALLBACK_BEHAVIOUR_BRIEF.md) (CARGO-2/3/4, FEAT-9, HIST-6). |
+| December 15, 2026 | Add a verified parent to each View Layers and Undo action in page history. Keep existing comments, targets and permissions. | Owner approved the [history labels](HISTORY_PARENT_MEDIA_BEHAVIOUR_BRIEF.md) (HIST-2/4, SEC-2). |
+| December 15, 2026 | Open linked sentences through Edit text in Properties. Keep the toolbar clear, distinguish distant taps and preserve double-tap zoom. | Owner approved the [touch repair](MIXED_FIELD_TOUCH_BEHAVIOUR_BRIEF.md) (FEAT-9, UI-3/8, TYPES-2/4). |
+| December 15, 2026 | Show read-only draft values on existing layer sets during whole-page Edit source previews. Leave plain media and an empty slide if the saved base cannot be verified. | Owner approved the [native preview brief](NATIVE_SOURCE_PREVIEW_BEHAVIOUR_BRIEF.md) (FEAT-9, SEC-2, HIST-6, CARGO-4). |
+| December 15, 2026 | Explain how to retry a rate-limited page turn before the first PDF Save. Keep the current page and unsaved work. | Owner approved the [editing notice](PDF_CREATION_PAGE_TURN_BEHAVIOUR_BRIEF.md) (UI-7, SEC-4, TYPES-4). |
 | December 14, 2026 | Clear selection and Properties when the destination page of a saved PDF becomes active. Preserve selection on failure. | Owner approved the [selection brief](PDF_PAGE_SELECTION_BEHAVIOUR_BRIEF.md) (TYPES-2, FEAT-4, DATA-1). |
 | December 14, 2026 | Keep the legacy PDF loading indicator and ignore early marker presses until both data and image are ready. | Owner approved the [loading brief](PDF_PAGE_LOADING_BEHAVIOUR_BRIEF.md) (TYPES-2, FEAT-4, DATA-1). |
 | December 14, 2026 | Keep Auto-number incremental when turning pages in a PDF layer set. | Owner requested the [marker correction](PDF_MARKER_NUMBERING.md) directly (TYPES-2, FEAT-4). |
@@ -209,7 +221,7 @@ charter criterion they advance.
 | **1. Page ownership and version history** | Each layer set belongs to its owning wiki page and file or slide. Saving its changes creates that page's native revision; history, diff, old-version viewing and restoration work. Images, slides and whole-PDF layer sets keep their approved identities, source versions and existing editor/viewer entry points. Migration, scoped rename/copy/Import, first-Save provenance and refusal/recovery must preserve content. Advances HIST-1 to HIST-9, relevant TYPES/UI-10, DATA and OPS-1. | Independent page-ownership/history release, working version 1.8: reviewed commit/push, native/browser and upgrade acceptance, exact-commit CI, owner sign-off, release notes and version/tag. Later milestone functionality is not required. |
 | **2. Built-in text search** | Text fields in page-owned layer sets are discoverable through MediaWiki's built-in database search on the owning page. Indexes follow saves, deletes, restores and visibility changes; rebuilding works and hidden content stays hidden. No Cargo or external search backend is required. Advances SRCH-1/SRCH-2 and SEC-2. | Reviewed search commit and push after real save/search/restore and visibility/rebuild checks; verify exact-commit CI. |
 | **3. Cargo integration readiness** | Document and qualify the page-owned data/read contract needed by Cargo: owner and revision, file/slide and layer-set identity, internal PDF page where applicable, and text fields. Extraction respects visibility and revision identity. History, search, editing and rendering remain independent of Cargo. This is readiness for integration, separate from implementing it. Advances CARGO-0/CARGO-4 and SEC-2. | Reviewed Cargo-readiness contract/code/tests commit and push after the optional-dependency boundary is verified; verify exact-commit CI. |
-| **4. Optional integration** | Prove the independent workflow first. Add optional Cargo field inputs, generated image and gallery selection, historical fidelity and compatibility checks for existing reports. Section 5.9 defines the boundary. Advances CARGO-1 to CARGO-4, FEAT-9 and SEC-2. | Review and push after native and browser evidence with and without Cargo and review of existing report risks. Verify exact-commit CI. |
+| **4. Page fields and optional integration** | Prove native field insertion, selection and formatting on images, PDFs and slides without Cargo or Page Forms first. Add optional Cargo field inputs, generated image and gallery selection, historical fidelity and compatibility checks for existing reports. Section 5.9 defines the boundary. Advances CARGO-1 to CARGO-4, FEAT-9 and SEC-2. | Review and push after field authoring acceptance, native and browser evidence for all four Cargo and Page Forms combinations and review of existing report risks. Verify exact-commit CI. |
 | **5. Links from layer objects on the page** | Add the optional `link` parameter to layer objects and authoring support. Readers can follow safe links on images, slides and displayed PDF pages in the wiki page, by pointer or keyboard. Layer links are not interactive in the lightbox/full-size viewer. Changes stay in the owning page's history; native link tracking and search reflect them. Preserve existing optional Cargo link fields. Advances FEAT-8, SEC-3/SEC-5, SRCH-3 and the relevant CARGO-1 fields. | Reviewed page-link commit and push after on-page image/slide/PDF, keyboard, history and security acceptance, including a check that lightbox layer links stay inactive; verify exact-commit CI. |
 
 Each milestone is a reviewable product checkpoint, with code, generic tests,
@@ -316,7 +328,7 @@ Status values: **Met** (done and verified), **Partial** (some of it done or not 
 | ID | Criterion | Baseline |
 | --- | --- | --- |
 | SEC-1 | Every write needs a CSRF token, the `editlayers` right and ordinary edit permission on the page that owns the layer set. Protection, cascading protection and blocks apply. | Met |
-| SEC-2 | Every read rechecks read permission. Hidden or suppressed revisions and deleted files never leak through Layers APIs, thumbnails, exports, search or Cargo. | Partial: APIs and exports are checked; search and Cargo with revision deletion are untested |
+| SEC-2 | Every read rechecks read permission. Hidden or suppressed revisions and deleted files never leak through Layers APIs, thumbnails, exports, search or Cargo. | Partial. [M4.4](IMPLEMENTATION_HANDOFF_PLAN.md#archived-pdf-and-owner-access) covers archived PDF and owner access changes. Native title matches remain observable. Revision suppression is separate. |
 | SEC-3 | All user content (text, colours, URLs, SVG, images) is validated on the server against a whitelist. No stored script injection through any viewer, export or special page. | Met for today's fields; links (FEAT-8) need URL validation |
 | SEC-4 | Every write or expensive action has a rate limit that ships with defaults. | Met (`check:ratelimits`) |
 | SEC-5 | Links from layers obey `$wgUrlProtocols` and `$wgNoFollowLinks`, and pass through spam blacklist and abuse filter checks. | Partial (October 1, 2026): `LayerLinkValidator` checks `$wgUrlProtocols` and rejects dangerous schemes. Clickable anchors and nofollow behavior are not implemented; SpamBlacklist/AbuseFilter behavior for the secondary slot is unverified. See J108 and [known issues](KNOWN_ISSUES.md). |
@@ -378,7 +390,7 @@ Measured on a **reference install**: production settings (object cache on, Resou
 | FEAT-6 | Selecting and arranging: multi-select, folders, align and distribute, smart guides, snapping, lock and hide, and layer order. | Met |
 | FEAT-7 | Several named layer sets per page, including several for one file. | Met |
 | FEAT-8 | **Links from layer objects, on the wiki page only** (owner amendment, October 11). An optional `link` parameter lets a shape, text or image layer link to a wiki page (optionally a section) or external URL. Readers follow it by click or keyboard on an image, slide or displayed PDF page; hovering shows the target. The lightbox/full-size viewer does not activate layer links. Internal links count in "What links here", missing targets show as missing, and external links appear in `Special:LinkSearch`. Link changes show in page history and diffs. Creating clickable layer-link annotations in PDF exports is outside this milestone and the current 2.0 scope. | Partial: October 1 J108 proves native link tracking and searchable targets. October 11 scopes remaining authoring and clickable/focusable behavior to wiki-page embeds; lightbox/export clickability is not an acceptance requirement. Hover target display, link diffs and on-page browser/security acceptance remain open. See [current status](CURRENT_STATUS.md#page-owned-layer-links-reach-mediawiki-link-tables-and-search). |
-| FEAT-9 | Page values fill `{{name}}` tokens in layer sets (`{{#layers_fields:}}`). | Met |
+| FEAT-9 | Preserve `{{name}}` tokens and `{{#layers_fields:}}`. Discover eligible page values, insert and format one-way fields as standalone text layers or parts of text, textboxes and callouts. | Viewer substitution met. [M4.4 authoring](DATA_BOUND_TEXT_FIELDS_BEHAVIOUR_BRIEF.md) required for v2.0. |
 
 ### 5.6 Images, PDFs and slides (TYPES)
 

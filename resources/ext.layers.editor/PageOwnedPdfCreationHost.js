@@ -44,14 +44,14 @@
 	function data( host, loaded = true ) {
 		const record = records.get( host );
 		if ( !record || ( loaded && !record.loaded ) ) throw unavailable();
-		alive( record );
-		return record;
+		alive( record ); return record;
 	}
 	function live( record ) {
-		const state = record.transaction.getEditorState();
-		state.layers = record.Store.copyWorkingCopyValue( record.store.get( 'layers' ) );
+		const state = record.transaction.getEditorState(), { canvas, store, Store } = record;
+		state.layers = Store.copyWorkingCopyValue( store.get( 'layers' ) );
+		canvas.inlineTextEditor?.projectDraft?.( state.layers );
 		for ( const key of [ 'backgroundVisible', 'backgroundOpacity' ] ) {
-			const value = record.store.get( key );
+			const value = store.get( key );
 			if ( value !== undefined ) state.canvas[ key ] = value;
 		}
 		return state;
@@ -339,16 +339,14 @@
 			if ( record.recovering || ( initial && ( record.loaded || record.version !== 0 ) ) ) throw unavailable();
 			invalidate( record );
 			if ( !initial ) capture( record );
-			operation = { generation: record.generation, handle: null, stage: null };
-			record.operation = operation;
+			operation = { generation: record.generation, handle: null, stage: null }; record.operation = operation;
 			const previous = record.transaction.getStatus().page;
 			const timeline = record.history.captureTimeline(), check = guard( record, operation.generation );
 			const prepared = await record.transaction.preparePage( page );
 			operation.handle = prepared.handle;
 			check();
 			const { context, state } = prepared, { canvas, history, store, editor, Store } = record;
-			const stage = canvas.stageExactBackground( context.rendition.url );
-			operation.stage = stage;
+			const stage = canvas.stageExactBackground( context.rendition.url ); operation.stage = stage;
 			await stage.promise;
 			check();
 			canvas.preflightStagedBackground( stage );
@@ -381,8 +379,7 @@
 			if ( !initial ) record.timelines.set( previous, timeline );
 			record.timelines.set( page, target );
 			record.contexts.set( page, context );
-			record.loaded = true;
-			committed = true;
+			record.loaded = true; committed = true;
 			record.committing = true;
 			try {
 				canvas.commitStagedBackground( stage );
@@ -401,7 +398,10 @@
 		} catch ( error ) {
 			if ( record && committed ) record.needsRefresh = true;
 			if ( record && !record.disposed && operation && operation.generation === record.generation ) {
-				try { record.notify.call( record.editor, page ); } catch ( notificationError ) { /* Retain work if notification fails. */ }
+				try {
+					const limited = !initial && !operation.handle && error?.code === 'ratelimited';
+					record.notify.call( record.editor, page, ...( limited ? [ 'ratelimited' ] : [] ) );
+				} catch ( notificationError ) { /* Retain work if notification fails. */ }
 			}
 			return false;
 		} finally {
@@ -620,7 +620,7 @@
 		captureDraftHistory() {
 			const record = data( this ); capture( record );
 			const currentDraft = modelDraft( record ), timelines = new Map( record.timelines );
-			timelines.set( currentDraft.activePage, record.history.captureTimeline() );
+			timelines.set( currentDraft.activePage, record.history.captureTimeline( true ) );
 			if ( !timelines.has( currentDraft.creation.anchorSurface.source.page ) ) {
 				timelines.set( currentDraft.creation.anchorSurface.source.page, freshTimeline( record, { layers: [] } ) );
 			}

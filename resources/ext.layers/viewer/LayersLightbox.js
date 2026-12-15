@@ -1241,56 +1241,48 @@
 			} );
 			this.prevBtn.disabled = true;
 			this.nextBtn.disabled = true;
+			const requireCurrent = ( valid = true ) => {
+				if ( !current() || !valid ) {
+					throw new Error( 'layers-revision-unavailable' );
+				}
+			};
+			// A read started before a permission change can finish during composition.
+			const readCurrent = async () => {
+				requireCurrent();
+				const viewer = await context.read();
+				const opened = this._pageOwnedViewerData;
+				requireCurrent( !!opened && viewer.pageCount === opened.pageCount &&
+					JSON.stringify( viewer.pages ) === JSON.stringify( opened.pages ) &&
+					JSON.stringify( viewer.source ) === JSON.stringify( opened.source ) );
+				return viewer;
+			};
 			const work = async () => {
 				await this._loadPromise;
-				const viewer = await context.read();
+				const viewer = await readCurrent();
 				const png = mode === 'png';
-				if ( !current() || !this._pageOwnedViewerData ||
-					JSON.stringify( viewer.pages ) !== JSON.stringify( this._pageOwnedViewerData.pages ) ||
-					JSON.stringify( viewer.source ) !== JSON.stringify( this._pageOwnedViewerData.source ) ||
-					viewer.pageCount !== this._pageOwnedViewerData.pageCount ) {
-					throw new Error( 'layers-revision-unavailable' );
-				}
-				if ( png && ( viewer.kind === 'pdf' || viewer.pageCount !== 1 ) ) {
-					throw new Error( 'layers-revision-unavailable' );
-				}
+				requireCurrent( !png || ( viewer.kind !== 'pdf' && viewer.pageCount === 1 ) );
 				const pages = [];
 				for ( let page = 1; page <= viewer.pageCount; page++ ) {
-					if ( !current() ) {
-						throw new Error( 'layers-revision-unavailable' );
-					}
+					requireCurrent();
 					const supplied = await context.loadPage( viewer, page );
-					if ( !current() ) {
-						throw new Error( 'layers-revision-unavailable' );
-					}
+					requireCurrent();
 					const entry = await this.flattenPage( supplied.imageUrl, supplied.layerData,
 						png ? 'image/png' : 'image/jpeg', png ? undefined : 0.92 );
-					if ( !entry ) {
-						throw new Error( 'layers-revision-unavailable' );
-					}
+					requireCurrent( !!entry );
 					if ( !png ) {
 						await this.validatePageOwnedEncoding( entry );
 					}
 					pages.push( entry );
 				}
-				if ( !current() ) {
-					throw new Error( 'layers-revision-unavailable' );
+				requireCurrent();
+				if ( mode === 'print' ) {
+					return this.printImages( pages.map( ( entry ) => entry.src ), current, readCurrent );
 				}
-				if ( png ) {
-					const blob = await this.buildPngBlob( pages[ 0 ] );
-					if ( !current() ) {
-						throw new Error( 'layers-revision-unavailable' );
-					}
-					this.saveBlob( blob, this.exportFileName( 'png' ) );
-				} else if ( mode === 'print' ) {
-					await this.printImages( pages.map( ( entry ) => entry.src ), current );
-				} else {
-					const blob = this.buildPdfBlob( pages, true );
-					if ( !blob ) {
-						throw new Error( 'layers-revision-unavailable' );
-					}
-					this.saveBlob( blob, this.exportFileName() );
-				}
+				const blob = png ? await this.buildPngBlob( pages[ 0 ] ) : this.buildPdfBlob( pages, true );
+				requireCurrent( !!blob );
+				await readCurrent();
+				requireCurrent();
+				this.saveBlob( blob, png ? this.exportFileName( 'png' ) : this.exportFileName() );
 			};
 			this._exporting = work().catch( () => {
 				if ( current() ) {
@@ -1617,9 +1609,11 @@
 		 * inside the page margin box).
 		 *
 		 * @param {string[]} images Ordered page image data URLs
+		 * @param {Function} [isCurrent] Whether the same viewer is still open
+		 * @param {Function} [recheck] Verify the exact revision after image decoding
 		 * @private
 		 */
-		printImages( images, isCurrent ) {
+		printImages( images, isCurrent, recheck ) {
 			this.destroyPrintFrame();
 
 			const frame = document.createElement( 'iframe' );
@@ -1671,7 +1665,13 @@
 				setTimeout( cleanup, 60000 );
 			};
 
-			return this.whenImagesReady( doc ).then( triggerPrint );
+			const ready = this.whenImagesReady( doc );
+			return ( recheck ? ready.then( recheck ).catch( ( error ) => {
+				if ( this.printFrame === frame ) {
+					this.destroyPrintFrame();
+				}
+				throw error;
+			} ) : ready ).then( triggerPrint );
 		}
 
 		/**

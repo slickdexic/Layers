@@ -108,7 +108,7 @@
 			const session = this.bridge.session, draft = session.getDraft();
 			const anchor = draft.snapshot.surfaces.find( member => member.id === draft.surfaceId );
 			const timelines = new Map( this.timelines );
-			timelines.set( session.getPdfStatus().page, this.bridge.editor.historyManager.captureTimeline() );
+			timelines.set( session.getPdfStatus().page, this.bridge.editor.historyManager.captureTimeline( true ) );
 			const members = Array.from( timelines, ( [ page, timeline ] ) => {
 				const member = draft.snapshot.surfaces.find( surface => surface.kind === 'pdf' &&
 					surface.label === anchor.label && surface.source.fileTitle === anchor.source.fileTitle &&

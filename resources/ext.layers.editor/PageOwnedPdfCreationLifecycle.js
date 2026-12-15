@@ -2,7 +2,7 @@
 ( function () {
 	'use strict';
 	const records = new WeakMap(), closes = new WeakMap(), discards = new WeakMap();
-	const keys = [ 'layers', 'backgroundVisible', 'backgroundOpacity' ];
+	const keys = [ 'inlineTextDraft', 'layers', 'backgroundVisible', 'backgroundOpacity' ];
 	const unavailable = () => Object.assign( new Error( 'layers-editor-session-unavailable' ), { code: 'layers-editor-session-unavailable' } );
 	function classes() {
 		return typeof module !== 'undefined' && module && typeof module.require === 'function' ? {

@@ -696,4 +696,4 @@ if ( require.main === module ) {
 		} );
 }
 
-module.exports = { MigrationFixtureSeeder, generateMultipagePdf };
+module.exports = { MigrationFixtureSeeder, generateMultipagePdf, makePng };

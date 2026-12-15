@@ -220,11 +220,17 @@ describe( 'Page-owned lightbox integration', () => {
 	it.each( [ false, true ] )( 'cannot emit an old export after close/reopen (failure: %s)', async ( fail ) => {
 		const { lightbox, context } = supplied();
 		lightbox.open( { filename: 'First', pageOwned: context } ); await lightbox._loadPromise;
-		let complete, reject;
-		context.loadPage.mockReturnValueOnce( new Promise( ( resolve, refusal ) => { complete = resolve; reject = refusal; } ) );
+		let complete, reject, loading;
+		const started = new Promise( ( resolve ) => { loading = resolve; } );
+		context.loadPage.mockImplementationOnce( () => new Promise( ( resolve, refusal ) => {
+			complete = resolve;
+			reject = refusal;
+			loading();
+		} ) );
 		jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
 		jest.spyOn( lightbox, 'showExportError' ).mockImplementation( () => {} );
-		const exporting = lightbox.downloadPdf(); await Promise.resolve(); await Promise.resolve();
+		const exporting = lightbox.downloadPdf();
+		await started;
 		const next = supplied(); lightbox.open( { filename: 'Next', pageOwned: next.context } ); await lightbox._loadPromise;
 		if ( fail ) { reject( new Error( 'private' ) ); } else { complete( { imageUrl: 'old', layerData: { layers: [] } } ); }
 		await exporting;
@@ -243,14 +249,63 @@ describe( 'Page-owned lightbox integration', () => {
 		jest.spyOn( lightbox, 'validatePageOwnedEncoding' ).mockResolvedValue();
 		jest.spyOn( lightbox, 'buildPdfBlob' ).mockReturnValue( new Blob( [ 'pdf' ] ) );
 		jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
-		jest.spyOn( lightbox, 'printImages' ).mockResolvedValue();
+		jest.spyOn( lightbox, 'printImages' ).mockImplementation( ( images, current, recheck ) => recheck() );
 		await lightbox.exportPageOwned( mode );
-		expect( context.read ).toHaveBeenCalledTimes( 2 );
+		expect( context.read ).toHaveBeenCalledTimes( 3 );
 		expect( order ).toEqual( [ 1, 2, 3 ] ); expect( maximum ).toBe( 1 );
 		expect( context.loadPage.mock.calls.slice( 1 ).map( ( call ) => call[ 1 ] ) ).toEqual( [ 1, 2, 3 ] );
 		expect( mode === 'print' ? lightbox.printImages : lightbox.saveBlob ).toHaveBeenCalledTimes( 1 );
 		expect( mockApi.get ).not.toHaveBeenCalled(); expect( mockApi.postWithToken ).not.toHaveBeenCalled();
 		expect( lightbox.printBtn.disabled ).toBe( false ); expect( lightbox.downloadBtn.disabled ).toBe( false );
+		lightbox.close( true );
+	} );
+	it.each( [ 'png', 'download', 'print' ] )( 'withholds %s when access changes during composition', async ( mode ) => {
+		const { lightbox, context, viewer } = supplied();
+		if ( mode === 'png' ) {
+			context.bundle.surface.kind = viewer.kind = 'slide';
+			viewer.initialPage = viewer.pageCount = 1;
+		}
+		lightbox.open( { filename: 'Set', pageOwned: context } );
+		await lightbox._loadPromise;
+		const save = jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
+		const error = jest.spyOn( lightbox, mode === 'png' ? 'showPngExportError' : 'showExportError' )
+			.mockImplementation( () => {} );
+		jest.spyOn( lightbox, 'flattenPage' ).mockResolvedValue( { src: 'jpeg', width: 10, height: 20 } );
+		jest.spyOn( lightbox, 'validatePageOwnedEncoding' ).mockResolvedValue();
+		const revoke = () => {
+			context.read.mockRejectedValue( new Error( 'layers-revision-unavailable' ) );
+			return new Blob( [ 'ready' ] );
+		};
+		jest.spyOn( lightbox, 'buildPngBlob' ).mockImplementation( revoke );
+		jest.spyOn( lightbox, 'buildPdfBlob' ).mockImplementation( revoke );
+		const print = jest.fn();
+		jest.spyOn( lightbox, 'whenImagesReady' ).mockImplementation( async ( doc ) => {
+			doc.defaultView.print = print;
+			revoke();
+		} );
+		await lightbox.exportPageOwned( mode );
+		expect( context.read ).toHaveBeenCalledTimes( 3 );
+		expect( save ).not.toHaveBeenCalled();
+		expect( print ).not.toHaveBeenCalled();
+		expect( error ).toHaveBeenCalledTimes( 1 );
+		expect( document.querySelector( '.layers-print-frame' ) ).toBeNull();
+		expect( lightbox.printBtn.disabled ).toBe( false );
+		expect( lightbox.downloadBtn.disabled ).toBe( false );
+		lightbox.close( true );
+	} );
+	it( 'drops a prepared download if the last read returns different pages', async () => {
+		const { lightbox, context, viewer } = supplied();
+		lightbox.open( { filename: 'Set', pageOwned: context } );
+		await lightbox._loadPromise;
+		jest.spyOn( lightbox, 'flattenPage' ).mockResolvedValue( { src: 'jpeg', width: 10, height: 20 } );
+		jest.spyOn( lightbox, 'validatePageOwnedEncoding' ).mockResolvedValue();
+		jest.spyOn( lightbox, 'buildPdfBlob' ).mockReturnValue( new Blob( [ 'pdf' ] ) );
+		const save = jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
+		const error = jest.spyOn( lightbox, 'showExportError' ).mockImplementation( () => {} );
+		context.read.mockResolvedValueOnce( viewer ).mockResolvedValueOnce( { ...viewer, pages: [ { page: 1 } ] } );
+		await lightbox.downloadPdf();
+		expect( save ).not.toHaveBeenCalled();
+		expect( error ).toHaveBeenCalledTimes( 1 );
 		lightbox.close( true );
 	} );
 	it( 'refuses a failed required export page without filtering, emission or server fallback', async () => {

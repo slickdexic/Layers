@@ -1,32 +1,243 @@
 # M4 browser qualification
 
-**December 14, 2026 · OPS-1/2/3/4, DATA-1, HIST-4/5/6/8, TYPES-2/3/4, SRCH-1/2 and CARGO-1/3.**
+**December 15, 2026 · OPS-1/2/3/4, DATA-1, HIST-4/5/6/8, TYPES-2/3/4, SRCH-1/2 and CARGO-1/3.**
 Use the local synthetic fixtures in [Release checks](RELEASE_CHECKS.md#local-browser-fixtures).
 Never point missing configuration at the shared wiki or production.
 
+## M4.4 local follow-up
+
+**December 15 · FEAT-9, DATA-1, HIST-6, SEC-2, TYPES-2/4, UI-3.** The
+[preview and export checks](IMPLEMENTATION_HANDOFF_PLAN.md#draft-previews-and-export-access)
+postdate the combined run below. Use `tests/e2e/page-owned-media-fields.spec.js`
+on a fresh, disposable native installation. Set `LAYERS_E2E_DISPOSABLE=1`,
+`LAYERS_FIELD_TEST_SERVER` to its localhost:8080/layers_m44_... base URL and
+supply its synthetic editor through `LAYERS_FIELD_TEST_USER` and
+`LAYERS_FIELD_TEST_PASSWORD`. Never print credentials. Use one worker.
+
+Run four passes on separate synthetic accounts or let the counters
+cool down between passes. All eleven cases passed locally without either optional extension.
+
+1. Use `--grep-invert "whole-page source preview|PDF creation limit|rotated sentences|history identifies"`
+   for the original five cases. Check equal pressures, image and PDF
+   navigation, mixed recovery, changed rows and visual history.
+2. Use `--grep "whole-page source preview"` for the native case.
+   Check the read-only preview, both PDF page turns, Cancel, a stale
+   base, Save and history. Keep `source-preview.png`, `slide.png`
+   and `stale-base.png`. Repeat with Cargo alone.
+3. Set `LAYERS_TEST_PDF_TURN_LIMIT=1` and select only
+   `--grep "PDF creation limit"`.
+   Require a real refusal and manual retry after 61 seconds. Retain
+   `notice.png`, the full screen and the visual comparison. Never
+   reduce the configured limits to make the test pass.
+4. Use `--grep "rotated sentences|history identifies"`. Confirm both
+   pressures at 85% and 125% zoom in text, a textbox and a callout on
+   a slide, image and saved PDF. Check the zoom again after typing.
+   Reload immediately while editing.
+   Do not force persistence or wait for autosave before reloading.
+   Verify a same-editor copy, a rejected cross-owner paste, a mid-edit
+   reload and the unchanged owner text. Inspect all three export regions.
+   Require one View Layers and one Undo action for each of two photos,
+   one PDF and two template slides sharing a label. Compare the suffixes
+   with the exact parents and verify the link targets. Keep `history.png`,
+   `edited-*.png`, `slide.pdf` and `slide.png`. See the
+   [verification record](IMPLEMENTATION_HANDOFF_PLAN.md#rotated-fields-and-history-labels).
+
+The earlier full run covers only its recorded build.
+
+### Optional fields on a disposable SOP
+
+Use the same localhost-only guard and account variables as the native
+test. Run `tests/e2e/page-owned-optional-fields.spec.js` with one worker.
+Use a fresh local editor for each case. Set only the flags for installed
+extensions. A skipped case gives no evidence.
+
+1. With Cargo alone, create `Template:M44Sop` with the following source
+   and use Cargo's **Create data table** on that template. Use an empty
+   fixture table. Do not enable either Layers report writer.
+
+   ```wikitext
+   <noinclude>{{#cargo_declare:_table=M44Sop|Batch=String|Photo=File|layerset=String|Reading=String}}</noinclude><includeonly>{{#cargo_store:_table=M44Sop|Batch={{{Batch}}}|Photo={{{Photo}}}|layerset={{{layerset}}}|Reading={{{Reading}}}}}</includeonly>
+   ```
+
+2. Set `LAYERS_TEST_CARGO=1` and select `--grep "Cargo gallery"`.
+   The template receives a scalar query result per saved surface. The
+   same layer set contains a separate native field placed in the editor.
+   Expect A, B, Guide, Manual in ascending order and the reverse in
+   descending order. Check both page turns and each editor's owner,
+   revision and surface. The anonymous historical test is separate from
+   this signed-in gallery case. Keep the three card captures and six PDFs.
+   Check the actual export canvas text by page orientation. The source
+   PDF uses single glyphs for its original title. The fixture's field
+   labels are whole strings. Print checks the print frame before spooling.
+3. Install Page Forms too. Repeat the gallery case. Set `LAYERS_TEST_FORMS=1` and select
+   `--grep "Page Forms reorders"`. The step template's store must stay
+   inside `<includeonly>` so the template itself never contributes a
+   placeholder row. Check form order, both PDF pages, anonymous reads,
+   Cancel, Save, exact saved layer content and history. Expect two rows
+   even after layer-only edits. Remove Inlet in a draft. Require a dash on PDF page 1
+   and 23 bar on Outlet. Check plain media with no base and a stale
+   base after a real layer-only Save. Keep `form.png`.
+4. Record the second gallery case's `retained-revision` attachment.
+   Disable Cargo on the fixture, run the normal updater and leave the
+   warmed SOP intact. Remove `LAYERS_TEST_CARGO` and repeat step
+   3 with Page Forms alone. Disable Page Forms and rerun the native
+   controls. Disabling a plugin tests removal. A clean install without
+   either extension is a separate requirement.
+5. **Retained owner.** On the same site set
+   `LAYERS_TEST_RETAINED_REVISION` to the captured owner revision.
+   Select `--grep "retained gallery owner"` on a freshly warmed case
+   after disabling Cargo. The anonymous test checks two normal reads,
+   purges only that synthetic SOP, checks a fresh read and opens its
+   parent. Do not purge before the first two reads. Also check both
+   PDF export pages on the first visit and in history, then turn Cargo
+   back on without changing the SOP. Compare the first restored result
+   with a fresh parse. The token follows the [approved display](OPTIONAL_FIELD_FALLBACK_BEHAVIOUR_BRIEF.md).
+   A successful check of a newly created native SOP cannot replace this
+   test of the retained one.
+
+### Archived PDF and owner access
+
+**SEC-2, HIST-6, SRCH-1/2, FEAT-9, CARGO-2/4.** Use the isolated
+localhost fixture and the synthetic editor variables above. The
+additional test `page-owned-archive-fields.spec.js` needs a separate
+synthetic operator on that site with `reupload` and `deleterevision`.
+Provide that operator only through `LAYERS_TEST_ARCHIVE_USER` and
+`LAYERS_TEST_ARCHIVE_PASSWORD`. The editor and anonymous reader must
+remain ordinary readers of the archive. Never use real accounts.
+
+1. Run the spec with one worker. It creates the image and both PDF
+   pages, publishes fields and replaces that unique upload. It checks
+   the original SHA-1 and timestamp against the pin. The archive ID
+   comes from MediaWiki's archive name. Do not derive it from the pin.
+2. Stop the first Print read until the operator has hidden only the
+   archived file content. Require the final read to refuse the export.
+   Keep the print frame intercept active to avoid real printing. Check
+   the warm article before a purge, then check the two current-file
+   thumbnails on a fresh parse. Inspect `hidden.png`. The photo's edit
+   control stays. The hidden PDF receives no Layers controls or canvas.
+3. Restore the same archive entry even on failure. Verify the new file
+   is still current, both original PDF pages print from the same tab
+   and both saved slots match. Check `restored-thumbnails.json` for the
+   first responses. Do not purge after restore. A failed restore is a fixture
+   failure. Keep the disposable site isolated until resolved.
+
+   **Repeat with on-demand thumbnails.** Serve MediaWiki's own
+   `thumb.php` with the same isolated configuration as `index.php`.
+   Use `$wgThumbnailScriptPath = $wgScriptPath . '/thumb.php';` and
+   `$wgGenerateThumbnailOnParse = false;` only in this disposable
+   fixture. Run the same spec again.
+   Require a successful first anonymous reload after restoration
+   without a purge. The annotated PDF must paint 12 bar on a canvas.
+   The ordinary backup stays an image. Compare the saved thumbnail
+   responses between runs. Keep any failed captures.
+4. In a separate test of owner access, open the PDF and apply a
+   temporary per-title MediaWiki read denial to the synthetic SOP
+   during Download. Retain the unmodified independent SOP. Revisit
+   the article, PDF editor and full-size views as reader and editor.
+   Check both the saved owner and the control using distinctive words
+   found only in their layers. Record title matches separately from
+   snippets in Special:Search and native list search. Restore access
+   and repeat without changing the document.
+5. Repeat with all four extension combinations. In the preview change
+   12 and 8 bar to 19 and 23. When only the PDF is unavailable, the
+   image still shows 19. Inspect both PDF page IDs in the preview
+   map. Check native source preview without Page Forms and the form
+   otherwise. Compare the two ordinary SOP rows where Cargo is present.
+   Never enable shared reporting. Use `--grep "a removed Cargo row"`
+   in the optional spec for a separate fresh-parse default and blank
+   check. Keep the [results](IMPLEMENTATION_HANDOFF_PLAN.md#archived-pdf-and-owner-access)
+   separate from full candidate qualification.
+
+
+## Combined qualification on f8aeb96a
+
+**December 15 · OPS-1/2/3/4, CARGO-1/2/3/4, HIST-4/6/8, TYPES-2/4,
+DATA-1, SEC-2, SRCH-1/2, FEAT-9, UI-3.** The tested commit is
+[`f8aeb96a`](https://github.com/slickdexic/Layers/commit/f8aeb96ab3cbb0bfaf214709d98755dfe33d3499)
+on `codex/v2-cargo-optional`. Both hosted jobs checked out that SHA.
+[General CI](https://github.com/slickdexic/Layers/actions/runs/49473782195)
+passed 19,312 JavaScript tests, 1,716 PHPUnit tests, 13 benchmark
+controls, two growth controls and 22 release checks. The
+[native job](https://github.com/slickdexic/Layers/actions/runs/49473782147)
+ran 589 tests with 18 expected skips. Both complete local
+[native inventories](NATIVE_REGRESSION_TESTING.md) matched, including
+the paired Cargo and MySQL results. Hosted and local verification of the
+3,024-file archive produced SHA-256
+`81d81b169463710080790aa1bae8f4c4de53e45c798ac86195cc16adf4d135bc`.
+
+Use `tmp/m4-qual-f8aeb96a/Review.html` for the local owner comparison.
+It links to eight additional Page Forms captures. Keep raw results and
+private inventory records outside published packages.
+
+### Optional Cargo and Page Forms
+
+- The same CC form with repeated images, slide notes, an annotated PDF
+  and a plain backup ran before and after enabling stock Cargo 3.8.5.
+  The draft Outlet read 19 bar while Inlet kept 15 bar. A reordered
+  draft used 23 bar. Cancel and stale previews did not publish either.
+  The final SOP and ordinary table agreed at 15 and 9 bar. The separate
+  card updated without re-saving the card. All 23 saved revisions and
+  six form or template definitions matched independent reads. An initial
+  copied driver had the wrong relative helper path. It resumed before
+  the first layer edit from the verified first form revision.
+- On the fresh mixed page the ordinary row survived Save, edit, two
+  rebuilds, replacement population and history Restore at revision 9.
+  SQL and anonymous active-table queries agreed. SQL showed zero surface
+  and layer rows in active and replacement tables after population and
+  Restore. Both generations were present in the inventory. Each store
+  mode alone and both together showed exactly one warning on Preview.
+  Ordinary previews and both anonymous article reads had none.
+- The [old-wiki inventory](SHARED_REPORT_UPGRADE.md) held the v1.84
+  publisher even after history confirmation. Both calls left the four
+  surface, five layer and one SOP rows unchanged. An offline restore
+  matched 3,006 files and 15 selected tables with SQLite integrity
+  checks. Compare files before opening SQLite readers, which can change
+  shared-memory files. The first comparison opened a reader after
+  hashing. The clean copy and separate restore matched in that order.
+- A second v1.84 fixture used only an ordinary SOP table and query.
+  Initial review was required. After verifying the synthetic history it
+  passed inventory before and after switching code. The rendered report
+  and anonymous API both retained the same value. The branch still
+  advertises 1.8.3 against v1.84's 1.8.4. This is a code compatibility
+  rehearsal. Retest an actual release version before offering an upgrade.
+- The [S7 replay](UPGRADE_PATH_ACCEPTANCE.md) used MySQL without Cargo.
+  Check the three PDF pages separately and retain the namespace refusal
+  as a passing control.
+
+### Browser verification
+
+All 231 IDs in 42 files passed in one unfiltered Chromium run with
+one worker in 21 minutes 59 seconds. No skips, retries, failures or
+flaky cases. Fresh discovery from `scripts/verify-browser-suite.py`
+matched the report. SHA-256 of `ready-full/editor/release/results.json`
+is `89eb7724036dc471ce2517f5fd715d2f28a5c22ad7b789cdec4984c766ddc61f`.
+Use `ledger.json` for the individual IDs.
+
+- All three migration sites retained their original seed editors after
+  the ten-minute quiet period. The supplementary migrated accessibility
+  probe first stopped inside that period without editing. It passed
+  after the wait. The main run started after the wait and passed once.
+- Independent reads matched 37 original slot pairs and parent chains
+  across editor, scope, adoption, history and accessibility. Five Copy
+  and three search or report chains also matched. The search word
+  disappeared and both hold tables were empty. The first independent
+  verifier used the former table names and returned an API error.
+  Repeating with the actual `_hold_final` suffix passed. No test
+  assertions or served code were changed.
+- Migration preserved both plain controls and made all five expected
+  copies across Project, Template, its consumer and two CC pages.
+  Direct changed only `layerset=on` to `layerset=labels`.
+  Of 17 comparisons, the greatest valid difference was 2.19%.
+  The 98.99% change belongs to the intentionally invalid spaced slide
+  name and its creation control. It had no saved slide to compare.
+- Eighteen candidate sites each matched all 1,967 runtime files. A
+  separate v1.84 publisher stayed on its old code. The twentieth site,
+  S7, matched both complete archives. All sites used local synthetic
+  data. Cleanup checked the private paths and shared site metadata.
+  The local packet contains `runtime.json`, `chains.json` and
+  `cleanup.json`. Owner decisions remain separate.
+
 ## Targeted follow-up
-
-**December 15 · Combined M4 candidate · CARGO-1/3/4, SEC-2, OPS-1/3/4.**
-This checkpoint combines the Page Forms repair with the approved
-[shared report hold](SHARED_REPORT_UPGRADE.md). It stops publication
-through both Layers store modes. It cannot withdraw previously stored
-rows or cached output. Stop affected upgrades before deploying code.
-Keep native editing, history, search and templates independent of Cargo.
-Ordinary Cargo input and gallery selection remain supported.
-
-**Qualification order**
-
-1. Test installation and native history without Page Forms or Cargo.
-   Match each optional skip to its result with Cargo. Check ordinary
-   SOP fields, galleries, both report modes and replacement tables.
-2. Run the pre-deployment inventory on the old v1.84 synthetic publisher.
-   Verify refusal, unchanged rows and recovery. Do not upgrade that wiki.
-3. Reconcile all Chromium cases with fresh discovery and check the two
-   hosted workflows and package digest on the same commit. Use the
-   [release fixtures](RELEASE_CHECKS.md) on localhost:8080 only.
-4. Review the preview, report warning, S1, S3 and S7 evidence separately
-   with the owner. M4 exit and approval of the M5 brief precede link work.
-   Upstream replies are outside the release criteria.
 
 **December 14 · Page Forms checkpoint · FEAT-9, HIST-6, TYPES-2/4, UI-3, CARGO-2/4, OPS-3/4.**
 The [preview](PAGE_FORMS_PREVIEW_BRIEF.md) is on
@@ -257,6 +468,8 @@ standalone use and SEC-2. Use synthetic localhost:8080 fixtures only.
 
 ## Latest full run
 
+Historical anchor for 35b0b1d2. See [current verification](#combined-qualification-on-f8aeb96a).
+
 **December 14 · Local browser gate passed.** Chromium ran the exact
 `35b0b1d23ff636ef3699290c81a44b8e7ebc5060` runtime on MediaWiki 1.45.3.
 All 231 discovered IDs across 42 files ran once in 21 minutes 13 seconds
@@ -318,31 +531,33 @@ controls. Keep hosted CI and final package identity separate.
 
 ### Next assignment
 
-1. **CARGO-1/3, SEC-2.** Review the approved warning and ordinary preview
-   in `tmp/m4-hold-1214/mixed/proof`. Recheck both table generations and
-   [existing publisher hold](SHARED_REPORT_UPGRADE.md).
-2. **HIST-4/8, TYPES-2/4, UI-3.** Review the 21 new screens in
-   `tmp/m4-return-b23cf628/owner.html` plus the earlier recovery and PDF
-   packets. Include CC template output, plain
-   media, both PDF members, historical labels and the new page-turn states.
-   Record each owner decision or a specific difference and screenshot.
-   Preserve recovery of local Undo history after browser navigation.
-3. **CARGO-1/3, SEC-2.** Before enabling any shared writer, review both delivery decisions
-   separately on supported installations. Require evidence that an
-   unreadable owner contributes no result or count. For a readable owner
-   with an unavailable pinned source, preserve independent notes and
-   withhold identifying source fields. Compare surface and layer results,
-   fresh and warmed views and the restored state. Keep evidence private.
-   Scope a supported Layers change if necessary. Any change to existing
-   behaviour needs a separate owner-approved brief. No fork, new report
-   infrastructure or upstream acknowledgement is required.
-4. **OPS-3/4.** Both hosted jobs passed on [the preview checkpoint](#page-forms-checkpoint-2016eb00).
-   Reconcile fresh discovery with the full release run. Repeat the verified
-   [migration author checks](RELEASE_CHECKS.md#three-migration-fixtures).
-5. **OPS-1, HIST-8.** Keep [S7](UPGRADE_PATH_ACCEPTANCE.md) separate.
-   Review the local synthetic upgrade with the owner. Check historical
-   labels, the pinned upload, individual PDF pages and untouched siblings.
-   Record the decision before release.
+1. Open `tmp/m4-qual-f8aeb96a/Review.html` in the qualification
+   checkout. Record the decision, build and any differing screen for
+   Page Forms, report warnings, S1 image history, S3 slides and S7.
+   Review the corrected PDF display page by page. Arrange a fresh
+   isolated login for hands-on legacy history review. Keep historical
+   screenshots identified by build. S1 link interactions belong in M5.
+2. Confirm the upgrade scope. Keep Cargo optional. Ordinary fields,
+   templates and gallery selections remain supported. Keep both shared
+   report writers paused. Existing report publishers must stay on
+   their current version. Review [the inventory](SHARED_REPORT_UPGRADE.md)
+   before installing files. A new build cannot retract older rows or
+   cached results. No outside ticket or maintainer reply is required.
+3. **M4.4 · Data-bound text fields · FEAT-9, CARGO-2/4, HIST-6, UI-3.**
+   The [field brief](DATA_BOUND_TEXT_FIELDS_BEHAVIOUR_BRIEF.md) is approved. Follow the
+   [Field results and next assignment](IMPLEMENTATION_HANDOFF_PLAN.md#draft-previews-and-export-access).
+   Start without Cargo or Page Forms. Require owner review of the finished
+   screens and requalify the combined candidate before M4 exit.
+4. After M4 exit and explicit approval of the [M5 behaviour brief](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md),
+   start with the Link field, Undo, Redo and Save on a single selected
+   layer. Then test on-page keyboard, pointer and touch activation on
+   images, PDFs and slides. Verify historical targets and diffs. Keep
+   unlinked media unchanged. Show the owner the finished screens.
+5. At release preparation align the version, manifests and release
+   notes. The branch still reports 1.8.3. Repeat clean installation,
+   supported upgrade, full native, MySQL, Chromium, package and both
+   hosted checks on the exact release SHA. No release or promotion
+   is implied by this checkpoint.
 
 ### Earlier combined run and migration replay
 

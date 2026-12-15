@@ -54,10 +54,11 @@ final class PageDrawingDiff {
 	 * @param RevisionRecord|null $old
 	 * @param RevisionRecord $new
 	 * @param Authority $authority
+	 * @param PageHistoryMedia|null $media Optional per-reader display context
 	 * @return array[] Viewer revision, surface, label and first-save indicator
 	 */
 	public function undoTargets( Title $owner, ?RevisionRecord $old, RevisionRecord $new,
-		Authority $authority
+		Authority $authority, ?PageHistoryMedia $media = null
 	): array {
 		if ( (int)$new->getParentId() !== ( $old ? $old->getId() : 0 ) ) {
 			return [];
@@ -78,8 +79,9 @@ final class PageDrawingDiff {
 				continue;
 			}
 			$anchor = reset( $previous ) ?: reset( $members );
+			$target = $previous ? $old : $new;
 			$targets[] = [ 'id' => $anchor->id, 'label' => reset( $members )->label,
-				'revid' => $previous ? $old->getId() : $new->getId(), 'first' => !$previous ];
+				'revid' => $target->getId(), 'first' => !$previous ] + ( $media?->describe( $anchor, $target ) ?? [] );
 		}
 		return $targets;
 	}

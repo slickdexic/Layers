@@ -892,6 +892,28 @@ describe( 'PageOwnedEditorSession', () => {
 			await expect( session.load() ).rejects.toThrow( 'layers-editor-session-unavailable' );
 		} );
 
+		it.each( [ 'standalone', 'other template', 'same template' ] )(
+			'checks the parent of equally named slides against the %s', async kind => {
+				const id = ( parent, suffix ) => 'ts-' + parent.repeat( 28 ) + '-' + suffix.repeat( 28 );
+				const surfaceId = id( 'a', '1' );
+				const sibling = { ...fixture.surfaces[ 0 ] };
+				if ( kind !== 'standalone' ) {
+					sibling.id = id( kind === 'same template' ? 'a' : 'b', '2' );
+				}
+				reader.read.mockResolvedValueOnce( { revisionId: 12, snapshot: { ...fixture, surfaces: [ sibling ] } } );
+				session = newSession( { surfaceId, newSurface: { ...newSurface, id: surfaceId, label: 'welcome' } } );
+				if ( kind === 'same template' ) {
+					await expect( session.load() ).rejects.toThrow( 'layers-editor-session-unavailable' );
+					return;
+				}
+				await session.load();
+				await session.save();
+				const saved = JSON.parse( api.postWithToken.mock.calls[ 0 ][ 1 ].data ).surfaces;
+				expect( saved[ 0 ] ).toEqual( sibling );
+				expect( saved[ 1 ].id ).toBe( surfaceId );
+			}
+		);
+
 		it( 'rejects a malformed new drawing, and an empty base without one', () => {
 			expect( () => newSession( { newSurface: Object.assign( {}, newSurface, { id: 'other' } ) } ) )
 				.toThrow( 'layers-invalid-editor-session' );

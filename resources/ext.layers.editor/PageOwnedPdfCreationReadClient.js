@@ -3,7 +3,7 @@
 	'use strict';
 	const positive = value => Number.isInteger( value ) && value > 0 && value <= 2147483647;
 	const codes = new Set( [ 'missingparam', 'outofrange', 'maxbytes', 'permissiondenied',
-		'mustbeposted', 'layers-revision-unavailable', 'layers-reading-failed' ] );
+		'mustbeposted', 'ratelimited', 'layers-revision-unavailable', 'layers-reading-failed' ] );
 	const failure = code => Object.assign( new Error( code ), { code } );
 	function safeFailure( error ) {
 		try {

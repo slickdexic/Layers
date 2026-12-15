@@ -9,8 +9,13 @@ final class LayerSetIdentity {
 
 	/** Scope stays stable across revisions. A new set can reuse a renamed set's former label. */
 	public static function templateSlideId( string $slide, string $label, int $revisionId ): string {
-		return 'ts-' . substr( hash( 'sha256', DrawingName::key( $slide ) ), 0, 28 ) . '-' .
+		return 'ts-' . self::slideTitleScope( $slide ) . '-' .
 			substr( hash( 'sha256', $revisionId . ':' . DrawingName::key( $label ) ), 0, 28 );
+	}
+
+	/** Match a literal title against the slide portion of a stored ID. */
+	public static function slideTitleScope( string $slide ): string {
+		return substr( hash( 'sha256', DrawingName::key( $slide ) ), 0, 28 );
 	}
 
 	/** The slide portion of an ID generated for an explicitly named template slide. */

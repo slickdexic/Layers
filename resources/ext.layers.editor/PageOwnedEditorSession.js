@@ -38,14 +38,14 @@
 		return String( name ).replace( /[\s_]+/gu, ' ' ).trim().toLowerCase();
 	}
 
-	function labelOf( surface ) {
-		return typeof surface.label === 'string' ? surface.label : '';
-	}
+	const labelOf = surface => typeof surface.label === 'string' ? surface.label : '';
+	const slideScope = slide => /^ts-([0-9a-f]{28})-[0-9a-f]{28}$/.exec( slide.id )?.[ 1 ];
 
 	// File titles are already canonical. Their case, underscores and source versions are not name keys.
 	function sameScope( left, right ) {
 		if ( left.kind === 'slide' || right.kind === 'slide' ) {
-			return left.kind === 'slide' && right.kind === 'slide';
+			// Match LayerSetIdentity::templateSlideScope. Standalone slides share one scope.
+			return left.kind === right.kind && slideScope( left ) === slideScope( right );
 		}
 		return Boolean( left.source && right.source ) && typeof left.source.fileTitle === 'string' &&
 			left.source.fileTitle === right.source.fileTitle;

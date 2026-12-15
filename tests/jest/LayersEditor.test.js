@@ -3456,6 +3456,33 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 			return inst;
 		}
 
+		test( 'only a recognized creation refusal explains the PDF editing limit', () => {
+			const inst = pagedInstance( true );
+			inst.page = 2;
+			inst.notifyUser = LayersEditor.prototype.notifyUser.bind( inst );
+			const notify = global.mw.notify;
+			notify.mockClear();
+			const refused = LayersEditor.prototype.notifyPdfPageNavigationFailure.bind( inst );
+			const previous = window.layersAnnouncer;
+			const announceError = jest.fn();
+			window.layersAnnouncer = { announceError };
+			try {
+				refused( 1, 'ratelimited' );
+				refused( 1 );
+				refused( 1, 'layers-reading-failed' );
+			} finally {
+				window.layersAnnouncer = previous;
+			}
+			expect( announceError ).toHaveBeenCalledTimes( 1 );
+			expect( announceError ).toHaveBeenCalledWith( notify.mock.calls[ 0 ][ 0 ] );
+			const unchanged = 'Could not open page 1. You are still on page 2, and your unsaved work is safe.';
+			expect( inst.getMessage ).toHaveBeenCalledWith( 'layers-pdf-page-turn-rate-limited', expect.any( String ) );
+			expect( notify ).toHaveBeenCalledWith( unchanged + ' The PDF editing limit has been reached. Wait a moment, then try again.',
+				{ type: 'error', classes: 'layers-pdf-turn-error' } );
+			expect( notify.mock.calls.slice( 1 ) ).toEqual( [ [ unchanged, { type: 'error' } ], [ unchanged, { type: 'error' } ] ] );
+			expect( inst.page ).toBe( 2 );
+		} );
+
 		test( 'turning a page asks nothing and loses nothing', async () => {
 			const inst = pagedInstance( true );
 			inst.navigateToPage = LayersEditor.prototype.navigateToPage.bind( inst );

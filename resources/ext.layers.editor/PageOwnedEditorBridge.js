@@ -18,6 +18,20 @@
 		return Object.fromEntries( Object.entries( layer ).filter( ( [ , value ] ) => value !== null && value !== undefined ) );
 	}
 
+	function copyLiveState( bridge ) {
+		const Store = workingCopyStoreClass( bridge ), observations = [ Store.observeWorkingCopyObject( bridge, false ),
+			Store.observeWorkingCopyObject( bridge.editor, false ), Store.observeWorkingCopyObject( bridge.editor.stateManager.state ) ];
+		const methods = [ Store.captureWorkingCopyMethod( bridge.session, 'getEditorState' ) ];
+		const state = Store.copyWorkingCopyValue( methods[ 0 ].method.call( bridge.session ) );
+		for ( const [ field, key ] of Object.entries( bridge.isSlide ? slideFields : sourceFields ) ) {
+			const descriptor = Object.getOwnPropertyDescriptor( bridge.editor.stateManager.state, key );
+			if ( descriptor && descriptor.value !== undefined ) { state.canvas[ field ] = Store.copyWorkingCopyValue( descriptor.value ); }
+			else { delete state.canvas[ field ]; }
+		}
+		state.layers = Store.copyWorkingCopyValue( bridge.editor.stateManager.state.layers );
+		observations.forEach( Store.checkWorkingCopyObservation ); Store.checkWorkingCopyMethods( methods ); return state;
+	}
+
 	const workingCopyDisplays = new WeakMap();
 	const workingCopyDisplayCommits = new WeakSet();
 	const workingCopyDraftRecoveries = new WeakMap();
@@ -239,17 +253,9 @@
 		/** Read-only backup remains available during saving/conflict/uncertain publication holds. */
 		getWorkingCopyDraftLiveState() {
 			if ( this.disposed || !this.loaded || this.pdfCoordinator || this.session.getStatus().readOnly ) { throw workingCopyDisplayError(); }
-			const Store = workingCopyStoreClass( this ), observations = [ Store.observeWorkingCopyObject( this, false ),
-				Store.observeWorkingCopyObject( this.editor, false ), Store.observeWorkingCopyObject( this.editor.stateManager.state ) ];
-			const methods = [ Store.captureWorkingCopyMethod( this.session, 'getEditorState' ) ];
-			const state = Store.copyWorkingCopyValue( this.session.getEditorState() );
-			for ( const [ field, key ] of Object.entries( this.isSlide ? slideFields : sourceFields ) ) {
-				const descriptor = Object.getOwnPropertyDescriptor( this.editor.stateManager.state, key );
-				if ( descriptor && descriptor.value !== undefined ) { state.canvas[ field ] = Store.copyWorkingCopyValue( descriptor.value ); }
-				else { delete state.canvas[ field ]; }
-			}
-			state.layers = Store.copyWorkingCopyValue( this.editor.stateManager.state.layers );
-			observations.forEach( Store.checkWorkingCopyObservation ); Store.checkWorkingCopyMethods( methods ); return state;
+			const state = copyLiveState( this );
+			this.editor.canvasManager?.inlineTextEditor?.projectDraft?.( state.layers );
+			return state;
 		}
 
 		/** Watch the loaded editor while a decision is pending, without rebuilding the old timeline. */
@@ -463,23 +469,7 @@
 				if ( this.disposed || !this.loaded || this.saving || this.reconciling || this.pdfCoordinator || !this.editor.stateManager.isWorkingCopyAlive() ) {
 					throw workingCopyDisplayError();
 				}
-				const Store = workingCopyStoreClass( this ), owner = Store.observeWorkingCopyObject( this, false );
-				const editor = Store.observeWorkingCopyObject( this.editor, false ), bag = Store.observeWorkingCopyObject( this.editor.stateManager.state );
-				const method = Store.captureWorkingCopyMethod( this.session, 'getEditorState' );
-				const state = Store.copyWorkingCopyValue( method.method.call( this.session ) );
-				const fields = this.isSlide ? slideFields : sourceFields;
-				for ( const [ field, key ] of Object.entries( fields ) ) {
-					const descriptor = Object.getOwnPropertyDescriptor( this.editor.stateManager.state, key );
-					if ( descriptor && descriptor.value !== undefined ) {
-						state.canvas[ field ] = Store.copyWorkingCopyValue( descriptor.value );
-					} else {
-						delete state.canvas[ field ];
-					}
-				}
-				state.layers = Store.copyWorkingCopyValue( this.editor.stateManager.state.layers );
-				Store.checkWorkingCopyObservation( owner ); Store.checkWorkingCopyObservation( editor ); Store.checkWorkingCopyObservation( bag );
-				Store.checkWorkingCopyMethods( [ method ] );
-				return state;
+				return copyLiveState( this );
 			} catch ( error ) {
 				throw workingCopyDisplayError();
 			}
@@ -730,6 +720,7 @@
 			// Whole-PDF Import history retains complete finite data, including unknown null fields.
 			state.layers = wholePdfImportPublications.has( this ) ? this.session._pdfCopy( layers ) :
 				Array.isArray( layers ) ? layers.map( withoutClearedValues ) : layers;
+			this.editor.canvasManager?.inlineTextEditor?.projectDraft?.( state.layers );
 			return state;
 		}
 

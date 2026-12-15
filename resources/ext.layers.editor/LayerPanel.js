@@ -444,7 +444,8 @@
 				// Check search filter first (if active)
 				if ( hasSearch ) {
 					const layerName = ( layer.name || layer.type || '' ).toLowerCase();
-					const layerText = ( layer.text || '' ).toLowerCase();
+					const text = window.Layers?.Editor?.PageFields?.preview( layer ).text ?? layer.text;
+					const layerText = ( text || '' ).toLowerCase();
 					const matchesSearch = layerName.includes( searchTerm ) ||
 						layerText.includes( searchTerm );
 					if ( !matchesSearch ) {
@@ -1903,6 +1904,10 @@
 					return l;
 				} );
 				this.editor.stateManager.set( 'layers', layers );
+				const selected = this.getSelectedLayerId();
+				if ( selected && window.Layers?.Editor?.PageFields?.bound( this.editor.getLayerById( selected ) ) ) {
+					this.updatePropertiesPanel( selected );
+				}
 				this.renderLayerList();
 				this.editor.canvasManager.renderLayers( this.getLayers() );
 				this.editor.saveState( newLocked ? 'Lock Layer' : 'Unlock Layer' );

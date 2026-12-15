@@ -29,6 +29,22 @@ describe( 'PageOwnedDraftController', () => {
 		expect( identity.baseRevisionId ).toBe( 12 );
 	} );
 
+	it( 'restores a linked run and its styling without copying the current page preview', () => {
+		const ref = 'v1:' + 'c'.repeat( 64 );
+		const layer = {
+			id: 'label', type: 'textbox', text: 'Inlet \uFFFC', richText: [
+				{ text: 'Inlet ' }, { text: '\uFFFC', fieldRef: ref, style: { fontWeight: 'bold' } }
+			]
+		};
+		state.layers = [ layer ];
+		controller.persist();
+		state.layers = [];
+		const reopened = new Controller( bridge, new Store( storage ), new Adapter(), { wiki: 'wiki', user: 'user' } );
+		expect( reopened.inspectRecovery().editorState.layers ).toEqual( [ layer ] );
+		identity.baseRevisionId++;
+		expect( reopened.inspectRecovery() ).toBeNull();
+	} );
+
 	it.each( [ 'saving', 'conflict', 'uncertain' ] )( 'requires reconciliation for a stored %s phase', ( phase ) => {
 		status.phase = phase;
 		controller.persist();

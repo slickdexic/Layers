@@ -987,8 +987,9 @@ class LayersEditor {
 	 * Update an existing layer with new data
 	 * @param {string} layerId - ID of the layer to update
 	 * @param {Object} changes - Changes to apply to the layer
+	 * @param {Object} [options] Discrete edit and plain text conversion flags
 	 */
-	updateLayer ( layerId, changes ) {
+	updateLayer ( layerId, changes, options = {} ) {
 		try {
 			if ( Object.prototype.hasOwnProperty.call( changes, 'outerRadius' ) &&
 				!Object.prototype.hasOwnProperty.call( changes, 'radius' ) ) {
@@ -997,16 +998,14 @@ class LayersEditor {
 
 			changes = this.validationManager.sanitizeLayerData( changes );
 
-			// Note: We previously had code here to clear text/richText during inline editing,
-			// but it was causing data loss during property changes (like verticalAlign).
-			// The InlineTextEditor now handles this internally - it clears text when editing
-			// starts and restores/saves it when editing finishes.
-
 			const layers = this.stateManager.get( 'layers' ) || [];
 			const layerIndex = layers.findIndex( ( l ) => l.id === layerId );
 			if ( layerIndex !== -1 ) {
 				// Use immutable update pattern - create new layer object and new array
 				const updatedLayer = { ...layers[ layerIndex ], ...changes };
+				if ( options.plainText ) {
+					delete updatedLayer.richText;
+				}
 				const updatedLayers = [
 					...layers.slice( 0, layerIndex ),
 					updatedLayer,
@@ -1031,6 +1030,11 @@ class LayersEditor {
 				// into a single undo entry after 300ms of inactivity.
 				if ( this._updateLayerSaveTimer ) {
 					clearTimeout( this._updateLayerSaveTimer );
+				}
+				if ( options.discrete ) {
+					this._updateLayerSaveTimer = null;
+					this.saveState( 'Update layer' );
+					return;
 				}
 				const bridge = this.apiManager && this.apiManager.pageOwnedBridge;
 				const timer = setTimeout( () => {
@@ -1274,12 +1278,13 @@ class LayersEditor {
 	/**
 	 * @param {string} message Text to show
 	 * @param {string} [type] mw.notify type
+	 * @param {string} [classes] Notification classes
 	 * @private
 	 */
-	notifyUser ( message, type ) {
+	notifyUser ( message, type, classes ) {
 		try {
 			if ( typeof mw !== 'undefined' && mw.notify ) {
-				mw.notify( message, { type: type || 'info' } );
+				mw.notify( message, { type: type || 'info', ...( classes && { classes } ) } );
 			}
 		} catch ( e ) {
 			this.debugLog( '[LayersEditor] notify failed:', e );
@@ -1678,10 +1683,20 @@ class LayersEditor {
 	/**
 	 * Report a failed page turn without losing the current page.
 	 */
-	notifyPdfPageNavigationFailure ( page ) {
-		this.notifyUser( this.getMessage( 'layers-page-load-failed',
-			'Could not open page $1. You are still on page $2, and your unsaved work is safe.' )
-			.replace( '$1', String( page ) ).replace( '$2', String( this.page ) ), 'error' );
+	notifyPdfPageNavigationFailure ( page, code ) {
+		const limited = code === 'ratelimited';
+		const fallback = 'Could not open page $1. You are still on page $2, and your unsaved work is safe.';
+		const message = limited ? this.getMessage( 'layers-pdf-page-turn-rate-limited',
+			fallback + ' The PDF editing limit has been reached. Wait a moment, then try again.' ) :
+			this.getMessage( 'layers-page-load-failed', fallback );
+		const text = message.replace( '$1', String( page ) ).replace( '$2', String( this.page ) );
+		if ( limited ) {
+			// The editor focus boundary makes MediaWiki's notification area inert.
+			window.layersAnnouncer?.announceError( text );
+			this.notifyUser( text, 'error', 'layers-pdf-turn-error' );
+		} else {
+			this.notifyUser( text, 'error' );
+		}
 	}
 
 	getOtherPageMarkerValue () {

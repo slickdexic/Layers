@@ -1026,6 +1026,34 @@ describe( 'CanvasEvents', () => {
 			expect( mockCanvasManager.isPinching ).toBe( false );
 		} );
 
+		it( 'ignores a field touch that ends near the last canvas tap', () => {
+			mockCanvasManager.lastTouchTime = Date.now();
+			const zoom = jest.spyOn( canvasEvents, 'handleDoubleTap' );
+			const release = jest.spyOn( canvasEvents, 'handleMouseUp' );
+			canvasEvents.handleTouchEnd( { changedTouches: [
+				{ target: document.createElement( 'span' ), clientX: 20, clientY: 50 }
+			] } );
+			expect( zoom ).not.toHaveBeenCalled();
+			expect( release ).not.toHaveBeenCalled();
+		} );
+
+		it.each( [ [ 30, true ], [ 31, false ], [ 160, false ] ] )(
+			'checks release points %i CSS pixels apart before zooming', ( distance, zoom ) => {
+				const tap = clientX => {
+					const touch = { clientX, clientY: 50 };
+					canvasEvents.handleTouchStart( { touches: [ touch ] } );
+					canvasEvents.handleTouchEnd( { changedTouches: [ touch ] } );
+				};
+				const double = jest.spyOn( canvasEvents, 'handleDoubleTap' );
+				const up = jest.spyOn( canvasEvents, 'handleMouseUp' ).mockImplementation( () => {} );
+				jest.spyOn( canvasEvents, 'handleMouseDown' ).mockImplementation( () => {} );
+				tap( 100 );
+				tap( 100 + distance );
+				expect( double ).toHaveBeenCalledTimes( zoom ? 1 : 0 );
+				expect( up ).toHaveBeenCalledTimes( zoom ? 1 : 2 );
+			}
+		);
+
 		it( 'should trigger double-tap when tapped twice quickly', () => {
 			// Setup: recent touch time to trigger double-tap
 			const now = Date.now();

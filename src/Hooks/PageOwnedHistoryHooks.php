@@ -63,7 +63,7 @@ class PageOwnedHistoryHooks implements PageHistoryLineEndingHook, HistoryToolsHo
 					SpecialPage::getTitleFor( 'ViewLayersPage' ),
 					$context->msg( 'layers-page-history-undo', $change['label'] )->text(),
 					[ 'class' => 'layers-history-undo-link' ],
-					$query );
+					$query ) . self::mediaSuffix( $context, $change );
 			}
 		} catch ( \DomainException $e ) {
 			// Hidden drawings offer nothing to undo.
@@ -89,6 +89,25 @@ class PageOwnedHistoryHooks implements PageHistoryLineEndingHook, HistoryToolsHo
 			$old->getSlot( PageRevisionWriter::SLOT )->getSha1();
 	}
 
+	/**
+	 * Keep the suffix outside the existing link and escape the translated text once.
+	 * @param \MediaWiki\Context\IContextSource $context
+	 * @param array $surface Authorized history link data
+	 * @return string
+	 */
+	private static function mediaSuffix( $context, array $surface ): string {
+		$kind = $surface['kind'] ?? null;
+		if ( !isset( $surface['parent'] ) ) {
+			return $kind === 'slide' ? ' ' . $context->msg( 'layers-page-history-slide' )->escaped() : '';
+		}
+		$key = match ( $kind ) {
+			'image' => 'layers-page-history-image',
+			'pdf' => 'layers-page-history-pdf',
+			'slide' => 'layers-page-history-named-slide'
+		};
+		return ' ' . $context->msg( $key )->plaintextParams( $surface['parent'] )->escaped();
+	}
+
 	/** @inheritDoc */
 	public function onPageHistoryLineEnding( $historyAction, &$row, &$s, &$classes, &$attribs ) {
 		try {
@@ -102,7 +121,7 @@ class PageOwnedHistoryHooks implements PageHistoryLineEndingHook, HistoryToolsHo
 				$extra .= ' ' . $this->links->makeKnownLink( SpecialPage::getTitleFor( 'ViewLayersPage' ),
 					$label, [ 'class' => 'layers-history-view-link' ], [
 						'owner' => $owner->getPrefixedDBkey(), 'revid' => $revisionId, 'surface' => $surface['id']
-					] );
+					] ) . self::mediaSuffix( $historyAction, $surface );
 			}
 			$s .= $extra;
 		} catch ( \DomainException $e ) {

@@ -25,6 +25,21 @@ describe( 'DrawingFields', () => {
 		expect( DrawingFields.fromConfig( null ) ).toEqual( {} );
 	} );
 
+	it( 'uses the draft only for the linked run, keeping literals, styles and the published copy', () => {
+		const richText = [ { text: '{{status}} ' }, { text: '12 bar', style: { fontWeight: 'bold' } },
+			{ text: ' and 12 bar' } ];
+		const original = { id: 'note', text: '{{status}} 12 bar and 12 bar', richText };
+		const fields = DrawingFields.fromConfig( {
+			[ entry( 'cell', '@note:1', '19 bar' ) ]: true,
+			[ entry( 'cell', 'status', 'Inlet' ) ]: true
+		} );
+		const [ shown ] = DrawingFields.fillLayers( [ original ], fields.cell );
+		expect( shown.text ).toBe( 'Inlet 19 bar and 12 bar' );
+		expect( shown.richText[ 1 ] ).toEqual( { ...richText[ 1 ], text: '19 bar' } );
+		expect( original.richText[ 1 ].text ).toBe( '12 bar' );
+		expect( DrawingFields.fillLayers( [ original ], { '@note:1': '' } )[ 0 ].text ).toBe( '{{status}}  and 12 bar' );
+	} );
+
 	it( 'fills tokens in text and rich-text runs, keeping unknown names and the original layers', () => {
 		const layers = [
 			{ id: 'a', type: 'text', text: 'P {{ pressure }} {{unknown}}' },

@@ -3,6 +3,8 @@
 namespace MediaWiki\Extension\Layers\Hooks;
 
 use MediaWiki\Extension\Layers\Cargo\CargoLayersGalleryFormat;
+use MediaWiki\Parser\ParserOutput;
+use MediaWiki\Registration\ExtensionRegistry;
 
 /**
  * Hook handlers for Cargo integration.
@@ -11,6 +13,24 @@ use MediaWiki\Extension\Layers\Cargo\CargoLayersGalleryFormat;
  * set hints before Cargo's standard gallery renderer fires.
  */
 class CargoHooks {
+	private const INPUT_STATE = 'layers-cargo-input-state';
+
+	/** Record availability, never the input or a connection to Cargo. */
+	public static function markInputs( ParserOutput $output ): bool {
+		$loaded = ExtensionRegistry::getInstance()->isLoaded( 'Cargo' );
+		$output->setExtensionData( self::INPUT_STATE, $loaded ? 'enabled' : 'disabled' );
+		return $loaded;
+	}
+
+	/** RejectParserCacheValue returns false to request one fresh parse. */
+	public static function acceptCachedInputs( ParserOutput $output ): bool {
+		$state = $output->getExtensionData( self::INPUT_STATE );
+		if ( $state === null ) {
+			// Earlier Layers builds did not record which parser expanded these fields.
+			return empty( $output->getJsConfigVars()[DrawingFields::CONFIG_VAR] );
+		}
+		return $state === ( ExtensionRegistry::getInstance()->isLoaded( 'Cargo' ) ? 'enabled' : 'disabled' );
+	}
 
 	/**
 	 * CargoSetFormatClasses hook.

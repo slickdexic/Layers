@@ -58,6 +58,19 @@ describe( 'APIManager page-owned routing', () => {
 		editor.stateManager.destroy();
 	} );
 
+	it.each( [ true, false ] )( 'backs up while PDF history is live, editor-driven close = %s', async normal => {
+		await manager.loadLayers();
+		const order = [];
+		manager.pageOwnedImport = { dispose: () => order.push( 'import' ) };
+		manager.pageOwnedDrafts.controller.persist = () => order.push( editor.isDestroyed ? 'late' : 'draft' );
+		if ( normal ) {
+			expect( manager.prepareDestroy() ).toBe( true );
+			editor.isDestroyed = true;
+		}
+		manager.destroy();
+		expect( order ).toEqual( [ 'draft', 'import' ] );
+	} );
+
 	it( 'retains server PageID through the real session and publisher despite config mutation', async () => {
 		manager.destroy();
 		editor.config.pageOwned.pageId = 228;
@@ -68,6 +81,28 @@ describe( 'APIManager page-owned routing', () => {
 		await manager.saveLayers();
 		expect( api.postWithToken ).toHaveBeenCalledTimes( 1 );
 		expect( api.postWithToken.mock.calls[ 0 ][ 1 ] ).toMatchObject( { pageid: 228, baserevid: 12 } );
+	} );
+
+	it.each( [ 'text', 'textbox', 'callout' ] )( 'preserves a styled field across %s Save and reload', async ( type ) => {
+		await manager.loadLayers();
+		const layer = {
+			id: 'title', type, x: 20, y: 40, width: 300, height: 80, text: 'Pressure: \uFFFC.',
+			richText: [ { text: 'Pressure: ' }, {
+				text: '\uFFFC', fieldRef: 'v1:' + 'a'.repeat( 64 ), style: { fontWeight: 'bold' }
+			}, { text: '.' } ]
+		};
+		const original = JSON.parse( JSON.stringify( layer ) );
+		editor.stateManager.set( 'layers', [ layer ] );
+		await manager.saveLayers();
+		const snapshot = JSON.parse( api.postWithToken.mock.calls[ 0 ][ 1 ].data );
+		expect( snapshot.surfaces[ 0 ].layers ).toEqual( [ original ] );
+		manager.destroy();
+		editor.config.pageOwned.revisionId = 13;
+		editor.stateManager.set( 'layers', [] );
+		api.get.mockResolvedValue( { layersread: { revisionId: 13, snapshot, sourceGeometry: {} } } );
+		manager = new APIManager( editor );
+		await manager.loadLayers();
+		expect( editor.stateManager.get( 'layers' ) ).toEqual( [ original ] );
 	} );
 
 	it( 'uses exact read and page publication through the existing load/save entry points', async () => {

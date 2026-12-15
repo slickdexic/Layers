@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Validation;
 
+use MediaWiki\Extension\Layers\Fields\PageFieldText;
 use MediaWiki\MediaWikiServices;
 
 /**
@@ -291,11 +292,13 @@ class ServerSideLayerValidator {
 	 * @param int|null $maxLayers Fixed profile limit, or null for wiki configuration
 	 * @param int|null $maxImageBytes Fixed profile limit, or null for wiki configuration
 	 * @param LayerLinkValidator|null $linkValidator Injected link validator
+	 * @param bool $pageFields Only page-owned snapshots have an exact source revision
 	 */
 	public function __construct(
 		?int $maxLayers = null,
 		?int $maxImageBytes = null,
-		?LayerLinkValidator $linkValidator = null
+		?LayerLinkValidator $linkValidator = null,
+		private bool $pageFields = false
 	) {
 		$this->textSanitizer = new TextSanitizer();
 		$this->colorValidator = new ColorValidator();
@@ -1223,6 +1226,12 @@ class ServerSideLayerValidator {
 				return [ 'valid' => false, 'error' => 'Unsafe or invalid literal text' ];
 			}
 			$validRun = [ 'text' => $text ];
+			if ( array_key_exists( 'fieldRef', $run ) ) {
+				if ( !$this->pageFields || !PageFieldText::isField( $run ) ) {
+					return [ 'valid' => false, 'error' => 'Invalid page field run' ];
+				}
+				$validRun['fieldRef'] = $run['fieldRef'];
+			}
 
 			// Validate optional style overrides
 			if ( isset( $run['style'] ) && is_array( $run['style'] ) ) {
@@ -1300,6 +1309,14 @@ class ServerSideLayerValidator {
 	 */
 	private function validateLayerSpecific( array $layer ): array {
 		$type = $layer['type'];
+
+		if ( isset( $layer['richText'] ) && array_column( $layer['richText'], 'fieldRef' ) ) {
+			if ( !in_array( $type, [ 'text', 'textbox', 'callout' ], true ) ||
+				( $layer['text'] ?? null ) !== implode( '', array_column( $layer['richText'], 'text' ) )
+			) {
+				return [ 'valid' => false, 'error' => 'Page fields require matching text and runs' ];
+			}
+		}
 
 		switch ( $type ) {
 			case 'text':

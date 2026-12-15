@@ -56,6 +56,7 @@ class SpecialEditLayersPageImageTest extends RealAssetTestCase {
 			$config = $execute( $route );
 			$this->assertArrayHasKey( 'wgLayersEditorInit', $config, json_encode( $route ) );
 			$this->assertSame( $title->getPrefixedText(), $config['wgLayersEditorInit']['filename'] );
+			$this->assertSame( $revisionId, $config['wgLayersPageFields']['revisionId'] );
 			$this->assertFalse( $config['wgLayersEditorInit']['isSlide'] );
 			$this->assertStringContainsString( 'J114L1_Return.png', $config['wgLayersEditorInit']['imageUrl'] );
 			$this->assertSame( 'annotation', $config['wgLayersEditorInit']['pageOwned']['surfaceId'] );
@@ -78,10 +79,12 @@ class SpecialEditLayersPageImageTest extends RealAssetTestCase {
 			$config = $execute( $route );
 			$this->assertArrayNotHasKey( 'wgLayersEditorInit', $config );
 			$this->assertArrayNotHasKey( 'wgLayersReturnToUrl', $config );
+			$this->assertArrayNotHasKey( 'wgLayersPageFields', $config );
 		}
 		$this->overrideUserPermissions( $actor->getUser(), [ 'read' ] );
 		$config = $execute( $routes[0] );
 		$this->assertArrayNotHasKey( 'wgLayersEditorInit', $config );
+		$this->assertArrayNotHasKey( 'wgLayersPageFields', $config );
 		$this->assertArrayNotHasKey( 'wgLayersReturnToUrl', $config );
 	}
 }

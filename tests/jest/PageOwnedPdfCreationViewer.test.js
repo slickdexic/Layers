@@ -86,7 +86,7 @@ function lightbox( work ) {
 	jest.spyOn( box, 'flattenPage' ).mockImplementation( async ( url, data ) =>
 		( { src: 'data:image/jpeg;base64,prepared', width: data.baseWidth, height: data.baseHeight } ) );
 	jest.spyOn( box, 'validatePageOwnedEncoding' ).mockResolvedValue();
-	jest.spyOn( box, 'printImages' ).mockResolvedValue();
+	jest.spyOn( box, 'printImages' ).mockImplementation( ( images, current, recheck ) => recheck() );
 	jest.spyOn( box, 'buildPdfBlob' ).mockReturnValue( new Blob( [ 'PDF' ] ) );
 	jest.spyOn( box, 'saveBlob' ).mockImplementation( () => {} );
 	jest.spyOn( box, 'showExportError' ).mockImplementation( () => {} );
@@ -99,7 +99,8 @@ it.each( [ 'print', 'download' ] )( 'retains full-document %s with fresh authori
 		await box._loadPromise;
 		expect( box.currentPage ).toBe( 2 ); expect( box.pageCount ).toBe( 2 ); expect( box.isPdf ).toBe( true );
 		await box[ mode === 'print' ? 'printDocument' : 'downloadPdf' ]();
-		expect( work.api.post ).toHaveBeenCalledTimes( 2 );
+		expect( work.api.post ).toHaveBeenCalledTimes( 3 );
+		expect( work.api.post.mock.calls[ 2 ] ).toEqual( work.api.post.mock.calls[ 1 ] );
 		expect( box.flattenPage ).toHaveBeenCalledTimes( 2 );
 		expect( box.flattenPage.mock.calls.every( call => call[ 1 ].layers.length === 0 ) ).toBe( true );
 		if ( mode === 'print' ) expect( box.printImages.mock.calls[ 0 ][ 0 ] ).toHaveLength( 2 );

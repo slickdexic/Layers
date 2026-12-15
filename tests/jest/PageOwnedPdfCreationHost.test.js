@@ -151,6 +151,67 @@ describe( 'Explicit new-PDF creation editor host', () => {
 			expect( work.editor.canvasManager.exactStages.size ).toBe( 0 );
 		} finally { work.close(); }
 	} );
+	// UI-7, SEC-4, TYPES-4. Only a refused creation read during a turn may offer the retry hint.
+	it( 'retains page 2, the selection and its history until a manual retry after a rate-limited read', async () => {
+		const work = setup();
+		try {
+			const { host, editor, reader, publisher } = work;
+			expect( await host.load() ).toBe( true );
+			work.edit( 'Keep second' );
+			editor.canvasManager.selectionManager.selectLayer( 'text-2' );
+			const before = witness( work ), draft = host.getDraft();
+			reader.read.mockClear().mockRejectedValueOnce( Object.assign( new Error( 'Private' ), { code: 'ratelimited' } ) );
+			expect( await host.turn( 1 ) ).toBe( false );
+			expect( reader.read ).toHaveBeenCalledTimes( 1 );
+			expect( editor.notifyPdfPageNavigationFailure.mock.calls ).toEqual( [ [ 1, 'ratelimited' ] ] );
+			expect( witness( work ) ).toEqual( before );
+			expect( editor.canvasManager.selectionManager.selectedLayerIds ).toEqual( [ 'text-2' ] );
+			expect( host.getDraft() ).toEqual( draft );
+			expect( await host.turn( 1 ) ).toBe( true );
+			expect( editor.page ).toBe( 1 );
+			expect( await host.turn( 2 ) ).toBe( true );
+			expect( editor.historyManager.captureTimeline() ).toEqual( before.history );
+			expect( editor.stateManager.get( 'layers' )[ 0 ].text ).toBe( 'Keep second' );
+			expect( editor.notifyPdfPageNavigationFailure ).toHaveBeenCalledTimes( 1 );
+			expect( publisher.publish ).not.toHaveBeenCalled();
+		} finally { work.close(); }
+	} );
+	it.each( [ 'initial load', 'background staging', 'after commit' ] )(
+		'keeps the ordinary failure when an error with the same code occurs during %s', async boundary => {
+			const stage = jest.spyOn( Canvas.prototype, 'stageExactBackground' );
+			const work = setup();
+			try {
+				const { host, editor, reader } = work;
+				const failure = Object.assign( new Error( 'Private' ), { code: 'ratelimited' } );
+				if ( boundary === 'initial load' ) {
+					reader.read.mockRejectedValueOnce( failure );
+					expect( await host.load() ).toBe( false );
+					expect( editor.notifyPdfPageNavigationFailure.mock.calls ).toEqual( [ [ 2 ] ] );
+					return;
+				}
+				expect( await host.load() ).toBe( true );
+				if ( boundary === 'background staging' ) {
+					stage.mockImplementationOnce( () => { throw failure; } );
+				} else {
+					editor.refreshPageControls.mockImplementationOnce( () => { throw failure; } );
+				}
+				expect( await host.turn( 1 ) ).toBe( false );
+				expect( editor.page ).toBe( boundary === 'after commit' ? 1 : 2 );
+				expect( editor.notifyPdfPageNavigationFailure.mock.calls ).toEqual( [ [ 1 ] ] );
+			} finally { work.close(); stage.mockRestore(); }
+		} );
+	it( 'ignores a late rate refusal for a superseded turn', async () => {
+		const work = setup(), deferred = wait();
+		try {
+			expect( await work.host.load() ).toBe( true );
+			work.reader.read.mockReturnValueOnce( deferred.promise );
+			const pending = work.host.turn( 1 );
+			expect( await work.host.turn( 2 ) ).toBe( true );
+			deferred.reject( Object.assign( new Error( 'Private' ), { code: 'ratelimited' } ) );
+			expect( await pending ).toBe( false );
+			expect( work.editor.notifyPdfPageNavigationFailure ).not.toHaveBeenCalled();
+		} finally { work.close(); }
+	} );
 	it.each( [ 'owner', 'source', 'page', 'geometry', 'selector', 'base', 'denied' ] )( 'refuses native %s changes without mutating the editor', async reason => {
 		const work = setup(); try {
 			expect( await work.host.load() ).toBe( true ); work.edit( 'Keep second' );

@@ -248,6 +248,31 @@ describe( 'PageOwnedDraftLifecycle', () => {
 		expect( controller.persist ).not.toHaveBeenCalled();
 	} );
 
+	it( 'backs up once before an earlier bootstrap listener tears down PDF storage', async () => {
+		let alive = true;
+		controller.persist.mockImplementation( () => {
+			if ( !alive ) {
+				throw new Error( 'PDF history disposed' );
+			}
+		} );
+		const teardown = () => {
+			alive = false;
+			lifecycle.dispose();
+		};
+		window.addEventListener( 'pagehide', teardown );
+		try {
+			await lifecycle.initialize();
+			listeners.layers();
+			window.dispatchEvent( new Event( 'pagehide' ) );
+			jest.advanceTimersByTime( 1000 );
+			expect( alive ).toBe( false );
+			expect( ui.notifyFailure ).not.toHaveBeenCalled();
+			expect( controller.persist ).toHaveBeenCalledTimes( 1 );
+		} finally {
+			window.removeEventListener( 'pagehide', teardown );
+		}
+	} );
+
 	it( 'debounces live editor changes and flushes on pagehide', async () => {
 		await lifecycle.initialize();
 		listeners.layers();

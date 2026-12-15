@@ -1,7 +1,7 @@
 /** Connect draft storage to a loaded editor; recovery always requires an explicit choice. */
 ( function () {
 	'use strict';
-	const keys = [ 'layers', 'slideCanvasWidth', 'slideCanvasHeight', 'slideBackgroundColor',
+	const keys = [ 'inlineTextDraft', 'layers', 'slideCanvasWidth', 'slideCanvasHeight', 'slideBackgroundColor',
 		'backgroundVisible', 'backgroundOpacity' ];
 	const earlierCreationClients = new WeakMap();
 	const wholePdfControllers = new WeakMap();
@@ -79,7 +79,7 @@
 			this.disposed = false;
 			this.timer = null;
 			this.unsubscribers = [];
-			this.onPageHide = () => this.flush();
+			this.onPageHide = () => this.dispose();
 			const Controller = window.Layers && window.Layers.Editor && window.Layers.Editor.PageOwnedDraftController;
 			if ( Controller && controller instanceof Controller && Controller.prototype.hasWholePdfDrafts.call( controller ) ) {
 				const actions = Controller.prototype.getWholePdfDraftActions.call( controller );
@@ -267,7 +267,8 @@
 					this.timer = setTimeout( () => this.flushDurably(), 1000 );
 				} ) );
 			}
-			window.addEventListener( 'pagehide', this.onPageHide );
+			// Bootstrap destroys PDF Import state in the bubble phase. Capture while it is still live.
+			window.addEventListener( 'pagehide', this.onPageHide, true );
 		}
 
 		/** @return {boolean} A failed backup never replaces or clears current editor data */
@@ -383,7 +384,7 @@
 			clearTimeout( this.timer );
 			this.unsubscribers.forEach( ( unsubscribe ) => unsubscribe() );
 			this.unsubscribers = [];
-			window.removeEventListener( 'pagehide', this.onPageHide );
+			window.removeEventListener( 'pagehide', this.onPageHide, true );
 			return true;
 		}
 
@@ -472,6 +473,7 @@
 
 		/** Flush before disposing the bridge. */
 		dispose() {
+			if ( this.disposed ) { return; }
 			this.flush();
 			this.disposed = true;
 			if ( this.bridge.pdfCoordinator && this.bridge.pdfCoordinator.recoveryOperation ) {
@@ -479,7 +481,7 @@
 			}
 			clearTimeout( this.timer );
 			this.unsubscribers.forEach( ( unsubscribe ) => unsubscribe() );
-			window.removeEventListener( 'pagehide', this.onPageHide );
+			window.removeEventListener( 'pagehide', this.onPageHide, true );
 		}
 	}
 	window.Layers = window.Layers || {};

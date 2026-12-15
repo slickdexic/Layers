@@ -85,10 +85,13 @@
 				return null;
 			}
 
-			const fontSize = layer.fontSize || 16;
-			const fontFamily = layer.fontFamily || 'Arial';
-			// Plain text is painted literally on one line by TextRenderer. Measure
-			// the same string rather than wrapping or stripping visible characters.
+			const layers = typeof window !== 'undefined' && window.Layers;
+			if ( layer.richText?.some?.( ( run ) => run?.fieldRef ) ) {
+				layer = layers?.Editor?.PageFields?.preview( layer ) || layer;
+			}
+			const field = layers?.TextRenderer?.fieldFont?.( layer );
+			const fontSize = field?.fontSize || layer.fontSize || 16;
+			const fontFamily = field?.fontFamily || layer.fontFamily || 'Arial';
 			const text = layer.text || '';
 			const lineHeight = fontSize * 1.2;
 
@@ -111,9 +114,9 @@
 			}
 
 			ctx.save();
-			ctx.font = fontSize + 'px ' + fontFamily;
+			ctx.font = field?.font || fontSize + 'px ' + fontFamily;
 			const lines = [ text ];
-			const metricsForLongest = ctx.measureText( text || ' ' );
+			const metricsForLongest = layers?.TextRenderer?.fieldLine?.( ctx, layer ) || ctx.measureText( text || ' ' );
 			const totalTextWidth = metricsForLongest.width;
 
 			ctx.restore();
@@ -127,18 +130,8 @@
 			const totalHeight = ascent + descent;
 
 			const textAlign = layer.textAlign || 'left';
-			let alignOffset = 0;
-			switch ( textAlign ) {
-				case 'center':
-					alignOffset = totalTextWidth / 2;
-					break;
-				case 'right':
-				case 'end':
-					alignOffset = totalTextWidth;
-					break;
-				default:
-					alignOffset = 0;
-			}
+			const alignOffset = textAlign === 'center' ? totalTextWidth / 2 :
+				( textAlign === 'right' || textAlign === 'end' ? totalTextWidth : 0 );
 
 			let originX = ( layer.x || 0 ) - alignOffset;
 			let originY = ( layer.y || 0 ) - ascent;

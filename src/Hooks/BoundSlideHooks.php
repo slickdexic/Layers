@@ -22,6 +22,8 @@ use MediaWiki\Revision\RevisionRecord;
 
 /** Page output carries only binding identities; each reader's browser fetches authorized drawings. */
 class BoundSlideHooks {
+	private const UNAVAILABLE_PIN = 'layers-pdf-pin-unavailable';
+
 	public const DATA_KEY = 'layers-bound-slides-v1';
 	public const ADOPTABLE_KEY = 'layers-shared-slides-v1';
 	public const CREATABLE_KEY = 'layers-missing-drawings-v1';
@@ -103,9 +105,8 @@ class BoundSlideHooks {
 		}
 		$surfaces = self::pageDrawings( $parser );
 		if ( $kind === 'file' && $fileTitle !== null && $requestedPage !== null ) {
-			$services = MediaWikiServices::getInstance();
-			$sourcePage = PinnedPdfRenderPage::effective( $surfaces, $fileTitle, $named['name'], $requestedPage,
-				$services->getRepoGroup()->getLocalRepo(), $services->getTitleFactory() ) ?? $sourcePage;
+			$sourcePage = self::pinnedPage( $parser, $surfaces, $fileTitle, $named['name'], $requestedPage )
+				?? $sourcePage;
 		}
 		$surfaceId = PageOwnedBinding::resolveNamed( $named, $surfaces, $kind, $fileTitle,
 			$sourcePage );
@@ -115,6 +116,26 @@ class BoundSlideHooks {
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
 		return [ 'pageId' => $named['pageId'], 'surfaceId' => $surfaceId ];
+	}
+
+	/** RejectParserCacheValue must retry a PDF omitted while its archived upload was unavailable. */
+	public static function acceptCachedPins( ParserOutput $output ): bool {
+		return !$output->getExtensionData( self::UNAVAILABLE_PIN );
+	}
+
+	/** Resolve the stored PDF without caching a temporary refusal as a plain embed. */
+	private static function pinnedPage(
+		Parser $parser, array $surfaces, string $fileTitle, string $name, int $requestedPage
+	): ?int {
+		$services = MediaWikiServices::getInstance();
+		try {
+			return PinnedPdfRenderPage::effective( $surfaces, $fileTitle, $name, $requestedPage,
+				$services->getRepoGroup()->getLocalRepo(), $services->getTitleFactory() );
+		} catch ( \DomainException $e ) {
+			// Restoring the archived upload need not change the owning page's revision.
+			$parser->getOutput()->setExtensionData( self::UNAVAILABLE_PIN, true );
+			throw $e;
+		}
 	}
 
 	/**
@@ -134,9 +155,7 @@ class BoundSlideHooks {
 			return null;
 		}
 		$surfaces = self::pageDrawings( $parser );
-		$services = MediaWikiServices::getInstance();
-		$page = PinnedPdfRenderPage::effective( $surfaces, $fileTitle, $named['name'], $requestedPage,
-			$services->getRepoGroup()->getLocalRepo(), $services->getTitleFactory() );
+		$page = self::pinnedPage( $parser, $surfaces, $fileTitle, $named['name'], $requestedPage );
 		if ( $page === null || PageOwnedBinding::resolveNamed( $named, $surfaces, 'file', $fileTitle,
 			$page ) !== null ) {
 			return null;

@@ -342,7 +342,13 @@
 			}
 		} );
 
-		// Text stroke
+		addTextStroke( ctx );
+	};
+
+	function addTextStroke( ctx ) {
+		const { layer, editor } = ctx;
+		const t = msg;
+
 		ctx.addInput( {
 			label: t( 'layers-prop-text-stroke-width', 'Text Stroke Width' ),
 			type: 'number',
@@ -366,7 +372,7 @@
 				editor.updateLayer( layer.id, { textStrokeColor: newColor } );
 			}
 		} );
-	};
+	}
 
 	/**
 	 * Add whole-object text effects (outline/stroke) for rich-text layers.
@@ -378,35 +384,8 @@
 	 * @param {Object} ctx - Context with addSection, addInput, addColorPicker, layer, editor
 	 */
 	PropertyBuilders.addTextEffects = function ( ctx ) {
-		const layer = ctx.layer;
-		const editor = ctx.editor;
-		const t = msg;
-
-		ctx.addSection( t( 'layers-section-text-effects', 'Text Effects' ), 'text-effects' );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-text-stroke-width', 'Text Stroke Width' ),
-			type: 'number',
-			value: layer.textStrokeWidth || 0,
-			min: 0,
-			max: 20,
-			step: 0.5,
-			prop: 'textStrokeWidth',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, {
-					textStrokeWidth: Math.max( 0, Math.min( 20, parseFloat( v ) ) )
-				} );
-			}
-		} );
-
-		ctx.addColorPicker( {
-			label: t( 'layers-prop-text-stroke-color', 'Text Stroke Color' ),
-			value: layer.textStrokeColor || '#000000',
-			property: 'textStrokeColor',
-			onChange: function ( newColor ) {
-				editor.updateLayer( layer.id, { textStrokeColor: newColor } );
-			}
-		} );
+		ctx.addSection( msg( 'layers-section-text-effects', 'Text Effects' ), 'text-effects' );
+		addTextStroke( ctx );
 	};
 
 	/**
@@ -709,58 +688,46 @@
 		} );
 	};
 
+	// Whole-pixel properties all use the same rounding on display and commit.
+	function addRoundedInput( ctx, prop, label, fallback = 0 ) {
+		const { layer, editor } = ctx;
+		ctx.addInput( {
+			label,
+			type: 'number',
+			value: Math.round( layer[ prop ] || fallback ),
+			step: 1,
+			prop,
+			onChange: function ( v ) {
+				editor.updateLayer( layer.id, { [ prop ]: Math.round( parseFloat( v ) ) } );
+			}
+		} );
+	}
+
+	function addCornerInput( ctx, prop, label ) {
+		const { layer, editor } = ctx;
+		ctx.addInput( {
+			label,
+			type: 'number',
+			value: Math.round( layer[ prop ] || 0 ),
+			min: 0,
+			max: 200,
+			step: 1,
+			prop,
+			onChange: function ( v ) {
+				editor.updateLayer( layer.id, { [ prop ]: Math.max( 0, Math.round( parseFloat( v ) ) || 0 ) } );
+			}
+		} );
+	}
+
 	/**
 	 * Add arrow/line endpoint properties (x1, y1, x2, y2)
 	 * @param {Object} ctx - Context with addInput, layer, editor
 	 */
 	PropertyBuilders.addEndpoints = function ( ctx ) {
-		const layer = ctx.layer;
-		const editor = ctx.editor;
-		const t = msg;
-
-		ctx.addInput( {
-			label: t( 'layers-prop-start-x', 'Start X' ),
-			type: 'number',
-			value: Math.round( layer.x1 || 0 ),
-			step: 1,
-			prop: 'x1',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { x1: Math.round( parseFloat( v ) ) } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-start-y', 'Start Y' ),
-			type: 'number',
-			value: Math.round( layer.y1 || 0 ),
-			step: 1,
-			prop: 'y1',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { y1: Math.round( parseFloat( v ) ) } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-end-x', 'End X' ),
-			type: 'number',
-			value: Math.round( layer.x2 || 0 ),
-			step: 1,
-			prop: 'x2',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { x2: Math.round( parseFloat( v ) ) } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-end-y', 'End Y' ),
-			type: 'number',
-			value: Math.round( layer.y2 || 0 ),
-			step: 1,
-			prop: 'y2',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { y2: Math.round( parseFloat( v ) ) } );
-			}
-		} );
+		addRoundedInput( ctx, 'x1', msg( 'layers-prop-start-x', 'Start X' ) );
+		addRoundedInput( ctx, 'y1', msg( 'layers-prop-start-y', 'Start Y' ) );
+		addRoundedInput( ctx, 'x2', msg( 'layers-prop-end-x', 'End X' ) );
+		addRoundedInput( ctx, 'y2', msg( 'layers-prop-end-y', 'End Y' ) );
 	};
 
 	/**
@@ -849,42 +816,9 @@
 	 * @param {Object} ctx - Context with addInput, layer, editor
 	 */
 	PropertyBuilders.addPosition = function ( ctx ) {
-		const layer = ctx.layer;
-		const editor = ctx.editor;
-		const t = msg;
-
-		ctx.addInput( {
-			label: t( 'layers-prop-x', 'X' ),
-			type: 'number',
-			value: Math.round( layer.x || 0 ),
-			step: 1,
-			prop: 'x',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { x: Math.round( parseFloat( v ) ) } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-y', 'Y' ),
-			type: 'number',
-			value: Math.round( layer.y || 0 ),
-			step: 1,
-			prop: 'y',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { y: Math.round( parseFloat( v ) ) } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-rotation', 'Rotation' ),
-			type: 'number',
-			value: Math.round( layer.rotation || 0 ),
-			step: 1,
-			prop: 'rotation',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { rotation: Math.round( parseFloat( v ) ) } );
-			}
-		} );
+		addRoundedInput( ctx, 'x', msg( 'layers-prop-x', 'X' ) );
+		addRoundedInput( ctx, 'y', msg( 'layers-prop-y', 'Y' ) );
+		addRoundedInput( ctx, 'rotation', msg( 'layers-prop-rotation', 'Rotation' ) );
 	};
 
 	/**
@@ -892,21 +826,7 @@
 	 * @param {Object} ctx - Context with addInput, layer, editor
 	 */
 	PropertyBuilders.addCircleRadius = function ( ctx ) {
-		const layer = ctx.layer;
-		const editor = ctx.editor;
-		const t = msg;
-		const DEFAULTS = getConstants().DEFAULTS;
-
-		ctx.addInput( {
-			label: t( 'layers-prop-radius', 'Radius' ),
-			type: 'number',
-			value: Math.round( layer.radius || DEFAULTS.RADIUS || 50 ),
-			step: 1,
-			prop: 'radius',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { radius: Math.round( parseFloat( v ) ) } );
-			}
-		} );
+		addRoundedInput( ctx, 'radius', msg( 'layers-prop-radius', 'Radius' ), getConstants().DEFAULTS.RADIUS || 50 );
 	};
 
 	/**
@@ -970,31 +890,8 @@
 			}
 		} );
 
-		ctx.addInput( {
-			label: t( 'layers-prop-radius', 'Radius' ),
-			type: 'number',
-			value: Math.round( layer.radius || DEFAULTS.RADIUS || 50 ),
-			step: 1,
-			prop: 'radius',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { radius: Math.round( parseFloat( v ) ) } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-corner-radius', 'Corner Radius' ),
-			type: 'number',
-			value: Math.round( layer.cornerRadius || 0 ),
-			min: 0,
-			max: 200,
-			step: 1,
-			prop: 'cornerRadius',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, {
-					cornerRadius: Math.max( 0, Math.round( parseFloat( v ) ) || 0 )
-				} );
-			}
-		} );
+		addRoundedInput( ctx, 'radius', t( 'layers-prop-radius', 'Radius' ), DEFAULTS.RADIUS || 50 );
+		addCornerInput( ctx, 'cornerRadius', t( 'layers-prop-corner-radius', 'Corner Radius' ) );
 	};
 
 	/**
@@ -1024,57 +921,11 @@
 			}
 		} );
 
-		ctx.addInput( {
-			label: t( 'layers-prop-outer-radius', 'Outer Radius' ),
-			type: 'number',
-			value: Math.round( layer.outerRadius || layer.radius || 50 ),
-			step: 1,
-			prop: 'outerRadius',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { outerRadius: Math.round( parseFloat( v ) ) } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-inner-radius', 'Inner Radius' ),
-			type: 'number',
-			value: Math.round( layer.innerRadius || ( ( layer.outerRadius || 50 ) * 0.5 ) ),
-			step: 1,
-			prop: 'innerRadius',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { innerRadius: Math.round( parseFloat( v ) ) } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-point-radius', 'Point Radius' ),
-			type: 'number',
-			value: Math.round( layer.pointRadius || 0 ),
-			min: 0,
-			max: 200,
-			step: 1,
-			prop: 'pointRadius',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, {
-					pointRadius: Math.max( 0, Math.round( parseFloat( v ) ) || 0 )
-				} );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-valley-radius', 'Valley Radius' ),
-			type: 'number',
-			value: Math.round( layer.valleyRadius || 0 ),
-			min: 0,
-			max: 200,
-			step: 1,
-			prop: 'valleyRadius',
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, {
-					valleyRadius: Math.max( 0, Math.round( parseFloat( v ) ) || 0 )
-				} );
-			}
-		} );
+		addRoundedInput( ctx, 'outerRadius', t( 'layers-prop-outer-radius', 'Outer Radius' ), layer.radius || 50 );
+		addRoundedInput( ctx, 'innerRadius', t( 'layers-prop-inner-radius', 'Inner Radius' ),
+			( layer.outerRadius || 50 ) * 0.5 );
+		addCornerInput( ctx, 'pointRadius', t( 'layers-prop-point-radius', 'Point Radius' ) );
+		addCornerInput( ctx, 'valleyRadius', t( 'layers-prop-valley-radius', 'Valley Radius' ) );
 	};
 
 	/**
@@ -1138,15 +989,18 @@
 		const editor = ctx.editor;
 		const t = msg;
 
-		ctx.addInput( {
+		const fields = window.Layers?.Editor?.PageFields;
+		const bound = fields?.bound( layer );
+		const input = ctx.addInput( {
 			label: t( 'layers-prop-text', 'Text' ),
 			type: 'text',
-			value: layer.text || '',
+			value: bound ? fields.preview( layer ).text : layer.text || '',
 			maxLength: 1000,
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { text: v } );
-			}
+			onChange: ( v ) => !bound && editor.updateLayer( layer.id, { text: v } )
 		} );
+		if ( bound ) {
+			input.readOnly = true;
+		}
 
 		ctx.addInput( {
 			label: t( 'layers-prop-font-size', 'Font Size' ),
@@ -1328,28 +1182,27 @@
 	};
 
 	/**
-	 * Add dimension-specific properties
-	 * Simplified to essential controls that actually work
-	 * @param {Object} ctx - Context with addInput, addSelect, addCheckbox, layer, editor
+	 * Share the dimension controls while keeping each tool's geometry and defaults separate.
+	 * @param {Object} ctx Properties form context
+	 * @param {boolean} isAngle Use angle geometry and defaults
 	 */
-	PropertyBuilders.addDimensionProperties = function ( ctx ) {
-		const layer = ctx.layer;
-		const editor = ctx.editor;
+	function addDimensionControls( ctx, isAngle ) {
+		const { layer, editor } = ctx;
 		const t = msg;
+		const defaultsMethod = isAngle ? 'updateAngleDimensionDefaults' : 'updateDimensionDefaults';
 
-		/**
-		 * Helper to update layer and persist dimension defaults
-		 * @param {Object} props - Properties to update
-		 */
 		function updateWithDefaults( props ) {
 			editor.updateLayer( layer.id, props );
-			// Persist dimension-specific settings for future drawings
-			if ( editor.canvasManager && editor.canvasManager.updateDimensionDefaults ) {
-				editor.canvasManager.updateDimensionDefaults( props );
+			if ( editor.canvasManager && editor.canvasManager[ defaultsMethod ] ) {
+				editor.canvasManager[ defaultsMethod ]( props );
 			}
 		}
 
-		ctx.addSection( t( 'layers-section-dimension', 'Dimension Properties' ), 'dimension' );
+		if ( isAngle ) {
+			ctx.addSection( t( 'layers-section-angle-dimension', 'Angle Dimension Properties' ), 'angleDimension' );
+		} else {
+			ctx.addSection( t( 'layers-section-dimension', 'Dimension Properties' ), 'dimension' );
+		}
 
 		// Dimension value - the main input (not persisted as it's per-dimension)
 		ctx.addInput( {
@@ -1357,7 +1210,8 @@
 			type: 'text',
 			value: layer.text || '',
 			prop: 'text',
-			placeholder: t( 'layers-prop-dimension-value-placeholder', 'e.g., 25.4 mm'),
+			placeholder: isAngle ? t( 'layers-prop-angle-value-placeholder', 'e.g., 45°' ) :
+				t( 'layers-prop-dimension-value-placeholder', 'e.g., 25.4 mm' ),
 			onChange: function ( v ) {
 				editor.updateLayer( layer.id, { text: v || undefined } );
 			}
@@ -1411,44 +1265,87 @@
 			}
 		} );
 
-		ctx.addSelect( {
-			label: t( 'layers-prop-orientation', 'Orientation' ),
-			value: layer.orientation || 'free',
-			options: [
-				{ value: 'free', text: t( 'layers-dimension-orientation-free', 'Free' ) },
-				{ value: 'horizontal', text: t( 'layers-dimension-orientation-horizontal', 'Horizontal' ) },
-				{ value: 'vertical', text: t( 'layers-dimension-orientation-vertical', 'Vertical' ) }
-			],
-			onChange: function ( v ) {
-				// Use current layer state, not the stale closure reference.
-				// The closure's `layer` is from when the form was built; the user
-				// may have moved the dimension since then, making x1/y1 stale.
-				const current = ( typeof editor.getLayerById === 'function' &&
-					editor.getLayerById( layer.id ) ) || layer;
-				const curX1 = current.x1 || 0;
-				const curY1 = current.y1 || 0;
-				const curX2 = current.x2 || 0;
-				const curY2 = current.y2 || 0;
-
-				const updates = { orientation: v };
-				if ( v === 'horizontal' ) {
-					// Align y2 to y1 (make horizontal)
-					updates.y2 = curY1;
-					// If horizontal span would be too small, use the old vertical span
-					if ( Math.abs( curX2 - curX1 ) < 20 ) {
-						updates.x2 = curX1 + Math.max( Math.abs( curY2 - curY1 ), 100 );
-					}
-				} else if ( v === 'vertical' ) {
-					// Align x2 to x1 (make vertical)
-					updates.x2 = curX1;
-					// If vertical span would be too small, use the old horizontal span
-					if ( Math.abs( curY2 - curY1 ) < 20 ) {
-						updates.y2 = curY1 + Math.max( Math.abs( curX2 - curX1 ), 100 );
-					}
+		if ( isAngle ) {
+			// Arc radius control
+			ctx.addInput( {
+				label: t( 'layers-prop-arc-radius', 'Arc Radius' ),
+				type: 'number',
+				value: layer.arcRadius || 40,
+				min: 10,
+				max: 500,
+				step: 5,
+				prop: 'arcRadius',
+				onChange: function ( v ) {
+					const val = Math.max( 10, Math.min( 500, parseInt( v, 10 ) || 40 ) );
+					updateWithDefaults( { arcRadius: val } );
 				}
-				editor.updateLayer( layer.id, updates );
-			}
-		} );
+			} );
+
+			// Reflex angle toggle
+			const reflexAngle = layer.reflexAngle === true || layer.reflexAngle === 1;
+			ctx.addCheckbox( {
+				label: t( 'layers-prop-reflex-angle', 'Reflex Angle (>180°)' ),
+				checked: reflexAngle,
+				prop: 'reflexAngle',
+				onChange: function ( v ) {
+					updateWithDefaults( { reflexAngle: v } );
+				}
+			} );
+
+			// Precision (decimal places)
+			ctx.addInput( {
+				label: t( 'layers-prop-precision', 'Decimal Places' ),
+				type: 'number',
+				value: layer.precision !== undefined ? layer.precision : 1,
+				min: 0,
+				max: 6,
+				step: 1,
+				prop: 'precision',
+				onChange: function ( v ) {
+					const val = Math.max( 0, Math.min( 6, parseInt( v, 10 ) || 0 ) );
+					updateWithDefaults( { precision: val } );
+				}
+			} );
+		} else {
+			ctx.addSelect( {
+				label: t( 'layers-prop-orientation', 'Orientation' ),
+				value: layer.orientation || 'free',
+				options: [
+					{ value: 'free', text: t( 'layers-dimension-orientation-free', 'Free' ) },
+					{ value: 'horizontal', text: t( 'layers-dimension-orientation-horizontal', 'Horizontal' ) },
+					{ value: 'vertical', text: t( 'layers-dimension-orientation-vertical', 'Vertical' ) }
+				],
+				onChange: function ( v ) {
+					// Use current layer state, not the stale closure reference.
+					// The closure's `layer` is from when the form was built; the user
+					// may have moved the dimension since then, making x1/y1 stale.
+					const current = ( typeof editor.getLayerById === 'function' &&
+						editor.getLayerById( layer.id ) ) || layer;
+					const curX1 = current.x1 || 0;
+					const curY1 = current.y1 || 0;
+					const curX2 = current.x2 || 0;
+					const curY2 = current.y2 || 0;
+
+					const updates = { orientation: v };
+					if ( v === 'horizontal' ) {
+						// Align y2 to y1 (make horizontal)
+						updates.y2 = curY1;
+						// If horizontal span would be too small, use the old vertical span
+						if ( Math.abs( curX2 - curX1 ) < 20 ) {
+							updates.x2 = curX1 + Math.max( Math.abs( curY2 - curY1 ), 100 );
+						}
+					} else if ( v === 'vertical' ) {
+						// Align x2 to x1 (make vertical)
+						updates.x2 = curX1;
+						// If vertical span would be too small, use the old horizontal span
+						if ( Math.abs( curY2 - curY1 ) < 20 ) {
+							updates.y2 = curY1 + Math.max( Math.abs( curX2 - curX1 ), 100 );
+						}
+					}
+					editor.updateLayer( layer.id, updates );
+				}
+			} );
+		}
 
 		ctx.addSelect( {
 			label: t( 'layers-prop-end-style', 'End Style' ),
@@ -1502,7 +1399,7 @@
 
 		ctx.addSelect( {
 			label: t( 'layers-prop-text-position', 'Text Position' ),
-			value: layer.textPosition || 'above',
+			value: layer.textPosition || ( isAngle ? 'center' : 'above' ),
 			options: [
 				{ value: 'above', text: t( 'layers-dimension-text-above', 'Above' ) },
 				{ value: 'below', text: t( 'layers-dimension-text-below', 'Below' ) },
@@ -1541,19 +1438,21 @@
 			}
 		} );
 
-		ctx.addInput( {
-			label: t( 'layers-prop-dimension-offset', 'Dimension Offset' ),
-			type: 'number',
-			value: layer.dimensionOffset !== undefined ? layer.dimensionOffset : 15,
-			min: -500,
-			max: 500,
-			step: 1,
-			prop: 'dimensionOffset',
-			onChange: function ( v ) {
-				const val = Math.max( -500, Math.min( 500, parseInt( v, 10 ) || 15 ) );
-				updateWithDefaults( { dimensionOffset: val } );
-			}
-		} );
+		if ( !isAngle ) {
+			ctx.addInput( {
+				label: t( 'layers-prop-dimension-offset', 'Dimension Offset' ),
+				type: 'number',
+				value: layer.dimensionOffset !== undefined ? layer.dimensionOffset : 15,
+				min: -500,
+				max: 500,
+				step: 1,
+				prop: 'dimensionOffset',
+				onChange: function ( v ) {
+					const val = Math.max( -500, Math.min( 500, parseInt( v, 10 ) || 15 ) );
+					updateWithDefaults( { dimensionOffset: val } );
+				}
+			} );
+		}
 
 		ctx.addInput( {
 			label: t( 'layers-prop-text-offset', 'Text Offset' ),
@@ -1616,352 +1515,38 @@
 			}
 		} );
 
-		// Symmetric tolerance value (shown for symmetric type)
+
+		function addTolerance( prop, label, placeholder ) {
+			ctx.addInput( {
+				label,
+				type: 'text',
+				value: layer[ prop ] || '',
+				prop,
+				placeholder,
+				onChange: function ( v ) {
+					editor.updateLayer( layer.id, { [ prop ]: v } );
+				}
+			} );
+		}
+
 		if ( layer.toleranceType === 'symmetric' ) {
-			ctx.addInput( {
-				label: t( 'layers-prop-tolerance-value', 'Tolerance (±)' ),
-				type: 'text',
-				value: layer.toleranceValue || '',
-				prop: 'toleranceValue',
-				placeholder: 'e.g., 0.1',
-				onChange: function ( v ) {
-					editor.updateLayer( layer.id, { toleranceValue: v } );
-				}
-			} );
+			addTolerance( 'toleranceValue', t( 'layers-prop-tolerance-value', 'Tolerance (±)' ),
+				isAngle ? 'e.g., 0.5' : 'e.g., 0.1' );
 		}
-
-		// Deviation/limits tolerance values (shown for deviation and limits types)
 		if ( layer.toleranceType === 'deviation' || layer.toleranceType === 'limits' ) {
-			ctx.addInput( {
-				label: t( 'layers-prop-tolerance-upper', 'Upper Tolerance' ),
-				type: 'text',
-				value: layer.toleranceUpper || '',
-				prop: 'toleranceUpper',
-				placeholder: 'e.g., +0.2',
-				onChange: function ( v ) {
-					editor.updateLayer( layer.id, { toleranceUpper: v } );
-				}
-			} );
-
-			ctx.addInput( {
-				label: t( 'layers-prop-tolerance-lower', 'Lower Tolerance' ),
-				type: 'text',
-				value: layer.toleranceLower || '',
-				prop: 'toleranceLower',
-				placeholder: 'e.g., -0.1',
-				onChange: function ( v ) {
-					editor.updateLayer( layer.id, { toleranceLower: v } );
-				}
-			} );
+			addTolerance( 'toleranceUpper', t( 'layers-prop-tolerance-upper', 'Upper Tolerance' ),
+				isAngle ? 'e.g., +0.5' : 'e.g., +0.2' );
+			addTolerance( 'toleranceLower', t( 'layers-prop-tolerance-lower', 'Lower Tolerance' ),
+				isAngle ? 'e.g., -0.3' : 'e.g., -0.1' );
 		}
+	}
+
+	PropertyBuilders.addDimensionProperties = function ( ctx ) {
+		addDimensionControls( ctx, false );
 	};
 
-	/**
-	 * Add angle dimension-specific properties
-	 * Shares many controls with dimension but has angle-specific options
-	 * @param {Object} ctx - Context with addInput, addSelect, addCheckbox, layer, editor
-	 */
 	PropertyBuilders.addAngleDimensionProperties = function ( ctx ) {
-		const layer = ctx.layer;
-		const editor = ctx.editor;
-		const t = msg;
-
-		/**
-		 * Helper to update layer and persist angle dimension defaults
-		 * @param {Object} props - Properties to update
-		 */
-		function updateWithDefaults( props ) {
-			editor.updateLayer( layer.id, props );
-			if ( editor.canvasManager && editor.canvasManager.updateAngleDimensionDefaults ) {
-				editor.canvasManager.updateAngleDimensionDefaults( props );
-			}
-		}
-
-		ctx.addSection( t( 'layers-section-angle-dimension', 'Angle Dimension Properties' ), 'angleDimension' );
-
-		// Dimension value override (empty = auto-calculate angle)
-		ctx.addInput( {
-			label: t( 'layers-prop-dimension-value', 'Dimension Value' ),
-			type: 'text',
-			value: layer.text || '',
-			prop: 'text',
-			placeholder: t( 'layers-prop-angle-value-placeholder', 'e.g., 45°' ),
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { text: v || undefined } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-font-size', 'Font Size' ),
-			type: 'number',
-			value: layer.fontSize || 12,
-			min: 6,
-			max: 1000,
-			step: 1,
-			prop: 'fontSize',
-			onChange: function ( v ) {
-				const val = Math.max( 6, Math.min( 1000, parseInt( v, 10 ) || 12 ) );
-				updateWithDefaults( { fontSize: val } );
-			}
-		} );
-
-		ctx.addColorPicker( {
-			label: t( 'layers-prop-text-color', 'Text Color' ),
-			value: layer.color || '#000000',
-			prop: 'color',
-			onChange: function ( v ) {
-				updateWithDefaults( { color: v } );
-			}
-		} );
-
-		ctx.addColorPicker( {
-			label: t( 'layers-prop-stroke-color', 'Line Color' ),
-			value: layer.stroke || '#000000',
-			prop: 'stroke',
-			onChange: function ( v ) {
-				updateWithDefaults( { stroke: v } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-line-width', 'Line Width' ),
-			type: 'number',
-			value: layer.strokeWidth || 1,
-			min: 0.5,
-			max: 10,
-			step: 0.5,
-			prop: 'strokeWidth',
-			onChange: function ( v ) {
-				const val = Math.max( 0.5, Math.min( 10, parseFloat( v ) || 1 ) );
-				const rounded = Math.round( val * 2 ) / 2;
-				updateWithDefaults( { strokeWidth: rounded } );
-			}
-		} );
-
-		// Arc radius control
-		ctx.addInput( {
-			label: t( 'layers-prop-arc-radius', 'Arc Radius' ),
-			type: 'number',
-			value: layer.arcRadius || 40,
-			min: 10,
-			max: 500,
-			step: 5,
-			prop: 'arcRadius',
-			onChange: function ( v ) {
-				const val = Math.max( 10, Math.min( 500, parseInt( v, 10 ) || 40 ) );
-				updateWithDefaults( { arcRadius: val } );
-			}
-		} );
-
-		// Reflex angle toggle
-		const reflexAngle = layer.reflexAngle === true || layer.reflexAngle === 1;
-		ctx.addCheckbox( {
-			label: t( 'layers-prop-reflex-angle', 'Reflex Angle (>180°)' ),
-			checked: reflexAngle,
-			prop: 'reflexAngle',
-			onChange: function ( v ) {
-				updateWithDefaults( { reflexAngle: v } );
-			}
-		} );
-
-		// Precision (decimal places)
-		ctx.addInput( {
-			label: t( 'layers-prop-precision', 'Decimal Places' ),
-			type: 'number',
-			value: layer.precision !== undefined ? layer.precision : 1,
-			min: 0,
-			max: 6,
-			step: 1,
-			prop: 'precision',
-			onChange: function ( v ) {
-				const val = Math.max( 0, Math.min( 6, parseInt( v, 10 ) || 0 ) );
-				updateWithDefaults( { precision: val } );
-			}
-		} );
-
-		ctx.addSelect( {
-			label: t( 'layers-prop-end-style', 'End Style' ),
-			value: layer.endStyle || 'arrow',
-			options: [
-				{ value: 'arrow', text: t( 'layers-dimension-end-arrow', 'Arrow' ) },
-				{ value: 'tick', text: t( 'layers-dimension-end-tick', 'Tick' ) },
-				{ value: 'dot', text: t( 'layers-dimension-end-dot', 'Dot' ) },
-				{ value: 'none', text: t( 'layers-dimension-end-none', 'None' ) }
-			],
-			onChange: function ( v ) {
-				updateWithDefaults( { endStyle: v } );
-			}
-		} );
-
-		// Arrow/marker size control
-		const endStyle = layer.endStyle || 'arrow';
-		if ( endStyle === 'arrow' || endStyle === 'tick' || endStyle === 'dot' ) {
-			ctx.addInput( {
-				label: t( 'layers-prop-marker-size', 'Marker Size' ),
-				type: 'number',
-				value: endStyle === 'tick' ? ( layer.tickSize || 6 ) : ( layer.arrowSize || 8 ),
-				min: 2,
-				max: 40,
-				step: 1,
-				prop: endStyle === 'tick' ? 'tickSize' : 'arrowSize',
-				onChange: function ( v ) {
-					const val = Math.max( 2, Math.min( 40, parseInt( v, 10 ) || 8 ) );
-					const prop = endStyle === 'tick' ? 'tickSize' : 'arrowSize';
-					updateWithDefaults( { [ prop ]: val } );
-				}
-			} );
-		}
-
-		// Arrows inside/outside option
-		if ( endStyle === 'arrow' ) {
-			const arrowsInside = layer.arrowsInside !== false && layer.arrowsInside !== 0;
-			ctx.addSelect( {
-				label: t( 'layers-prop-arrow-position', 'Arrow Position' ),
-				value: arrowsInside ? 'inside' : 'outside',
-				options: [
-					{ value: 'inside', text: t( 'layers-arrow-position-inside', 'Inside' ) },
-					{ value: 'outside', text: t( 'layers-arrow-position-outside', 'Outside' ) }
-				],
-				onChange: function ( v ) {
-					updateWithDefaults( { arrowsInside: v === 'inside' } );
-				}
-			} );
-		}
-
-		ctx.addSelect( {
-			label: t( 'layers-prop-text-position', 'Text Position' ),
-			value: layer.textPosition || 'center',
-			options: [
-				{ value: 'above', text: t( 'layers-dimension-text-above', 'Above' ) },
-				{ value: 'below', text: t( 'layers-dimension-text-below', 'Below' ) },
-				{ value: 'center', text: t( 'layers-dimension-text-center', 'Center' ) }
-			],
-			onChange: function ( v ) {
-				updateWithDefaults( { textPosition: v } );
-			}
-		} );
-
-		ctx.addSelect( {
-			label: t( 'layers-prop-text-direction', 'Text Direction' ),
-			value: layer.textDirection || 'auto',
-			options: [
-				{ value: 'auto', text: t( 'layers-dimension-text-direction-auto', 'Auto' ) },
-				{ value: 'auto-reversed', text: t( 'layers-dimension-text-direction-auto-reversed', 'Auto Reversed' ) },
-				{ value: 'horizontal', text: t( 'layers-dimension-text-direction-horizontal', 'Horizontal' ) }
-			],
-			onChange: function ( v ) {
-				updateWithDefaults( { textDirection: v } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-extension-length', 'Extension Length' ),
-			type: 'number',
-			value: layer.extensionLength || 10,
-			min: 0,
-			max: 100,
-			step: 1,
-			prop: 'extensionLength',
-			onChange: function ( v ) {
-				const val = Math.max( 0, Math.min( 100, parseInt( v, 10 ) || 10 ) );
-				updateWithDefaults( { extensionLength: val } );
-			}
-		} );
-
-		ctx.addInput( {
-			label: t( 'layers-prop-text-offset', 'Text Offset' ),
-			type: 'number',
-			value: layer.textOffset !== undefined ? layer.textOffset : 0,
-			min: -2000,
-			max: 2000,
-			step: 1,
-			prop: 'textOffset',
-			onChange: function ( v ) {
-				const val = Math.max( -2000, Math.min( 2000, parseInt( v, 10 ) || 0 ) );
-				updateWithDefaults( { textOffset: val } );
-			}
-		} );
-
-		// Background section
-		ctx.addSection( t( 'layers-section-background', 'Text Background' ), 'background' );
-
-		const showBg = layer.showBackground !== false;
-		ctx.addCheckbox( {
-			label: t( 'layers-prop-show-background', 'Show Background' ),
-			checked: showBg,
-			prop: 'showBackground',
-			onChange: function ( v ) {
-				updateWithDefaults( { showBackground: v } );
-				deferPanelRefresh( editor, layer.id );
-			}
-		} );
-
-		if ( showBg ) {
-			ctx.addColorPicker( {
-				label: t( 'layers-prop-background-color', 'Background Color' ),
-				value: layer.backgroundColor || '#ffffff',
-				prop: 'backgroundColor',
-				onChange: function ( v ) {
-					updateWithDefaults( { backgroundColor: v } );
-				}
-			} );
-		}
-
-		// Tolerance section
-		ctx.addSection( t( 'layers-section-tolerance', 'Tolerance' ), 'tolerance' );
-
-		ctx.addSelect( {
-			label: t( 'layers-prop-tolerance-type', 'Tolerance Type' ),
-			value: layer.toleranceType || 'none',
-			options: [
-				{ value: 'none', text: t( 'layers-tolerance-none', 'None' ) },
-				{ value: 'symmetric', text: t( 'layers-tolerance-symmetric', 'Symmetric (±)' ) },
-				{ value: 'deviation', text: t( 'layers-tolerance-deviation', 'Deviation (+/-)' ) },
-				{ value: 'limits', text: t( 'layers-tolerance-limits', 'Limits (min-max)' ) },
-				{ value: 'basic', text: t( 'layers-tolerance-basic', 'Basic (reference)' ) }
-			],
-			onChange: function ( v ) {
-				editor.updateLayer( layer.id, { toleranceType: v } );
-				deferPanelRefresh( editor, layer.id );
-			}
-		} );
-
-		if ( layer.toleranceType === 'symmetric' ) {
-			ctx.addInput( {
-				label: t( 'layers-prop-tolerance-value', 'Tolerance (±)' ),
-				type: 'text',
-				value: layer.toleranceValue || '',
-				prop: 'toleranceValue',
-				placeholder: 'e.g., 0.5',
-				onChange: function ( v ) {
-					editor.updateLayer( layer.id, { toleranceValue: v } );
-				}
-			} );
-		}
-
-		if ( layer.toleranceType === 'deviation' || layer.toleranceType === 'limits' ) {
-			ctx.addInput( {
-				label: t( 'layers-prop-tolerance-upper', 'Upper Tolerance' ),
-				type: 'text',
-				value: layer.toleranceUpper || '',
-				prop: 'toleranceUpper',
-				placeholder: 'e.g., +0.5',
-				onChange: function ( v ) {
-					editor.updateLayer( layer.id, { toleranceUpper: v } );
-				}
-			} );
-
-			ctx.addInput( {
-				label: t( 'layers-prop-tolerance-lower', 'Lower Tolerance' ),
-				type: 'text',
-				value: layer.toleranceLower || '',
-				prop: 'toleranceLower',
-				placeholder: 'e.g., -0.3',
-				onChange: function ( v ) {
-					editor.updateLayer( layer.id, { toleranceLower: v } );
-				}
-			} );
-		}
+		addDimensionControls( ctx, true );
 	};
 
 	// Export to window.Layers namespace

@@ -152,7 +152,7 @@ contains the `[[File:...|layerset=...]]` reference:
 
 **Manager template** (`Template:MyImageTable`):
 ```wikitext
-<noinclude>{{{instances|}}}</noinclude>
+{{{instances|}}}
 ```
 
 **Page wikitext:**
@@ -163,12 +163,65 @@ contains the `[[File:...|layerset=...]]` reference:
 }}
 ```
 
-> **Note:** The `<noinclude>` wrapper in the manager template prevents double
-> rendering of the row templates (they expand once as argument values; without
-> the wrapper they would expand a second time when the manager template body
-> substitutes the `{{{instances}}}` variable).
+The manager passes the rows through once. Keep the same spelling and case
+for `instances` in both places. For example, a form which writes `Instances`
+needs `{{{Instances|}}}` in the manager template.
 
-### Limitations
+### Insert a page field in text (v2.0 candidate)
+
+You can use a value from the saved page in a layer without typing a token.
+This works with a page-owned image, slide or PDF. Cargo and Page Forms
+are optional. For example, a form might save these two rows using the
+templates above.
+
+```wikitext
+{{MyImageTable|instances=
+  {{MyImageRow|image=Pump.png|layerset=A|StepKey=in|Station=Inlet|Pressure=12 bar}}
+  {{MyImageRow|image=Pump.png|layerset=B|StepKey=out|Station=Outlet|Pressure=8 bar}}
+}}
+```
+
+1. Open **Edit layers** on the first photo. Choose **Insert Field** in
+   the main toolbar. Search for `Pressure` and check the station before
+   selecting **12 bar** under **Inlet**. Choose **Insert**, then click
+   or tap the image. Enter places the value at the centre of the visible canvas.
+2. For a sentence, double-click existing text, a textbox or a callout.
+   Put the cursor after your words and use **Insert Field** in the text
+   toolbar. Double-click the value to format it as a unit.
+   For an unlocked layer that already has linked text, select it and
+   choose **Edit text** in Properties to start typing at the end.
+   Double-tapping the canvas still zooms.
+3. Check **Source**, **Field** and **Value** in Properties. Use **Change
+   Field** to choose a different source. Save the layer set.
+4. To change the pressure, edit the source page or form. Reopening the
+   page shows the new reading. **Convert to Plain Text** keeps the
+   displayed value as editable text and ends the link.
+
+**Identify the layer set in page history.** When several media items
+share a set name, look beside **View Layers** or **undo layer set** for
+the image, PDF or slide. A PDF has one action per set. A standalone slide
+uses its own name. The filename is omitted when the saved upload cannot
+be read. If a template slide title cannot be verified, only “(slide)”
+appears after the set name. Saved edit comments stay unchanged.
+
+**Check a draft before saving.** On an existing page, choose **Show
+preview** in Edit source for the whole page or in Page Forms. Changing
+Inlet from 12 bar to 19 bar shows 19 bar on the linked layer in the
+preview. Readers still see 12 bar. Cancel leaves the page untouched.
+If someone saved a new revision while you were editing, the preview
+can show plain files and an empty slide. Keep your draft text and check
+the current revision before continuing.
+
+**For template authors.** A stable, unique `StepKey`, `StepID` or
+`InstanceKey` lets the link follow a row when someone reorders the steps.
+Never reuse a key for a different step. Without a stable key, a repeated
+row may need to be selected again after the page changes. The filename
+and layer set alone cannot tell the picker which row you want.
+Only eligible named, plain-text values on the saved page are listed.
+An empty source displays a blank to readers. A missing or ambiguous
+link displays an em dash until you repair it using **Change Field**.
+
+### Legacy template rendering
 
 - Each `[[File:...|layerset=...]]` call in a template is matched to its layer
   data by render order per file. If the same image appears multiple times on
@@ -354,6 +407,11 @@ the editor, then give the value on the page:
   digits, spaces, dots, `-` and `_`; values are cut at 1,000 characters.
   Several calls may give values for the same drawing; if one name gets two
   different values, its token stays as typed.
+- If Cargo is disabled, a field supplied by an unexpanded
+  `#cargo_query` keeps its saved token, such as `{{reading}}`. Ordinary
+  page values still work. Layers refreshes affected parser output when
+  Cargo availability changes. This does not replace invalidation of an
+  external HTML cache or recreate a gallery provided by Cargo.
 - On the current article, values update when MediaWiki renders the page again.
   On an ordinary historical article, a layer shows a value only when that
   readable revision establishes it. A saved literal such as `station=Slide bench A`

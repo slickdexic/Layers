@@ -13,11 +13,22 @@
 	 * @property {CanvasRenderingContext2D} ctx
 	 */
 
-	/**
-	 * HistoryManager class
-	 *
-	 * @class
-	 */
+	// Branching after Undo discards the redo entries, including a possible Save point.
+	function appendState( timeline, state ) {
+		if ( timeline.historyIndex < timeline.history.length - 1 ) {
+			timeline.history = timeline.history.slice( 0, timeline.historyIndex + 1 );
+			if ( timeline.lastSaveHistoryIndex > timeline.historyIndex ) {
+				timeline.lastSaveHistoryIndex = -1;
+			}
+		}
+		timeline.history.push( state );
+		if ( timeline.history.length > timeline.maxHistorySteps ) {
+			timeline.history.shift();
+			timeline.lastSaveHistoryIndex = Math.max( -1, timeline.lastSaveHistoryIndex - 1 );
+		}
+		timeline.historyIndex = timeline.history.length - 1;
+	}
+
 	const workingCopyHistoryModes = new WeakMap();
 	const pdfImportHistoryRoutes = new WeakMap();
 	const workingCopyTimelineCopies = new WeakMap();
@@ -685,13 +696,24 @@
 			return timeline;
 		}
 
-		captureTimeline() {
+		captureTimeline( draft = false ) {
 			if ( workingCopyHistoryModes.has( this ) ) { return this._workingCopyTimeline(); }
 			if ( this.isDestroyed || this.batchMode ) {
 				throw new Error( 'layers-editor-session-unavailable' );
 			}
-			return this.copyTimeline( { history: this.history, historyIndex: this.historyIndex,
+			const timeline = this.copyTimeline( { history: this.history, historyIndex: this.historyIndex,
 				maxHistorySteps: this.maxHistorySteps, lastSaveHistoryIndex: this.lastSaveHistoryIndex } );
+			// A pending edit needs a matching PDF history entry only in the detached backup.
+			const inline = draft && this.getCanvasManager()?.inlineTextEditor;
+			if ( inline?.isEditing ) {
+				const { history, historyIndex } = timeline;
+				const layers = history[ historyIndex ]?.layers.map( layer => ( { ...layer } ) ) || [];
+				inline.projectDraft( layers );
+				if ( JSON.stringify( history[ historyIndex ]?.layers ) !== JSON.stringify( layers ) ) {
+					appendState( timeline, { layers, description: 'Edit text', timestamp: inline._draftTime } );
+				}
+			}
+			return timeline;
 		}
 
 		preflightTimeline( input ) {
@@ -736,14 +758,6 @@
 				return;
 			}
 
-			// Remove any future history if we're not at the end
-			// When saving after an undo, truncate all redo entries
-			if ( this.historyIndex < this.history.length - 1 ) {
-				// Keep only entries up to and including current position
-				this.history = this.history.slice( 0, this.historyIndex + 1 );
-			}
-
-			// Add new state
 			const snapshot = legacySnapshot ? legacySnapshot.layers : this.getLayersSnapshot();
 			const state = {
 				layers: snapshot,
@@ -759,23 +773,7 @@
 				};
 			}
 
-			this.history.push( state );
-
-			// Trim history if it exceeds max size
-			if ( this.history.length > this.maxHistorySteps ) {
-				this.history.shift();
-				// Adjust lastSaveHistoryIndex to account for the removed entry
-				if ( this.lastSaveHistoryIndex > 0 ) {
-					this.lastSaveHistoryIndex--;
-				} else if ( this.lastSaveHistoryIndex === 0 ) {
-					// The saved state was discarded; mark as unsaved
-					this.lastSaveHistoryIndex = -1;
-				}
-			}
-
-			// Always point to the most recently saved state
-			this.historyIndex = this.history.length - 1;
-
+			appendState( this, state );
 			this.updateUndoRedoButtons();
 		}
 

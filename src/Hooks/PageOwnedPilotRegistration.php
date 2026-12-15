@@ -61,6 +61,8 @@ class PageOwnedPilotRegistration implements MediaWikiServicesHook {
 		} );
 		PageFormsPreview::register( $services );
 		$hooks = $services->getHookContainer();
+		$hooks->register( 'RejectParserCacheValue', [ BoundSlideHooks::class, 'acceptCachedPins' ] );
+		$hooks->register( 'RejectParserCacheValue', [ CargoHooks::class, 'acceptCachedInputs' ] );
 		$hooks->register( 'OutputPageParserOutput', static function ( $out, $parsed ) use ( $services ) {
 			BoundSlideHooks::output( $out, $parsed, $services->getService( 'LayersPageOwnedPilot' ) );
 		} );

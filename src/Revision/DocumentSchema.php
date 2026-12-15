@@ -183,7 +183,7 @@ class DocumentSchema {
 		} catch ( \JsonException $e ) {
 			throw new \InvalidArgumentException( 'invalid-layer-json-number', 0, $e );
 		}
-		$validator = new ServerSideLayerValidator( self::MAX_LAYERS_PER_SURFACE, 1048576, $this->links );
+		$validator = new ServerSideLayerValidator( self::MAX_LAYERS_PER_SURFACE, 1048576, $this->links, true );
 		$result = $validator->validateLayers( $raw );
 		if ( !$result->isValid() || JsonSnapshotCodec::encode( $surface->layers ) !==
 			JsonSnapshotCodec::encode( $result->getData() ) ) {

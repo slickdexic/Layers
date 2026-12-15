@@ -117,8 +117,8 @@
 				return null;
 			}
 			// For multiline, contentEditable is on the wrapper
-			if ( this._isMultilineType( this.editingLayer ) ) {
-				return this.editorElement.querySelector( '.layers-inline-content-wrapper' );
+			if ( this._isRichTextMode || this._isMultilineType( this.editingLayer ) ) {
+				return this.editorElement.querySelector( '.layers-inline-content-wrapper' ) || this.editorElement;
 			}
 			// For single line (input), the editorElement itself is the editable
 			return this.editorElement;
@@ -128,9 +128,10 @@
 		 * Start inline editing for a text layer
 		 *
 		 * @param {Object} layer - The text layer to edit
+		 * @param {boolean} [caretAtEnd] Preserve the sentence when typing from Properties
 		 * @return {boolean} True if editing started successfully
 		 */
-		startEditing( layer ) {
+		startEditing( layer, caretAtEnd = false ) {
 			if ( !this.canEdit( layer ) ) {
 				return false;
 			}
@@ -150,11 +151,12 @@
 				return false;
 			}
 
-					this.editingLayer = layer;
+			this.editingLayer = layer;
 			this.originalText = layer.text || '';
 			this.originalRichText = layer.richText ? JSON.parse( JSON.stringify( layer.richText ) ) : null;
 			this.isEditing = true;
-			this._isRichTextMode = this._isMultilineType( layer );
+			this._draftTime = Date.now();
+			this._isRichTextMode = this._isMultilineType( layer ) || !!window.Layers?.Editor?.PageFields?.bound( layer );
 
 			// Calculate display scale FIRST so richTextToHtml uses correct scaling
 			this._calculateDisplayScale();
@@ -202,6 +204,9 @@
 					const selection = window.getSelection();
 					const range = document.createRange();
 					range.selectNodeContents( editableEl );
+					if ( caretAtEnd ) {
+						range.collapse( false );
+					}
 					selection.removeAllRanges();
 					selection.addRange( range );
 				}
@@ -253,21 +258,11 @@
 
 			const wasTextbox = this._isMultilineType( this.editingLayer );
 
-			// Debug logging (controlled by extension config)
-			const debug = typeof mw !== 'undefined' && mw.config && mw.config.get( 'wgLayersDebug' );
-			if ( debug && typeof mw.log !== 'undefined' ) {
-				mw.log( '[InlineTextEditor] finishEditing called', {
-					apply: apply,
-					wasTextbox: wasTextbox,
-					hasEditorElement: !!this.editorElement,
-					hasEditingLayer: !!this.editingLayer,
-					isRichTextMode: this._isRichTextMode
-				} );
+			if ( typeof mw !== 'undefined' && mw.config?.get( 'wgLayersDebug' ) ) {
+				mw.log?.( '[InlineTextEditor] finishEditing', { apply, wasTextbox } );
 			}
 
 			if ( shouldApply && this.editorElement && this.editingLayer ) {
-				let newText, newRichText = null;
-
 				// Re-point to the live layer object. A property-panel change made
 				// during editing replaces the layer via an immutable update, so the
 				// captured reference goes stale; committing the DOM content to that
@@ -280,16 +275,8 @@
 					}
 				}
 
-				// Extract content based on editor type
-				// For multiline types, contentEditable is on the wrapper, not editorElement
-				if ( this._isRichTextMode && this._isMultilineType( this.editingLayer ) ) {
-					// ContentEditable mode - extract richText and plain text
-					const RichTextConverter = window.Layers.Canvas.RichTextConverter;
-					const contentEl = this._getContentElement();
-					const html = contentEl ? contentEl.innerHTML : '';
-					newRichText = RichTextConverter.htmlToRichText( html, this._displayScale );
-					newText = this._getPlainTextFromEditor();
-
+				const { text: newText, richText: newRichText } = this.getPendingTextContent();
+				if ( this._isRichTextMode && wasTextbox ) {
 					// Extract dominant fontSize from richText to update layer.fontSize
 					// This ensures the toolbar shows the correct value when re-editing
 					// Pass current layer.fontSize so runs without explicit fontSize
@@ -299,9 +286,6 @@
 					if ( dominantFontSize !== null ) {
 						this.editingLayer.fontSize = dominantFontSize;
 					}
-				} else {
-					// Input/textarea mode - just get value
-					newText = this.editorElement.value;
 				}
 
 				// Check if text or richText changed
@@ -309,71 +293,24 @@
 				const richTextChanged = this._isRichTextMode &&
 					JSON.stringify( newRichText ) !== JSON.stringify( this.originalRichText );
 
-				if ( debug && typeof mw.log !== 'undefined' ) {
-					mw.log( '[InlineTextEditor] Change detection', {
-						textChanged: textChanged,
-						richTextChanged: richTextChanged,
-						originalText: this.originalText,
-						newText: newText
-					} );
-				}
-
 				if ( textChanged || richTextChanged ) {
-					// Update the layer
-					this.editingLayer.text = newText;
-
-					// Update richText for textbox/callout
-					if ( this._isRichTextMode ) {
-						if ( newRichText && newRichText.length > 0 ) {
-							this.editingLayer.richText = newRichText;
-						} else {
-							// No rich text - remove property
-							delete this.editingLayer.richText;
-						}
-					}
-
+					this._writeContent( this.editingLayer, newText, newRichText );
 					changesApplied = true;
 
-					// Mark editor state as dirty so the discard-changes dialog
-					// appears when the user exits without saving.
-					// Direct layer mutations bypass StateManager.updateLayer(),
-					// so isDirty would not be set otherwise.
-					const editorRef = this.canvasManager && this.canvasManager.editor;
-					if ( editorRef && editorRef.stateManager ) {
-						if ( typeof editorRef.stateManager.markDirty === 'function' ) {
-							editorRef.stateManager.markDirty();
-						} else if ( typeof editorRef.stateManager.setDirty === 'function' ) {
-							editorRef.stateManager.setDirty( true );
-						} else {
-							editorRef.stateManager.set( 'isDirty', true );
-						}
-					}
-
-					if ( debug && typeof mw.log !== 'undefined' ) {
-						mw.log( '[InlineTextEditor] Layer updated', {
-							layerId: this.editingLayer.id,
-							text: this.editingLayer.text,
-							hasRichText: !!this.editingLayer.richText,
-							richTextLength: this.editingLayer.richText ? this.editingLayer.richText.length : 0
-						} );
-					}
-				} else if ( wasTextbox ) {
-					// Restore original text and richText for textbox (we cleared them for editing)
-					this.editingLayer.text = this.originalText;
-					if ( this.originalRichText ) {
-						this.editingLayer.richText = this.originalRichText;
+					// Direct changes bypass StateManager.updateLayer().
+					const state = _editorRef?.stateManager;
+					if ( state?.markDirty ) {
+						state.markDirty();
+					} else if ( state?.setDirty ) {
+						state.setDirty( true );
 					} else {
-						delete this.editingLayer.richText;
+						state?.set( 'isDirty', true );
 					}
 				}
-			} else if ( !shouldApply && wasTextbox && this.editingLayer ) {
-				// Canceled - restore original text for textbox
-				this.editingLayer.text = this.originalText;
-				if ( this.originalRichText ) {
-					this.editingLayer.richText = this.originalRichText;
-				} else {
-					delete this.editingLayer.richText;
-				}
+			}
+			// Cancel and unchanged edits both restore the saved runs and placeholder text.
+			if ( !changesApplied && this.editingLayer && ( wasTextbox || this._isRichTextMode ) ) {
+				this._writeContent( this.editingLayer, this.originalText, this.originalRichText );
 			}
 
 			// Remember the last-used text size so newly created text/textbox/
@@ -403,6 +340,7 @@
 
 			// Clear state
 			this.isEditing = false;
+			this._notifyDraft();
 			this.editingLayer = null;
 			this.originalText = '';
 			this.originalRichText = null;
@@ -513,12 +451,13 @@
 			let newText, newRichText = null;
 
 			// For multiline types, contentEditable is on the wrapper, not editorElement
-			if ( this._isRichTextMode && this._isMultilineType( this.editingLayer ) ) {
+			if ( this._isRichTextMode ) {
 				const RichTextConverter = window.Layers.Canvas.RichTextConverter;
 				const contentEl = this._getContentElement();
 				const html = contentEl ? contentEl.innerHTML : '';
 				newRichText = RichTextConverter.htmlToRichText( html, this._displayScale );
-				newText = this._getPlainTextFromEditor();
+				newText = newRichText.some( ( run ) => run.fieldRef ) ?
+					newRichText.map( ( run ) => run.text ).join( '' ) : this._getPlainTextFromEditor();
 			} else {
 				newText = this.editorElement.value || '';
 			}
@@ -527,6 +466,57 @@
 				text: newText,
 				richText: newRichText
 			};
+		}
+
+		_writeContent( layer, text, richText ) {
+			layer.text = text;
+			if ( richText?.length ) {
+				layer.richText = richText;
+			} else {
+				delete layer.richText;
+			}
+		}
+
+		_notifyDraft() {
+			const editor = this.canvasManager?.editor;
+			if ( editor?.config?.pageOwned ) {
+				this._draftTime = Date.now();
+				editor.stateManager?.notifyListeners?.( 'inlineTextDraft' );
+			}
+		}
+
+		/** Project the editable runs onto a detached backup, never the temporary canvas preview. */
+		projectDraft( layers ) {
+			const pending = this.getPendingTextContent();
+			const layer = pending && layers.find( item => item.id === this.editingLayer.id && item.type === this.editingLayer.type );
+			if ( layer && layer !== this.editingLayer ) {
+				this._writeContent( layer, pending.text, pending.richText );
+				if ( !this._isMultilineType( layer ) ) {
+					layer.visible = this._originalVisible;
+				}
+			}
+		}
+
+		/** Upgrade a plain input in place without ending the edit or losing Escape. */
+		insertInputField( ref ) {
+			const { value, selectionStart, selectionEnd } = this.editorElement;
+			const runs = [ { text: value.slice( 0, selectionStart ) }, { text: '\uFFFC', fieldRef: ref },
+				{ text: value.slice( selectionEnd ) } ].filter( ( run ) => run.text );
+			this._removeEventHandlers();
+			this._removeToolbar();
+			this._removeEditor();
+			this._isRichTextMode = true;
+			this.editingLayer.richText = runs;
+			this._notifyDraft();
+			this.editingLayer.text = runs.map( ( run ) => run.text ).join( '' );
+			this._createEditor();
+			this._positionEditor();
+			this._setupEventHandlers();
+			this._createToolbar();
+			const el = this._getEditableElement();
+			el.focus();
+			const span = el.querySelector( '[data-layers-field]' );
+			window.getSelection().collapse( span.parentNode, Array.from( span.parentNode.childNodes ).indexOf( span ) + 1 );
 		}
 
 		/**
@@ -544,7 +534,7 @@
 			const isMultiline = this._isMultilineType( layer );
 
 			// Create the appropriate text element
-			if ( isMultiline ) {
+			if ( isMultiline || this._isRichTextMode ) {
 				// Create outer container div for positioning and flexbox
 				this.editorElement = document.createElement( 'div' );
 				this.editorElement.style.resize = 'none';
@@ -558,7 +548,7 @@
 				// Make wrapper contentEditable so cursor appears at correct position with textAlign
 				contentWrapper.contentEditable = 'true';
 				contentWrapper.style.width = '100%';
-				contentWrapper.style.whiteSpace = 'pre-wrap';
+				contentWrapper.style.whiteSpace = isMultiline ? 'pre-wrap' : 'pre';
 				contentWrapper.style.wordWrap = 'break-word';
 				contentWrapper.style.minHeight = '1em';
 				contentWrapper.style.outline = 'none';
@@ -741,7 +731,7 @@
 				padding = layer.padding || 8;
 			} else {
 				// For simple text, measure the text to determine width
-				width = this._measureTextWidth( layer ) + 20;
+				width = this._measureTextWidth( window.Layers?.Editor?.PageFields?.preview( layer ) || layer ) + 20;
 				height = ( layer.fontSize || 16 ) * 1.5;
 				// Text baseline is at y, so adjust for top-left positioning
 				y = y - ( layer.fontSize || 16 );
@@ -773,42 +763,19 @@
 				}
 			}
 
-			// For rotated layers, position at the center and use transform
-			// This matches how the canvas renders rotated text boxes
-			let positionStyles;
-			if ( rotation !== 0 ) {
-				// Position at center of the text box
-				const centerX = screenX + screenWidth / 2;
-				const centerY = screenY + screenHeight / 2;
-				positionStyles = {
-					left: centerX + 'px',
-					top: centerY + 'px',
-					width: Math.max( 50, screenWidth ) + 'px',
-					height: this._isMultilineType( layer ) ? Math.max( 30, screenHeight ) + 'px' : 'auto',
-					fontSize: scaledFontSize + 'px',
-					padding: scaledPadding + 'px',
-					transform: `translate(-50%, -50%) rotate(${ rotation }deg)`,
-					transformOrigin: 'center center',
-					display: this._isMultilineType( layer ) ? 'flex' : 'block',
-					flexDirection: 'column',
-					justifyContent: verticalAlignCSS
-				};
-			} else {
-				// No rotation - use simple positioning
-				positionStyles = {
-					left: screenX + 'px',
-					top: screenY + 'px',
-					width: Math.max( 50, screenWidth ) + 'px',
-					height: this._isMultilineType( layer ) ? Math.max( 30, screenHeight ) + 'px' : 'auto',
-					fontSize: scaledFontSize + 'px',
-					padding: scaledPadding + 'px',
-					transform: 'none',
-					transformOrigin: 'center center',
-					display: this._isMultilineType( layer ) ? 'flex' : 'block',
-					flexDirection: 'column',
-					justifyContent: verticalAlignCSS
-				};
-			}
+			const positionStyles = {
+				left: ( rotation ? screenX + screenWidth / 2 : screenX ) + 'px',
+				top: ( rotation ? screenY + screenHeight / 2 : screenY ) + 'px',
+				width: this._isRichTextMode && !this._isMultilineType( layer ) ? 'max-content' : Math.max( 50, screenWidth ) + 'px',
+				height: this._isMultilineType( layer ) ? Math.max( 30, screenHeight ) + 'px' : 'auto',
+				fontSize: scaledFontSize + 'px',
+				padding: scaledPadding + 'px',
+				transform: rotation ? `translate(-50%, -50%) rotate(${ rotation }deg)` : 'none',
+				transformOrigin: 'center center',
+				display: this._isMultilineType( layer ) ? 'flex' : 'block',
+				flexDirection: 'column',
+				justifyContent: verticalAlignCSS
+			};
 
 			// Apply position and size
 			Object.assign( this.editorElement.style, positionStyles );
@@ -879,6 +846,7 @@
 
 			// Input handler for real-time preview (debounced to avoid DOM thrashing)
 			this._boundInputHandler = () => {
+				this._notifyDraft();
 				if ( this._inputDebounceTimer ) {
 					clearTimeout( this._inputDebounceTimer );
 				}
@@ -960,7 +928,7 @@
 					return;
 				}
 				// Check if a color picker dialog is open
-				if ( document.querySelector( '.color-picker-dialog' ) ) {
+				if ( document.querySelector( '.color-picker-dialog' ) || document.querySelector( '.layers-field-picker' ) ) {
 					return;
 				}
 				if ( this.isEditing ) {
@@ -977,7 +945,7 @@
 		_handleInput() {
 			// Update layer text as user types (layer is hidden, so no visual update needed)
 			if ( this.editingLayer && this.editorElement ) {
-				if ( this._isRichTextMode && this._isMultilineType( this.editingLayer ) ) {
+				if ( this._isRichTextMode ) {
 					// ContentEditable divs don't have .value - use text extraction
 					this.editingLayer.text = this._getPlainTextFromEditor();
 				} else {
@@ -1082,32 +1050,11 @@
 				return;
 			}
 
-			// Update bold button state
-			const boldBtn = this.toolbarElement.querySelector( '[data-format="bold"]' );
-			if ( boldBtn ) {
-				const isBold = document.queryCommandState( 'bold' );
-				boldBtn.classList.toggle( 'active', isBold );
-			}
-
-			// Update italic button state
-			const italicBtn = this.toolbarElement.querySelector( '[data-format="italic"]' );
-			if ( italicBtn ) {
-				const isItalic = document.queryCommandState( 'italic' );
-				italicBtn.classList.toggle( 'active', isItalic );
-			}
-
-			// Update underline button state
-			const underlineBtn = this.toolbarElement.querySelector( '[data-format="underline"]' );
-			if ( underlineBtn ) {
-				const isUnderline = document.queryCommandState( 'underline' );
-				underlineBtn.classList.toggle( 'active', isUnderline );
-			}
-
-			// Update strikethrough button state
-			const strikeBtn = this.toolbarElement.querySelector( '[data-format="strikethrough"]' );
-			if ( strikeBtn ) {
-				const isStrike = document.queryCommandState( 'strikeThrough' );
-				strikeBtn.classList.toggle( 'active', isStrike );
+			for ( const command of [ 'bold', 'italic', 'underline', 'strikeThrough' ] ) {
+				const button = this.toolbarElement.querySelector( '[data-format="' + command.toLowerCase() + '"]' );
+				if ( button ) {
+					button.classList.toggle( 'active', document.queryCommandState( command ) );
+				}
 			}
 
 			// Update font family and size from selection
@@ -1238,20 +1185,8 @@
 
 			// Create and store reference to the toolbar element
 			this.toolbarElement = this._toolbar.create();
+			window.Layers?.Editor?.PageFields?.inline( this );
 		}
-
-		// =========================================================================
-		// Toolbar Creation Methods - EXTRACTED
-		// =========================================================================
-		// NOTE: The following methods have been extracted to RichTextToolbar.js:
-		//   - _createFontSelect() -> RichTextToolbar._createFontSelect()
-		//   - _createFontSizeInput() -> RichTextToolbar._createFontSizeInput()
-		//   - _createFormatButton() -> RichTextToolbar._createFormatButton()
-		//   - _createHighlightButton() -> RichTextToolbar._createHighlightButton()
-		//   - _createAlignButton() -> RichTextToolbar._createAlignButton()
-		//   - _createColorPicker() -> RichTextToolbar._createColorPicker()
-		//   - _createSeparator() -> RichTextToolbar._createSeparator()
-		// =========================================================================
 
 		/**
 		 * Save the current selection in the editor
@@ -1327,13 +1262,14 @@
 		 * @param {*} value - New value
 		 */
 		_applyFormat( property, value ) {
+			this._notifyDraft();
 			if ( !this.editingLayer ) {
 				return;
 			}
 
 			// In rich text mode, check for selection first
 			// For multiline types, contentEditable is on the wrapper, not editorElement
-			if ( this._isRichTextMode && this._isMultilineType( this.editingLayer ) ) {
+			if ( this._isRichTextMode ) {
 
 				// Format properties that can be applied to selection
 				const selectionFormats = [ 'fontWeight', 'fontStyle', 'color', 'underline',
@@ -1480,6 +1416,10 @@
 			const editableEl = this._getEditableElement();
 			if ( editableEl ) {
 				editableEl.focus();
+			}
+
+			if ( window.Layers?.Editor?.PageFields?.format( editableEl, property, value, this._displayScale ) ) {
+				return;
 			}
 
 			// Map properties to execCommand commands
@@ -1670,16 +1610,6 @@
 			}
 		}
 
-		// =========================================================================
-		// Toolbar Drag/Position Methods - EXTRACTED
-		// =========================================================================
-		// NOTE: The following methods have been extracted to RichTextToolbar.js:
-		//   - _setupToolbarDrag() -> RichTextToolbar._setupDrag()
-		//   - _handleToolbarDrag() -> RichTextToolbar._handleDrag()
-		//   - _stopToolbarDrag() -> RichTextToolbar._stopDrag()
-		//   - _positionToolbar() -> RichTextToolbar.position()
-		// =========================================================================
-
 		/**
 		 * Remove the toolbar from DOM
 		 *
@@ -1711,17 +1641,6 @@
 			this.editorElement = null;
 			this.containerElement = null;
 		}
-
-		// =========================================================================
-		// Rich Text HTML Conversion Methods
-		// =========================================================================
-		// NOTE: These methods have been extracted to RichTextConverter.js
-		// Use window.Layers.Canvas.RichTextConverter for:
-		//   - escapeHtml() -> RichTextConverter.escapeHtml()
-		//   - richTextToHtml() -> RichTextConverter.richTextToHtml(richText, displayScale)
-		//   - htmlToRichText() -> RichTextConverter.htmlToRichText(html, displayScale)
-		//   - mergeAdjacentRuns() -> RichTextConverter.mergeAdjacentRuns()
-		// =========================================================================
 
 		/**
 		 * Extract the dominant font size from richText runs
@@ -1813,6 +1732,10 @@
 
 			// Clone and extract text with preserved line breaks
 			const clone = contentEl.cloneNode( true );
+
+			for ( const field of clone.querySelectorAll( 'span[data-layers-field]' ) ) {
+				field.replaceWith( '\uFFFC' );
+			}
 
 			// Replace <br> with newlines
 			const brs = clone.querySelectorAll( 'br' );

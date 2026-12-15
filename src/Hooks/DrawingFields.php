@@ -114,6 +114,7 @@ final class DrawingFields {
 				$names[$otherName] = true;
 			}
 		}
+		$cargo = CargoHooks::markInputs( $output );
 		$entries = [];
 		foreach ( $args as $arg ) {
 			$pair = explode( '=', $arg, 2 );
@@ -121,8 +122,11 @@ final class DrawingFields {
 			if ( count( $pair ) !== 2 || !preg_match( self::NAME, $name ) ) {
 				return self::error( $parser, 'layers-fields-invalid-field' );
 			}
-			// Drawings show plain text: links keep their text, markup and tags are dropped.
-			$text = Sanitizer::stripAllTags( $parser->recursiveTagParseFully( trim( $pair[1] ) ) );
+			// With Cargo unloaded MediaWiki leaves the entire query in the argument.
+			// Keep the token as a conflict witness if another call supplies the same field.
+			$text = !$cargo && preg_match( '/\{\{\s*#cargo(?:_query|查询)\s*:/iu', $pair[1] )
+				? '{{' . $name . '}}'
+				: Sanitizer::stripAllTags( $parser->recursiveTagParseFully( trim( $pair[1] ) ) );
 			$entries[] = json_encode( [ $drawing, $name, mb_substr( trim( $text ), 0, self::MAX_VALUE_LENGTH ) ],
 				JSON_UNESCAPED_UNICODE );
 			$names[$name] = true;

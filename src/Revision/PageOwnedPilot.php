@@ -23,6 +23,8 @@ use MediaWiki\Extension\Layers\Api\ApiLayersWorkingCopyPdfImportPublish;
 use MediaWiki\Extension\Layers\Api\ApiLayersWorkingCopyPdfImportRead;
 use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Database\LayersDatabase;
+use MediaWiki\Extension\Layers\Fields\PageFieldDiscovery;
+use MediaWiki\Extension\Layers\Fields\PageFieldText;
 use MediaWiki\Extension\Layers\Hooks\PageOwnedAdmissionHooks;
 use MediaWiki\Extension\Layers\Hooks\PageOwnedPilotLifecycleHooks;
 use MediaWiki\Extension\Layers\LayersConstants;
@@ -1765,13 +1767,13 @@ class PageOwnedPilot {
 			if ( $surface['id'] === $surfaceId ) {
 				$view = [ 'owner' => $owner->getPrefixedDBkey(), 'pageId' => $pageId,
 					'revisionId' => $revisionId, 'surface' => $surface ];
-				if ( $surface['kind'] === 'slide' ) {
-					return $view;
+				if ( $surface['kind'] !== 'slide' ) {
+					if ( !isset( $bundle['sourceRenditions'][$surfaceId] ) ) {
+						break;
+					}
+					$view['source'] = $bundle['sourceRenditions'][$surfaceId];
 				}
-				if ( isset( $bundle['sourceRenditions'][$surfaceId] ) ) {
-					return $view + [ 'source' => $bundle['sourceRenditions'][$surfaceId] ];
-				}
-				break;
+				return $this->viewerFields( [ $view ], $owner, $revisionId, $authority )[0];
 			}
 		}
 		throw new \DomainException( 'layers-revision-unavailable' );
@@ -1841,6 +1843,7 @@ class PageOwnedPilot {
 			->changedPresentSurfaces( $owner, $parent, $current, $authority );
 		$surfaces = [];
 		$pdfGroups = [];
+		$media = new PageHistoryMedia( $this->services, $owner, $authority );
 		foreach ( $changed as $surface ) {
 			if ( $surface->kind === 'pdf' ) {
 				$key = LayerSetIdentity::key( $surface );
@@ -1849,7 +1852,8 @@ class PageOwnedPilot {
 				}
 				$pdfGroups[$key] = true;
 			}
-			$surfaces[] = [ 'id' => $surface->id, 'label' => $surface->label, 'kind' => $surface->kind ];
+			$surfaces[] = [ 'id' => $surface->id, 'label' => $surface->label ] +
+				$media->describe( $surface, $current );
 		}
 		return $surfaces;
 	}
@@ -1962,7 +1966,19 @@ class PageOwnedPilot {
 				}
 			}
 		}
-		return $result;
+		return $this->viewerFields( $result, $owner, $revisionId, $authority );
+	}
+
+	/** Resolve only authorized response copies. Snapshot and editor APIs retain the original runs. */
+	private function viewerFields( array $entries, \MediaWiki\Title\Title $owner, int $revisionId,
+		Authority $authority
+	): array {
+		return PageFieldText::forViewer( $entries, function () use ( $owner, $revisionId, $authority ) {
+			$fields = new PageFieldDiscovery( $this->services->getRevisionLookup(),
+				$this->services->getParserFactory() );
+			return $fields->discover( $owner, $owner->getArticleID( IDBAccessObject::READ_LATEST ),
+				$revisionId, $authority );
+		} );
 	}
 
 	/**
@@ -1994,6 +2010,7 @@ class PageOwnedPilot {
 		$viewer = ( new PageViewerReadService( $access, $sources,
 			new SourceRenditions( $this->services->getUrlUtils() ), $path ) )
 			->read( $owner, $revisionId, $binding, $authority, $targetPage );
+		$viewer['pages'] = $this->viewerFields( $viewer['pages'], $owner, $revisionId, $authority );
 		$viewer['editUrl'] = $editUrl;
 		return $viewer;
 	}
@@ -2053,7 +2070,8 @@ class PageOwnedPilot {
 			return [];
 		}
 		return ( new PageDrawingDiff( new PageHistoryAccess( $this->services->getRevisionLookup() ) ) )
-			->undoTargets( $owner, $old, $new, $authority );
+			->undoTargets( $owner, $old, $new, $authority,
+				new PageHistoryMedia( $this->services, $owner, $authority ) );
 	}
 
 	/**

@@ -81,7 +81,7 @@ describe( 'Missing PDF creation native read client', () => {
 		const { client, api, options } = setup(); api.post.mockResolvedValueOnce( exactTextResponse( { layerspdfcreationread: preparation( 2 ) } ) );
 		await expect( client.read( options ) ).rejects.toHaveProperty( 'code', 'layers-reading-failed' );
 	} );
-	it.each( [ 'missingparam', 'outofrange', 'maxbytes', 'permissiondenied', 'mustbeposted', 'layers-revision-unavailable' ] )(
+	it.each( [ 'missingparam', 'outofrange', 'maxbytes', 'permissiondenied', 'mustbeposted', 'layers-revision-unavailable', 'ratelimited' ] )(
 		'preserves safe %s refusal without diagnostic text', async code => {
 			const { client, api, options } = setup(); api.post.mockResolvedValueOnce( { error: { code, info: 'Private path and owner data' } } );
 			await expect( client.read( options ) ).rejects.toMatchObject( { code, message: code } );
@@ -93,9 +93,20 @@ describe( 'Missing PDF creation native read client', () => {
 		if ( mode === 'deferred' ) api.post.mockReturnValueOnce( { then( yes, no ) { no( 'http', { error: { code: 'secret', info: 'Private details' } } ); } } );
 		await expect( client.read( options ) ).rejects.toMatchObject( { code: 'layers-reading-failed', message: 'layers-reading-failed' } );
 	} );
-	it( 'preserves the safe code in a native MediaWiki deferred rejection', async () => {
-		const { client, api, options } = setup(); api.post.mockReturnValueOnce( { then( yes, no ) { no( 'unknown', { error: { code: 'layers-revision-unavailable', info: 'Private' } } ); } } );
-		await expect( client.read( options ) ).rejects.toMatchObject( { code: 'layers-revision-unavailable', message: 'layers-revision-unavailable' } );
+	it.each( [ 'layers-revision-unavailable', 'ratelimited' ] )(
+		'preserves only the safe %s code from a MediaWiki deferred rejection', async code => {
+			const { client, api, options } = setup();
+			api.post.mockReturnValueOnce( { then( yes, no ) {
+				no( 'unknown', { error: { code, info: 'Private' } } );
+			} } );
+			await expect( client.read( options ) ).rejects.toMatchObject( { code, message: code } );
+		} );
+	it( 'does not misidentify similar errors or diagnostic text as a page-turn rate limit', async () => {
+		const { client, api, options } = setup();
+		api.post.mockResolvedValueOnce( { error: { code: 'ratelimited-other', info: 'ratelimited' } } );
+		await expect( client.read( options ) ).rejects.toMatchObject( {
+			code: 'layers-reading-failed', message: 'layers-reading-failed'
+		} );
 	} );
 	it( 'does not invoke options or response accessors', async () => {
 		const { client, api, options } = setup(), getter = jest.fn(); Object.defineProperty( options.selection, 'expected', { enumerable: true, get: getter } );

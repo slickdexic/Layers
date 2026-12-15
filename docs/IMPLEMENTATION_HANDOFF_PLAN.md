@@ -1,28 +1,902 @@
 # Layers 2.0 engineering handoff
 
+## Data-bound text fields
+
+**M4.4 · Required for Layers 2.0 · December 15, 2026.**
+
+### Native discovery checkpoint
+
+**Local implementation on top of `f8aeb96a` · FEAT-9, CARGO-2/4, HIST-6, SEC-2, TYPES-2/4.**
+The owner approved the [interaction and wording](DATA_BOUND_TEXT_FIELDS_BEHAVIOUR_BRIEF.md)
+under [charter Rule 1](PROJECT_CHARTER.md). See the [Save and reopen results](#save-and-reopen-checkpoint)
+and [editor checkpoint](#field-editor-checkpoint). The latest checks are in
+[Archived PDF and owner access](#archived-pdf-and-owner-access). M5 stays separate.
+
+`PageFieldDiscovery` reads the exact saved main slot even before the
+first layer set exists. `TemplateFieldExtractor` walks MediaWiki's
+preprocessor nodes without expanding templates. `SpecialEditLayersPage`
+sends `wgLayersPageFields` only after editor admission. Each source has
+a display path and a list of names, plain values and opaque references.
+The empty path identifies the page. Localize its `title` label in the
+picker. Keep this list out of shared output, saved layers and drafts.
+
+| Source | Matching rule in this checkpoint |
+| --- | --- |
+| Page | Bind to the page ID. Show the current title only for the current revision. For an older revision without title evidence, use unavailable. |
+| Single ordinary template | Match the template, enclosing parameter path and case-sensitive field name. A change of pressure alone preserves the reference. |
+| Repeated steps | Recognize one literal `StepKey`, `StepID` or `InstanceKey` per row. Match the key name case-insensitively and its trimmed value exactly within the parent. Require a unique key that the template author never reuses for a different step. Identifiers on parent groups work the same way. |
+| Unkeyed repeat or child of `Instances` | Discovery needs no template edit. The reference is valid only while the main text is byte-identical. A layer-only Save can keep it. After a main-text change require reselection, even when just one step remains. Never infer identity from the photo, pressure or layer set. |
+| Unclear or inaccessible | Omit duplicate arguments and suppress conflicting keyed groups including children. No catalogue for a wrong owner, unreadable or text-hidden revision. Rebuild for the actual viewer on every display path. An opaque reference grants no access. |
+
+This pass accepts named literal arguments, including zero, empty and
+Unicode. It skips positional values, markup, computed values and parser
+functions. Nested lists use named arguments containing only template calls
+and whitespace. Bounds are 512 KiB of source, 256 calls, 2,048 arguments,
+12 nesting levels, 128 bytes per name or key and 2,048 bytes per plain
+value. Exclude oversized fields. On traversal overflow discard the list
+so an incomplete scan cannot make a duplicate key appear unique.
+
+**Local verification.** On the local MediaWiki 1.45.3 test installation
+with private SQLite test tables and both optional extensions absent,
+`PageFieldDiscoveryTest` covered reordering, equal values, colliding keys,
+nested groups, edits, moves, copies, old revisions and denied reads.
+`CreationOverlayControlsTest::testNativeFieldSourcesReachEveryFirstEditOnTheSameSop`
+opened two first-edit links for one photo plus a sibling slide and page 2
+of a PDF. All four received both pressures and distinct references. No
+saved content changed. A failing control caught a lone unkeyed step
+following a replacement. It now returns missing. The focused run including
+saved-image routes passed 16 PHPUnit cases and 209 assertions. First
+image and slide Saves retained both unkeyed references when only the
+Layers slot changed. Identical readings under Top and Bottom remained
+distinct after reordering the parent arguments.
+
+The local `tests/phpunit/ci-native.xml` run completed **601 cases, 9,325
+assertions, 18 expected Cargo-only skips and no failures**.
+`scripts/verify-cargo-free.py` confirmed all 27 mandatory cases.
+The reports are local to the implementation checkout in
+`tmp/m44-discovery/mix3.xml` and `tmp/m44-discovery/ciDiscovery.xml`.
+PHP style, class references, growth and documentation checks passed.
+These totals apply to discovery alone. See the newer combined results below.
+
+### Saved field contract
+
+**M4.4 · DATA-1, FEAT-9, HIST-2/6, SEC-2.** Use one optional run
+property in a version-one page-owned snapshot. The following example
+shows one bold field between literal runs. The reference is illustrative.
+
+```json
+{
+  "text": "Pressure: \ufffc.",
+  "richText": [
+    { "text": "Pressure: " },
+    {
+      "text": "\ufffc",
+      "fieldRef": "v1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "style": { "fontWeight": "bold" }
+    },
+    { "text": "." }
+  ]
+}
+```
+
+- The reference is `v1:` plus 64 lowercase hexadecimal characters from
+  the owner-scoped catalogue. The marker is one Unicode object replacement
+  character. Only a run carrying a reference is a field. Never interpret
+  a literal marker or a typed token as a new binding.
+- A standalone field uses the same single run. Field runs are indivisible,
+  even with identical styles. In a bound text layer, textbox or callout
+  the flat text must equal the concatenation of all saved runs. Reject
+  malformed references, substituted previews and other layer types.
+  Shared legacy sets have no page context and cannot store these runs.
+  Keep validation of unbound layers unchanged.
+- For display use a private copy and the actual reader's exact revision.
+  Preserve the reference on the editable original even if unresolved.
+  Search and shared text projections keep neighboring literal words
+  separated and exclude field markers, identifiers and resolved values.
+  Changing a reference alone must change the canonical diff and Undo target.
+  A client without support for these runs must never rewrite them silently.
+
+### Save and reopen checkpoint
+
+**December 15 · M4.4 open · DATA-1, FEAT-9, HIST-2/6, SEC-2, TYPES-2/4,
+CARGO-2/4.** Local changes on top of `f8aeb96a`. No release, upload or
+shared-wiki change. Neither Cargo nor Page Forms was loaded.
+
+Before the fix the PHP validator discarded the trial reference, so the
+strict publication check rejected the changed snapshot. JavaScript kept
+the reference across Save but the inline HTML converter merged adjacent
+fields with matching styles. Both regressions now have automated tests.
+
+| Check | Evidence and boundary |
+| --- | --- |
+| Save and source edit | `PageFieldPublicationTest` saved a standalone field and two bold inline fields on a slide. The Layers slot contained references, no pressure value. Changing one reference while both read 12 bar registered a diff and Undo target. Editing the page reordered the steps and changed Inlet to 137 kilopascals without changing the Layers slot. |
+| History and Restore | Inline, full-size and dedicated history response data matched the requested revision. Restore recovered the exact earlier Layers slot and kept the newer page text. Its Inlet field therefore read 137 kilopascals while the original revision still read 12 bar. |
+| Image and PDF | `PageFieldMediaTest` used a real PNG and two PDF pages. Current results were Return, 15 bar and 8 bar. Historical results were Outlet, 12 bar and 8 bar. Opening the full-size PDF from either page preserved both italic runs and their independent values. These are server responses. Pixel rendering and exports remain open. |
+| Unavailable sources | Reader copies omit references. Empty resolves to blank, zero survives, missing or unavailable resolves to an em dash. No field lookup for literal layers. Search and shared text projections retain the literal words only. Existing token lookup stays separate. |
+| Editing and recovery | Jest verified Save and reload through the editor with a simulated API, draft recovery, Undo and Redo of reference changes and conversion, plus adjacent equal-style fields. Offline Edge Chromium 159 verified keyboard input next to two read-only bold spans in a textbox and callout. That control populated the spans directly. It did not operate a picker. |
+
+**Verification.** MediaWiki 1.45.3 with private SQLite test tables ran
+**607 native cases with 9,414 assertions, 18 expected Cargo-only skips
+and no failures**. All 31 required Cargo-free controls passed.
+The full local Jest run passed **19,320 tests in 340 suites**.
+PHP and JavaScript style, bundle size, code growth, class references
+and documentation checks passed. Local evidence in the implementation
+checkout is under `tmp/m44-discovery/` in `beforeSave.log`, `ciMedia.xml`,
+`field-jest.log` and the offline control `inline.cjs`. Keep the full
+browser suite, both hosted workflows and owner review open for the
+finished candidate.
+
+### Field editor checkpoint
+
+**Local work on top of `f8aeb96a` · FEAT-9, UI-3, HIST-6, SEC-2, CARGO-2/4.**
+The approved **Insert Field** action now works from the main toolbar
+and the inline text toolbar. The picker groups eligible names and values
+by source. Properties displays the source, field and current value.
+**Change Field** retains the selected run's style. **Convert to Plain Text**
+is available for nonempty resolved values. A standalone conversion removes
+the reference and the old rich-text run so later typing remains editable.
+The linked value is read-only. Edit its source on the owning page.
+
+**Reproduce on local synthetic data only.** Use the first two repeated
+calls below with the existing test slide syntax. Do not install Cargo or
+Page Forms for this baseline. No changes to the step template are needed.
+
+```wikitext
+{{Pump step|StepKey=in|Station=Inlet|Pressure=12 bar}}
+{{Pump step|StepKey=out|Station=Outlet|Pressure=8 bar}}
+{{#Slide:Station|canvas=820x520}}
+```
+
+| Check on MediaWiki 1.45.3 and Edge 159 | Result on the isolated localhost:8080 slide |
+| --- | --- |
+| Start from the creation overlay. Filter by 12 bar and press Enter to place. | The picker focused Search fields. Properties showed Inlet and 12 bar. The stored layer had one reference. |
+| Change to Outlet, convert, Undo, Redo and Undo again. Save and read the revision. | Conversion produced editable 8 bar. Undo restored the link. The saved layer contained the Outlet reference without the displayed pressure. |
+| Put Outlet first and change it to 19 bar in the main slot. | Reopening showed Outlet at position 1 with 19 bar. The binding followed the step key. |
+| Insert Inlet between ordinary words. Double-click the value and choose bold. | Text, textbox and callout retained separate literal and field runs. Only the field was bold. The harness started these three edits with editor methods and operated the actual floating toolbar, keyboard and Save button. |
+| Cancel filtered search and placement. Insert a second field, select with Shift+Left and delete. Repeat with Backspace and cancel editing. | All three types recovered the original layer state. Scripted clipboard events preserved a copied field inside the editor and rejected unrelated field markup. Actual OS clipboard interoperability remains unverified. |
+| Read the article, edit Inlet to 15 bar, then load the earlier article revision. | Browser canvas calls painted bold 12, 15 and 12 bar in order. The surrounding words stayed regular and Outlet stayed at 19 bar. |
+
+**Engineering checks.** The private SQLite native suite ran 607 cases,
+9,416 assertions, 18 expected Cargo-only skips and all 31 mandatory
+Cargo-free controls. All 19,331 Jest tests passed in 342 suites.
+The picker also has regressions for zero,
+blank, missing, ambiguous and mismatched revision or owner. Consolidating
+duplicate Properties controls kept the editor within the existing limits.
+The comparison covered 900 configurations. The editor bundle measures
+2,198.0 of 2,199 KB and handwritten JavaScript uses 116,433 of 116,500 lines.
+Recheck both limits before adding code. Local evidence in the implementation
+checkout is in `tmp/m44-ui/replay/evidence.json`, the adjacent PNGs,
+`tmp/m44-ui/final.log` and `tmp/m44-discovery/ciMixed.xml`. Both disposable
+fixtures were removed. The shared site still answered with its original
+version, script path and extension baseline. This work remains local.
+
+### Native media and export checkpoint
+
+**December 15 · M4.4 open · FEAT-9, TYPES-2/4, UI-3, HIST-6, SEC-2,
+CARGO-2/4.** Local changes on `f8aeb96a`. Edge 159 ran on disposable
+MediaWiki 1.45.3 with PdfHandler and SQLite at `localhost:8080`. Cargo
+and Page Forms were absent. All owners, users and files were synthetic.
+
+**Authoring.** A nested step template showed the same 800 × 600 photo
+twice, using layer sets A and B. The article also displayed page 1 of a
+two-page PDF, a plain backup and a view-only image. Use `layerset=Preview|noedit`
+for the view-only case. The word `viewonly` on its own names a layer set.
+The backup and view-only occurrence offered no editor entry.
+
+- A mouse placed Inlet on A. Emulated touch placed Outlet on B. The first
+  picker shows all eligible groups in source order. File, layer set and
+  occurrence order alone do not identify a template row. **Change Field**
+  promotes the original group even when a search hides the selected value.
+  Inline insertion also prefers a single known source group. The stored
+  reference and source order stay unchanged.
+- The PDF used different page sizes and orientations. Page turns
+  1 → 2 → 1 → 2 cleared Properties selection, retained the right field
+  on each page and saved two separate members. On a saved PDF, rotating
+  the first field 25 degrees and placing another by touch after zooming
+  left page 2 unchanged. The actual Text, Text Box and Callout tools
+  each saved a bold field after ordinary words on both image and PDF.
+- The slide trial duplicated Inlet, converted the copy, applied Undo and
+  Redo and saved. A page edit changed the linked pressure to 15 bar.
+  The converted copy retained 12 bar. The linked sentence stayed bold
+  only at the field and Outlet stayed at 8 bar.
+
+**Repairs.** The keyboard-only placement check missed an overlay behind
+the canvas. Placement now uses the editor's own stacking context. Lock
+changes refresh field actions immediately. Double-clicking new PDF text
+at the visible letters previously failed even though canvas selection
+recognized the hit. The editor now checks measured text bounds before
+falling back to the existing click area. The captured failing point is
+covered by `PageFieldCanvas.test.js`.
+
+| Media | Original | Reordered source | Earlier article after the edit |
+| --- | --- | --- | --- |
+| Image A and PDF page 1 | 12 bar | 15 bar | 12 bar |
+| Image B and PDF page 2 | 8 bar | 42 bar | 8 bar |
+| Slide, separate trial | Linked 12, Outlet 8, converted 12 | Linked 15, Outlet 8, converted 12 | Linked 12, Outlet 8, converted 12 |
+
+For the images and PDF the Layers slot stayed equal through the source
+edit. Canvas calls verified the visible article occurrences and the
+full-size viewer, including PDF page 2. For the slide the comparison
+used the updated and historical revisions. The field regions agreed
+across **14 Print and decoded PDF pages** and **8 PNG downloads**.
+Print evidence is the browser's prepared print document. No printer
+was used. The image and PDF export checks preceded the final editor-only
+double-click repair. No physical touchscreen or production wiki was used.
+
+**Repeatable regression.** Run `tests/e2e/page-owned-media-fields.spec.js`
+with Playwright's Chromium project against a disposable, migrated test
+installation with PNG and multipage PDF support. Set
+`LAYERS_E2E_DISPOSABLE=1`, `LAYERS_FIELD_TEST_SERVER` to the private
+`http://localhost:8080/layers_m44_<suffix>` script path without a trailing
+slash, and `LAYERS_FIELD_TEST_USER` and `LAYERS_FIELD_TEST_PASSWORD` to
+a synthetic account with upload, page creation and Layers edit rights.
+The spec creates unique uploads, templates and an owner. Discard the
+private fixture after the run. It checks the actual overlays, pointer
+and emulated touch, lock state, source ordering, page turns, saved
+references, unchanged main text and current and historical article paint.
+It does not automate the separate Print and Download comparisons.
+
+**Evidence.** See `tmp/m44-ui/` in the implementation checkout. Inspect
+`media-suite.log`, `media-final.log`, and the `evidence.json` files in
+`combined`, `reader`, `reorder`, `lock`, `toolsmouse`, `pdfletters`
+and `slidetrial`. The comparison records are `reorder/comparison.json`
+and `slidetrial/comparison.json`. Screens include `combined/priority.png`
+and `pdfletters/text.png`. The new Playwright case and
+all 19,333 Jest tests in 342 suites passed. Growth measured 116,440 of
+116,500 handwritten JavaScript lines and 2,198.7 of 2,199 KB for the
+editor. The disposable site was removed and the shared site's version,
+script path and extension baseline matched its original state.
+
+### Recovery and mixed fields
+
+**December 15 · M4.4 open · FEAT-9, DATA-1, HIST-6, UI-3, TYPES-2/4,
+SEC-2, CARGO-2/4.** Local changes on `f8aeb96a`. All browser trials used
+synthetic pages on a disposable localhost:8080 site with MediaWiki 1.45.3,
+SQLite and PdfHandler. Cargo and Page Forms were absent.
+
+**Repair.** Reloading during a textbox edit kept the sentence but lost
+both links and their formatting. The canvas temporarily hides or clears
+the layer under the editor. Backups now read the open input and put its
+literal text, references and styles on a separate copy. Typing, formatting
+and cancelling signal the backup system. A PDF backup includes the matching
+Undo step without changing the live history. Branching after Undo drops
+a Save point that belonged to a discarded redo entry. The recovery preview
+uses editor display copies. Earlier creation drafts and blocked drafts show
+“Field unavailable” instead of borrowing a current value.
+
+| Real editor check | What passed |
+| --- | --- |
+| Slide textbox | Reloaded “Pressure **12 bar** to *8 bar* here” mid-edit. Recovery retained both styled references and created no revision. Changed the first to Outlet station, converted the second, undid and redid both changes, typed a suffix and clicked Save with the input open. Only the converted pressure became literal text. The main slot was unchanged. |
+| Image text | Recovered a visible single-line layer. Shift+Arrow selected the whole pressure. Delete removed only that field. After a backup, Escape and another reload restored both. Repeating the deletion and applying Undo and Redo saved the other italic link intact. |
+| Two-page PDF | Recovered a new page 2 textbox, undid and redid the edit and saved. Reopened the saved PDF and recovered an unfinished page 1 callout. Turning to page 2 and saving retained both sets of runs. Recovery alone left the owner revision unchanged. |
+| Repeated SOP steps | Removing Pressure and duplicating the step key produced “Field missing” and “Choose a source” in Properties, respectively. Readers saw an em dash for both. Empty stayed blank, zero stayed visible and the independent Outlet stayed at 8 bar. Both reads of the earlier revision painted 12 bar. The Layers slot stayed unchanged. Repeat visits alone do not prove cache hits. |
+| Private clipboard events | Scripted browser DataTransfer events preserved the bold reference in the same editor. A second owner with identical source text accepted neither the foreign field nor pasted field markup. No operating-system clipboard was read or written. |
+
+**Reproduction.** Use the [disposable Playwright setup](#native-media-and-export-checkpoint).
+Run `tests/e2e/page-owned-media-fields.spec.js` in Chromium. The PDF
+regression reloads with the textbox open and selects the draft by its
+preview. A prior autosave and the copy made on leaving the page can
+appear in either order. Inspect each preview before choosing. Use real
+picker and Properties actions and check the saved parent and both pages.
+The source test scrolls the slide into view for lazy rendering and
+compares paint, Properties and stored references after each ordinary
+source edit. The additional local scripts exercised single-line text,
+callouts, Escape, saving during an edit and private clipboard events.
+
+**Local evidence** under `tmp/m44-ui/` in the integration checkout.
+Each trial has an `evidence.json`. Use `mixed` for the original lost runs,
+`mixedd` for slide editing before the preview repair, `pdfmixd` for both
+PDF stages, `imgmixc` for deletion and Escape, `localcopy` for clipboard
+events and `unresolvedb` for the source edits. See `pdfmixd/recovery.png`
+for the repaired preview. All 19,340 Jest tests in 342 suites passed
+(`recovery-jest.log`). The original three Playwright cases passed on fresh native
+fixtures. See the expanded replay below.
+Growth measured 116,399 of 116,500 handwritten JavaScript lines,
+2,197.7 of 2,199 KB for the editor and 935.6 of 937 KB for page ownership.
+
+**PDF editing follow-up · UI-7, SEC-4, TYPES-4.** Two immediate passes
+with one account exceeded the creation read budget. The first two cases
+made six and seven `layerspdfcreationread` requests. The second pass hit
+`ratelimited` on read 16 within a minute while turning from page 2 to 1.
+The API returned HTTP 200. The test now checks the API result directly.
+This is separate from HTTP 429 during saved PDF viewing.
+
+Run one suite per fresh test window. Allow a full cooldown before a
+second qualification pass with that account. Keep the refusal as a
+separate regression. Preserve all normal limits. The diagnostic
+`media-diag.log` identifies the refused request. The additional cooldown
+trial kept page 2 and its unsaved field through the wait. The same tab
+then turned successfully and saved both pages. See `media-cooldown.log`
+and `editor-limit.png`. The captured screen did not show actionable
+advice. See the [approved message](PDF_CREATION_PAGE_TURN_BEHAVIOUR_BRIEF.md)
+and the successful replay below.
+
+### PDF editing and field history
+
+**December 15 · Local changes based on `f8aeb96a`.** Use only synthetic
+fixtures on localhost:8080. These trials used MediaWiki 1.45.3, SQLite
+and Edge without Cargo or Page Forms. Evidence paths below are relative
+to the feature worktree. Keep the earlier hosted baseline separate.
+
+**Editing refusal · UI-7, SEC-4, TYPES-4.** The owner approved the
+[page-turn brief](PDF_CREATION_PAGE_TURN_BEHAVIOUR_BRIEF.md). Only the
+current creation read can select the retry advice, and only for the
+exact Action API code `ratelimited`. Keep the localized generic text for
+other failures. A visual notification alone was insufficient because
+the editor keeps the surrounding page inert. Its own assertive live
+region now receives the same text. The real refused turn from 1 to 2
+left both drafts, selection, image, Undo history and page revision
+unchanged. The message was visible above the editor and present in the
+accessibility snapshot. After 61 seconds a manual retry in that tab
+succeeded and Save preserved both fields. No limit changed. The saved
+viewer still handles HTTP 429 independently. Physical screen reader
+speech remains unverified.
+
+**Equal pressures · FEAT-9, UI-3, TYPES-4.** A value search exposed two
+unnamed option groups to the browser test. Each group now also uses its
+existing source label as its accessible name. Select Inlet and Outlet
+by name for the same photo and 12 bar. The saved references differed.
+Reverse the keyed rows and change Inlet to 137 kilopascals and Outlet
+to 8 bar. Both article canvases followed their original stations. The
+layer slot was unchanged and both historical paints remained 12 bar.
+
+**Visual history · HIST-6, FEAT-9.** In the dedicated replay, owner 46
+revision 49 linked to Inlet (12 bar). Revision 50 changed only the link
+to Outlet (8 bar). Revision 51 changed only the main slot, setting Inlet
+to 137 kilopascals. The 49 to 51 visual comparison painted 12 and 8 bar.
+The 50 to 51 comparison had no layer change. The dedicated viewer
+painted 12 bar at 49. Restore created 52 with parent 51, the surfaces
+from 49 and the main slot from 51. The article now painted 137
+kilopascals and revision 49 still painted 12 bar. See
+`tmp/m44-ui/hist.log` and `hist-output`.
+
+**Changed access · SEC-2, HIST-6.** On that owner, prime the current
+article and oldid 49, confirm repeat cache timestamps and compare a
+purged render. A temporary fixture rule denied only that owner to the
+anonymous reader and the synthetic editor. Revisit both articles,
+history, visual comparison and the signed-in editor. Check field names,
+values, references, client configuration and canvas output. The inline,
+full-size and snapshot reads also withheld the data. Restoring read
+access restored the expected displays. No account rights changed.
+See `tmp/m44-ui/accessd/evidence.json`. Separately the native test
+changed ordinary and restricted revision visibility flags in test
+tables after successful reads on the same services. It did not use
+the administrator interface. See [native results](NATIVE_REGRESSION_TESTING.md#december-15--field-visibility).
+
+**Repeat · OPS-1/3/4.** Use the disposable-site checks in
+[browser qualification](M4_BROWSER_QUALIFICATION.md#m44-local-follow-up).
+The browser logs are under `tmp/m44-ui`. The five regular cases passed together
+(`combined-fields.log`). The separate live limit case passed
+(`turn-confirm.log`, `turn-final`). The combined run repeated history on
+139 through 142. All 19,349 JavaScript tests passed across 342 suites
+(`fields-confirm-jest.log` and `fields-confirm-performance.log`).
+Both private fixtures were removed and the shared wiki's original
+version, extension baseline and script path matched after cleanup.
+
+The editor measured 2,198.4
+of 2,199 KB and page ownership 936.1 of 937 KB. Handwritten JavaScript
+measured 116,418 of 116,500 lines. Keep these limits and reclaim space
+before expanding the editor.
+
+### Draft previews and export access
+
+**December 15 · Local work over `f8aeb96a` · FEAT-9, SEC-2, HIST-6,
+UI-3, TYPES-2/4, CARGO-2/4.** The owner approved the
+[native source preview](NATIVE_SOURCE_PREVIEW_BEHAVIOUR_BRIEF.md).
+The [Page Forms brief](PAGE_FORMS_PREVIEW_BRIEF.md) still applies to
+that separate entry point. Neither extension is required. Use only
+synthetic fixtures on localhost:8080. The browser evidence is local to
+`tmp/m44-preview/` in the feature checkout.
+
+**Changed access.** Open a 12 bar SOP slide in two full-size viewers
+(anonymous and signed-in), its source preview and a separate 73 bar SOP.
+A temporary fixture rule denies read access to only the first owner.
+No user group or shared wiki setting changes. Test both downloads and
+Print. For the late case hold a successful first read in the browser
+test, withdraw access, then deliver that response. Compare with a fresh
+request that starts after the denial.
+
+| Export trial | Result |
+|---|---|
+| Allowed | PNG, PDF and Print each prepared 12 bar. |
+| Access already withdrawn | Six refusals across the two viewers. Fresh owner tabs and the new preview exposed no Layers data. |
+| Read completed before withdrawal, delivered afterwards | Previously all three outputs were released. Now the final read returns `layers-revision-unavailable`. No download, print call or remaining print frame. |
+| Independent control | Three outputs retained 73 bar during denial. |
+| Restored access | The original viewer again produced all three at 12 bar. |
+
+`beforeb.json` records the failure. `nativefinal.json` records the
+18 checks after the repair. The preview in those two captures still
+had the original slide error. Use the subsequent source preview
+captures below for the approved behaviour. The final repeat
+(`accessread.json`, revision 126) passed all 18
+again, plus all three refusals from an open whole-page preview. The
+harness waits for the initial viewer response and first canvas before
+withdrawal. Earlier `accessfinal.log` matched the viewer opening response
+instead of the export read. No change to the permission rule was needed.
+
+For page-owned exports,
+`LayersLightbox` compares the authorized pages, source and count with
+the open viewer before composition and again after encoding or print
+image decoding. The second read costs one extra metadata request per
+completed export, independent of page count. Existing limits, buttons
+and errors stay in place. The earlier request can already have delivered
+pixels or values into browser memory. A final check cannot retract data
+already released or make browser delivery atomic with a later permission
+change. Evidence covers browser output preparation and download events,
+without a physical printer.
+
+**Linked draft readings.** A draft change to 19 bar initially appeared
+as 12 bar on a Page Forms preview and full-size slide (`formsc.json`).
+Native Edit source showed “Error rendering slide” (`source-preview.png`).
+The two entry points now share a private preview renderer.
+
+- Use MediaWiki's `EditPageGetPreviewContent` for existing whole-page
+  wikitext and its submitted `editRevId`. Keep Page Forms on its own
+  verified preload and `wpLayersPreviewBase`. Do not set a core revision,
+  change submitted text or fall back to the latest revision.
+- Parse draft template values with the native extractor. Keep the
+  catalogue request-local. After checking the owner, exact revision and
+  relevant file pins, send only the display values needed for linked
+  runs on the previewed surfaces and their PDF siblings. Keys beginning
+  with `@` identify positions inside an authorized copy and cannot be
+  supplied through `#layers_fields`. Do not send the raw field reference.
+  Existing named tokens and literal text retain their own paths.
+- Page Forms 6.0.3 alone and with Cargo 3.8.5 passed the repeated-step
+  slide trial (`formsfinal.json`, `bothfinal.json`). Preview, full size and
+  PDF composition showed 19 bar. A separate anonymous tab and Cancel
+  kept 12 bar. Save changed the article to 19 bar without changing the
+  layer slot. History retained 12 bar. Revoking read access removed
+  preview bindings and refused all three export actions. Page Forms
+  resubmitted the original 12 bar text in its own form data. The same
+  text was present in that form response. Distinguish this from a new
+  Layers read or a value painted by Layers.
+- The native whole-page case reverses two keyed rows with the same
+  image. Check Inlet 19 and Outlet 23 inline, both PDF page turns,
+  the full-size slide, a second preview at 27, Cancel, a concurrent
+  layer-only Save, the next source Save and the older 12 / 8 article.
+  A stale base must show plain files and an empty slide with no bindings.
+  Never put an editor action in the preview. See `cargoonly.log` and
+  `sourcefinal.log`. This exercises the presence of Cargo separately
+  from actually selecting a Cargo query result.
+
+**Verification · OPS-1/3/4.** MediaWiki 1.45.3 on SQLite with neither
+optional extension ran 608 tests with 9,435 assertions and 18 expected
+Cargo-only skips. All 33 required cases passed, including the preview
+hook case (`tmp/m44-discovery/ciSource.xml`). The final JavaScript
+run passed 19,360 tests across 343 suites (`preview-js.log`).
+The earlier failure on three request-count assertions led to explicit
+checks for the additional read and the same PDF selection. Editor
+growth is 2,198.5 of 2,199 KB. Keep the current budgets.
+Both private test sites were removed. The shared wiki still reported
+its original version, extension baseline and script path.
+
+**Input checks.** A 90° field previously missed clicks on the visible
+end and accepted clicks on empty horizontal space. Use the measured
+rotated rectangle for linked text. Jest covers both points and a locked
+layer. Additional DOM checks cover Enter, Escape, focus and caret,
+revision changes, closing the inline editor and isolated formatting at 2×.
+These are automated input checks, without a physical touchscreen.
+
+### Rotated fields and history labels
+
+**December 15 · FEAT-9, UI-3/8, TYPES-2/4, HIST-2/4/6, SEC-2.** Local changes
+on `f8aeb96a`. The owner approved the [touch interaction](MIXED_FIELD_TOUCH_BEHAVIOUR_BRIEF.md)
+and [history wording](HISTORY_PARENT_MEDIA_BEHAVIOUR_BRIEF.md). Review the working
+screens before acceptance. Neither feature depends on Cargo or Page Forms.
+
+**Editing.** At 85% and 125% editor zoom, select near opposite ends of
+a rotated text layer, textbox and callout. On a single unlocked linked
+layer, Properties → **Edit text** opens the inline editor with a collapsed
+caret at the end. A mouse double-click still selects the sentence.
+The formatting bar accounts for Insert Field. The linked single line
+stays on one line, while boxes and callouts wrap. Separate taps more
+than 30 CSS pixels apart no longer zoom. A quick second tap in place
+still zooms. Jest covers the boundary, locking and changes to selection.
+
+**Check zoom after input.** The first screenshots caught a PDF field tap
+resetting the view to 100%. Testing only the initial zoom missed this.
+Apply the same workspace filter on touch release as on touch start.
+Require the requested zoom immediately before capturing each edited
+layer. Inspect all 18 combinations of medium, layer type and scale.
+
+Each native Chromium case uses two actual references from repeated
+SOP steps. Replace Inlet 12 bar with **137 kilopascals** and keep
+Outlet at *8 bar*. Check both styled runs, Shift and arrow selection,
+typing beside each field, Escape, Undo and Redo. Reload during callout
+editing. Pick the complete draft by its preview, then Save. All three
+layers retained the exact edits, field references, styles and angles.
+The main slot was unchanged on the slide, photo and saved PDF.
+A deliberately swapped fixture failed on the reversed readings. In-memory ClipboardEvents copied a styled field
+within the same editor and refused it and pasted markup on another owner.
+No system clipboard was accessed.
+
+**Saved PDF reload.** The first photo passed, but three fresh saved PDFs
+lost the latest edits on immediate reload. Explicit persistence before
+reload worked. The trace showed API shutdown had already disposed of the
+PDF Import history before draft capture. Changing the pagehide listener
+alone still failed three times. Finish draft capture while the editor
+and history are live, before teardown. Repeated cleanup must not write
+a second backup. The saved-PDF case now runs with the callout still
+open and no delay or explicit draft write. See `retry.log`, `d3.log`
+and the three-medium replay in `finalrot.log`.
+
+On the slide, check PDF and PNG downloads and Print composition for both values and
+the intended style at each angle. The local PDF.js comparison found
+one page with ink in all three regions matching the PNG within the
+comparison tolerance. Print inspected the prepared frame without sending
+a job to a physical printer. Touch was emulated.
+
+**History.** The browser originally stopped opening the second named
+slide. The editor now uses the same slide identity as PHP. A duplicate
+within one slide still fails. Two images, a two-page PDF and two template
+slides each saved a set named A on one owner. Each revision showed its
+own parent beside **View Layers** and **undo layer set**. Exactly one
+pair of actions targeted each set. The ordinary page edit had neither.
+Native tests also cover removal, prior versions, a hidden parent,
+read-only viewing and hiding and restoring an archived upload.
+
+Keep the comment and action URLs intact. Resolve the parent for each
+reader at display time. Require access to the pinned version before
+showing a filename. Match template slide names to the stored scope using
+literal values from that revision. Standalone slides and names that cannot
+be verified show “(slide)”. Do not expand current templates to infer a
+historical title. The 512 KiB discovery limit applies.
+
+**Verification · OPS-1/3/4.** The isolated MediaWiki 1.45.3 SQLite suite
+ran 609 cases with 9,466 assertions, 18 expected skips and all 33 required
+Cargo-free checks. Jest passed 19,371 tests in 343 suites. The editor is
+2,198.8 of 2,199 KB. Keep the growth limits. See the
+[local browser replay](M4_BROWSER_QUALIFICATION.md#m44-local-follow-up)
+and local `tmp/m44-mixed/` records (`ciMixedFinal.xml`, `all.log`,
+`zoomFinal.log`, `zoomFinal-output/`, `savedPDF.log`, `swapped.log`,
+`zoomFive.log`, `zoomDraft.log` and `zoomLimit.log`). All 11 browser cases
+passed after the last touch fix, with two extra saved PDF runs.
+Open `tmp/m44-mixed/Review.html` in the v2.0 checkout for the self-contained
+history capture, all 18 editor screens, PNG and PDF. The prior hosted
+run does not qualify these edits.
+
+### Optional fields and repeated galleries
+
+**December 15 · FEAT-9, CARGO-2/3/4, HIST-6, TYPES-2/4, SEC-2.**
+Local working files over `f8aeb96a` on a synthetic MediaWiki 1.45.3
+SQLite site at localhost:8080. See the [repeatable browser checks](M4_BROWSER_QUALIFICATION.md#optional-fields-on-a-disposable-sop).
+Evidence under `tmp/m44-query/` belongs to this worktree only.
+
+**Cargo alone · 3.8.5.** One image and one two-page PDF each appeared
+twice. The first line used Insert Field on a native template parameter.
+The second used a saved `{{reading}}` token with a real `#cargo_query`
+passed through a template to `#layers_fields`. The picker does not
+enumerate the database or run arbitrary query syntax. For this test
+the mapping targets the saved surface ID, including each PDF page.
+
+| Card | Native pressure on page 1 → 2 | Live query before → after |
+| --- | --- | --- |
+| Image A | 12 bar | 17 → 51 psi |
+| Image B | 8 bar | 26 → 26 psi |
+| PDF Guide | 12 → 8 bar | 34 → 34 psi |
+| PDF Manual | 8 → 12 bar | 45 → 45 psi |
+
+- `cargo-only.log` and `cargo-only-output/` cover ascending order,
+  reversed steps and descending gallery order, then a source-only edit.
+  All eight editor destinations matched the expected owner, revision and
+  surface. The editor retained the reference and literal token. Inline
+  and full-size checks included both PDF sets through 1 → 2 → 1.
+- Revision 68 retained the native values and displayed `{{reading}}`
+  for the live input after 69. Image A and PDF Guide passed Print and
+  Download composition at both current checkpoints and in history.
+  Ordinary Cargo rows stayed intact across Layers Saves. No Layers
+  reporting table or required dependency was added.
+
+**Page Forms 6.0.3.** With Cargo enabled, the second gallery run
+(`both-gallery.log`, revisions 118 and 119) also passed. In the form
+run (`forms4.log`) the editor dragged Outlet above Inlet and changed
+their readings to 23 and 19 bar. The two image sets and PDF pages
+followed their original steps. A separate anonymous browser still saw
+12 and 8 bar during preview. Cancel left the revision and Cargo rows
+unchanged. Save updated only the intended fields and preserved the
+layer content. History retained 12 and 8. A removed Inlet produced
+a dash on the PDF while Outlet stayed at 23. Missing and stale bases
+gave plain media. The earlier extra placeholder row came from rendering
+the test template itself. Wrapping the store in `<includeonly>` fixed
+the fixture. Wait for the removed form instance to detach before preview.
+
+The form also passed with Cargo removed (`forms-alone.log`).
+Three native controls passed with both extensions removed
+(`native-repeat.log`). These covered matching initial values, the same
+image with two sets, two PDF pages and native Edit source preview.
+
+**Retained owner after removing Cargo.** These separate visits caught
+a real defect that a newly created native page missed. With Page Forms
+alone, the warm owner still painted 51 psi. After an individual page
+purge it painted the raw query. With neither extension installed,
+`disabled.log` shows two stale visits and a fresh parse of the query
+text. With Cargo restored the raw expression persisted until purge
+(`reenabled.log`). History already showed the saved token.
+
+The owner [approved the saved-token fallback](OPTIONAL_FIELD_FALLBACK_BEHAVIOUR_BRIEF.md).
+Layers marks parser output when it handles supplied fields or a selected
+Cargo gallery. A change in Cargo availability or an older unmarked
+field map requests a new parse through `RejectParserCacheValue`.
+With Cargo absent, an unexpanded query becomes its original field token
+in the display map. Keep the entry to prevent another conflicting
+declaration from winning. Native fields, literal text, empty values
+and saved layers are independent. No SQL, new services or Cargo
+installation are required for the check.
+
+**Repair verification.** The old cache case (`fixone.log`), re-enabling
+Cargo (`restored.log`, `restored-alone.log`), and the combined gallery
+and form run (`fixed-both.log`) passed. With Cargo removed the retained
+SOP passed with Page Forms (`off-forms2.log`) and without it
+(`off-native.log`). Check both pages of the current and historical PDF
+in the print frame and exported file. Print interception avoids sending
+anything to a printer. The field map contained neither the old reading
+nor the expression.
+
+`cache-checks.json` records four gallery cards, zero and four again
+on revision 69. The SOP's parser timestamp changed once per switch
+and remained identical on each repeat. The independent Main Page kept
+timestamp `20261215202031`. This covers Layers inputs in MediaWiki's
+parser cache. It does not clear an external cache, change how core
+renders unknown wikitext, or fix stock grouped Cargo reports.
+
+**OPS-1/3/4.** The Cargo-free suite completed 611 tests with 9,473
+assertions and 18 expected skips (`ciQueryFinal.xml`). All 35 required
+cases passed. After replacing a deprecated test-only setup call, all
+18 parser tests passed again with 40 assertions (`fieldsFinal.xml`).
+PHP style, ESLint and growth checks passed. Review `tmp/m44-query/Review.html`
+for working gallery screens, six exports and a form preview. This is
+local engineering evidence. Hosted checks on an older commit do not
+cover the work.
+
+### Archived PDF and owner access
+
+**December 15 · FEAT-9, HIST-6, SEC-2, SRCH-1/2, CARGO-2/4.**
+The [test procedure](M4_BROWSER_QUALIFICATION.md#archived-pdf-and-owner-access)
+uses an isolated synthetic MediaWiki 1.45.3 SQLite wiki on localhost:8080.
+Local evidence is in `tmp/m44-archive/` in the v2 checkout. Use
+`Review.html` for the screens and PDFs.
+
+| Change | Observed result |
+| --- | --- |
+| Replace the PDF | The saved set still selected the archived upload. Both pages and the image remained readable. |
+| Hide only the original file during Print | The final read refused the printout. A second Download also stopped. No PDF viewer, editor or draft field values were returned for the two pages. The photo stayed editable, previewed 19 bar and exported its saved 12 bar. |
+| Restore that upload | The same viewer exported both pages again. The exported bytes matched the original. The replacement stayed current. |
+| Withdraw read access to the owning page during Download | The final read refused delivery. Print stopped too. New editor and viewer requests supplied no layers. The independent SOP still printed. |
+| Restore owner access | The original viewer printed both pages. The owner retained the same revision and both saved slots. |
+
+The two reads around export are significant. Work already authorized
+can paint into a temporary canvas. Assert that no download, print call
+or surviving print frame reaches the user after the final refusal.
+
+**Search policy.** Follow the [approved page-owned policy](SEARCH_SOURCE_VISIBILITY_BEHAVIOUR_BRIEF.md).
+Hiding the PDF leaves independently readable saved layer words searchable.
+With owner access withdrawn, Special:Search showed the title without a
+layer snippet. The native list API also returned a title match on a
+layer-only term. Treat the match itself as observable. Do not promise
+that a per-title read rule hides the existence of a page or its matches
+in the shared MediaWiki search index. This is distinct from ordinary
+wiki-wide read denial and suppression of a page revision.
+
+MediaWiki's normal search screen had already checked the title.
+A direct regression showed that the Layers snippet hook itself still
+added saved text if called for a denied owner. The hook now checks
+the search viewer's read permission before fetching the layer text.
+The focused test failed before the repair and passed after, preserving
+the existing extract and the readable control, then showing the snippet
+again after restoration. This does not alter MediaWiki's result list.
+
+
+**Restoration after a hidden parse · SEC-2, HIST-6.** The extended
+runs completed jobs and reopened the viewer. A second, smaller test
+forced a parse **while hidden** and immediately reloaded after restore.
+The static upload directory initially returned redirects for both PDF
+thumbnails, including the plain backup. A fresh parse regenerated them
+(`replay.log`). This masked a separate Layers failure. With MediaWiki's
+on-demand thumbnails the images loaded but the article reused its
+plain result after restoration (`thumb.log`). Setting a zero parser
+lifetime passed the isolated assertion but failed the browser replay
+(`fixed.log`). Do not use that approach as the fix.
+
+Layers now marks a parser result when it cannot resolve the saved
+PDF pin. `RejectParserCacheValue` rejects only that marked result
+for this check. Ordinary readable pins and unrelated pages pass the
+check. The flag carries no file identity or field values. A page
+with a persistently unavailable pin may need repeated parsing.
+Previously cached unmarked plain results may need one fresh parse.
+
+The native-only replay (`marked.log`) restored the PDF on the first
+anonymous reload after restoration without a purge or job drain.
+`restored-thumbnails.json` recorded HTTP 200 for the two ordinary
+thumbnails and the pinned image. The restored canvas showed 12 bar,
+the same viewer printed two pages and both saved slots matched.
+This does not change how a static web server serves missing media.
+The static replay (`staticFinal.log`) also returned all three images
+with HTTP 200 on the first restored reload. Neither configuration
+needed a purge after restoration. Keep the plain backup as a control.
+
+**Test coverage · OPS-1/3/4.** The extended local runs (`pending`
+for Layers alone, `both`, `cargo` and `forms`) passed with neither
+extension, both and each separately. The two-page PDF exports
+before and after archive restoration matched byte for byte within
+each run. Both ordinary input rows stayed unchanged where Cargo 3.8.5
+was enabled. Page Forms 6.0.3 and the native source preview both
+withheld the PDF field maps while hidden. The first two runs preceded
+the additional snippet check. The separate Cargo and Page Forms runs
+included it. All four preceded the PDF cache repair. A final combined
+run with both extensions (`combo.log`) passed after both repairs,
+including archive and owner changes, both ordinary rows, previews,
+search controls and the byte comparison. The local review includes
+all five pairs. The disposable test used ordinary archive visibility,
+without restriction or revision suppression.
+
+A Cargo-only fresh-parse case (`missing.log`) showed 17 psi, then
+the template's explicit “No row” default after row removal, then
+51 psi. A deliberately empty value stayed empty, `{{unknown}}`
+stayed literal and the native 12 bar field survived. Each change
+used a fresh parse. This does not verify stock query cache refresh.
+
+The Cargo-free native run (`ciMarker.xml`) completed 612 tests,
+9,497 assertions, zero failures or errors and 18 expected skips.
+All 37 required checks ran, including
+`DrawingSearchTest::testLayerSnippetTracksOwnerReadAccess` and
+`PinnedPdfRenderSelectionTest::testSuppressedSourceNeverBindsCurrentPage`.
+
+### Next implementation assignment
+
+1. **Owner review · FEAT-9, UI-3, HIST-6.** Show the native picker,
+   rotated mixed text on touch and desktop, the history labels, SOP
+   preview, repeated gallery cards, saved-token fallback and the
+   [archive and owner comparison](#archived-pdf-and-owner-access).
+   Record the owner's decision and any differences from the approved
+   briefs. Do not treat the earlier approval of the design as acceptance
+   of the working screens.
+2. **Candidate · OPS-1/3/4, SEC-2.** Inventory the local M4.4 files,
+   including new untracked tests, and prepare one reviewable revision.
+   On that exact revision repeat the [release checks](RELEASE_CHECKS.md)
+   with a clean Cargo-free install, both MySQL column upgrades, S7,
+   native discovery, full Chromium suite and the optional combinations.
+   Include the new tests explicitly. Check skipped cases against their
+   fixture requirements. Capture warm and fresh thumbnail status
+   separately. Keep the shared report hold in place.
+3. **Exit · OPS-3/4.** Record both hosted workflow links for the same
+   SHA after publication is authorized. Resolve any Layers failures
+   and rerun on the revised commit. M4.4 stays open until review and
+   qualification. M5 needs its own approval.
+
+### Build and verify in order
+
+1. **Discover page fields · FEAT-9, CARGO-2/4, SEC-2.** Start with a
+   synthetic ordinary page and neither optional extension installed.
+   Add two instances of the same step template with the same photo.
+   Supply distinct station, step key and pressure parameters. Add a
+   sibling slide and a two-page PDF. Create the first text layer from
+   scratch. No hand-authored token or `#layers_fields` call for this test.
+   Start with page title and eligible plain-text parameters of template
+   calls written on the owning page, including nested repeated steps.
+   Use MediaWiki's parser structure. Do not split wikitext on pipes.
+   Handle whitespace, zero, empty, Unicode, nested markup and duplicates.
+   Show only values available to the intended audience. Do not enumerate
+   hidden form inputs, raw markup, arbitrary template internals or database
+   columns. Computed values and optional query outputs require an explicitly
+   supplied plain-text field. Preserve existing per-surface field mappings.
+
+2. **Resolve the exact source · HIST-6, SEC-2, TYPES-2/4.** Identify
+   the owning page, requested revision, template occurrence and field.
+   A row number is a display hint only. Use a durable, unique step key
+   where available. Test a unique ordinary parameter without a key.
+   For repeated instances without a provable identity across edits,
+   require reselection when identity is lost. Never guess from order,
+   filename, current pressure or the first match. Test swaps, duplicate
+   keys, deleting and replacing the first row, and moving a page.
+   Copying to another owner must not silently bind to a same-named field.
+   Recheck reader access at display time. Never reuse a more privileged
+   user's value or a later revision's result. Keep this contract covered
+   by native tests before connecting the picker.
+
+3. **Preserve editable text · FEAT-9, HIST-2/6, DATA-1.** Document
+   the saved reference and styling before changing the schema. Use the
+   same representation for one standalone field and an inline field.
+   Save literal text and field references separately from resolved display
+   text. Preserve rich-text runs through Save, reopen, Undo, Redo, draft
+   recovery, history, diff and Restore. A new value may wrap differently.
+   It must retain its formatting and never alter adjacent characters.
+   Changing only a reference must be visible in a diff even if both values
+   read 12 bar. Conversion explicitly saves ordinary text and must be
+   undoable. Never silently convert legacy tokens or rewrite old revisions.
+
+4. **Build the editor · FEAT-9, UI-3, TYPES-2/4.** Follow the approved
+   brief for insertion, search, placement and Properties. Start with a
+   standalone layer and then cover fields within text, textboxes and
+   callouts. Test two fields in one sentence, pointer and keyboard
+   selection, touch, focus return, screen reader labels, cancellation,
+   paste, Delete and Backspace at both edges. Preserve ordinary typing.
+   Keep view-only media and plain backups unchanged. Verify page turns on
+   a PDF keep each page's fields and selection separate. Check bundle
+   budgets before adding controls.
+
+5. **Keep each display consistent · HIST-6, SRCH-1/2, SEC-2.** Render
+   editor, inline, full-size, Print and Download from the same eligible
+   values. Compare the actual text painted on each occurrence. Verify
+   empty, missing, ambiguous, unavailable and restored inputs. Test cold
+   and cached reads under different permitted audiences. Historical
+   article, history, diff and exports use the original revision or the
+   approved unavailable state. A missing field is never a reason to use
+   a newer value. Existing saved text remains searchable. Do not silently
+   index transient, restricted or draft values.
+
+6. **Repeat with optional sources · CARGO-2/4, OPS-1/3/4.** Run all four
+   combinations below with synthetic data on `localhost:8080`. Verify
+   clean install and upgrade without either extension. No new required
+   dependency, table, job, configuration or shared report writer.
+   Preserve explicit `#layers_fields` input and the original unknown-token
+   behaviour. A Layers Save changes the owning layer set only. Verify
+   source parameters and ordinary Cargo values remain unchanged.
+
+| Installed | Additional proof |
+| --- | --- |
+| Neither | Discover ordinary template values, select and format them on each medium, then save, reopen and export. |
+| Page Forms alone | Edit and reorder step instances. Check [Show preview](PAGE_FORMS_PREVIEW_BRIEF.md), Cancel and Save. Draft values stay in the preview. |
+| Cargo alone | Supply an ordinary query result explicitly. Confirm source changes, historical fallback and unchanged gallery selection. No Layers reporting tables. |
+| Both | Repeat the [SOP workflow](PAGE_FORMS_SOP_ACCEPTANCE.md). Remove each optional source in turn on the fixture. Native fields keep working and unavailable sources reveal no old data. |
+
+### Acceptance example
+
+With revision A showing Inlet 12 bar and Outlet 8 bar, insert Inlet into
+a sentence, bold only the field and place Outlet separately. Convert a
+duplicate Inlet field to ordinary text. Save, close and reopen. At B,
+reverse the steps and change Inlet to 15 bar. Expect bold 15 bar in
+the sentence, 8 bar on the independent layer and 12 bar on the converted
+copy. A retains 12 and 8. Neither page of a PDF may borrow the other's
+bindings. Repeat with a longer unit string, equal pressures and distinct
+station labels to catch clipping or a swapped source.
+
+Record the SHA, versions, optional extension states, both slots, source
+values, actual screenshots and exports for each state. Include a negative
+control that deliberately swaps the two step identities and fails the
+station check. Submit code, tests and updated help for review. Require
+owner review of the working screens, full regression qualification and
+both hosted workflows on the exact commit before M4 exit. No two-way
+editing or separate source editor is in this v2.0 assignment.
+
 ## Optional Cargo release checks
 
-**December 15 · Combined M4 candidate · CARGO-1/3/4, SEC-2, OPS-1/3/4.**
-This checkpoint combines the Page Forms repair with the approved
-[shared report hold](SHARED_REPORT_UPGRADE.md). It stops publication
-through both Layers store modes. It cannot withdraw previously stored
-rows or cached output. Stop affected upgrades before deploying code.
-Keep native editing, history, search and templates independent of Cargo.
-Ordinary Cargo input and gallery selection remain supported.
+**December 15 · M4 engineering checkpoint · OPS-1/3/4, CARGO-1/2/3/4,
+SEC-2, HIST-4/6/8, SRCH-1/2, TYPES-2/4, UI-3.** Both hosted workflows
+and all 231 Chromium cases passed on
+[`f8aeb96a`](https://github.com/slickdexic/Layers/commit/f8aeb96ab3cbb0bfaf214709d98755dfe33d3499).
+The [qualification record](M4_BROWSER_QUALIFICATION.md#combined-qualification-on-f8aeb96a)
+includes the full native inventories, MySQL controls, Page Forms,
+report hold and [S7 comparison](UPGRADE_PATH_ACCEPTANCE.md).
+This supersedes earlier assignments to integrate the hold or rerun the
+preview checkpoint. **M4 remains open for M4.4 and owner review.**
 
-**Qualification order**
-
-1. Test installation and native history without Page Forms or Cargo.
-   Match each optional skip to its result with Cargo. Check ordinary
-   SOP fields, galleries, both report modes and replacement tables.
-2. Run the pre-deployment inventory on the old v1.84 synthetic publisher.
-   Verify refusal, unchanged rows and recovery. Do not upgrade that wiki.
-3. Reconcile all Chromium cases with fresh discovery and check the two
-   hosted workflows and package digest on the same commit. Use the
-   [release fixtures](RELEASE_CHECKS.md) on localhost:8080 only.
-4. Review the preview, report warning, S1, S3 and S7 evidence separately
-   with the owner. M4 exit and approval of the M5 brief precede link work.
-   Upstream replies are outside the release criteria.
+1. Open `tmp/m4-qual-f8aeb96a/Review.html` in the qualification
+   checkout. Record the decision, build and any differing screen for
+   Page Forms, report warnings, S1 image history, S3 slides and S7.
+   Review the corrected PDF display page by page. Arrange a fresh
+   isolated login for hands-on legacy history review. Keep historical
+   screenshots identified by build. S1 link interactions belong in M5.
+2. Confirm the upgrade scope. Keep Cargo optional. Ordinary fields,
+   templates and gallery selections remain supported. Keep both shared
+   report writers paused. Existing report publishers must stay on
+   their current version. Review [the inventory](SHARED_REPORT_UPGRADE.md)
+   before installing files. A new build cannot retract older rows or
+   cached results. No outside ticket or maintainer reply is required.
+3. **M4.4 · Data-bound text fields · FEAT-9, CARGO-2/4, HIST-6, UI-3.**
+   The [field brief](DATA_BOUND_TEXT_FIELDS_BEHAVIOUR_BRIEF.md) is approved. Follow the
+   [Save checkpoint and next assignment](#save-and-reopen-checkpoint).
+   Start without Cargo or Page Forms. Require owner review of the finished
+   screens and requalify the combined candidate before M4 exit.
+4. After M4 exit and explicit approval of the [M5 behaviour brief](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md),
+   start with the Link field, Undo, Redo and Save on a single selected
+   layer. Then test on-page keyboard, pointer and touch activation on
+   images, PDFs and slides. Verify historical targets and diffs. Keep
+   unlinked media unchanged. Show the owner the finished screens.
+5. At release preparation align the version, manifests and release
+   notes. The branch still reports 1.8.3. Repeat clean installation,
+   supported upgrade, full native, MySQL, Chromium, package and both
+   hosted checks on the exact release SHA. No release or promotion
+   is implied by this checkpoint.
 
 **December 14 · Page Forms checkpoint · FEAT-9, HIST-6, TYPES-2/4, UI-3, CARGO-2/4, OPS-3/4.**
 The [preview](PAGE_FORMS_PREVIEW_BRIEF.md) is on

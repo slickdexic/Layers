@@ -1994,34 +1994,23 @@
 	 * Clean up resources and abort pending requests
 	 */
 	prepareDestroy() {
-		return !this.pageOwnedCreation || this.pageOwnedCreation.dispose( false );
+		if ( this.pageOwnedCreation && !this.pageOwnedCreation.dispose( false ) ) { return false; }
+		// A saved PDF needs both the live editor and its Import history to back up.
+		this.pageOwnedDrafts?.dispose();
+		return true;
 	}
 
 	destroy() {
 		if ( this.pageOwnedRecoveryActions ) this.pageOwnedRecoveryActions.disposed = true;
 		if ( this.pageOwnedCreation ) this.pageOwnedCreation.dispose( true );
-		if ( this.pageOwnedImport ) { this.pageOwnedImport.dispose(); }
-		if ( this.pageOwnedRecoveryDialog ) {
-			this.pageOwnedRecoveryDialog.dispose();
-		}
-		if ( this.pageOwnedRevisionControl ) {
-			this.pageOwnedRevisionControl.dispose();
-		}
-		if ( this.pageOwnedNameControl ) {
-			this.pageOwnedNameControl.dispose();
-		}
-		if ( this.pageOwnedCopyPicker ) {
-			this.pageOwnedCopyPicker.dispose();
-		}
-		if ( this.pageOwnedSummaryField ) {
-			this.pageOwnedSummaryField.dispose();
-		}
-		if ( this.pageOwnedDrafts ) {
-			this.pageOwnedDrafts.dispose();
-		}
-		if ( this.pageOwnedBridge ) {
-			this.pageOwnedBridge.dispose();
-		}
+		this.pageOwnedDrafts?.dispose();
+		this.pageOwnedImport?.dispose();
+		this.pageOwnedRecoveryDialog?.dispose();
+		this.pageOwnedRevisionControl?.dispose();
+		this.pageOwnedNameControl?.dispose();
+		this.pageOwnedCopyPicker?.dispose();
+		this.pageOwnedSummaryField?.dispose();
+		this.pageOwnedBridge?.dispose();
 		// Clear all pending timeouts
 		this._clearAllTimeouts();
 		

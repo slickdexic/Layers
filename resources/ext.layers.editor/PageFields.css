@@ -1,0 +1,123 @@
+.layers-field-picker {
+	box-sizing: border-box;
+	width: min( 31rem, 92vw );
+	max-height: 88vh;
+	padding: 1.25rem;
+	border: 1px solid var( --border-color-base, #a2a9b1 );
+	border-radius: 8px;
+	color: var( --color-base, #202122 );
+	background: var( --background-color-base, #fff );
+	box-shadow: 0 8px 36px #0003;
+}
+
+.layers-field-picker::backdrop {
+	background: #10182866;
+}
+
+.layers-field-picker h2 {
+	margin: 0 0 1rem;
+	border: 0;
+	font: bold 1.25rem sans-serif;
+}
+
+.layers-field-picker input,
+.layers-field-picker select {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 0.5rem;
+	margin-bottom: 0.6rem;
+	border: 1px solid #a2a9b1;
+	border-radius: 4px;
+	background: inherit;
+	color: inherit;
+	font-size: 1rem;
+}
+
+.layers-field-picker select {
+	height: min( 42vh, 18rem );
+}
+
+.layers-field-picker optgroup,
+.layers-field-picker option {
+	padding: 0.3rem;
+}
+
+.layers-field-picker footer {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.5rem;
+	margin-top: 0.6rem;
+}
+
+.layers-field-picker button,
+.layers-field-edit,
+.layers-field-info button {
+	padding: 0.45em 0.75em;
+	border: 1px solid #a2a9b1;
+	border-radius: 4px;
+	cursor: pointer;
+}
+
+.layers-field-info button {
+	margin: 2px;
+}
+
+.layers-field-picker button:last-child:not( :disabled ) {
+	color: #fff;
+	background: #36c;
+	border-color: #36c;
+}
+
+.layers-field-info {
+	min-width: 0;
+	margin: 0.5em;
+	border: 1px solid #a2a9b1;
+	overflow-wrap: anywhere;
+}
+
+.layers-field-info strong {
+	display: inline-block;
+	min-width: 5em;
+}
+
+.layers-field-info small {
+	display: block;
+	margin-block: 0.5em;
+}
+
+.layers-field-place {
+	position: fixed;
+	z-index: 10009;
+	display: flex;
+	justify-content: center;
+	align-items: flex-end;
+	padding: 1em;
+	border: 2px solid #36c;
+	cursor: crosshair;
+	background: linear-gradient( transparent 70%, #101828dc );
+	color: #fff;
+	text-shadow: 0 1px 2px #000;
+}
+
+.toolbar-button.layers-insert-field {
+	width: auto;
+	padding-inline: 0.5em;
+	white-space: nowrap;
+}
+
+.layers-inline-content-wrapper [ data-layers-field ] {
+	outline: 1px dotted currentcolor;
+	cursor: pointer;
+}
+
+.layers-field-edit {
+	min-height: 44px;
+	margin: 0.5em;
+}
+
+.layers-text-toolbar.layers-field-toolbar {
+	box-sizing: border-box;
+	width: max-content;
+	max-width: 100%;
+	overflow-x: auto;
+}

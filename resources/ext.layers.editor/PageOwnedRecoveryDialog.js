@@ -103,7 +103,12 @@
 						candidate && candidate.earlierCreation ? 'layers-page-draft-dialog-cancel-earlier' : 'layers-page-draft-dialog-cancel-current' );
 					accept.disabled = !Array.isArray( layers );
 					preview.textContent = Array.isArray( layers ) ? layers.slice( 0, 50 )
-						.map( ( layer ) => layer && typeof layer.text === 'string' ? layer.text.slice( 0, 200 ) : '' )
+						.map( ( layer ) => {
+							if ( typeof layer?.text !== 'string' ) { return ''; }
+							const unavailable = candidate.earlierCreation || candidate.publicationBlocked;
+							const fields = window.Layers?.Editor?.PageFields;
+							return ( fields?.preview( layer, unavailable ) || layer ).text.slice( 0, 200 );
+						} )
 						.filter( Boolean ).join( '\n' ).slice( 0, 2000 ) : '';
 					if ( !preview.textContent && Array.isArray( layers ) ) { preview.textContent = this.message( 'layers-page-draft-dialog-preview-empty' ); }
 					notice.textContent = this.message( accept.disabled ? 'layers-page-draft-dialog-unavailable' :

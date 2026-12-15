@@ -90,11 +90,17 @@
 				pivot = { x: layer.x || 0, y: layer.y || 0 };
 			}
 			if ( layer.type === 'text' && manager.ctx ) {
-				manager.ctx.save();
-				const size = layer.fontSize || 16;
-				manager.ctx.font = size + 'px ' + ( layer.fontFamily || 'Arial' );
-				const width = manager.ctx.measureText( layer.text || '' ).width;
-				manager.ctx.restore();
+				// A field's rendered width comes from TextUtils, not its stored marker.
+				const bound = layer.richText?.some?.( ( run ) => run?.fieldRef );
+				const field = bound && window.Layers?.TextRenderer?.fieldFont?.( layer );
+				const size = field?.fontSize || layer.fontSize || 16;
+				let width = raw.width;
+				if ( !bound ) {
+					manager.ctx.save();
+					manager.ctx.font = size + 'px ' + ( layer.fontFamily || 'Arial' );
+					width = manager.ctx.measureText( layer.text || '' ).width;
+					manager.ctx.restore();
+				}
 				const align = layer.textAlign || 'left';
 				pivot = { x: ( layer.x || 0 ) + ( align === 'center' ? 0 :
 					( align === 'right' ? -width / 2 : width / 2 ) ), y: ( layer.y || 0 ) - size / 4 };
@@ -260,7 +266,8 @@
 					}
 				}
 				if ( original.richText ) {
-					layer.richText = original.richText.map( ( run ) => ( { ...run, style: { ...run.style } } ) );
+					layer.richText = original.richText.map( ( run ) => run.style ?
+						{ ...run, style: { ...run.style } } : { ...run } );
 				}
 				if ( original.shadow && typeof original.shadow === 'object' ) {
 					layer.shadow = { ...original.shadow };

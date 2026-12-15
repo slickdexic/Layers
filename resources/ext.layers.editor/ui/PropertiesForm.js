@@ -672,16 +672,7 @@
 		};
 
 		// Build context object for PropertyBuilders
-		const ctx = {
-			layer: layer,
-			editor: editor,
-			addSection: addSection,
-			addInput: addInput,
-			addSelect: addSelect,
-			addColorPicker: addColorPicker,
-			addCheckbox: addCheckbox,
-			addSliderInput: addSliderInput
-		};
+		const ctx = { layer, editor, addSection, addInput, addSelect, addColorPicker, addCheckbox, addSliderInput };
 
 		// Get PropertyBuilders (if loaded)
 		const Builders = getPropertyBuilders();
@@ -732,6 +723,8 @@
 			// That's all for folders - no transform, appearance, or other properties
 			return form;
 		}
+
+		window.Layers?.Editor?.PageFields?.properties( ctx, form );
 
 		// Transform - Position should be integers (no decimals)
 		// Note: arrows and lines use x1/y1/x2/y2 instead of x/y

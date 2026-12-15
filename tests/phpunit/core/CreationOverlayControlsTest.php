@@ -8,6 +8,7 @@ use MediaWiki\Api\ApiMain;
 use MediaWiki\Api\ApiUsageException;
 use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\Layers\Api\ApiLayersPublish;
+use MediaWiki\Extension\Layers\Fields\PageFieldDiscovery;
 use MediaWiki\Extension\Layers\Hooks\BoundSlideHooks;
 use MediaWiki\Extension\Layers\Revision\CreationOverlayControls;
 use MediaWiki\Extension\Layers\Revision\PageMissingPdfViewerReadService;
@@ -250,6 +251,60 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$this->assertSame( $hosts[0]->getAttribute( 'data-layers-creation' ),
 			$hosts[1]->getAttribute( 'data-layers-creation' ) );
 		$this->assertCount( 1, $parsed->getExtensionData( CreationOverlayControls::DATA_KEY ) );
+		$this->assertSame( $before, $this->witness() );
+	}
+
+	public function testNativeFieldSourcesReachEveryFirstEditOnTheSameSop(): void {
+		$services = $this->getServiceContainer();
+		$actor = $this->actor();
+		$photo = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image.png',
+			'File:Pump-' . wfRandomString( 8 ) . '.png' );
+		$pdf = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage.pdf',
+			'File:Pump-' . wfRandomString( 8 ) . '.pdf' );
+		$row = $this->getExistingTestPage( 'Template:Step-' . wfRandomString( 8 ) );
+		$list = $this->getExistingTestPage( 'Template:Steps-' . wfRandomString( 8 ) );
+		$this->editPage( $row, '[[File:{{{StepImage}}}|80px|link=|layerset={{{set}}}]]' );
+		$this->editPage( $list, '{{{Instances|}}}' );
+		$start = '{{' . $row->getTitle()->getText() . '|StepImage=' . $photo->getTitle()->getDBkey();
+		$text = '{{' . $list->getTitle()->getText() . '|Instances=' .
+			$start . '|StepKey=in|set=A|Station=Inlet|Pressure=12 bar}}' .
+			$start . '|StepKey=out|set=B|Station=Outlet|Pressure=8 bar}}}}' .
+			"\n{{#Slide:Station}}\n[[" . $pdf->getTitle()->getPrefixedDBkey() . '|page=2|layerset=Manual]]';
+		$page = $this->getExistingTestPage();
+		$revision = $this->editPage( $page, $text )->getNewRevision()->getId();
+		$parsed = $services->getParserFactory()->create()->parse( $text, $page->getTitle(),
+			ParserOptions::newFromAnon(), true, true, $revision );
+		$fixture = [ 'page' => $page, 'revision' => $revision, 'parsed' => $parsed,
+			'pilot' => $services->getService( 'LayersPageOwnedPilot' ) ];
+		$before = $this->witness();
+		$output = $this->output( $fixture, $actor )->getJsConfigVars();
+		$this->assertArrayNotHasKey( 'wgLayersPageFields', $output );
+		$opened = [];
+		$expected = null;
+		foreach ( $output['wgLayersCreationOverlays'] as $entry ) {
+			parse_str( parse_url( $entry['editUrl'], PHP_URL_QUERY ), $query );
+			$context = new RequestContext();
+			$context->setUser( $actor );
+			$context->setTitle( $page->getTitle() );
+			$context->setRequest( new FauxRequest( $query ) );
+			$special = $services->getSpecialPageFactory()->getPage( 'EditLayersPage' );
+			$special->setContext( $context );
+			$special->execute( '' );
+			$config = $context->getOutput()->getJsConfigVars();
+			$surface = $config['wgLayersEditorInit']['pageOwned']['newSurface'];
+			$opened[] = $surface['kind'] . '/' . $surface['label'];
+			$catalog = $config['wgLayersPageFields'];
+			$this->assertSame( $page->getId(), $catalog['pageId'] );
+			$this->assertSame( $revision, $catalog['revisionId'] );
+			$this->assertCount( 3, $catalog['sources'] );
+			$this->assertSame( $expected ??= $catalog, $catalog );
+			$in = array_column( $catalog['sources'][1]['fields'], null, 'name' );
+			$out = array_column( $catalog['sources'][2]['fields'], null, 'name' );
+			$this->assertSame( '12 bar', $in['Pressure']['value'] );
+			$this->assertSame( '8 bar', $out['Pressure']['value'] );
+			$this->assertNotSame( $in['Pressure']['ref'], $out['Pressure']['ref'] );
+		}
+		$this->assertEqualsCanonicalizing( [ 'image/A', 'image/B', 'pdf/Manual', 'slide/Station' ], $opened );
 		$this->assertSame( $before, $this->witness() );
 	}
 
@@ -648,7 +703,7 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 	 * @param string $kind
 	 */
 	public function testOpenAndCancelPublishNothingAndFirstSaveAddsOneOwnerRevision( string $kind ): void {
-		$fixture = $this->fixture();
+		$fixture = $this->fixture( "\n{{Group|Instances={{Step|Pressure=12}}{{Step|Pressure=8}}}}" );
 		$actor = $this->actor();
 		$before = $this->witness();
 		$selections = $fixture['pilot']->listCreationOverlaySelections( $fixture['page']->getId(),
@@ -665,6 +720,9 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$special->execute( '' );
 		$config = $context->getOutput()->getJsConfigVars();
 		$this->assertSame( $fixture['page']->getTitle()->getLocalURL(), $config['wgLayersReturnToUrl'] );
+		$first = $config['wgLayersPageFields']['sources'];
+		$this->assertSame( '12', $first[1]['fields'][0]['value'] );
+		$this->assertSame( '8', $first[2]['fields'][0]['value'] );
 		$init = $config['wgLayersEditorInit'];
 		$this->assertSame( 'ABC', $init['pageOwned']['newSurface']['label'] );
 		$this->assertSame( [], $init['pageOwned']['newSurface']['layers'] );
@@ -680,6 +738,10 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$revision = $this->getServiceContainer()->getRevisionLookup()->getRevisionById( $saved );
 		$this->assertSame( $fixture['text'], $revision->getContent( SlotRecord::MAIN, RevisionRecord::RAW )
 			->getText() );
+		$services = $this->getServiceContainer();
+		$fields = new PageFieldDiscovery( $services->getRevisionLookup(), $services->getParserFactory() );
+		$next = $fields->discover( $fixture['page']->getTitle(), $fixture['page']->getId(), $saved, $actor );
+		$this->assertSame( $first, $next->forEditor()['sources'] );
 	}
 
 	/** @return array */

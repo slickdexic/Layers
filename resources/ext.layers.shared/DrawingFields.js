@@ -61,8 +61,19 @@
 				copy.text = fill( copy.text );
 			}
 			if ( Array.isArray( copy.richText ) ) {
-				copy.richText = copy.richText.map( ( run ) => run && typeof run.text === 'string' ?
-					Object.assign( {}, run, { text: fill( run.text ) } ) : run );
+				let preview = false;
+				copy.richText = copy.richText.map( ( run, index ) => {
+					if ( !run || typeof run.text !== 'string' ) {
+						return run;
+					}
+					// Page Forms supplies only the bound positions for this exact surface.
+					const draft = values[ '@' + layer.id + ':' + index ];
+					preview = preview || typeof draft === 'string';
+					return Object.assign( {}, run, { text: typeof draft === 'string' ? draft : fill( run.text ) } );
+				} );
+				if ( preview ) {
+					copy.text = copy.richText.map( run => run.text ).join( '' );
+				}
 			}
 			return copy;
 		} );

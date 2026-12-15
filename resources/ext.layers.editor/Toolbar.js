@@ -707,80 +707,22 @@
 				toolGroup.appendChild( button );
 			} );
 
-			// Create Text dropdown
-			if ( ToolDropdown ) {
-				const textDropdown = new ToolDropdown( {
-					groupId: 'text',
-					groupLabel: t( 'layers-tool-group-text', 'Text Tools' ),
-					tools: textTools,
-					defaultTool: 'text',
-					onToolSelect: ( toolId ) => this.selectTool( toolId ),
-					msg: t
-				} );
-				toolGroup.appendChild( textDropdown.create() );
-				this.toolDropdowns.push( textDropdown );
-			} else {
-				// Fallback: render as individual buttons
-				textTools.forEach( ( tool ) => {
-					toolGroup.appendChild( this.createToolButton( tool ) );
-				} );
-			}
-
-			// Create Shapes dropdown
-			if ( ToolDropdown ) {
-				const shapesDropdown = new ToolDropdown( {
-					groupId: 'shapes',
-					groupLabel: t( 'layers-tool-group-shapes', 'Shape Tools' ),
-					tools: shapeTools,
-					defaultTool: 'rectangle',
-					onToolSelect: ( toolId ) => this.selectTool( toolId ),
-					msg: t
-				} );
-				toolGroup.appendChild( shapesDropdown.create() );
-				this.toolDropdowns.push( shapesDropdown );
-			} else {
-				// Fallback: render as individual buttons
-				shapeTools.forEach( ( tool ) => {
-					toolGroup.appendChild( this.createToolButton( tool ) );
-				} );
-			}
-
-			// Create Lines dropdown
-			if ( ToolDropdown ) {
-				const linesDropdown = new ToolDropdown( {
-					groupId: 'lines',
-					groupLabel: t( 'layers-tool-group-lines', 'Line Tools' ),
-					tools: lineTools,
-					defaultTool: 'arrow',
-					onToolSelect: ( toolId ) => this.selectTool( toolId ),
-					msg: t
-				} );
-				toolGroup.appendChild( linesDropdown.create() );
-				this.toolDropdowns.push( linesDropdown );
-			} else {
-				// Fallback: render as individual buttons
-				lineTools.forEach( ( tool ) => {
-					toolGroup.appendChild( this.createToolButton( tool ) );
-				} );
-			}
-
-			// Create Annotation dropdown (markers, dimensions)
-			if ( ToolDropdown ) {
-				const annotationDropdown = new ToolDropdown( {
-					groupId: 'annotation',
-					groupLabel: t( 'layers-tool-group-annotation', 'Annotation Tools' ),
-					tools: annotationTools,
-					defaultTool: annotationTools[ 0 ].id,
-					onToolSelect: ( toolId ) => this.selectTool( toolId ),
-					msg: t
-				} );
-				toolGroup.appendChild( annotationDropdown.create() );
-				this.toolDropdowns.push( annotationDropdown );
-			} else {
-				// Fallback: render as individual buttons
-				annotationTools.forEach( ( tool ) => {
-					toolGroup.appendChild( this.createToolButton( tool ) );
-				} );
+			for ( const [ groupId, groupLabel, tools ] of [
+				[ 'text', t( 'layers-tool-group-text', 'Text Tools' ), textTools ],
+				[ 'shapes', t( 'layers-tool-group-shapes', 'Shape Tools' ), shapeTools ],
+				[ 'lines', t( 'layers-tool-group-lines', 'Line Tools' ), lineTools ],
+				[ 'annotation', t( 'layers-tool-group-annotation', 'Annotation Tools' ), annotationTools ]
+			] ) {
+				if ( ToolDropdown ) {
+					const dropdown = new ToolDropdown( {
+						groupId, groupLabel, tools, defaultTool: tools[ 0 ].id,
+						onToolSelect: ( toolId ) => this.selectTool( toolId ), msg: t
+					} );
+					toolGroup.appendChild( dropdown.create() );
+					this.toolDropdowns.push( dropdown );
+				} else {
+					tools.forEach( ( tool ) => toolGroup.appendChild( this.createToolButton( tool ) ) );
+				}
 			}
 
 			// Render additional standalone tools (pen, blur)
@@ -799,6 +741,7 @@
 				toolGroup.appendChild( emojiBtn );
 			}
 
+			window.Layers?.Editor?.PageFields?.toolbar( toolGroup, this.editor );
 			this.container.appendChild( toolGroup );
 		}
 

@@ -59,8 +59,10 @@ class DrawingSearchHooks implements SearchDataForIndex2Hook, ShowSearchHitHook, 
 		&$redirect, &$section, &$extract, &$score, &$size, &$date, &$related, &$html
 	) {
 		$title = $result->getTitle();
-		// Core shows the page-text snippet when it matched; the result widget already checked read access.
-		if ( !$terms || !$title || str_contains( (string)$extract, 'searchmatch' ) ) {
+		// Keep core's own snippet. Check the reader again before adding saved layer text.
+		if ( !$terms || !$title || str_contains( (string)$extract, 'searchmatch' ) ||
+			!$searchPage->getAuthority()->authorizeRead( 'read', $title )
+		) {
 			return;
 		}
 		$text = $this->text->get( $title, $this->revisions->getRevisionByTitle( $title ) );

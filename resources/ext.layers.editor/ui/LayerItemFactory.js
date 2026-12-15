@@ -146,7 +146,8 @@
 				case ( LAYER_TYPES.TEXT || 'text' ): {
 					const prefix = t( 'layers-default-text-prefix', 'Text: ' );
 					const emptyText = t( 'layers-default-empty', 'Empty' );
-					return prefix + ( ( layer.text || emptyText ).slice( 0, 20 ) );
+					const text = window.Layers?.Editor?.PageFields?.preview( layer ).text ?? layer.text;
+					return prefix + ( text || emptyText ).slice( 0, 20 );
 				}
 				case ( LAYER_TYPES.RECTANGLE || 'rectangle' ):
 					return t( 'layers-type-rectangle', 'Rectangle' );

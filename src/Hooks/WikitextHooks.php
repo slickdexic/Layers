@@ -737,6 +737,7 @@ class WikitextHooks {
 	 * title fragments as native galleries, without changing persistent helper hints.
 	 */
 	public static function renderCargoGallery( Parser $parser, array $entries, callable $render ): string {
+		CargoHooks::markInputs( $parser->getOutput() );
 		$state = self::galleryState( $parser );
 		$invocation = new \stdClass();
 		foreach ( $entries as $token => $entry ) {

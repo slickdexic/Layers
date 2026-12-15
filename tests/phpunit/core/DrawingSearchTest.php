@@ -141,6 +141,36 @@ class DrawingSearchTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		return $extract;
 	}
 
+	public function testLayerSnippetTracksOwnerReadAccess(): void {
+		$this->overrideConfigValues( [ 'LayersPageDrawingNamespaces' => null ] );
+		$editor = $this->getTestUser()->getUser();
+		$this->overrideUserPermissions( $editor, [ 'read', 'edit', 'editlayers', 'createpage' ] );
+		$publisher = TestingAdmissionRegistration::install( $this )['publisher'];
+		$owner = $this->getNonexistingTestPage()->getTitle();
+		$control = $this->getNonexistingTestPage()->getTitle();
+		foreach ( [ $owner, $control ] as $title ) {
+			$publisher->publish( $title, $editor, 0, $this->document( 'valvemarker' ),
+				'Layer text', new WikitextContent( 'Step' ) );
+		}
+		$denied = false;
+		$this->setTemporaryHook( 'getUserPermissionsErrors',
+			static function ( $title, $user, $action, &$result ) use ( &$denied, $owner ) {
+				if ( $denied && $action === 'read' && $title->equals( $owner ) ) {
+					$result = [ 'badaccess-group0' ];
+					return false;
+				}
+				return true;
+			} );
+		$terms = [ 'valvemarker' ];
+		$allowed = $this->extract( $owner, $terms );
+		$this->assertStringContainsString( 'valvemarker', $allowed );
+		$denied = true;
+		$this->assertSame( 'unchanged', $this->extract( $owner, $terms, 'unchanged' ) );
+		$this->assertStringContainsString( 'valvemarker', $this->extract( $control, $terms ) );
+		$denied = false;
+		$this->assertSame( $allowed, $this->extract( $owner, $terms ) );
+	}
+
 	public function testResultFoundOnlyInADrawingShowsTheDrawingText(): void {
 		$title = $this->getNonexistingTestPage()->getTitle();
 		$this->overrideConfigValues( [ 'LayersPageDrawingNamespaces' => null ] );

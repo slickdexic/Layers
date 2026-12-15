@@ -1,26 +1,44 @@
 # Optional Cargo acceptance for Layers 2.0
 
-**December 15 · Combined M4 candidate · CARGO-1/3/4, SEC-2, OPS-1/3/4.**
-This checkpoint combines the Page Forms repair with the approved
-[shared report hold](SHARED_REPORT_UPGRADE.md). It stops publication
-through both Layers store modes. It cannot withdraw previously stored
-rows or cached output. Stop affected upgrades before deploying code.
-Keep native editing, history, search and templates independent of Cargo.
-Ordinary Cargo input and gallery selection remain supported.
+**December 15 · M4 engineering checkpoint · OPS-1/3/4, CARGO-1/2/3/4,
+SEC-2, HIST-4/6/8, SRCH-1/2, TYPES-2/4, UI-3.** Both hosted workflows
+and all 231 Chromium cases passed on
+[`f8aeb96a`](https://github.com/slickdexic/Layers/commit/f8aeb96ab3cbb0bfaf214709d98755dfe33d3499).
+The [qualification record](M4_BROWSER_QUALIFICATION.md#combined-qualification-on-f8aeb96a)
+includes the full native inventories, MySQL controls, Page Forms,
+report hold and [S7 comparison](UPGRADE_PATH_ACCEPTANCE.md).
+This supersedes earlier assignments to integrate the hold or rerun the
+preview checkpoint. **M4 remains open for M4.4 and owner review.**
 
-**Qualification order**
-
-1. Test installation and native history without Page Forms or Cargo.
-   Match each optional skip to its result with Cargo. Check ordinary
-   SOP fields, galleries, both report modes and replacement tables.
-2. Run the pre-deployment inventory on the old v1.84 synthetic publisher.
-   Verify refusal, unchanged rows and recovery. Do not upgrade that wiki.
-3. Reconcile all Chromium cases with fresh discovery and check the two
-   hosted workflows and package digest on the same commit. Use the
-   [release fixtures](RELEASE_CHECKS.md) on localhost:8080 only.
-4. Review the preview, report warning, S1, S3 and S7 evidence separately
-   with the owner. M4 exit and approval of the M5 brief precede link work.
-   Upstream replies are outside the release criteria.
+1. Open `tmp/m4-qual-f8aeb96a/Review.html` in the qualification
+   checkout. Record the decision, build and any differing screen for
+   Page Forms, report warnings, S1 image history, S3 slides and S7.
+   Review the corrected PDF display page by page. Arrange a fresh
+   isolated login for hands-on legacy history review. Keep historical
+   screenshots identified by build. S1 link interactions belong in M5.
+2. Confirm the upgrade scope. Keep Cargo optional. Ordinary fields,
+   templates and gallery selections remain supported. Keep both shared
+   report writers paused. Existing report publishers must stay on
+   their current version. Review [the inventory](SHARED_REPORT_UPGRADE.md)
+   before installing files. A new build cannot retract older rows or
+   cached results. No outside ticket or maintainer reply is required.
+3. **M4.4 · Data-bound text fields · FEAT-9, CARGO-2/4, HIST-6, UI-3.**
+   The [field brief](DATA_BOUND_TEXT_FIELDS_BEHAVIOUR_BRIEF.md) is approved. Follow the
+   [Field results and next assignment](IMPLEMENTATION_HANDOFF_PLAN.md#archived-pdf-and-owner-access).
+   Include the [retained SOP](M4_BROWSER_QUALIFICATION.md#optional-fields-on-a-disposable-sop)
+   when testing removal. A warm page can outlive the extension that supplied its input.
+   Start without Cargo or Page Forms. Require owner review of the finished
+   screens and requalify the combined candidate before M4 exit.
+4. After M4 exit and explicit approval of the [M5 behaviour brief](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md),
+   start with the Link field, Undo, Redo and Save on a single selected
+   layer. Then test on-page keyboard, pointer and touch activation on
+   images, PDFs and slides. Verify historical targets and diffs. Keep
+   unlinked media unchanged. Show the owner the finished screens.
+5. At release preparation align the version, manifests and release
+   notes. The branch still reports 1.8.3. Repeat clean installation,
+   supported upgrade, full native, MySQL, Chromium, package and both
+   hosted checks on the exact release SHA. No release or promotion
+   is implied by this checkpoint.
 
 **December 14 · Page Forms checkpoint · FEAT-9, HIST-6, TYPES-2/4, UI-3, CARGO-2/4, OPS-3/4.**
 The [preview](PAGE_FORMS_PREVIEW_BRIEF.md) is on

@@ -192,10 +192,10 @@
 			const editorRect = this.editorElement.getBoundingClientRect();
 
 			let left = editorRect.left - containerRect.left;
-			let top = editorRect.top - containerRect.top - 44; // 36px toolbar + 8px gap
+			let top = editorRect.top - containerRect.top - ( this.toolbarElement.offsetHeight || 36 ) - 8;
 
 			// Keep within container bounds
-			const toolbarWidth = 420;
+			const toolbarWidth = this.toolbarElement.offsetWidth || 420;
 			if ( left + toolbarWidth > containerRect.width ) {
 				left = Math.max( 0, containerRect.width - toolbarWidth );
 			}

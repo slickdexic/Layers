@@ -4,8 +4,10 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Tests\Core;
 
+use MediaWiki\Extension\Layers\Hooks\CargoHooks;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
+use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Title\Title;
 use MediaWikiIntegrationTestCase;
 
@@ -20,6 +22,38 @@ class DrawingFieldsTest extends MediaWikiIntegrationTestCase {
 	private function parse( string $text ): ParserOutput {
 		return $this->getServiceContainer()->getParserFactory()->create()->parse( $text,
 			Title::makeTitle( NS_MAIN, 'DrawingFieldsProbe' ), ParserOptions::newFromAnon() );
+	}
+
+	/** @covers \MediaWiki\Extension\Layers\Hooks\CargoHooks */
+	public function testParserCacheRecognizesFieldAvailability(): void {
+		$plain = $this->parse( 'No fields' );
+		$this->assertTrue( CargoHooks::acceptCachedInputs( $plain ) );
+		$plain->appendJsConfigVar( 'wgLayersDrawingFields', '["panel","reading","51 psi"]' );
+		$this->assertFalse( CargoHooks::acceptCachedInputs( $plain ), 'Unmarked older field map' );
+		$fields = $this->parse( '{{#layers_fields:panel|reading=12 bar}}' );
+		$this->assertTrue( CargoHooks::acceptCachedInputs( $fields ) );
+		$fields->setExtensionData( 'layers-cargo-input-state',
+			ExtensionRegistry::getInstance()->isLoaded( 'Cargo' ) ? 'disabled' : 'enabled' );
+		$this->assertFalse( CargoHooks::acceptCachedInputs( $fields ) );
+	}
+
+	public function testUnexpandedQueryPreservesTokenAndSiblings(): void {
+		if ( ExtensionRegistry::getInstance()->isLoaded( 'Cargo' ) ) {
+			$this->markTestSkipped( 'Requires a parser without Cargo.' );
+		}
+		$this->editPage( 'Template:LayersReading', '{{#layers_fields:panel|reading={{{Reading}}}|blank=|zero=0}}' );
+		$output = $this->parse( '{{LayersReading|Reading={{#Cargo_query:tables=M44Sop|fields=Reading}}}}' .
+			'{{#layers_fields:panel|station=Inlet|reading=Other|example=Use #cargo_query: here}}' );
+		$entries = array_map( static fn ( $key ) => json_decode( (string)$key, true ),
+			array_keys( $output->getJsConfigVars()['wgLayersDrawingFields'] ) );
+		$this->assertEqualsCanonicalizing( [
+			[ 'panel', 'reading', '{{reading}}' ],
+			[ 'panel', 'reading', 'Other' ],
+			[ 'panel', 'blank', '' ],
+			[ 'panel', 'zero', '0' ],
+			[ 'panel', 'station', 'Inlet' ],
+			[ 'panel', 'example', 'Use #cargo_query: here' ],
+		], $entries );
 	}
 
 	public function testHistoricalFieldsUseTheOwningRevision(): void {

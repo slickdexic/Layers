@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Tests\Core;
 
+use MediaWiki\Extension\Layers\Hooks\BoundSlideHooks;
 use MediaWiki\FileRepo\File\File;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
@@ -57,9 +58,10 @@ class PinnedPdfRenderSelectionTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			'layers' => $revision->getContent( 'layers' )->serialize() ];
 	}
 
-	private function images( Title $title, int $revision, string $text ): array {
+	private function images( Title $title, int $revision, string $text, bool $cacheable = true ): array {
 		$output = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $title,
 			ParserOptions::newFromAnon(), true, true, $revision );
+		$this->assertSame( $cacheable, BoundSlideHooks::acceptCachedPins( $output ) );
 		$html = $output->getRawText();
 		$this->assertStringNotContainsString( 'Original page', $html );
 		$this->assertStringNotContainsString( 'data-layer-data', $html );
@@ -165,7 +167,7 @@ class PinnedPdfRenderSelectionTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			->caller( __METHOD__ )->execute();
 		$file->purgeCache();
 		$before = $this->witness( $owner->getTitle() );
-		$images = $this->images( $owner->getTitle(), $base, $main );
+		$images = $this->images( $owner->getTitle(), $base, $main, false );
 		$this->assertCount( 1, $images );
 		$this->assertSame( '', $images[0]['binding'] );
 		$this->assertSame( $before, $this->witness( $owner->getTitle() ) );

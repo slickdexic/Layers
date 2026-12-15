@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Layers\Tests\Core;
 
 use MediaWiki\Content\WikitextContent;
 use MediaWiki\Context\RequestContext;
+use MediaWiki\Extension\Layers\Fields\PageFieldDiscovery;
 use MediaWiki\Extension\Layers\Hooks\BoundSlideHooks;
 use MediaWiki\Extension\Layers\Hooks\PageFormsPreview;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
@@ -30,6 +31,17 @@ class PageFormsPreviewTest extends \MediaWikiIntegrationTestCase {
 		$this->overrideUserPermissions( $actor, [ 'read', 'edit', 'editlayers' ] );
 		$source = '{{#Slide:Welcome Slide|canvas=360x220|background=#f3f8fa}}';
 		$slot = file_get_contents( __DIR__ . '/../../fixtures/revisions/slide-document-v1.json' );
+		$source .= '{{Step|StepKey=in|Pressure=12 bar}}{{Step|StepKey=out|Pressure=12 bar}}';
+		$services = $this->getServiceContainer();
+		$discovery = new PageFieldDiscovery( $services->getRevisionLookup(), $services->getParserFactory() );
+		$rows = $discovery->fromText( $title, $page->getId(), $page->getLatest(),
+			$title->getPrefixedText(), $source )->forEditor()['sources'];
+		$ref = array_column( $rows[1]['fields'], 'ref', 'name' )['Pressure'];
+		$linked = json_decode( $slot );
+		$layer = $linked->surfaces[0]->layers[0];
+		$layer->text = "Pressure \u{FFFC}";
+		$layer->richText = [ [ 'text' => 'Pressure ' ], [ 'text' => "\u{FFFC}", 'fieldRef' => $ref ] ];
+		$slot = json_encode( $linked );
 		$base = $publisher->publish( $title, $actor, $page->getLatest(), $slot, 'Initial',
 			new WikitextContent( $source ), $page->getId() );
 		$context = RequestContext::getMain();
@@ -50,17 +62,18 @@ class PageFormsPreviewTest extends \MediaWikiIntegrationTestCase {
 			$this->assertStringContainsString( 'name="wpLayersPreviewBase"', $html );
 			$this->assertStringContainsString( 'value="' . $base . '"', $html );
 
+			$draft = '{{Step|StepKey=out|Pressure=8 bar}}{{Step|StepKey=in|Pressure=19 bar}}';
 			$parse = function ( bool $preview ) use ( $title, $source ) {
 				$options = ParserOptions::newFromAnon();
 				$options->setIsPreview( $preview );
 				return $this->getServiceContainer()->getParserFactory()->create()->parse(
 					'{{#layers_fields:presentation|Pressure=19 bar}}' . $source, $title, $options );
 			};
-			$post = static function ( $id ) use ( $context, $form, $title ) {
+			$post = static function ( $id ) use ( $context, $form, $title, $draft ) {
 				$context->setRequest( new FauxRequest( [ 'wpPreview' => '1', 'editRevId' => '0',
 					'wpLayersPreviewBase' => (string)$id ], true ) );
 				$form->start( $title->getPrefixedText() );
-				$form->prepare( 'SOP', $title );
+				$form->prepare( 'SOP', $title, $draft );
 			};
 			$post( $base );
 			$this->assertFalse( PageFormsPreview::output( new OutputPage( $context ), $parse( false ) ) );
@@ -71,6 +84,9 @@ class PageFormsPreviewTest extends \MediaWikiIntegrationTestCase {
 			$this->assertSame( $base, $config['revisionId'] );
 			$this->assertSame( $title->getPrefixedDBkey(), $config['owner'] );
 			$this->assertArrayHasKey( '["presentation","Pressure","19 bar"]', $config['fields'] );
+			$this->assertArrayHasKey( '["presentation","@title:1","19 bar"]', $config['fields'] );
+			$this->assertStringNotContainsString( $ref, json_encode( $config ) );
+			$this->assertStringNotContainsString( '8 bar', json_encode( $config ) );
 			$this->assertStringContainsString( 'data-layers-binding=', $preview->getRawText() );
 			$this->assertStringNotContainsString( 'data-layers-creation=', $preview->getRawText() );
 

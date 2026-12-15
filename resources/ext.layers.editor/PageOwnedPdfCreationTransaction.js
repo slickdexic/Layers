@@ -89,12 +89,19 @@
 		if ( data( transaction ) !== record || record.phase !== phase ||
 			( epoch !== null && record.epoch !== epoch ) ) throw unavailable();
 	}
-	async function readPage( transaction, record, page, epoch, phase = 'ready' ) {
+	async function readPage( transaction, record, page, epoch, phase = 'ready', navigation = false ) {
 		if ( !positive( page ) || page > record.fixed.context.pageCount ) throw unavailable();
 		const target = record.fixed.target, selection = record.fixed.selection;
 		let result;
 		try { result = await record.read.call( record.reader, { ...target, selection: clone( record.adapter, selection ), page } ); }
-		catch ( error ) { throw unavailable(); }
+		catch ( error ) {
+			current( transaction, record, epoch, phase );
+			// Keep recovery and publication failures generic. Never pass through server diagnostics.
+			if ( navigation && error?.code === 'ratelimited' ) {
+				throw Object.assign( new Error( 'ratelimited' ), { code: 'ratelimited' } );
+			}
+			throw unavailable();
+		}
 		current( transaction, record, epoch, phase );
 		return admit( record, result, page );
 	}
@@ -742,7 +749,7 @@
 		/** Two phases allow the host to stage the background and complete Undo timeline before mutation. */
 		async preparePage( page ) {
 			const record = data( this, true ), epoch = ++record.epoch;
-			const context = await readPage( this, record, page, epoch );
+			const context = await readPage( this, record, page, epoch, 'ready', true );
 			const handle = Object.freeze( {} );
 			preparations.set( handle, { owner: this, record, epoch, kind: 'page', context } );
 			return { handle, context: clone( record.adapter, context ), state: record.adapter.toEditorState(

@@ -123,8 +123,8 @@
 			if ( value !== undefined ) { if ( value instanceof Promise ) { Promise.prototype.catch.call( value, () => {} ); } throw unavailable(); }
 		};
 		ready();
-		if ( !equal( bridge.getLiveState(), mode.session.getEditorState() ) ||
-			!equal( history.captureTimeline().history[ history.historyIndex ].layers, bridge.getLiveState().layers ) ) { throw unavailable(); }
+		const backup = history.captureTimeline( true ), state = bridge.getLiveState();
+		if ( !equal( state, mode.session.getEditorState() ) || !equal( backup.history[ backup.historyIndex ].layers, state.layers ) ) { throw unavailable(); }
 		const observations = [ Store.observeWorkingCopyObject( bridge, false ), Store.observeWorkingCopyObject( editor, false ),
 			Store.observeWorkingCopyObject( editor.config ), Store.observeWorkingCopyObject( coordinator, false ),
 			Store.observeWorkingCopyObject( history, false ), Store.observeWorkingCopyObject( history.history ),
@@ -143,9 +143,9 @@
 		if ( !record || record.mode !== mode || record.consumed || record.released ) { throw unavailable(); }
 		record.guard.check(); return record;
 	}
-	function effectiveTimelines( mode ) {
+	function effectiveTimelines( mode, draft = false ) {
 		const result = new Map( Array.from( mode.coordinator.timelines, ( [ page, timeline ] ) => [ page, mode.history.copyTimeline( timeline ) ] ) );
-		result.set( mode.session.getPdfStatus().page, mode.history.captureTimeline() ); return result;
+		result.set( mode.session.getPdfStatus().page, mode.history.captureTimeline( draft ) ); return result;
 	}
 	function member( snapshot, mode, page ) {
 		const anchor = snapshot.surfaces.find( value => value.id === mode.session._surfaceId );
@@ -403,7 +403,7 @@
 			timelines: draftTimelineRows( mode, timelines ), groups: groups.sort( ( left, right ) => left.id.localeCompare( right.id ) ) };
 	}
 	function draftStorageHistory( route ) {
-		const { mode } = route, timelines = effectiveTimelines( mode ), groups = [], seen = new Set();
+		const { mode } = route, timelines = effectiveTimelines( mode, true ), groups = [], seen = new Set();
 		for ( const [ page, timeline ] of timelines ) { if ( !allowsTimeline( route, timeline, page ) ) { throw unavailable(); } }
 		for ( const record of route.bank.values() ) {
 			const original = record.command, phase = original ? original.phase : record.phase;

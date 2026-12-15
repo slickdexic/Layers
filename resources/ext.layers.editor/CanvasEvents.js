@@ -173,6 +173,15 @@
 		isPointInLayer( point, layer ) {
 			const cm = this.cm;
 
+			if ( layer.type === 'text' && cm.hitTestController?.isPointInLayer ) {
+				if ( layer.richText?.some?.( ( run ) => run?.fieldRef ) ) {
+					return cm.hitTestController.isPointInLayer( point, layer );
+				}
+				// Visible letters extend above the baseline. Keep the existing hit area below it.
+				if ( cm.editor?.config?.pageOwned && cm.hitTestController.isPointInLayer( point, layer ) ) {
+					return true;
+				}
+			}
 			// Use HitTestController if available for accurate hit testing
 			if ( cm.hitTestController && typeof cm.hitTestController.hitTestLayer === 'function' ) {
 				return cm.hitTestController.hitTestLayer( layer, point );
@@ -635,6 +644,21 @@
 			}
 		}
 
+		touchMouseEvent( e ) {
+			const point = this.cm.lastTouchPoint;
+			return {
+				clientX: point?.clientX ?? 0,
+				clientY: point?.clientY ?? 0,
+				button: 0,
+				ctrlKey: e.ctrlKey || false,
+				metaKey: e.metaKey || false,
+				shiftKey: e.shiftKey || false,
+				altKey: e.altKey || false,
+				preventDefault() {},
+				stopPropagation() {}
+			};
+		}
+
 		handleTouchStart( e ) {
 			const cm = this.cm;
 			const touches = this.workspaceTouches( e ), touch = touches[ 0 ];
@@ -655,21 +679,7 @@
 				return;
 			}
 
-			// Convert touch to mouse event with modifier keys
-			const mouseEvent = {
-				clientX: touch.clientX,
-				clientY: touch.clientY,
-				button: 0,
-				ctrlKey: e.ctrlKey || false,
-				metaKey: e.metaKey || false,
-				shiftKey: e.shiftKey || false,
-				altKey: e.altKey || false,
-				preventDefault: function () {},
-				stopPropagation: function () {}
-			};
-
-			cm.lastTouchPoint = { clientX: touch.clientX, clientY: touch.clientY };
-			this.handleMouseDown( mouseEvent );
+			this.handleMouseDown( this.touchMouseEvent( e ) );
 		}
 
 		handleTouchMove( e ) {
@@ -688,29 +698,17 @@
 			}
 			if ( this.touchNavigation || ( cm.container && e.target === cm.container ) ) { return; }
 
-			// Convert touch to mouse event with modifier keys
-			const mouseEvent = {
-				clientX: touch.clientX,
-				clientY: touch.clientY,
-				button: 0,
-				ctrlKey: e.ctrlKey || false,
-				metaKey: e.metaKey || false,
-				shiftKey: e.shiftKey || false,
-				altKey: e.altKey || false,
-				preventDefault: function () {},
-				stopPropagation: function () {}
-			};
-
-			this.handleMouseMove( mouseEvent );
+			this.handleMouseMove( this.touchMouseEvent( e ) );
 		}
 
 		handleTouchEnd( e ) {
+			const [ changedTouch ] = this.workspaceTouches( { touches: e.changedTouches } );
+			if ( e.changedTouches?.length && !changedTouch ) { return; }
 			if ( this.touchNavigationController.end( e ) ) { return; }
 			if ( e.type === 'touchcancel' && this.cm.transformController?.groupTransform?.finish( true ) ) {
 				return;
 			}
 			const cm = this.cm;
-			const changedTouch = ( e.changedTouches && e.changedTouches[ 0 ] ) || null;
 			if ( changedTouch ) {
 				cm.lastTouchPoint = { clientX: changedTouch.clientX, clientY: changedTouch.clientY };
 			}
@@ -720,10 +718,11 @@
 				cm.lastTouchTime = 0;
 				return;
 			}
-			// P2-199 FIX: Double-tap detection must measure interval between
-			// consecutive touchEnds, not tap duration (touchEnd - touchStart).
-			const now = Date.now();
-			if ( cm.lastTouchTime && ( now - cm.lastTouchTime ) < 300 ) {
+			// Compare completed taps. Touchstart updates lastTouchPoint before the next release.
+			const now = Date.now(), last = this.lastTap, point = cm.lastTouchPoint;
+			this.lastTap = point;
+			if ( cm.lastTouchTime && now - cm.lastTouchTime < 300 && ( !last || ( point &&
+				Math.hypot( point.clientX - last.clientX, point.clientY - last.clientY ) <= 30 ) ) ) {
 				this.handleDoubleTap( e );
 				cm.lastTouchTime = 0;
 				return;
@@ -736,22 +735,7 @@
 				return;
 			}
 
-			// Convert touch to mouse event using the last real touch coordinates
-			const clientX = cm.lastTouchPoint ? cm.lastTouchPoint.clientX : 0;
-			const clientY = cm.lastTouchPoint ? cm.lastTouchPoint.clientY : 0;
-			const mouseEvent = {
-				clientX: clientX,
-				clientY: clientY,
-				button: 0,
-				ctrlKey: e.ctrlKey || false,
-				metaKey: e.metaKey || false,
-				shiftKey: e.shiftKey || false,
-				altKey: e.altKey || false,
-				preventDefault: function () {},
-				stopPropagation: function () {}
-			};
-
-			this.handleMouseUp( mouseEvent );
+			this.handleMouseUp( this.touchMouseEvent( e ) );
 		}
 
 		handlePinchStart( e ) { this.touchNavigationController.start( e ); }

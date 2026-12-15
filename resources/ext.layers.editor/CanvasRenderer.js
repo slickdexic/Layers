@@ -995,7 +995,7 @@
 		drawLayer( layer ) {
 			if ( this.layerRenderer ) {
 				// Pass editor transform info for blur fill support
-				this.layerRenderer.drawLayer( layer, {
+				this.layerRenderer.drawLayer( window.Layers?.Editor?.PageFields?.preview( layer ) || layer, {
 					zoom: this.zoom,
 					panX: this.panX,
 					panY: this.panY

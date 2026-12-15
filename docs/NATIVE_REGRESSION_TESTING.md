@@ -8,6 +8,57 @@ handlers. They are separate from the extension's standalone PHPUnit suite.
 The [release acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) remains authoritative;
 passing this suite does not qualify HTTP, browser or owner acceptance.
 
+## December 15 · Draft and saved values
+
+**FEAT-9, SEC-2, HIST-6, CARGO-4.** The [draft preview trial](IMPLEMENTATION_HANDOFF_PLAN.md#draft-previews-and-export-access)
+adds `PageFormsPreviewTest::testPreviewRequiresTheVerifiedBaseEvenWhenOnlyLayersChanged`
+to the mandatory native inventory. Require all 33 in the latest JUnit
+report. The test exercises two equal pressures, a reordered draft,
+an unrelated value, missing and stale bases and a layer-only Save.
+The latest complete native run had 608 tests, 9,435 assertions and
+18 expected skips with Cargo and Page Forms absent. Real form submissions
+are covered separately in the browser trial.
+
+## December 15 · Field visibility
+
+**Local M4.4 · SEC-2, HIST-6, CARGO-4.** On MediaWiki 1.45.3 with
+SQLite and neither optional extension, `PageFieldPublicationTest` passed
+five cases with 71 assertions. The new
+`testHiddenSourceRevisionIsRecheckedAfterSuccessfulFieldReads` primes
+reads, changes revision visibility in test tables, checks ordinary and
+restricted hides and restores access. Verify a newer revision separately.
+The full `tests/phpunit/ci-native.xml` run recorded 608 tests, 9,430
+assertions and 18 expected Cargo skips. Run `python scripts/verify-cargo-free.py`
+with its JUnit path. All 32 required checks passed. Local evidence is in
+`tmp/m44-discovery/ciVisibility.xml` and `fieldVisibility.log`.
+This complements the [browser access trial](IMPLEMENTATION_HANDOFF_PLAN.md#pdf-editing-and-field-history).
+
+## December 15 · Complete discovery on f8aeb96a
+
+**CARGO-4, OPS-1/3/4, HIST-8.** Both isolated SQLite installations
+ran the full `scripts/run-native-suite.py` inventory in six fresh PHP
+batches without Cargo. Test names and skipped cases matched exactly.
+No failures or errors. Use `tmp/m4-qual-f8aeb96a/native/comparison.json`
+and the corresponding JUnit reports for the independent comparisons.
+
+| Local MediaWiki | Cases | Passed | Assertions | Conditional skips |
+| --- | ---: | ---: | ---: | ---: |
+| 1.44.6 | 2,001 | 1,981 | 27,301 | 20 |
+| 1.45.3 | 2,001 | 1,981 | 27,379 | 20 |
+
+The 18 Cargo cases all passed among 84 tests with 2,605 assertions on
+1.45.3 and stock Cargo 3.8.5. The other two cases require MySQL. On
+each core version both utf8mb4 and binary database defaults passed
+seven schema checks and 25 assertions per run. The temporary MySQL
+accounts and schemas were removed. No permanent extra database is needed.
+
+The [hosted native selection](https://github.com/slickdexic/Layers/actions/runs/49473782147)
+on 1.44.6 reported 589 tests, 8,959 assertions and 18 Cargo skips.
+The same selection on local 1.45.3 reported 589 tests, 9,191 assertions
+and the same 18 skips. Both verified all 22 mandatory Cargo-free checks.
+Repeat full discovery, paired integrations and the hosted workflows on
+any new release candidate.
+
 ## December 14 · Report checkpoint
 
 **CARGO-1/3/4, SEC-2, OPS-3.** [Hosted 1.44.6](https://github.com/slickdexic/Layers/actions/runs/49381660924)

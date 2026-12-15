@@ -4,8 +4,10 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\SpecialPages;
 
+use MediaWiki\Extension\Layers\Fields\PageFieldDiscovery;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
 use MediaWiki\Logger\LoggerFactory;
+use MediaWiki\MediaWikiServices;
 use MediaWiki\SpecialPage\SpecialPage;
 use MediaWiki\Title\Title;
 
@@ -125,6 +127,20 @@ class SpecialEditLayersPage extends SpecialPage {
 				[ 'exception' => $e ] );
 			$out->addWikiMsg( 'layers-editor-unavailable' );
 			return;
+		}
+		// Only admit fields after the editor checks, including on the first layer set Save.
+		try {
+			$services = MediaWikiServices::getInstance();
+			$fields = new PageFieldDiscovery( $services->getRevisionLookup(), $services->getParserFactory() );
+			$catalog = $fields->discover( $returnTitle, $init['pageOwned']['pageId'],
+				$init['pageOwned']['revisionId'], $this->getAuthority() );
+			if ( $catalog ) {
+				$out->addJsConfigVars( 'wgLayersPageFields', $catalog->forEditor() );
+			}
+		} catch ( \Throwable $e ) {
+			// Discovery is optional. Keep editing available and never log field values.
+			LoggerFactory::getInstance( 'Layers' )->warning( 'Page field discovery failed.',
+				[ 'type' => get_class( $e ) ] );
 		}
 		$out->setPageTitle( $this->msg( 'layers-editor-title' )->text() );
 		$out->addJsConfigVars( [

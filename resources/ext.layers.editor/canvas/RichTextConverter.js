@@ -12,6 +12,8 @@
 ( function () {
 	'use strict';
 
+	const FIELD_REF = /^v1:[a-f0-9]{64}$/;
+
 	/**
 	 * RichTextConverter class
 	 *
@@ -97,6 +99,9 @@
 				const styleProps = [];
 				// Track data attributes for unscaled values
 				const dataAttrs = [];
+				if ( text === '\uFFFC' && typeof run.fieldRef === 'string' && FIELD_REF.test( run.fieldRef ) ) {
+					dataAttrs.push( `data-layers-field="${ run.fieldRef }" contenteditable="false"` );
+				}
 				const esc = RichTextConverter.escapeCSSValue;
 
 				if ( style.fontWeight && style.fontWeight !== 'normal' ) {
@@ -291,6 +296,13 @@
 						}
 					}
 
+					// Ignore the displayed value. The field occupies one position in stored text.
+					const ref = tagName === 'SPAN' && node.getAttribute( 'data-layers-field' );
+					if ( ref && FIELD_REF.test( ref ) ) {
+						runs.push( { text: '\uFFFC', fieldRef: ref, style: currentStyle } );
+						return;
+					}
+
 					// Process child nodes
 					for ( const child of node.childNodes ) {
 						extractRuns( child, currentStyle );
@@ -303,8 +315,10 @@
 
 			// Clean up runs - remove empty style objects
 			const cleanedRuns = runs.map( ( run ) => {
-				const hasStyle = Object.keys( run.style ).length > 0;
-				return hasStyle ? run : { text: run.text };
+				if ( !Object.keys( run.style ).length ) {
+					delete run.style;
+				}
+				return run;
 			} );
 
 			// Merge adjacent runs with identical styles
@@ -334,7 +348,7 @@
 				const currentStyleStr = JSON.stringify( current.style || {} );
 				const runStyleStr = JSON.stringify( run.style || {} );
 
-				if ( currentStyleStr === runStyleStr ) {
+				if ( !current.fieldRef && !run.fieldRef && currentStyleStr === runStyleStr ) {
 					// Same style - merge text
 					current.text += run.text;
 				} else {

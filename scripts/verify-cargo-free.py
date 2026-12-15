@@ -4,6 +4,11 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
+    ('PinnedPdfRenderSelectionTest', 'testSuppressedSourceNeverBindsCurrentPage'),
+    ('DrawingSearchTest', 'testLayerSnippetTracksOwnerReadAccess'),
+    ('DrawingFieldsTest', 'testParserCacheRecognizesFieldAvailability'),
+    ('DrawingFieldsTest', 'testUnexpandedQueryPreservesTokenAndSiblings'),
+    ('PageFormsPreviewTest', 'testPreviewRequiresTheVerifiedBaseEvenWhenOnlyLayersChanged'),
     ('CreationOverlayControlsTest', 'testTemplatePdfNumberingIsScopedToTheOccurrenceAndRevision'),
     ('WholeSetPageCopyMigrationTest',
      'testDirectAndUnchangedTemplateMustResolveTheSameGroup with data set "numbered fallback finds the admitted group"'),
@@ -14,6 +19,16 @@ REQUIRED = {
     ('DrawingSearchTest', 'testLinkOnlyLayerTargetsAreSearchableButNamesAreNotAndSnippetIsShown'),
     ('SecondarySlotLinkPublicationTest',
      'testLayersPublishUpdatesRemovesAndKeepsCurrentOnlyLinks with data set "production hidden slot"'),
+    ('CreationOverlayControlsTest', 'testNativeFieldSourcesReachEveryFirstEditOnTheSameSop'),
+    ('PageFieldMediaTest', 'testEachPdfPageAndImageRetainTheirOwnStyledFields'),
+    ('PageFieldPublicationTest', 'testBoundRunsSurviveSaveSourceEditAndExactReopen'),
+    ('PageFieldPublicationTest', 'testHiddenSourceRevisionIsRecheckedAfterSuccessfulFieldReads'),
+    ('PageFieldPublicationTest', 'testRejectSubstitutionInvalidRefsAndUnownedFields'),
+    ('PageFieldPublicationTest', 'testViewerIsLazyAndNeverReturnsAStaleOrUnresolvedValue'),
+    ('PageFieldDiscoveryTest', 'testRepeatedStepsFollowKeysAcrossReorderAndHistoricalReads'),
+    ('PageFieldDiscoveryTest', 'testUnkeyedStepsCannotDriftAfterAnEdit'),
+    ('PageFieldDiscoveryTest', 'testLastUnkeyedInstanceCannotFollowItsReplacement'),
+    ('PageFieldDiscoveryTest', 'testDeniedAndHiddenTextReturnNoCatalog'),
     ('DrawingFieldsTest', 'testFieldsBecomePlainTextPageOutput'),
     ('DrawingFieldsTest', 'testHistoricalFieldsUseTheOwningRevision'),
     ('PageOwnedImageFieldsTest', 'testImageFieldsFollowTheFileAndSetInTheSelectedRevision'),

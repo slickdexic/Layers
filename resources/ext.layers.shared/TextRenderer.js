@@ -180,6 +180,74 @@
 		// Text Drawing
 		// ========================================================================
 
+		/** Share the standalone field font between canvas paint and editor bounds. */
+		static fieldFont( layer, scale, part ) {
+			const run = part || ( layer.richText?.length === 1 && layer.richText[ 0 ] );
+			if ( !run || !( part || run.fieldRef || layer.pageFieldText ) ) {
+				return null;
+			}
+			const style = run.style || {};
+			const size = style.fontSize || layer.fontSize || 16;
+			const fontSize = scale ? Math.max( 1, Math.round( size * scale.avg ) ) : size;
+			const fontFamily = style.fontFamily || layer.fontFamily || 'Arial';
+			const font = [ style.fontStyle || layer.fontStyle, style.fontWeight || layer.fontWeight,
+				fontSize + 'px', fontFamily ].filter( Boolean ).join( ' ' );
+			return { font, fontSize, fontFamily, color: style.color };
+		}
+
+		/** Measure the exact sequence that paint and hit testing share. */
+		static fieldLine( ctx, layer, scale ) {
+			const runs = layer.richText;
+			if ( !Array.isArray( runs ) || !( layer.pageFieldText || runs.some( ( r ) => r?.fieldRef ) ) ||
+				( runs.length === 1 && !runs[ 0 ].style?.textDecoration && !runs[ 0 ].style?.backgroundColor ) ) {
+				return null;
+			}
+			const line = { width: 0, actualBoundingBoxAscent: 0, actualBoundingBoxDescent: 0, parts: [] };
+			const original = ctx.font;
+			for ( const run of runs ) {
+				const part = TextRenderer.fieldFont( layer, scale, run );
+				ctx.font = part.font;
+				const metrics = ctx.measureText( run.text );
+				line.parts.push( { ...part, text: run.text, style: run.style || {}, width: metrics.width } );
+				line.width += metrics.width;
+				line.actualBoundingBoxAscent = Math.max( line.actualBoundingBoxAscent, metrics.actualBoundingBoxAscent ?? part.fontSize );
+				line.actualBoundingBoxDescent = Math.max( line.actualBoundingBoxDescent, metrics.actualBoundingBoxDescent || 0 );
+			}
+			ctx.font = original;
+			return line;
+		}
+
+		paintLine( line, method, x, y, styled = false ) {
+			const ctx = this.ctx;
+			if ( !line.parts ) {
+				ctx[ method ]( line.text, x, y );
+				return;
+			}
+			ctx.save();
+			const base = ctx.fillStyle;
+			x -= ctx.textAlign === 'center' ? line.width / 2 : ctx.textAlign === 'right' ? line.width : 0;
+			ctx.textAlign = 'left';
+			for ( const part of line.parts ) {
+				ctx.font = part.font;
+				if ( styled ) {
+					if ( part.style.backgroundColor ) {
+						ctx.fillStyle = part.style.backgroundColor;
+						ctx.fillRect( x, y - part.fontSize, part.width, part.fontSize * 1.2 );
+					}
+					ctx.fillStyle = part.color || base;
+					for ( const token of ( part.style.textDecoration || '' ).split( ' ' ) ) {
+						if ( token === 'underline' || token === 'line-through' ) {
+							ctx.fillRect( x, y + part.fontSize * ( token === 'underline' ? 0.1 : -0.3 ),
+								part.width, Math.max( 1, part.fontSize / 16 ) );
+						}
+					}
+				}
+				ctx[ method ]( part.text, x, y );
+				x += part.width;
+			}
+			ctx.restore();
+		}
+
 		/**
 		 * Draw a text layer
 		 *
@@ -196,22 +264,20 @@
 
 			this.ctx.save();
 
-			let fontSize = layer.fontSize || 16;
-			if ( !opts.scaled ) {
-				fontSize = Math.max( 1, Math.round( fontSize * scale.avg ) );
-			}
-
-			const fontFamily = layer.fontFamily || 'Arial';
+			const field = TextRenderer.fieldFont( layer, !opts.scaled && scale );
+			const size = layer.fontSize || 16;
+			const fontSize = field?.fontSize || ( opts.scaled ? size : Math.max( 1, Math.round( size * scale.avg ) ) );
 			const text = layer.text || '';
 			let x = layer.x || 0;
 			let y = layer.y || 0;
 
-			this.ctx.font = fontSize + 'px ' + fontFamily;
+			this.ctx.font = field?.font || fontSize + 'px ' + ( layer.fontFamily || 'Arial' );
 			this.ctx.textAlign = layer.textAlign || 'left';
-			this.ctx.fillStyle = layer.fill || layer.color || '#000000';
+			this.ctx.fillStyle = field?.color || layer.fill || layer.color || '#000000';
 
 			// Calculate text metrics for rotation centering
-			const textMetrics = this.ctx.measureText( text );
+			const line = TextRenderer.fieldLine( this.ctx, layer, !opts.scaled && scale );
+			const textMetrics = line || this.ctx.measureText( text );
 			const textWidth = textMetrics.width;
 			const textHeight = fontSize;
 
@@ -277,13 +343,13 @@
 							this.ctx.strokeStyle = sp.color;
 							this.ctx.lineWidth = strokeW;
 							this.ctx.globalAlpha = 0.1 * baseOpacity;
-							this.ctx.strokeText( text, x, y );
+							this.paintLine( line || { text }, 'strokeText', x, y );
 						}
 
 						// Draw fill shadow
 						this.ctx.fillStyle = sp.color;
 						this.ctx.globalAlpha = 0.1 * baseOpacity;
-						this.ctx.fillText( text, x, y );
+						this.paintLine( line || { text }, 'fillText', x, y );
 					}
 
 					this.ctx.restore();
@@ -303,7 +369,7 @@
 				this.ctx.strokeStyle = layer.textStrokeColor || '#000000';
 				this.ctx.lineWidth = strokeW;
 				this.ctx.globalAlpha = baseOpacity * clampOpacity( layer.strokeOpacity );
-				this.ctx.strokeText( text, x, y );
+				this.paintLine( line || { text }, 'strokeText', x, y );
 
 				// Shadow was rendered via strokeText; clear it so fillText doesn't double it
 				if ( this.hasShadowEnabled( layer ) ) {
@@ -323,9 +389,9 @@
 			const gradient = this.gradientRenderer && this.gradientRenderer.createGradient( layer, {
 				x: left, y: y - ascent, width: Math.max( 1, textWidth ), height: Math.max( 1, ascent + descent )
 			}, { fitLinearToBounds: true } );
-			this.ctx.fillStyle = gradient || layer.fill || layer.color || '#000000';
+			this.ctx.fillStyle = gradient || field?.color || layer.fill || layer.color || '#000000';
 			this.ctx.globalAlpha = baseOpacity * clampOpacity( layer.fillOpacity );
-			this.ctx.fillText( text, x, y );
+			this.paintLine( line || { text }, 'fillText', x, y, true );
 
 			this.ctx.restore();
 		}

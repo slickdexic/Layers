@@ -90,7 +90,7 @@ it.each( [ 'image', 'slide' ] )( 'reauthorizes the complete %s and saves unchang
 	const viewer = pageOwned( kind );
 	lightbox.downloadPngBtn.focus();
 	await lightbox.downloadPng();
-	expect( lightbox.pageOwned.read ).toHaveBeenCalledTimes( 1 );
+	expect( lightbox.pageOwned.read ).toHaveBeenCalledTimes( 2 );
 	expect( lightbox.pageOwned.loadPage ).toHaveBeenCalledWith( viewer, 1 );
 	expect( lightbox.flattenPage ).toHaveBeenCalledWith( '/saved-image.png', { layers: [] }, 'image/png', undefined );
 	const [ blob, name ] = lightbox.saveBlob.mock.calls[ 0 ];

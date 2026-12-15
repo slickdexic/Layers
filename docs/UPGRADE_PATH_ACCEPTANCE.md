@@ -64,6 +64,64 @@ owner decision and outstanding issues. Only an explicit owner decision
 closes S7. Report any missing capability as open. Keep M4's engineering
 checks separate from final release acceptance.
 
+### December 15 · S7 replay on f8aeb96a
+
+**OPS-1, HIST-8, DATA-1, SRCH-1/2, TYPES-4, CARGO-4.** Engineering
+replay passed on a new synthetic localhost:8080 site with MySQL 8.4.6,
+MediaWiki 1.45.3 and no Cargo. The owner still needs to review the
+visible difference and the supported upgrade scope. Use the comparison
+in `tmp/m4-qual-f8aeb96a/Review.html`. The fixture was removed.
+Use a fresh fixture for any hands-on acceptance session.
+
+1. Start from v1.5.95 (`ae15bcfa`) with the fixture below. Capture each
+   occurrence in article order using a normal reader login. Save raw HTML
+   before decoding, visible canvas text, full-size screens and source
+   hashes. Repeat under the same account after migration and rollback.
+2. Read the migration preview even when the command exits zero.
+   The direct embed on `Template:S7 frame` was outside enabled owner
+   namespaces. The unscoped commit refused with exit 1 and the baseline
+   comparison matched. For this synthetic case only, owner namespaces
+   were set to Main, File and Template. Repeat the preview. Expect an
+   extra copy on the template itself as well as the consumer. Do not
+   automatically broaden another wiki's namespace policy.
+3. Stopping before the second File publication left only A changed.
+   A new run completed and a repeat created no duplicate revisions.
+   Compare all nine earlier payloads and both uploads of C. The old
+   set stayed on its original upload. Fifteen surfaces on ten owners
+   matched, including the unused slide. The earlier 14 on nine result
+   predates the namespace safeguard. All eight search controls passed.
+4. Migration Undo restored main content and removed the unused slide
+   page. Replaying recovered the same slots. Edits 45 and 46 descended
+   from image 39 and slide 41. Both scoped undos returned exit 0 **and**
+   reported `edited-since-migration`. Check that message and the
+   unchanged content of both newer edits, peers and File page.
+5. The reader opened the current, historical and independent image and
+   slide, the template consumer and unused slide. All eight screens
+   matched. The same login retrieved all nine exact legacy versions
+   through the API and the archived upload by hash. This does not
+   establish the older version controls in the UI.
+6. The restored database and media matched the original backup manifest,
+   including all four uploads, original revisions and legacy rows. The
+   same reader reproduced the original display. Both code trees matched
+   their respective Git archives. Cleanup verified the isolated account,
+   schema and paths absent and unchanged shared site metadata.
+
+| Occurrence | v1.5.95 before and after rollback | Candidate |
+| --- | --- | --- |
+| First five images | Anatomy twice, current label, two plain images | Same |
+| PDF page 1 | Page 1 note | Page 1 note |
+| PDF page 2 | Page 1 note | Plain source |
+| PDF page 3 | Page 1 note | Page 3 note |
+
+All three comparisons agreed inline and full size. Both builds read the
+same PDF (SHA-1 `163d92ae2ed999f907366f4723feea20437b9d1c`).
+The candidate follows the saved assignments. Keep those assignments
+intact. Record the owner's decision about the visible difference. The
+first candidate probe counted only three remaining image elements
+because five placements used canvases. The final comparator checked all
+eight displayed placements, including the five canvases. The first
+probe is retained separately. This is qualification evidence only.
+
 ### Local engineering run on `538d4561`
 
 **December 13 review · OPS-1, HIST-8, DATA-1, CARGO-4, SRCH-1/2.**
@@ -97,7 +155,7 @@ These captures establish a difference in markup. The old browser paint
 was not recorded. Do not infer either a legacy runtime defect or
 unchanged appearance. Keep the saved page assignments intact.
 
-**Next local replay.** The administrator prepares a fresh isolated
+**Earlier replay instructions for 538d4561.** The December 15 comparison above covers the engineering steps. For hands-on owner review the administrator prepares a fresh isolated
 synthetic fixture for an agreed review window. Confirm the exact candidate
 and record any change in runtime since this run. Do not reuse the
 deleted fixture's URLs or request any production material.

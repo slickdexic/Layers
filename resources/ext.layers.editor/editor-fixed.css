@@ -1,7 +1,7 @@
 /* Error notification styles */
 
-/* Keep the approved Save error visible above the full-screen editor. */
-body.layers-editor-open :is( .mw-notification-area-overlay, .mw-notification-area ):has( .layers-save-error ) {
+/* Keep Save and PDF editing limit errors visible above the full-screen editor. */
+body.layers-editor-open :is( .mw-notification-area-overlay, .mw-notification-area ):has( .layers-save-error, .layers-pdf-turn-error ) {
 	z-index: 1000002;
 }
 
