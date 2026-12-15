@@ -1015,6 +1015,28 @@ describe( 'DrawingController', () => {
 				expect( controller.tempLayer.hasArrow ).toBe( true );
 			} );
 
+			it( 'continues the PDF sequence only for Auto-number and never reserves a cancelled value', () => {
+				const previous = window.Layers;
+				window.Layers = { MarkerRenderer: require( '../../resources/ext.layers.shared/MarkerRenderer.js' ) };
+				try {
+					const editor = mockCanvasManager.editor;
+					editor.getOtherPageMarkerValue = jest.fn( () => 7 );
+					editor.layers = [ { type: 'marker', value: 2 } ];
+					controller.startMarkerTool( point, { autoNumber: false } );
+					expect( controller.tempLayer.value ).toBe( 3 );
+					expect( editor.getOtherPageMarkerValue ).not.toHaveBeenCalled();
+					for ( const value of [ 7, 7 ] ) {
+						controller.startMarkerTool( point, { autoNumber: true } );
+						expect( controller.tempLayer.value ).toBe( value );
+					}
+					editor.layers[ 0 ].value = 12;
+					controller.startMarkerTool( point, { autoNumber: true } );
+					expect( controller.tempLayer.value ).toBe( 13 );
+				} finally {
+					window.Layers = previous;
+				}
+			} );
+
 			it( 'should use MarkerRenderer.getNextValue when available', () => {
 				// Mock MarkerRenderer in window.Layers
 				const mockGetNextValue = jest.fn( () => 5 );

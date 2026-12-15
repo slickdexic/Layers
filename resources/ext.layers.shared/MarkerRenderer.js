@@ -505,26 +505,24 @@
 		 * @return {number} Next value to use
 		 */
 		static getNextValue( layers, style ) {
-			if ( !layers || !Array.isArray( layers ) ) {
-				return 1;
-			}
-
 			let maxValue = 0;
-
-			for ( const layer of layers ) {
-				if ( layer.type === 'marker' ) {
-					// If style specified, only count matching style
-					if ( style && layer.style !== style ) {
-						continue;
-					}
-					const val = parseInt( layer.value, 10 ) || 0;
-					if ( val > maxValue ) {
-						maxValue = val;
-					}
+			for ( const layer of Array.isArray( layers ) ? layers : [] ) {
+				if ( layer.type === 'marker' && ( !style || layer.style === style ) ) {
+					maxValue = Math.max( maxValue, parseInt( layer.value, 10 ) || 0 );
 				}
 			}
-
 			return maxValue + 1;
+		}
+
+		// The live canvas supplies the active page, even after Undo or removal.
+		static getOtherPageValue( members, page ) {
+			let next = 1;
+			for ( const member of members ) {
+				if ( member.source.page !== page ) {
+					next = Math.max( next, MarkerRenderer.getNextValue( member.layers ) );
+				}
+			}
+			return next;
 		}
 
 		/**

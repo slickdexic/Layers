@@ -69,6 +69,7 @@ Changes the owner has approved (the only removals allowed):
 
 | Date | Change | Where decided |
 | --- | --- | --- |
+| December 14, 2026 | Continue Auto-number across pages of the same PDF layer set. | Owner requested the [numbering correction](PDF_MARKER_NUMBERING.md) and v1.84 (TYPES-2, FEAT-4, OPS-3/4). |
 | December 11, 2026 | Give saved PDF requests a dedicated limit and show the approved retry message on a saved PDF HTTP 429. Keep other failures and PDF creation behavior unchanged. | The owner approved the dedicated limit, exact wording and screens for the [integration change](https://github.com/slickdexic/Layers/commit/dfb00b0fb9c36954d028cfcc068c303a919d2f17) (TYPES-2, HIST-4, UI-10, SEC-4). |
 | December 11, 2026 | Activate explicit, readable saved layer sets on standalone legacy Cargo and native gallery cards, including matching helper selections. Preserve existing plain-media behavior. | The owner approved the revised gallery activation brief (TYPES-1/2, UI-10, CARGO-4). |
 | December 10, 2026 | Use each Cargo gallery row's own layer set for its image or PDF, full-size view and permitted editor. Preserve fallback and opt-outs. | Owner approval of the [row-selection change](https://github.com/slickdexic/Layers/commit/6ddc4758f537e9cfd01a276f5965e0f25cdbbd4c) and screens (TYPES-1/2, CARGO-4). |

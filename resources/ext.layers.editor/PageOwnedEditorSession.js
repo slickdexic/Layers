@@ -1475,16 +1475,10 @@
 		 */
 		rename( name ) {
 			this._requireLoaded();
-			if ( this._pdfRecovery ) {
-				throw failure( 'layers-editor-session-unavailable' );
-			}
-			if ( this._readOnly ) {
-				throw failure( 'layers-editor-read-only' );
-			}
+			if ( this._pdfRecovery ) { throw failure( 'layers-editor-session-unavailable' ); }
+			if ( this._readOnly ) { throw failure( 'layers-editor-read-only' ); }
 			const label = typeof name === 'string' ? normalizeName( name ) : null;
-			if ( label === null ) {
-				throw failure( 'layers-page-drawing-rename-invalid' );
-			}
+			if ( label === null ) { throw failure( 'layers-page-drawing-rename-invalid' ); }
 			// The page's embed names the new drawing; renaming it before its first save would lose that link.
 			if ( this.isUnsavedNew() ) {
 				throw failure( 'layers-page-drawing-rename-new' );
@@ -1634,6 +1628,11 @@
 			if ( !this._pdf || this._phase !== 'ready' || this._reconciling || this._pdfRecovery ) {
 				throw failure( 'layers-editor-session-unavailable' );
 			}
+		}
+
+		getOtherPageMarkerValue() {
+			const members = setMembers( this._snapshot, this._selected( this._snapshot ) );
+			return window.Layers.MarkerRenderer.getOtherPageValue( members, this._pdf.page );
 		}
 
 		getPdfStatus() {

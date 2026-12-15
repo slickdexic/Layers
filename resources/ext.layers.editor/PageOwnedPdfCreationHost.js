@@ -608,6 +608,12 @@
 		getStatus() { const record = data( this, false ); if ( record.loaded ) capture( record );
 			return { ...record.transaction.getStatus(), loaded: record.loaded, needsRefresh: record.needsRefresh,
 				publicationBlocked: record.publicationBlocked, saving: record.saving, recovering: record.recovering }; }
+		// Called during a marker gesture. Read only the off-page scalar, never capture a live stroke.
+		getOtherPageMarkerValue() {
+			const record = records.get( this );
+			if ( !record || !record.loaded ) throw unavailable();
+			return record.transaction.getOtherPageMarkerValue();
+		}
 		getDraft() { const record = data( this ); capture( record ); return modelDraft( record ); }
 
 		/** Isolated per-page timelines; capture itself does not restore or publish anything. */

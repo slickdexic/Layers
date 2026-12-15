@@ -28,6 +28,21 @@
 			return window[ globalName ] || null;
 		};
 
+	function pageUrl( editor, page ) {
+		const url = new URL( window.location.href );
+		url.searchParams.set( 'page', String( page ) );
+		const name = editor.stateManager && editor.stateManager.get( 'currentSetName' );
+		if ( name ) {
+			url.searchParams.set( 'setname', name );
+		}
+		return url;
+	}
+
+	function pdfNavigator( api ) {
+		const creation = api && api.pageOwnedCreation;
+		return creation && !creation.transferred ? creation : api && api.pageOwnedBridge && api.pageOwnedBridge.pdfCoordinator;
+	}
+
 	// Resolve commonly used classes
 	const EventTracker = getClass( 'Utils.EventTracker', 'EventTracker' );
 	const EditorBootstrap = window.Layers && window.Layers.Core && window.Layers.Core.EditorBootstrap || window.EditorBootstrap;
@@ -1582,14 +1597,7 @@ class LayersEditor {
 	}
 
 	/**
-	 * Navigate the editor to a different page of a multi-page file (PDF).
-	 *
-	 * This no longer asks anything. It used to open a Save / Discard / Cancel
-	 * dialog whenever the page was dirty, which turned every page boundary into
-	 * a save round trip and a decision - and answered a question the reader had
-	 * not asked, since they wanted to turn a page, not to publish. Unsaved work
-	 * is now carried in `pageBuffer` until the reader saves or leaves.
-	 *
+	 * Turn the page without publishing. Unsaved work stays in the editor.
 	 * @param {number} targetPage 1-based page number to navigate to
 	 * @return {Promise<boolean>} Resolves true when navigation was started
 	 */
@@ -1599,11 +1607,9 @@ class LayersEditor {
 		if ( page === this.page ) {
 			return Promise.resolve( false );
 		}
-		if ( this.apiManager && this.apiManager.pageOwnedCreation && !this.apiManager.pageOwnedCreation.transferred ) {
-			return this.apiManager.pageOwnedCreation.turn( page );
-		}
-		if ( this.apiManager && this.apiManager.pageOwnedBridge && this.apiManager.pageOwnedBridge.pdfCoordinator ) {
-			return this.apiManager.pageOwnedBridge.pdfCoordinator.turn( page );
+		const navigator = pdfNavigator( this.apiManager );
+		if ( navigator ) {
+			return navigator.turn( page );
 		}
 
 		return this.performPageNavigation( page ).then( () => true );
@@ -1637,12 +1643,7 @@ class LayersEditor {
 	}
 
 	/**
-	 * Set the current page's unsaved work aside so the reader can move on.
-	 *
-	 * The draft is written at the same moment: the buffer lives in memory only,
-	 * and a page the reader has moved away from is exactly the work they would
-	 * be most surprised to lose to a crashed tab.
-	 *
+	 * Buffer the page for navigation and write a draft for crash recovery.
 	 * @private
 	 */
 	stashCurrentPage () {
@@ -1704,20 +1705,7 @@ class LayersEditor {
 	}
 
 	/**
-	 * Move the editor to a different page of a multi-page file, in place.
-	 *
-	 * This used to be `window.location.href`, which reloaded the whole document:
-	 * every page turn threw away the undo stack, re-downloaded the editor
-	 * bundle, and cost a full round trip before anything was visible. Everything
-	 * a page turn actually needs - that page's raster and that page's layer set -
-	 * comes from the same `layersinfo` call the editor already makes on load.
-	 *
-	 * `this.page` is updated first because APIManager, DraftManager and
-	 * FreshnessChecker all key off it; the request must be made as the new page.
-	 *
-	 * @param {number} page 1-based page number
-	 * @return {Promise} Resolves when the new page is displayed
-	 * @private
+	 * Report a failed page turn without losing the current page.
 	 */
 	notifyPdfPageNavigationFailure ( page ) {
 		this.notifyUser( this.getMessage( 'layers-page-load-failed',
@@ -1725,12 +1713,21 @@ class LayersEditor {
 			.replace( '$1', String( page ) ).replace( '$2', String( this.page ) ), 'error' );
 	}
 
-	performPageNavigation ( page ) {
-		if ( this.apiManager && this.apiManager.pageOwnedCreation && !this.apiManager.pageOwnedCreation.transferred ) {
-			return this.apiManager.pageOwnedCreation.turn( page );
+	getOtherPageMarkerValue () {
+		const api = this.apiManager, navigator = pdfNavigator( api );
+		if ( navigator ) {
+			const model = navigator === api.pageOwnedCreation ? navigator.host : api.pageOwnedBridge.session;
+			return model.getOtherPageMarkerValue();
 		}
-		if ( this.apiManager && this.apiManager.pageOwnedBridge && this.apiManager.pageOwnedBridge.pdfCoordinator ) {
-			return this.apiManager.pageOwnedBridge.pdfCoordinator.turn( page );
+		return this.pageBuffer && this.stateManager && /\.pdf$/i.test( this.filename ) ?
+			this.pageBuffer.getOtherPageMarkerValue( this.page, this.stateManager.get( 'currentSetName' ) ) : 1;
+	}
+
+	// Set the destination before loading. API, drafts and freshness checks all use this.page.
+	performPageNavigation ( page ) {
+		const navigator = pdfNavigator( this.apiManager );
+		if ( navigator ) {
+			return navigator.turn( page );
 		}
 		const generation = ( this.pageNavigationGeneration || 0 ) + 1;
 		this.pageNavigationGeneration = generation;
@@ -1740,6 +1737,9 @@ class LayersEditor {
 		}
 
 		const previousPage = this.page;
+		if ( this.pageBuffer && /\.pdf$/i.test( this.filename ) && this.stateManager ) {
+			this.pageBuffer.rememberMarkers( this.page, this.stateManager.get( 'currentSetName' ), this.layers );
+		}
 		this.stashCurrentPage();
 
 		this.page = page;
@@ -1923,21 +1923,12 @@ class LayersEditor {
 	}
 
 	/**
-	 * Keep the address bar in step with the page being edited, without adding a
-	 * history entry per page turn - the browser Back button should leave the
-	 * editor, not walk back through pages.
-	 *
-	 * @param {number} page 1-based page number
+	 * Replace the current address so Back leaves the editor in one step.
 	 * @private
 	 */
 	syncPageInUrl ( page ) {
 		try {
-			const url = new URL( window.location.href );
-			url.searchParams.set( 'page', String( page ) );
-			const currentSetName = this.stateManager && this.stateManager.get( 'currentSetName' );
-			if ( currentSetName ) {
-				url.searchParams.set( 'setname', currentSetName );
-			}
+			const url = pageUrl( this, page );
 			if ( window.history && typeof window.history.replaceState === 'function' ) {
 				window.history.replaceState( null, '', url.toString() );
 			}
@@ -1947,22 +1938,12 @@ class LayersEditor {
 	}
 
 	/**
-	 * Full-document reload at a given page. Retained as the fallback for when an
-	 * in-place navigation cannot complete.
-	 *
-	 * @param {number} page 1-based page number
+	 * Fall back to reloading the editor if in-place navigation fails.
 	 * @private
 	 */
 	reloadAtPage ( page ) {
 		try {
-			const url = new URL( window.location.href );
-			url.searchParams.set( 'page', String( page ) );
-			// Preserve the currently active named set across the reload
-			const currentSetName = this.stateManager && this.stateManager.get( 'currentSetName' );
-			if ( currentSetName ) {
-				url.searchParams.set( 'setname', currentSetName );
-			}
-			window.location.href = url.toString();
+			window.location.href = pageUrl( this, page ).toString();
 		} catch ( e ) {
 			// Fallback: simple query rewrite
 			window.location.href = window.location.pathname + '?action=editlayers&page=' + page;
