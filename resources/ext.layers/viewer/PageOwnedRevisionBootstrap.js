@@ -77,10 +77,8 @@
 				bundle,
 				adapter: new window.Layers.Editor.PageOwnedSnapshotAdapter(),
 				message: ( ...args ) => mw.msg( ...args ),
-				render: options && options.deferUntilVisible ?
-					( canvas, surface, failure, source ) => renderInline( canvas, surface, failure, source, true ) :
-					( canvas, surface, failure, source ) => window.Layers.Viewer.renderPageOwnedRevision(
-						canvas, surface, failure, window.Layers.LayerRenderer, document.fonts, source )
+				render: ( canvas, surface, failure, source ) =>
+					renderInline( canvas, surface, failure, source, options && options.deferUntilVisible )
 			}, options ) );
 			view.mount( container );
 		} catch ( error ) {
@@ -226,6 +224,18 @@
 		} );
 		return () => disposers.forEach( ( dispose ) => dispose() );
 	}
+	// An old disposer must not remove a newer view on the same host.
+	function trackView( host, viewDispose, controlsDispose ) {
+		const dispose = () => {
+			if ( mounted.get( host ) === dispose ) {
+				controlsDispose();
+				viewDispose();
+				mounted.delete( host );
+			}
+		};
+		mounted.set( host, dispose );
+		return dispose;
+	}
 	function mountInline( root, bundles, fields, api, selected, preview = false ) {
 		const disposers = [];
 		root.querySelectorAll( HOSTS ).forEach( ( container ) => {
@@ -266,13 +276,7 @@
 				container.textContent = '';
 				const viewDispose = mount( container, bundle, { caption: false, deferUntilVisible: true } );
 				const controlsDispose = mountControls( container, admitted, binding, fields, api, preview );
-				const dispose = () => {
-					if ( mounted.get( container ) === dispose ) {
-						controlsDispose(); viewDispose(); mounted.delete( container );
-					}
-				};
-				mounted.set( container, dispose );
-				disposers.push( dispose );
+				disposers.push( trackView( container, viewDispose, controlsDispose ) );
 				return;
 			}
 			// Keep core's layout box and link; the canvas replaces the (possibly newer) image version.
@@ -299,13 +303,7 @@
 			}
 			const viewDispose = mount( host, bundle, { inline: true, label } );
 			const controlsDispose = mountControls( host, admitted, binding, fields, api, preview );
-			const dispose = () => {
-				if ( mounted.get( host ) === dispose ) {
-					controlsDispose(); viewDispose(); mounted.delete( host );
-				}
-			};
-			mounted.set( host, dispose );
-			disposers.push( dispose );
+			disposers.push( trackView( host, viewDispose, controlsDispose ) );
 		} );
 		return () => disposers.forEach( ( dispose ) => dispose() );
 	}
@@ -326,13 +324,9 @@
 		}
 		const reader = window.Layers && window.Layers.InlineRead;
 		const early = !preview && reader && typeof reader.take === 'function' ? reader.take( root, owner, revisionId, bindings ) : null;
-		if ( early && !early.batches ) {
-			return Promise.resolve( early ).catch( () => ( {} ) ).then( bundles => {
-				const inlineDispose = mountInline( root, bundles, fields, api );
-				return () => { creationDispose(); inlineDispose(); };
-			} );
-		}
-		const batches = early ? early.batches : [];
+		const batches = early && !early.batches ?
+			[ { pending: Promise.resolve( early ).catch( () => ( {} ) ) } ] :
+			( early ? early.batches : [] );
 		if ( !early ) {
 			for ( let i = 0; i < bindings.length; i += 50 ) {
 				const selected = bindings.slice( i, i + 50 );
@@ -405,13 +399,7 @@
 						const fields = fieldsByRevision[ revision ] || {};
 						const viewDispose = mount( host, withFields( bundle, fields[ bundle.surface.id ] ) );
 						const controlsDispose = mountControls( host, bundle, binding, fields, api, true );
-						const dispose = () => {
-							if ( mounted.get( host ) === dispose ) {
-								controlsDispose(); viewDispose(); mounted.delete( host );
-							}
-						};
-						mounted.set( host, dispose );
-						disposers.push( dispose );
+						disposers.push( trackView( host, viewDispose, controlsDispose ) );
 					}
 				} );
 				return () => disposers.forEach( ( dispose ) => dispose() );
