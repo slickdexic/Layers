@@ -321,6 +321,12 @@ falling back to either mode.
 
 ### Values from the page in drawing text: `{{#layers_fields:}}`
 
+For a [worked Page Forms example](PAGE_FORMS_SOP_ACCEPTANCE.md), type
+`Pressure: {{Pressure}}` in the image layer set's text box. Supply
+`Pressure={{{Pressure|}}}` from the step template in `#layers_fields`.
+Use both the file and layer set as the target when the same image occurs
+twice. Cargo is optional.
+
 A drawing can show values that the page showing it supplies, such as data
 from a Cargo query. Type `{{name}}` in a text, text box or callout layer in
 the editor, then give the value on the page:

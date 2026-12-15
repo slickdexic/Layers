@@ -25,6 +25,21 @@ describe( 'Page-owned callback overlays', () => {
 		node.dataset.layersBinding = 'v1:10:presentation'; node.dataset.layersRevision = '42';
 		root.append( node ); return node;
 	}
+	it( 'reads the saved base without editor controls and retains the preview canvas on refusal', async () => {
+		const slide = host();
+		slide.innerHTML = '<div role="img" aria-label="Inlet"></div>';
+		api.get.mockResolvedValueOnce( { layersread: { bindings: {} } } );
+		const empty = await mount.loadInline( root, api, 'Owner', 42, {}, true );
+		expect( api.get ).toHaveBeenCalledWith( { action: 'layersread', formatversion: 2,
+			owner: 'Owner', revid: 42, binding: [ 'v1:10:presentation' ] } );
+		expect( slide.querySelector( '[aria-label="Inlet"]' ) ).not.toBeNull();
+		empty();
+		api.get.mockResolvedValueOnce( { layersread: { bindings: { 'v1:10:presentation': bundle } } } );
+		const dispose = await mount.loadInline( root, api, 'Owner', 42, {}, true );
+		expect( slide.querySelector( '.layers-viewer-overlay-btn--view' ) ).not.toBeNull();
+		expect( slide.querySelector( '.layers-viewer-overlay-btn--edit' ) ).toBeNull();
+		dispose();
+	} );
 	it( 'mounts both controls on duplicate embeds without duplicate mounts and opens the exact context', () => {
 		const first = host(); host();
 		const dispose = mount.mountInline( root, { 'v1:10:presentation': bundle }, {}, api );

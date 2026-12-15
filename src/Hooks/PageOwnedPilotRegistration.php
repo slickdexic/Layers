@@ -59,6 +59,7 @@ class PageOwnedPilotRegistration implements MediaWikiServicesHook {
 		$services->addServiceManipulator( 'MergeHistoryFactory', static function ( $native, $container ) {
 			return $container->getService( 'LayersPageOwnedPilot' )->wrapMergeFactory( $native );
 		} );
+		PageFormsPreview::register( $services );
 		$hooks = $services->getHookContainer();
 		$hooks->register( 'OutputPageParserOutput', static function ( $out, $parsed ) use ( $services ) {
 			BoundSlideHooks::output( $out, $parsed, $services->getService( 'LayersPageOwnedPilot' ) );

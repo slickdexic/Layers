@@ -32,17 +32,18 @@ class BoundSlideHooks {
 	 * @param array $binding Validated canonical identity
 	 * @param bool $noEdit Embed-local edit suppression
 	 * @param bool $noControls Suppress both buttons on a template occurrence with a blank or off selector
+	 * @param string|null $fallback Empty preview canvas until an authorized read succeeds
 	 * @return array Parser-function output
 	 */
 	public static function placeholder( Parser $parser, array $binding, bool $noEdit = false,
-		bool $noControls = false
+		bool $noControls = false, ?string $fallback = null
 	): array {
 		[ $value, $revisionId ] = self::register( $parser, $binding );
-		$unavailable = $parser->msg( 'layers-revision-unavailable' )->text();
+		$unavailable = $fallback === null ? $parser->msg( 'layers-revision-unavailable' )->text() : null;
 		$html = Html::rawElement( 'div', [ 'class' => 'layers-bound-slide', 'data-layers-binding' => $value,
 			'data-layers-revision' => $revisionId, 'data-layers-noedit' => $noEdit ? '1' : null,
 			'data-layers-no-controls' => $noControls ? '1' : null,
-			'data-layers-unavailable' => $unavailable ], Html::element( 'noscript', [], $unavailable ) );
+			'data-layers-unavailable' => $unavailable ], $fallback ?? Html::element( 'noscript', [], $unavailable ) );
 		return [ $html, 'noparse' => true, 'isHTML' => true ];
 	}
 
@@ -57,11 +58,11 @@ class BoundSlideHooks {
 	public static function register( Parser $parser, array $binding ): array {
 		// Save-time and edit-stash renders lack the new revision ID; core must re-render after insertion.
 		$parser->getOutput()->setOutputFlag( ParserOutputFlags::VARY_REVISION );
-		if ( $parser->getRevisionId() === null ) {
+		if ( $parser->getRevisionId() === null && !PageFormsPreview::active( $parser ) ) {
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
 		// Native parsing may supply revisionId=0 with an exact revision callback. Never query latest here.
-		$revision = $parser->getRevisionRecordObject();
+		$revision = PageFormsPreview::revision( $parser );
 		if ( !$revision || $revision->getId() <= 0 || $revision->getPageId() !== $binding['pageId'] ||
 			!self::scope()->includesRevision( $parser->getTitle(), $revision )
 		) {
@@ -91,7 +92,7 @@ class BoundSlideHooks {
 	): array {
 		// As in register(): renders without the revision must not be cached as the answer.
 		$parser->getOutput()->setOutputFlag( ParserOutputFlags::VARY_REVISION );
-		$revision = $parser->getRevisionRecordObject();
+		$revision = PageFormsPreview::revision( $parser );
 		if ( !$revision || $revision->getId() <= 0 ) {
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
@@ -128,7 +129,7 @@ class BoundSlideHooks {
 	public static function emptyPdfPage( Parser $parser, array $named, string $fileTitle,
 		int $requestedPage
 	): ?array {
-		$revision = $parser->getRevisionRecordObject();
+		$revision = PageFormsPreview::revision( $parser );
 		if ( !$revision || $revision->getPageId() !== $named['pageId'] ) {
 			return null;
 		}
@@ -195,7 +196,7 @@ class BoundSlideHooks {
 	 * @throws \DomainException layers-page-binding-unavailable
 	 */
 	public static function pageDrawings( Parser $parser ): array {
-		$revision = $parser->getRevisionRecordObject();
+		$revision = PageFormsPreview::revision( $parser );
 		if ( !$revision || $revision->getId() <= 0 ) {
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
@@ -216,7 +217,7 @@ class BoundSlideHooks {
 	 */
 	public static function noteSharedSlide( Parser $parser ): void {
 		$scope = self::scope();
-		$revision = $parser->getRevisionRecordObject();
+		$revision = PageFormsPreview::revision( $parser );
 		if ( $revision ? $scope->includesRevision( $parser->getTitle(), $revision ) :
 			$scope->isEnrolled( $parser->getTitle() )
 		) {
@@ -237,6 +238,9 @@ class BoundSlideHooks {
 	 * @param PageOwnedPilot $pilot Scoped native read composition
 	 */
 	public static function output( OutputPage $out, ParserOutput $parsed, PageOwnedPilot $pilot ): void {
+		if ( PageFormsPreview::output( $out, $parsed ) ) {
+			return;
+		}
 		CreationOverlayControls::output( $out, $parsed, $pilot );
 		$data = $parsed->getExtensionData( self::DATA_KEY );
 		$displayed = false;

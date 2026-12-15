@@ -162,12 +162,18 @@ class SlideHooks {
 		$orderedOptions = [];
 		$params = self::parseArguments( $frame, $args, $orderedOptions );
 		$binding = \MediaWiki\Extension\Layers\Revision\PageOwnedBindingOptions::extract( $orderedOptions );
+		if ( PageFormsPreview::active( $parser ) && !PageFormsPreview::revision( $parser ) ) {
+			$label = DrawingName::normalize( (string)( $params['name'] ?? '' ) );
+			if ( $label !== null ) {
+				return self::emptyCanvas( $params, $label );
+			}
+		}
 		if ( $binding === null ) {
 			$named = \MediaWiki\Extension\Layers\Revision\PageOwnedBinding::parseNamed(
 				(string)( $params['name'] ?? '' ) );
 			if ( $named === null && MigrationState::forParser( $parser ) ) {
 				// After the migration a bare slide name is this page's drawing; shared slides are never shown.
-				$revision = $parser->getRevisionRecordObject();
+				$revision = PageFormsPreview::revision( $parser );
 				$named = \MediaWiki\Extension\Layers\Revision\PageOwnedBinding::parseNamed(
 					( $revision ? $revision->getPageId() : 0 ) . ':' . trim( (string)( $params['name'] ?? '' ) ) );
 			}
@@ -180,6 +186,9 @@ class SlideHooks {
 				try {
 					$binding = BoundSlideHooks::named( $parser, $named, 'slide', null );
 				} catch ( \DomainException $error ) {
+					if ( PageFormsPreview::active( $parser ) ) {
+						return self::emptyCanvas( $params, $named['name'] );
+					}
 					$token = isset( $params['layerscreation'] ) ? (string)$params['layerscreation'] : null;
 					$missing = CreationOverlayControls::missing( $parser, $named, 'slide', null, $token );
 					if ( $missing === false ) {
@@ -190,7 +199,7 @@ class SlideHooks {
 			}
 		}
 		if ( $binding !== null ) {
-			return BoundSlideHooks::placeholder( $parser, $binding, isset( $params['noedit'] ) );
+			return self::boundSlide( $parser, $binding, $params, (string)( $params['name'] ?? '' ) );
 		}
 		BoundSlideHooks::noteSharedSlide( $parser );
 		self::log( 'Parsed params: ' . json_encode( array_keys( $params ) ) );
@@ -362,20 +371,18 @@ class SlideHooks {
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
 		$surfaces = BoundSlideHooks::pageDrawings( $parser );
-		$id = LayerSetIdentity::templateSlideId( $title, $label, $parser->getRevisionRecordObject()->getId() );
+		$id = LayerSetIdentity::templateSlideId( $title, $label, PageFormsPreview::revision( $parser )->getId() );
 		$saved = PageOwnedBinding::resolveNamed( $named, $surfaces, 'slide', null ) ??
 			PageOwnedBinding::resolveNamed( [ 'name' => $label,
 				'slideScope' => LayerSetIdentity::templateSlideScope( $id ) ], $surfaces, 'slide', null );
 		if ( $saved !== null ) {
-			return BoundSlideHooks::placeholder( $parser, [ 'pageId' => $named['pageId'], 'surfaceId' => $saved ],
-				isset( $params['noedit'] ), $plain );
+			return self::boundSlide( $parser, [ 'pageId' => $named['pageId'], 'surfaceId' => $saved ],
+				$params, $label, $plain );
 		}
-		$config = MediaWikiServices::getInstance()->getMainConfig();
-		$canvas = self::parseCanvasDimensions( $params['canvas'] ?? '', $config ) ?? [];
-		$color = (string)( $params['background'] ?? '' );
-		if ( ColorValidator::isValidColor( $color ) ) {
-			$canvas['backgroundColor'] = $color;
+		if ( PageFormsPreview::active( $parser ) ) {
+			return self::emptyCanvas( $params, $label );
 		}
+		$canvas = self::canvasOptions( $params );
 		$missing = null;
 		if ( !$plain ) {
 			$token = CreationOverlayControls::slideToken( $parser, $title, $id, $options, $canvas );
@@ -383,6 +390,28 @@ class SlideHooks {
 				'slide', null, $token ) ?: null;
 		}
 		return self::emptySlide( $params, $label, $missing, $canvas );
+	}
+
+	private static function boundSlide( Parser $parser, array $binding, array $params, string $label,
+		bool $plain = false
+	): array {
+		$preview = PageFormsPreview::active( $parser );
+		return BoundSlideHooks::placeholder( $parser, $binding, $preview || isset( $params['noedit'] ), $plain,
+			$preview ? self::emptyCanvas( $params, $label )[0] : null );
+	}
+
+	private static function emptyCanvas( array $params, string $label ): array {
+		return self::emptySlide( $params, $label, null, self::canvasOptions( $params ) );
+	}
+
+	private static function canvasOptions( array $params ): array {
+		$config = MediaWikiServices::getInstance()->getMainConfig();
+		$canvas = self::parseCanvasDimensions( $params['canvas'] ?? '', $config ) ?? [];
+		$color = (string)( $params['background'] ?? '' );
+		if ( ColorValidator::isValidColor( $color ) ) {
+			$canvas['backgroundColor'] = $color;
+		}
+		return $canvas;
 	}
 
 	/**

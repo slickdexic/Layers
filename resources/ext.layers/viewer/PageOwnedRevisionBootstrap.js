@@ -95,7 +95,7 @@
 			}
 		};
 	}
-	function mountControls( container, bundle, binding, fields, api, diff = false ) {
+	function mountControls( container, bundle, binding, fields, api, readOnly = false ) {
 		const Overlay = !container.hasAttribute( 'data-layers-no-controls' ) && window.Layers.Viewer.Overlay;
 		const Adapter = window.Layers.Viewer.PageOwnedViewerAdapter;
 		const lightbox = window.Layers.lightbox;
@@ -107,7 +107,7 @@
 		let disposed = false;
 		container.classList.add( 'layers-bound-controls' );
 		const config = mw.config;
-		const canEdit = !diff && typeof bundle.editUrl === 'string' && bundle.editUrl.trim().length > 0 &&
+		const canEdit = !readOnly && typeof bundle.editUrl === 'string' && bundle.editUrl.trim().length > 0 &&
 			!container.hasAttribute( 'data-layers-noedit' ) && config.get( 'wgAction' ) === 'view' &&
 			!new URL( window.location.href ).searchParams.has( 'oldid' ) &&
 			!new URL( window.location.href ).searchParams.has( 'diff' ) &&
@@ -226,7 +226,7 @@
 		} );
 		return () => disposers.forEach( ( dispose ) => dispose() );
 	}
-	function mountInline( root, bundles, fields, api, selected ) {
+	function mountInline( root, bundles, fields, api, selected, preview = false ) {
 		const disposers = [];
 		root.querySelectorAll( HOSTS ).forEach( ( container ) => {
 			if ( mounted.has( container ) ) {
@@ -265,7 +265,7 @@
 			if ( !isFile ) {
 				container.textContent = '';
 				const viewDispose = mount( container, bundle, { caption: false, deferUntilVisible: true } );
-				const controlsDispose = mountControls( container, admitted, binding, fields, api );
+				const controlsDispose = mountControls( container, admitted, binding, fields, api, preview );
 				const dispose = () => {
 					if ( mounted.get( container ) === dispose ) {
 						controlsDispose(); viewDispose(); mounted.delete( container );
@@ -298,7 +298,7 @@
 				container.replaceWith( host );
 			}
 			const viewDispose = mount( host, bundle, { inline: true, label } );
-			const controlsDispose = mountControls( host, admitted, binding, fields, api );
+			const controlsDispose = mountControls( host, admitted, binding, fields, api, preview );
 			const dispose = () => {
 				if ( mounted.get( host ) === dispose ) {
 					controlsDispose(); viewDispose(); mounted.delete( host );
@@ -310,8 +310,8 @@
 		return () => disposers.forEach( ( dispose ) => dispose() );
 	}
 	/** Load layer sets for the exact displayed revision. @return {Promise<Function>} Disposer */
-	function loadInline( root, api, owner, revisionId, fields ) {
-		const creationDispose = mountCreation( root, revisionId, api );
+	function loadInline( root, api, owner, revisionId, fields, preview = false ) {
+		const creationDispose = preview ? () => {} : mountCreation( root, revisionId, api );
 		const bindings = [];
 		root.querySelectorAll( HOSTS ).forEach( ( host ) => {
 			const binding = host.getAttribute( 'data-layers-binding' );
@@ -325,7 +325,7 @@
 			return Promise.resolve( creationDispose );
 		}
 		const reader = window.Layers && window.Layers.InlineRead;
-		const early = reader && typeof reader.take === 'function' ? reader.take( root, owner, revisionId, bindings ) : null;
+		const early = !preview && reader && typeof reader.take === 'function' ? reader.take( root, owner, revisionId, bindings ) : null;
 		if ( early && !early.batches ) {
 			return Promise.resolve( early ).catch( () => ( {} ) ).then( bundles => {
 				const inlineDispose = mountInline( root, bundles, fields, api );
@@ -337,14 +337,14 @@
 			for ( let i = 0; i < bindings.length; i += 50 ) {
 				const selected = bindings.slice( i, i + 50 );
 				const pending = Promise.resolve().then( () => api.get( { action: 'layersread', formatversion: 2, owner,
-					revid: revisionId, binding: selected, controls: 1 } ) ).then( response =>
+					revid: revisionId, binding: selected, ...( preview ? {} : { controls: 1 } ) } ) ).then( response =>
 					( response && response.layersread && response.layersread.bindings ) || {} ).catch( () => ( {} ) );
 				batches.push( { bindings: selected, pending } );
 			}
 		}
 		if ( batches.length === 1 ) {
 			return batches[ 0 ].pending.then( bundles => {
-				const release = mountInline( root, bundles, fields, api );
+				const release = mountInline( root, bundles, fields, api, null, preview );
 				return () => { creationDispose(); release(); };
 			} );
 		}
@@ -362,7 +362,7 @@
 		return Promise.all( batches.map( batch => Promise.resolve( batch.pending ).catch( () => ( {} ) )
 			.then( bundles => {
 				if ( !stopped && current() ) {
-					disposers.push( mountInline( root, bundles, fields, api, new Set( batch.bindings ) ) );
+					disposers.push( mountInline( root, bundles, fields, api, new Set( batch.bindings ), preview ) );
 				}
 			} ) ) ).then( () => {
 				if ( !stopped && current() ) { mountInline( root, {}, fields, api ); }
@@ -446,7 +446,14 @@
 				dispose = () => { controlsDispose(); viewDispose(); };
 			} else {
 				const api = new mw.Api();
-				Promise.all( [
+				const preview = mw.config.get( 'wgLayersFormPreview' );
+				const root = preview && document.getElementById( 'wikiPreview' );
+				if ( preview && !root ) {
+					return;
+				}
+				Promise.all( preview ? [
+					loadInline( root, api, preview.owner, preview.revisionId, fieldsFromConfig( preview.fields ), true )
+				] : [
 					loadInline( document, api, mw.config.get( 'wgPageName' ), mw.config.get( 'wgRevisionId' ),
 						fieldsFromConfig( mw.config.get( 'wgLayersDrawingFields' ) ) ),
 					loadComparison( document, api, mw.config.get( 'wgPageName' ) )

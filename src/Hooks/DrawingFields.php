@@ -141,7 +141,7 @@ final class DrawingFields {
 	/** Use the same file and name selection as an embed, within the parsed owner's saved image sets. */
 	private static function imageSurfaceId( Parser $parser, string $fileTitle, string $name ): ?string {
 		$parser->getOutput()->setOutputFlag( ParserOutputFlags::VARY_REVISION );
-		$revision = $parser->getRevisionRecordObject();
+		$revision = PageFormsPreview::revision( $parser );
 		if ( !$revision || !$revision->getPage()->isSamePageAs( $parser->getTitle() ) ||
 			$revision->isDeleted( RevisionRecord::DELETED_TEXT )
 		) {

@@ -58,7 +58,7 @@ class WikitextHooks {
 	 * @return string|null `<pageId>:<name>` of this page's drawing, or null when the value can name none
 	 */
 	private static function ownDrawingReference( Parser $parser, string $filename, string $value ): ?string {
-		$revision = $parser->getRevisionRecordObject();
+		$revision = PageFormsPreview::revision( $parser );
 		$pageId = $revision ? $revision->getPageId() : 0;
 		if ( $pageId <= 0 || str_starts_with( $value, 'id:' ) ) {
 			return null;
@@ -411,7 +411,7 @@ class WikitextHooks {
 			return;
 		}
 		if ( $hint === null && MigrationState::forParser( $parser ) ) {
-			$revision = $parser->getRevisionRecordObject();
+			$revision = PageFormsPreview::revision( $parser );
 			$name = BoundSlideHooks::onlyDrawingOf( $parser, 'File:' . $filename );
 			$own = $revision && $revision->getPageId() > 0 && $name !== null && $name !== '' ?
 				$revision->getPageId() . ':' . $name : null;
@@ -1645,7 +1645,7 @@ class WikitextHooks {
 				}
 
 				if ( isset( $defaults[$offset] ) ) {
-					$revision = $parser->getRevisionRecordObject();
+					$revision = PageFormsPreview::revision( $parser );
 					$owner = $revision ? $revision->getPageId() : null;
 					try {
 						$options = $defaults[$offset]['options'];
