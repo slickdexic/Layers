@@ -34,6 +34,9 @@ for ( const file of docs ) {
 		if ( /^(?:[a-z]+:|#|\/)/i.test( target ) ) {
 			continue;
 		}
+		if ( file.startsWith( 'wiki/' ) && target.startsWith( '../' ) ) {
+			errors.push( `${ file }: use a full repository URL outside the separate wiki: ${ target }` );
+		}
 		const clean = decodeURIComponent( target.split( /[?#]/ )[ 0 ] );
 		if ( clean && !fs.existsSync( path.resolve( root, path.dirname( file ), clean ) ) ) {
 			errors.push( `${ file }: missing local target ${ target }` );
@@ -64,10 +67,56 @@ for ( const [ source, mirror ] of [
 	}
 }
 const manifest = JSON.parse( read( 'extension.json' ) );
-for ( const name of Object.keys( manifest.config ) ) {
-	if ( !read( 'wiki/Configuration-Reference.md' ).includes( '$wg' + name ) ) {
-		errors.push( `Configuration reference omits ${ name }` );
+// OPS-2. Verify the documented values, not just mentions in surrounding prose.
+const config = read( 'wiki/Configuration-Reference.md' );
+const settings = new Map();
+for ( const [ , key, value ] of config.matchAll( /^\| `\$wg(Layers\w+)` \| `([^`]+)` \|/gm ) ) {
+	if ( settings.has( key ) ) {
+		errors.push( `Duplicate configuration row for ${ key }` );
 	}
+	settings.set( key, value );
+}
+for ( const [ name, { value } ] of Object.entries( manifest.config ) ) {
+	const expected = name === 'LayersDefaultFonts' ?
+		`${ value.length } font names, listed below` : JSON.stringify( value );
+	if ( settings.get( name ) !== expected ) {
+		errors.push( `Configuration reference: expected $wg${ name } default ${ expected }` );
+	}
+	settings.delete( name );
+}
+for ( const key of settings.keys() ) {
+	errors.push( `Unknown configuration row for ${ key }` );
+}
+const fonts = config.match( /^## Fonts\n\n([\s\S]*?)\.\n\n/m );
+if ( !fonts || fonts[ 1 ].replace( /\s+/g, ' ' ) !== manifest.config.LayersDefaultFonts.value.join( ', ' ) ) {
+	errors.push( 'Default font list differs from the manifest' );
+}
+const groups = [ 'anon', 'ip', 'subnet', 'newbie', 'user' ];
+if ( !config.includes( `| Action | ${ groups.join( ' | ' ) } | Examples |` ) ) {
+	errors.push( 'Check quota table column order against the documented groups' );
+}
+const quotaRows = config.split( '\n' ).filter( ( line ) => line.startsWith( '| `editlayers-' ) );
+if ( quotaRows.length !== Object.keys( manifest.RateLimits ).length ) {
+	errors.push( 'Unexpected number of quota rows' );
+}
+for ( const [ key, limits ] of Object.entries( manifest.RateLimits ) ) {
+	const values = groups.map( ( group ) => limits[ group ]?.[ 0 ] );
+	if ( groups.length !== Object.keys( limits ).length ||
+		groups.some( ( group ) => limits[ group ]?.[ 1 ] !== 60 ) ||
+		!quotaRows.some( ( row ) => row.startsWith( `| \`${ key }\` | ${ values.join( ' | ' ) } | ` ) ) ) {
+		errors.push( `Check quota table for ${ key } against extension.json` );
+	}
+}
+// Compare in both directions so retiring a method also requires a documentation update.
+const routes = read( 'docs/ACTION_API_INDEX.md' ).split( '\n' )
+	.filter( ( line ) => line.startsWith( '| `/' ) )
+	.flatMap( ( line ) => {
+		const [ , route, methods ] = line.split( '|' );
+		return methods.trim().split( ', ' ).map( ( method ) => method + ' ' + route.trim().slice( 1, -1 ) );
+	} ).sort();
+const expectedRoutes = manifest.RestRoutes.map( ( route ) => route.method + ' ' + route.path ).sort();
+if ( routes.join( '\n' ) !== expectedRoutes.join( '\n' ) ) {
+	errors.push( `Expected these API index routes: ${ expectedRoutes.join( ', ' ) }` );
 }
 for ( const name of Object.keys( manifest.APIModules ) ) {
 	if ( !read( 'wiki/API-Reference.md' ).includes( '### ' + name + ' ' ) ) {

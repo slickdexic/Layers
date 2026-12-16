@@ -1,6 +1,7 @@
 # Layers API and code reference
 
-Reviewed October 24, 2026. Start with the [page-owned API guide](PAGE_OWNED_API_GUIDE.md)
+Use the [action and PDF index](ACTION_API_INDEX.md) to check the HTTP method
+and required parameters of any registered action. Start with the [page-owned API guide](PAGE_OWNED_API_GUIDE.md)
 for native snapshot reads, atomic publication, Import, source delivery, privacy
 and permissions. The [legacy Action API reference](../wiki/API-Reference.md)
 retains shared-storage contracts for older/pre-completion deployments. The

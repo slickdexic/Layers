@@ -2,11 +2,12 @@
 
 Destination: the [project charter](PROJECT_CHARTER.md) defines what Layers 2.0 contains and what must be true to declare it finished.
 
-Active milestone: [page ownership and native page history](MILESTONE_1_RELEASE_CHECKLIST.md). The [release preparation checklist](RELEASE_PREPARATION.md) tracks cleanup, documentation and upgrade readiness. Final stable acceptance remains open. Current page-owned search is included in v1.8rc2; broader search acceptance, Cargo readiness, Cargo and on-page links retain their charter order.
-
-**Layers is a MediaWiki extension, not a Docker-based application. Docker is only used for our development/test environment. Layers features must not require or provide Docker workers, host supervisors, PowerShell or .NET backends.**
-
-The page-history candidate covers images, PDFs and standalone slides after migration completion. The testing release is v1.8rc2 (manifest 1.8.0-rc.2), with final stable acceptance separate. Current page-owned layer text is searchable after migration and cleanup; Cargo and layer-link work continues toward 2.0. Dated designs and investigation packets retain their historical scope. See the [documentation audit](DOCUMENTATION_1_8_AUDIT.md).
+**M4 trial · owner review pending.** This candidate adds data-bound text
+and earlier shared history to the page-owned workflow. Layers works without
+Cargo or Page Forms. Read the [upgrade hold](SHARED_REPORT_UPGRADE.md)
+before changing an installation that uses shared Layers reports.
+The [1.8 checklist](MILESTONE_1_RELEASE_CHECKLIST.md) and
+[documentation audit](DOCUMENTATION_1_8_AUDIT.md) cover earlier builds.
 
 ## Find the right guide
 
@@ -16,7 +17,7 @@ The page-history candidate covers images, PDFs and standalone slides after migra
 | Install, configure and upgrade | [Installation](../wiki/Installation.md) · [Upgrade and recovery](UPGRADING.md) · [Configuration](../wiki/Configuration-Reference.md) · [Permissions](../wiki/Permissions.md) |
 | Create diagrams, presentations and annotations | [Quick start](../wiki/Quick-Start-Guide.md) · [Slides](../wiki/Slide-Mode.md) · [Tools](../wiki/Drawing-Tools.md) |
 | Embed content and choose sets | [Wikitext](../wiki/Wikitext-Syntax.md) · [Named sets](../wiki/Named-Layer-Sets.md) |
-| Integrate with the current API | [API entry point](API.md) · [Native API guide](PAGE_OWNED_API_GUIDE.md) · [Legacy API reference](../wiki/API-Reference.md) |
+| Integrate with the current API | [Actions and PDF routes](ACTION_API_INDEX.md) · [API entry point](API.md) · [Native API guide](PAGE_OWNED_API_GUIDE.md) · [Legacy API reference](../wiki/API-Reference.md) |
 | Contribute code | [Contributing](../CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [Onboarding](DEVELOPER_ONBOARDING.md) · [Testing](../wiki/Testing-Guide.md) |
 | Assign implementation work | [Ordered junior/lead task packets](IMPLEMENTATION_HANDOFF_PLAN.md) · [Junior implementation review](JUNIOR_IMPLEMENTATION_REVIEW.md) · [Product roadmap](../improvement_plan.md) |
 | Investigate a defect | [Troubleshooting](../wiki/Troubleshooting.md) · [R6 review](../codebase_review.md) · [Security](../SECURITY.md) |

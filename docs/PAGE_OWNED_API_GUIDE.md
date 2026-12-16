@@ -1,8 +1,7 @@
 # Page-owned API guide
 
-Reviewed October 24, 2026 against the release candidate. This describes the
-implemented native boundary, not a declaration that Milestone 1 or Layers 2.0
-has passed acceptance. Tagged 1.5.95 uses shared storage. Complete the
+The [action and PDF index](ACTION_API_INDEX.md) covers native and legacy
+registration in the M4 trial. Tagged 1.5.95 uses shared storage. Follow the
 [upgrade procedure](UPGRADING.md), including migration completion, before
 expecting bare embeds and the integrated editor to use page ownership.
 
@@ -77,6 +76,7 @@ earlier read grants no authority that survives those checks.
 | `data` | Required JSON for the **complete** proposed document, not one layer or a partial member update. |
 | `maintext` | Optional main-slot wikitext. Omission preserves it; an explicit empty string is different. |
 | `summary` | Optional edit summary, up to 500 characters. |
+| `templateselection` | For a template-created target only. Use the server-supplied selection (up to 100 bytes) and current owner `pageid`. Omit `maintext`. The target and selection are rechecked against the base. |
 | `importsources` | Optional guarded Import provenance, JSON up to 16384 bytes; requires existing owner identity/current base and excludes `maintext`. Do not invent descriptors. |
 
 The schema is defined by [DocumentSchema](../src/Revision/DocumentSchema.php)
@@ -90,6 +90,36 @@ preserving the complete PDF set and unrelated owner content. Treat a refused,
 conflicting or transport-failed Save as unconfirmed. Preserve current work and
 drafts; do not retry blindly, advance saved Undo markers, or replace the base
 with an unverified latest revision. Use the integrated reconciliation flow.
+
+### Worked read after Save
+
+On an existing synthetic page with `{{#Slide:Panel}}`, use the original
+page ID and base revision from the editor and the complete snapshot on
+Save. Send the CSRF token and fields in a form POST to `api.php`. This
+example has only one slide. Never use it to replace a page with other sets.
+
+```json
+{"schemaVersion":1,"surfaces":[{"id":"panel","kind":"slide","label":"Panel",
+"canvas":{"width":600,"height":400,"backgroundColor":"#ffffff","backgroundOpacity":1,"backgroundVisible":true},
+"layers":[{"id":"note","type":"text","x":50,"y":60,"text":"Pressure {{pressure}}","fontSize":30,"color":"#155369"}],
+"readingOrder":["note"]}]}
+```
+
+For this example `data` is the JSON above. Use `action=layerspublish`,
+`owner`, `pageid`, `baserevid` and `token`. For a changed Save, read the
+returned `layerspublish.revid` on the same page. Replace the placeholders
+and URL-encode the title.
+
+```text
+api.php?action=layersread&owner=<title>&revid=<saved-revision>&format=json&formatversion=2
+```
+
+Check that `layersread.revisionId` is the saved revision and
+`layersread.snapshot` contains the entire document. Even if the
+page supplies `{{#layers_fields:panel|pressure=12 bar}}`, the saved text
+still contains `{{pressure}}`. On a wrong owner or an editor page without
+the required binding, expect `layers-revision-unavailable`. Reusing the
+old base after a changed Save returns `layers-edit-conflict`.
 
 ## Import and missing-content preparation
 

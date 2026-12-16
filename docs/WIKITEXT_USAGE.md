@@ -302,24 +302,21 @@ Place the hint before the gallery. It has no visible output. It supplies a
 fallback for the named file. An explicit native gallery line or Cargo row
 takes precedence for that card only.
 
-### Page-owned layer-set data in Cargo: `{{#layers_cargo_store:}}` (pilot)
+### Recognising earlier shared reports (`#layers_cargo_store`)
 
-**2.0 trial.** Both store modes are on hold. The function warns in preview
-and publishes no rows. See [existing reporting installations](SHARED_REPORT_UPGRADE.md)
-before upgrading. Ordinary Cargo inputs and galleries remain available.
-The following syntax documents the earlier pilot for inventory purposes.
+**Stop before upgrading a wiki that has published these reports.** Follow the
+[shared report inventory](SHARED_REPORT_UPGRADE.md) on the old installation.
+The M4 trial publishes no rows through either declaration, including on
+Save and rebuild. With Cargo present it warns once in preview. Previously
+stored rows and cached reports may remain accessible after a permission
+change. Disabling the writer cannot retract them.
 
-On a page whose layer sets are part of its revision history, the earlier pilot could store
-either one row per stored surface (the existing mode) or, in a separate table,
-one row per layer that contains text or a link. For PDF content, each stored
-annotated-page surface gets its own row in the existing mode. The parser
-function shows no output for either supported mode and is available only when
-Cargo is installed.
-The two modes can be used on the same page by including both templates below;
-they must use different Cargo tables because their fields differ.
+These examples identify old templates during inventory. Do not install
+them as part of the trial. Ordinary SOP templates using `#cargo_store`,
+gallery selection and displaying existing values are separate workflows.
 
-Create a template for the existing one-row-per-surface mode. Keep its field
-names when upgrading a table that already uses this mode:
+The older surface projection used one row per surface, including one per
+annotated PDF page. A template could look like this:
 
 ```text
 <noinclude>{{#cargo_declare:_table=Page_layer_sets
@@ -331,18 +328,10 @@ names when upgrading a table that already uses this mode:
  |drawing_text=Text}}</noinclude><includeonly>{{#layers_cargo_store:}}</includeonly>
 ```
 
-The `drawing_text` column name is retained for compatibility with existing
-tables. It contains visible text from text, text box and callout layers.
-`surface_kind` is `slide`, `image` or `pdf`; `source_file` and `source_page`
-are populated for image and PDF layer sets. Rows describe the page's current
-revision and are replaced on page saves, including a save that changes only
-a layer set. Recreating the table's data rebuilds them. Only page-owned layer
-sets are stored; shared layer sets on files are not.
-
-For per-layer rows, create a second template and table. The `page` field holds
-the owning page's database key (underscores are retained); `text` follows the
-existing search projection, and `link_target` is the layer's link value.
-Cargo is given all eight fields, with unused fields empty:
+The legacy column `drawing_text` contained visible text from text, text box
+and callout layers. Image and PDF rows could identify the source. Look for
+a second table if a template specifies `_rows=layers`. This projection used
+the owner page key, revision and the individual layer’s text or link.
 
 ```text
 <noinclude>{{#cargo_declare:_table=Page_layer_rows
@@ -356,8 +345,7 @@ Cargo is given all eight fields, with unused fields empty:
  |link_target=Text}}</noinclude><includeonly>{{#layers_cargo_store:_table=Page_layer_rows|_rows=layers}}</includeonly>
 ```
 
-Add both templates to the owner page, create or recreate each table from its
-template page, then query either table:
+Existing owner or query pages might contain calls like these:
 
 ```text
 {{Page_layer_sets}}
@@ -368,16 +356,16 @@ template page, then query either table:
  |where=text LIKE '%valve%'}}
 ```
 
-`_rows=layers` is the opt-in switch; without it, the existing one-row-per-stored-surface
-projection is unchanged. Each per-layer row contains the layer ID and type,
-plain visible text, and link target. A link-only layer is included with empty
-`text`. Hidden text and layers with neither projected text nor a link create no
-row. As with the existing mode, only the current readable page-owned revision
-is stored; hidden revision content and shared layer sets are not exposed.
-An unsupported `_rows` value produces a translated error rather than silently
-falling back to either mode.
+Inventory both kinds of table even if the current query returns no rows.
+The shared-report hold also covers layers containing saved field tokens.
 
-### Values from the page in drawing text: `{{#layers_fields:}}`
+### Supplying values to existing text tokens with `#layers_fields`
+
+For new content, use [Insert Field](#insert-a-page-field-in-text-v20-candidate).
+The picker shows page values directly. The following is a separate workflow
+for template authors who maintain existing text placeholders or supply a
+value from a Cargo query. A missing manual value leaves its token visible.
+An unresolved editor-linked field shows an em dash.
 
 For a [worked Page Forms example](PAGE_FORMS_SOP_ACCEPTANCE.md), type
 `Pressure: {{Pressure}}` in the image layer set's text box. Supply
@@ -385,9 +373,9 @@ For a [worked Page Forms example](PAGE_FORMS_SOP_ACCEPTANCE.md), type
 Use both the file and layer set as the target when the same image occurs
 twice. Cargo is optional.
 
-A drawing can show values that the page showing it supplies, such as data
-from a Cargo query. Type `{{name}}` in a text, text box or callout layer in
-the editor, then give the value on the page:
+For an existing layer set keyed `presentation`, type `{{pressure}}` or
+`{{status}}` in a text, text box or callout layer. Supply the matching
+names on the page. This example expects one Pumps row for P-101:
 
 ```text
 {{#layers_fields: presentation
@@ -396,16 +384,15 @@ the editor, then give the value on the page:
 }}
 ```
 
-- The first parameter names the drawing:
-  - a shared layer set of a file: `File:Pump.png` (any file namespace alias
-    works). The values apply to every layer set of that file the page shows;
-  - a slide: `Slide:Line_overview`;
-  - a page-owned drawing (page history pilot): its ID, the last part of its
-    `layersbinding=` (`v1:228:presentation` → `presentation`).
+- For a page-owned image, use the file and layer set selector in the
+  [reusable template example](#page-owned-image-fields-in-a-reusable-template).
+  Older calls can target a shared file with `File:Pump.png`, a slide with
+  `Slide:Line_overview`, or an existing surface key. Keep page IDs and
+  internal binding strings out of author wikitext.
 - Each `name = value` is expanded like any wikitext and shown as plain text:
   links keep their text, formatting and tags are dropped. Names use letters,
   digits, spaces, dots, `-` and `_`; values are cut at 1,000 characters.
-  Several calls may give values for the same drawing; if one name gets two
+  Several calls may supply the same layer set. If one name gets two
   different values, its token stays as typed.
 - If Cargo is disabled, a field supplied by an unexpanded
   `#cargo_query` keeps its saved token, such as `{{reading}}`. Ordinary
@@ -418,14 +405,13 @@ the editor, then give the value on the page:
   can still fill the layer. A live Cargo query or transcluded value without
   revision-bound evidence leaves its saved token visible, for example `Pressure {{pressure}}`.
   The historical full-size view, Print and Download use the same field values.
-- They are shown where the page shows the drawing, including its full-size
-  view, print and download. The editor, the history viewer, diffs, search,
-  server-rendered thumbnails and PDF exports, and `{{#layers_cargo_store:}}`
-  see the `{{name}}` tokens as typed. A token whose name the page does not give stays
-  as typed. Formatting must cover the whole token in rich text, because each
-  formatted run is filled on its own.
-- The function shows nothing, or an error in its place when a parameter is
-  malformed. At most 100 fields per drawing and 50 drawings per page.
+- A manual token remains stored as typed. The article, its full-size
+  viewer, Print and Download use the resolved display value when available.
+  The editor, dedicated history viewer and visual diffs retain the token.
+  Keep the whole token in one formatted run. This display feature publishes
+  no data to shared Cargo tables.
+- A valid call adds no visible element. Malformed parameters can produce
+  an error. The limits are 100 fields per target and 50 targets per page.
 
 #### Page-owned image fields in a reusable template
 
@@ -451,14 +437,11 @@ Historical articles apply the same revision-bound rules described above.
 
 ## How It Works
 
-The extension automatically:
-
-1. Detects the `layerset=` (or `layers=`) parameter in your wikitext
-2. Looks up layer data for the specified image
-3. Renders only the requested layers
-4. Generates a composite thumbnail on the server (cached like normal thumbs)
-5. Caches the result for performance
-
+On a migrated page the viewer binds a layer set to the owning revision.
+The source file stays separate. Layers loads the permitted snapshot and
+paints the annotations over the media. A plain embed and a named embed of
+the same file can therefore look different. Legacy server-rendered
+thumbnails have their own separate path.
 
 ## Deep Linking with layerslink
 

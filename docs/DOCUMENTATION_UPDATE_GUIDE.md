@@ -29,6 +29,17 @@ Avoid mutable coverage badges and repeated absolute code-size statistics. Record
 
 ## Validation
 
+For OPS-2, maintain the [action index](ACTION_API_INDEX.md) alongside registration.
+Use the same action name and method as MediaWiki and sort required and
+optional parameter names separately. The Cargo-free native suite verifies
+both registration paths through `action=paraminfo`. See
+[the native suite](NATIVE_REGRESSION_TESTING.md) for setup. Do not copy
+the parameter list of a different MediaWiki branch for a core adapter.
+
+`npm run check:docs` compares the setting defaults, font list, quota table
+and PDF route methods with `extension.json`. A change to a shipped default
+also requires checking what the caller actually uses.
+
 The cross-platform documentation checker verifies active local links, wiki page links, mirror parity, configuration/action coverage and MediaWiki schema references. Historical documents are inventoried but excluded from current-link enforcement because paths can legitimately refer to old checkouts. HTTP links are not all fetched by the checker; verify changed external references separately.
 
 Documentation changes do not establish runtime correctness. Run applicable code checks when modifying behavior or tooling. API examples should be checked against the deployed branch's metadata; boolean parameters in MediaWiki's Action API are commonly presence-based, so document omission explicitly.

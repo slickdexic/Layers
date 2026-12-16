@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Documented the M4 shared-report upgrade hold, linked fields and native API inputs. Added checks against MediaWiki’s action metadata and the extension’s configuration defaults.
+
 ## [1.8.3] - 2026-12-08
 
 - Page history now offers **undo layer set** on the first Save of an image, PDF or slide layer set. Confirm **Undo first save** to remove that set in a new page revision. The original revision, page text and other layer sets remain available.

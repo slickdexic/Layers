@@ -168,7 +168,7 @@ Set overrides after loading the extension. The following defaults are checked ag
 |-
 | <code>$wgLayersDefaultSetName</code> || string || <code>"default"</code> || Seed for a new unnamed shared set. Does not redefine the post-completion <code>layerset=on</code> shortcut, which selects <code>Default</code>.
 |-
-| <code>$wgLayersDefaultFonts</code> || array || <code>36 font names; see configuration reference</code> || Editor font choices: 32 self-hosted fonts plus four system fonts. Adding a name does not install the font.
+| <code>$wgLayersDefaultFonts</code> || array || <code>36 font names; see configuration reference</code> || Server renderer font allowlist. A PHP override alone does not change the bundled browser menu or install fonts.
 |-
 | <code>$wgLayersMaxImageSize</code> || integer || <code>4096</code> || Image-admission fallback edge limit when the dimensions helper has no positive scalar limit.
 |-

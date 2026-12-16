@@ -1,9 +1,21 @@
 # Current release status
 
-## Published v1.8 — November 23, 2026
+## M4 trial · December 16, 2026
 
-[Layers 1.8](https://github.com/slickdexic/Layers/releases/tag/v1.8) is the
-current stable release. The extension reports 1.8.0 and requires MediaWiki
+The [M4 checkpoint](https://github.com/slickdexic/Layers/commit/97b28f452e9f0a413572ab9ee984dc38ecbc9d18)
+is under owner review. Verify its commit because both this build and
+`v1.83` report 1.8.3. The trial includes native field selection, optional
+Cargo input and galleries, and access to earlier shared versions from
+page history. Neither Cargo nor Page Forms is required.
+
+Do not upgrade existing `#layers_cargo_store` publishers to this build.
+Read the [shared report hold](https://github.com/slickdexic/Layers/blob/97b28f452e9f0a413572ab9ee984dc38ecbc9d18/docs/SHARED_REPORT_UPGRADE.md).
+Ordinary SOP templates using `#cargo_store` are a separate workflow.
+
+## Previously published v1.8 — November 23, 2026
+
+[Layers 1.8](https://github.com/slickdexic/Layers/releases/tag/v1.8) was released
+with manifest 1.8.0 and requires MediaWiki
 1.44 or newer. The published archive and checksum match the qualified
 package at **0c2c6b0e**. All three hosted workflows passed. The exact
 archive also passed installed browser checks on MediaWiki 1.44.6 and

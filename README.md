@@ -1,5 +1,17 @@
 # Layers for MediaWiki
 
+## M4 trial for Layers 2.0
+
+**Before upgrading**, check the [shared report hold](docs/SHARED_REPORT_UPGRADE.md).
+Keep wikis that publish through `#layers_cargo_store` on their present build.
+The trial does not retract stored rows or cached results. Reading existing
+Cargo data and using ordinary SOP tables remain separate.
+
+The M4 runtime at `97b28f45` reports 1.8.3, just like tag `v1.83`.
+Check the commit as well as the manifest. Owner acceptance is pending.
+Use [Insert Field](docs/WIKITEXT_USAGE.md#insert-a-page-field-in-text-v20-candidate)
+to display saved page values. Cargo and Page Forms are optional.
+
 ## Search in Layers 1.8
 
 After completed migration and search cleanup, MediaWiki's normal search includes
@@ -15,7 +27,7 @@ served unmigrated legacy mode are not certified by this candidate.
 
 Keep readers and editors restricted through migration and successful search
 cleanup; an edit-only freeze is insufficient. Use the
-[upgrade guide](https://github.com/slickdexic/Layers/blob/main/docs/UPGRADING.md).
+[upgrade guide](docs/UPGRADING.md).
 
 **Layers is a MediaWiki extension, not a Docker-based application. Docker is only used for our development/test environment. Layers features must not require or provide Docker workers, host supervisors, PowerShell or .NET backends.**
 
@@ -40,7 +52,7 @@ Layers 1.8 includes draft recovery, complete-PDF history restoration and accessi
 | Embed content | [Wikitext syntax](wiki/Wikitext-Syntax.md) |
 | Configure limits and permissions | [Configuration](wiki/Configuration-Reference.md) · [Permissions](wiki/Permissions.md) |
 | Resolve a problem | [Troubleshooting](wiki/Troubleshooting.md) · [Known issues](docs/KNOWN_ISSUES.md) |
-| Integrate or contribute | [API](wiki/API-Reference.md) · [Contributing](CONTRIBUTING.md) · [Documentation index](docs/README.md) |
+| Integrate or contribute | [API](docs/ACTION_API_INDEX.md) · [Contributing](CONTRIBUTING.md) · [Documentation index](docs/README.md) |
 | Browse online | [GitHub wiki](https://github.com/slickdexic/Layers/wiki) |
 
 ## Content types
@@ -106,7 +118,10 @@ Cargo galleries can select named layer sets from a `layerset` query field:
 {{#cargo_query:tables=Equipment|fields=Image,layerset|format=gallery}}
 ```
 
-This example assumes your Cargo table defines those fields. It does not expose layer text as Cargo rows or link textbox contents to Cargo values.
+The table supplies the file and layer set name for each card. Repeated
+files can select different sets. To show a value from Cargo inside a
+layer, see the [template examples](docs/WIKITEXT_USAGE.md). Neither
+workflow requires publishing layer text into Cargo.
 
 The delivery order is **page ownership/history**, **MediaWiki text search**, **Cargo readiness**, **Cargo integration**, then **links from layer objects on wiki pages**. Later milestones do not delay the first. Existing Cargo gallery selection is preserved; broader Cargo and search acceptance is separate from the page-history candidate.
 

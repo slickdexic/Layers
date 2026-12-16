@@ -2,6 +2,14 @@
 
 **December 14, 2026 · FEAT-9, TYPES-2/4, HIST-2/6, SRCH-1/2, CARGO-2/3/4.**
 
+This exercise tests **manual tokens** supplied by the template. For
+[Insert Field](WIKITEXT_USAGE.md#insert-a-page-field-in-text-v20-candidate),
+give each repeated row a stable, unique `StepKey`, `StepID` or `InstanceKey`.
+Keep it with that row when reordering and never reuse it. Without one,
+a change to the page text can require selecting the field again.
+Two images using distinct layer set names demonstrate manual selection
+but do not provide stable row identities for the picker.
+
 ## For the SOP author
 
 The administrator sets up the templates once. Open the **CC SOP** form.

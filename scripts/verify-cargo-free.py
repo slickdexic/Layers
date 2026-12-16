@@ -4,6 +4,8 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
+    ('ActionApiReferenceTest', 'testDocumentedSlideRoundTrip'),
+    ('ActionApiReferenceTest', 'testDocumentedActionsMatchParamInfo'),
     ('SharedLayerHistoryTest', 'testHistoryIsBoundToMigrationAndNotToNameAlone'),
     ('SharedLayerHistoryTest', 'testNamedSlideCanBeTracedDespiteDifferentDisplayLabel'),
     ('SharedLayerHistoryTest', 'testReaderCanViewButNeverRestore'),

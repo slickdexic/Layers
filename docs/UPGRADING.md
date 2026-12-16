@@ -37,8 +37,12 @@ a substitute for that rehearsal. See [test coverage](UPGRADE_PATH_ACCEPTANCE.md)
 
 A new installation needs no previous Layers version. It still runs the updater
 and the unscoped migration completion step below, even when there is no legacy
-data to copy. Install the reviewed release package and verify that
-`Special:Version` reports `1.8.0`. Use tag `v1.8` once published.
+data to copy. Verify the package and its exact commit before checking
+`Special:Version`. Tag `v1.8` reported 1.8.0. The M4 test checkpoint
+`97b28f45` reports 1.8.3, as does tag `v1.83`. The version number alone
+cannot identify this test build. For M4, see the separate
+[1.5.95 rehearsal](UPGRADE_PATH_ACCEPTANCE.md#original-nine-save-rehearsal-after-the-catalogue-repair).
+Keep testing on synthetic local data.
 
 | Requirement | What to prepare |
 | --- | --- |

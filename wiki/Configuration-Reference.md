@@ -1,13 +1,11 @@
 # Configuration reference
 
-Reviewed October 24, 2026 against the candidate's `extension.json` and callers.
-These are extension defaults, not MediaWiki defaults. Set overrides after
-`wfLoadExtension( 'Layers' );` in `LocalSettings.php`.
-
-Layers 1.8 uses manifest 1.8.0. Tagged 1.5.95
-uses the older shared model. Follow the
-[upgrade guide](https://github.com/slickdexic/Layers/blob/main/docs/UPGRADING.md), including migration completion on an empty
-new wiki. Changing a setting does not record completion or migrate content.
+These defaults apply to the M4 trial at `97b28f45` (manifest 1.8.3).
+Set overrides after `wfLoadExtension( 'Layers' );` in `LocalSettings.php`.
+Check the [shared report hold](https://github.com/slickdexic/Layers/blob/97b28f452e9f0a413572ab9ee984dc38ecbc9d18/docs/SHARED_REPORT_UPGRADE.md) before
+installing over an existing wiki. Follow the [upgrade guide](https://github.com/slickdexic/Layers/blob/97b28f452e9f0a413572ab9ee984dc38ecbc9d18/docs/UPGRADING.md),
+including migration completion on an empty new wiki. Changing a setting
+cannot record completion or migrate content.
 
 ## Native page ownership and caching
 
@@ -54,7 +52,7 @@ remove unrelated members or bypass validation to make a Save fit.
 | --- | --- | --- |
 | `$wgLayersEnable` | `true` | Enables the hooks/UI paths that consult it. It does not unregister stored native content or replace API permissions. |
 | `$wgLayersDebug` | `false` | Additional Layers logging. Keep diagnostic logs private and bound their collection. |
-| `$wgLayersDefaultFonts` | `36 font names; listed below` | Editor font choices: 32 self-hosted fonts plus four system fonts. Adding a name does not install the font. |
+| `$wgLayersDefaultFonts` | `36 font names, listed below` | Server renderer font allowlist. A PHP override alone does not change the browser’s bundled font menu or install fonts. |
 | `$wgLayersMaxImageBytes` | `1048576` | Imported-image validation/client paths using this setting. Native strict validation still has its own 1 MiB bound. |
 | `$wgLayersMaxImportSide` | `2048` | Client image-import downscaling on the longest side. It does not change saved native canvas bounds. |
 | `$wgLayersImportJpegQuality` | `0.8` | JPEG quality used by client import re-encoding, when that result is smaller. This is not the full-size viewer's PNG Download setting. |
@@ -86,7 +84,7 @@ The page-owned viewer's Download/Print is a separate path from the cached legacy
 | `$wgLayersMaxImageSize` | `4096` | Image-admission fallback edge limit when the dimensions helper has no positive scalar limit. |
 | `$wgLayersMaxImageDimensions` | `8192` | Dimensions helper's default edge limit. The helper also accepts width/height arrays; native schema bounds remain separate. |
 | `$wgLayersImageMagickTimeout` | `30` | Seconds for Layers ImageMagick operations that use this setting. |
-| `$wgLayersPdfExportWidth` | `1600` | Raster width for cached legacy server PDF export. |
+| `$wgLayersPdfExportWidth` | `1600` | Default raster width for legacy PDF export. A positive request width overrides it. The server clamps to 200–4096 and rounds to 200-pixel steps. |
 | `$wgLayersPdfExportMaxPages` | `100` | Legacy server export page cap; `0` disables that cap. It does not remove native document bounds. |
 | `$wgLayersExportDirectory` | `""` | Legacy export cache. Empty uses `$wgTmpDirectory/layers-export`; a configured directory must be writable and outside the document root. |
 
@@ -99,7 +97,7 @@ rather than treating it as a native historical export.
 
 | Setting | Default | Scope |
 | --- | --- | --- |
-| `$wgLayersSlidesEnable` | `true` | Slide parser/management entry points. Does not delete stored native history. |
+| `$wgLayersSlidesEnable` | `true` | Controls slide entry points and access to earlier shared slide versions. Disabling slides preserves stored native history. |
 | `$wgLayersSlideDefaultWidth` | `800` | Default width for eligible new slide canvases; saved geometry remains authoritative. |
 | `$wgLayersSlideDefaultHeight` | `600` | Default height for eligible new slide canvases. |
 | `$wgLayersSlideDefaultBackground` | `"#ffffff"` | Default background for new slides. |
@@ -120,12 +118,20 @@ an export. A configured name alone does not supply the font bytes.
 
 ## Permissions, quotas and framing
 
-MediaWiki applies the defaults in `extension.json` under `RateLimits`.
-The actions are `editlayers-save`, `editlayers-render`, `editlayers-pdf-view`,
-`editlayers-list`, `editlayers-info`, `editlayers-delete`, `editlayers-rename`
-and `editlayers-create`. Page-owned metadata uses `editlayers-info`. Exports
-through the render API and missing-PDF preparation and delivery retain
-`editlayers-render`. See [native HTTP acceptance](https://github.com/slickdexic/Layers/blob/main/docs/MILESTONE_1_HTTP_PRIVACY_ACCEPTANCE.md).
+MediaWiki applies these `RateLimits` defaults per **60 seconds**. Each applicable
+counter must allow the request. Local overrides and exemptions can change the
+effective policy. Examples identify the operation using each budget.
+
+| Action | anon | ip | subnet | newbie | user | Examples |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `editlayers-info` | 60 | 120 | 240 | 60 | 240 | `layersread`, `layersinfo`, `layerspdfcreationview` |
+| `editlayers-list` | 30 | 60 | 120 | 30 | 120 | `layerslist`, `layersdrawings`, PDF Import catalogue |
+| `editlayers-pdf-view` | 60 | 30 | 60 | 15 | 30 | Saved PDF file delivery |
+| `editlayers-render` | 5 | 15 | 30 | 5 | 15 | `layerspdfcreationread`, creation file delivery, PDF Import preparation and legacy export |
+| `editlayers-save` | 20 | 60 | 120 | 15 | 60 | Save and Restore of an earlier shared version |
+| `editlayers-create` | 10 | 40 | 80 | 10 | 40 | Creation checks |
+| `editlayers-delete` | 5 | 20 | 40 | 5 | 20 | Legacy delete |
+| `editlayers-rename` | 5 | 20 | 40 | 5 | 20 | Legacy rename |
 
 ### Saved PDF views
 

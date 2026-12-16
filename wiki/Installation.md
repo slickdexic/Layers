@@ -2,11 +2,18 @@
 
 **Layers is a MediaWiki extension, not a Docker-based application. Docker is only used for our development/test environment. Layers features must not require or provide Docker workers, host supervisors, PowerShell or .NET backends.**
 
-The first-save Undo release is **v1.83**, manifest **1.8.3**.
-To test it on a wiki running v1.81-r2, fetch the tags and check out `v1.83`.
-Open the owning page’s history and select **undo layer set** on its first Save.
+**M4 trial · 97b28f45.** Before replacing any files, read the
+[shared report hold](https://github.com/slickdexic/Layers/blob/97b28f452e9f0a413572ab9ee984dc38ecbc9d18/docs/SHARED_REPORT_UPGRADE.md). Keep installations
+that publish through `#layers_cargo_store` on their existing code.
+Ordinary SOP tables using `#cargo_store` are separate. This trial needs
+neither Cargo nor Page Forms. Use the [matching upgrade guide](https://github.com/slickdexic/Layers/blob/97b28f452e9f0a413572ab9ee984dc38ecbc9d18/docs/UPGRADING.md)
+and the exact checkpoint on a synthetic local test wiki. Check the commit as well as
+the manifest **1.8.3**. The earlier first-save Undo release `v1.83` reports the same version.
 
-For the stable release, obtain the archive and `SHA256SUMS`
+## Historical v1.8 instructions
+
+The checkout commands and published archive below target the earlier
+`v1.8` release. Obtain that archive and `SHA256SUMS`
 from [the v1.8 release](https://github.com/slickdexic/Layers/releases/tag/v1.8).
 Verify the checksum and follow the [migration and search cleanup guide](https://github.com/slickdexic/Layers/blob/v1.8/docs/UPGRADING.md)
 before reopening readers.

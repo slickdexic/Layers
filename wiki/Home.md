@@ -4,6 +4,11 @@ Layers is a MediaWiki extension for editable layers on images, PDF pages and
 standalone slides. It preserves uploaded originals. Docker is only a
 possible development/test environment, not a runtime requirement.
 
+For the **M4 trial**, check [[Installation]] before changing any files.
+Existing publishers using `#layers_cargo_store` must stay on their current
+build. Ordinary SOP tables and native page fields are separate.
+The trial and `v1.83` both report 1.8.3. Verify the exact commit.
+
 Layers 1.8 brings native page history, safer draft recovery and keyboard
 access improvements to page-owned layer sets. Tagged 1.5.95 uses legacy
 shared storage. Follow [[Installation]] and the
