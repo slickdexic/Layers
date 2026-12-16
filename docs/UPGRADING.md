@@ -201,6 +201,22 @@ legacy revisions, unsafe source syntax, disabled namespaces and occupied titles.
 Preserve the old state for review; do not discard fields or rename sets to force
 the migration through.
 
+**Check the File namespace as well as the pages displaying layers.**
+The default namespace setting includes `NS_FILE`. A custom list such as
+`[ NS_MAIN ]` can admit the article but exclude the File pages the migration
+needs first. In this trial a full run can still report completion after
+skipping the image and PDF layer sets. The shared records remain in storage
+but the article may show only its slide.
+
+Stop before committing if the preview lists `namespace-not-enabled` on
+a required File page or `file-not-migrated` for a shared layer set.
+Review the ownership policy with the administrator. If appropriate, include
+`NS_FILE` alongside the enabled article namespaces, then repeat the preview.
+Verify each expected image, every annotated PDF page and the slide separately.
+If completion was already recorded, keep the edit freeze and backups. Review
+the actual revisions and the Undo preview before deciding how to recover.
+Changing the setting alone cannot create the missing copies.
+
 **Check pages outside enabled owner namespaces before committing.**
 The [namespace safeguard](MIGRATION_NAMESPACE_BEHAVIOUR_BRIEF.md) in the
 2.0 candidate lists recorded references in the preview. It refuses an

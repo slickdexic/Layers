@@ -4,6 +4,7 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
+    ('LegacyWriteBoundaryTest', 'testRetainedSetsRejectLegacyWritesAfterMigration'),
     ('ActionApiReferenceTest', 'testDocumentedSlideRoundTrip'),
     ('ActionApiReferenceTest', 'testDocumentedActionsMatchParamInfo'),
     ('SharedLayerHistoryTest', 'testHistoryIsBoundToMigrationAndNotToNameAlone'),

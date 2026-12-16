@@ -14,6 +14,12 @@ cannot record completion or migrate content.
 | `$wgLayersPageDrawingNamespaces` | `null` | Namespaces where new ownership may start. `null` means content namespaces and File; `[]` admits no new owners. Existing owners retain their content in any namespace, subject to permissions. |
 | `$wgLayersBindingReadMaxAge` | `300` | Retained compatibility setting. All binding reads remain private with maximum age zero regardless of this value. |
 
+When overriding the namespace list, check both the displaying pages and
+the File pages needed for migration. With `[ NS_MAIN ]` alone a full run
+can finish without copying image or PDF annotations into ordinary articles.
+Stop on `file-not-migrated` in the preview and review the namespace list
+before committing. The default already includes `NS_FILE`.
+
 Native history, the `layers` slot and save/import/merge/restore guards are
 registered through supported MediaWiki mechanisms. No pilot switch or owner
 allowlist is needed. The retired `$wgLayersPageOwnedPilotEnabled`,

@@ -61,7 +61,7 @@ Delete a named set and its retained revisions.
 | --- | --- | --- | --- |
 | `filename` | string | Not declared in metadata | Uploaded file title; a File: prefix is accepted. Use slidename instead for slides. |
 | `slidename` | string | Not declared in metadata | Standalone slide name, without the Slide: storage prefix. |
-| `setname` | string | Not declared in metadata | Explicit set name. Omission selects the current set on applicable paths; do not assume a literal default set. |
+| `setname` | string | Not declared in metadata | Required. Omitting the set name returns `missingparam` before migration. |
 | `page` | integer | 1; min 1 | 1-based source PDF page; images use page 1. Not a wiki page ID. |
 | `allpages` | boolean | Not declared in metadata | Presence enables document-wide delete/rename. Omit entirely for a single page; do not send false/0 as a substitute for omission. |
 | `token` | string | Not declared in metadata | CSRF token, supplied automatically by postWithToken. |
@@ -111,8 +111,8 @@ Generate a cached server-rendered PDF for an uploaded file. Standalone slides ar
 
 | Parameter | Type | Default / range | Notes |
 | --- | --- | --- | --- |
-| `filename` | string | Not declared in metadata | Uploaded file title; a File: prefix is accepted. Use slidename instead for slides. |
-| `setname` | string | Not declared in metadata | Explicit set name. Omission selects the current set on applicable paths; do not assume a literal default set. |
+| `filename` | string | Not declared in metadata | Required uploaded file title. A File: prefix is accepted. |
+| `setname` | string | Not declared in metadata | If omitted, the most recent set across all pages is used. The cover can be blank. |
 | `width` | integer | Not declared in metadata | Server render width in pixels; configured default and server limits apply. |
 | `token` | string | Not declared in metadata | CSRF token, supplied automatically by postWithToken. |
 

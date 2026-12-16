@@ -9,6 +9,9 @@ It cannot retract old rows or cached results. A grouped report may retain
 earlier counts. An undeleted page may need Cargo repopulation. Ordinary
 `#cargo_store` templates, gallery selections and field display remain separate.
 
+- A custom owner namespace list can let migration finish without copying
+  shared image and PDF annotations. The default includes `NS_FILE`.
+  [Check the File pages during preview](UPGRADING.md) before committing.
 - Check the exact commit. The trial at `97b28f45` and tag `v1.83` both
   report 1.8.3. Owner review is pending.
 - The [saved PDF allowance](../wiki/Configuration-Reference.md#saved-pdf-views)
