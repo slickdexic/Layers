@@ -8,6 +8,69 @@ handlers. They are separate from the extension's standalone PHPUnit suite.
 The [release acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) remains authoritative;
 passing this suite does not qualify HTTP, browser or owner acceptance.
 
+## Plain gallery regression and full discovery
+
+**December 16, 2026 · M4 · UI-10, HIST-4/8, OPS-1/3/4, DATA-1, CARGO-4.**
+The [approved gallery migration](MIGRATION_PLAIN_GALLERY_BEHAVIOUR_BRIEF.md)
+preserves a plain card even if another card for a different file
+explicitly selects a layer set. Check the rendering and migration
+tests independently.
+
+**Published gallery repair.** Both workflow logs record checkout of
+[412ad788](https://github.com/slickdexic/Layers/commit/412ad78803c8e4b022d0b48265cb200a7e933205)
+on `codex/v2-cargo-optional`. [CI](https://github.com/slickdexic/Layers/actions/runs/49888634908)
+passed 19,387 JavaScript tests across 344 suites, 94.07% statement coverage,
+1,716 standalone PHP tests, 15 benchmark controls and 23 package checks.
+The 3,067-file archive matched the local SHA-256
+`cb08c1f79ffff3e140355d4a4a66d00e89a4c0201ada2fe38152916cf5ab0f24`.
+[Native MediaWiki 1.44](https://github.com/slickdexic/Layers/actions/runs/49888634785)
+ran 647 tests with 9,944 assertions and 18 expected skips. All 65
+required Cargo-free cases passed. That selection omitted the older
+mixed-gallery test found in full discovery.
+
+**Native test correction.** With Cargo absent and with Cargo and
+Page Forms installed, full 1.45.3 discovery exposed the same obsolete
+expectation in `BareNamesAfterMigrationTest`. The original assertion
+expected two owner copies. The actual page had a named card, an
+unselected card for another file carrying hidden data and a third
+file with no data. Only the named card requested the gallery viewer.
+The approved migration preserves exactly one visible selection.
+
+Keep both payloads and both legacy search references in the test.
+Require gallery-only activation, one opted-in card, one planned
+copy, exactly one saved label and one matching owner binding.
+All seven methods in the class now run in the short native suite.
+The gallery case is mandatory. Test the verifier with a copy of
+the JUnit report. Removing, duplicating, skipping or clearing the
+assertions of the gallery case must fail. All four controls passed.
+
+**Fresh native discovery with the three test changes.** Use six
+fresh PHP processes per configuration. Require the same 2,059 case
+identities once each and no errors, failures or warnings. Every one
+of the 1,979 runtime files matched `412ad788` in these rehearsals.
+
+| MediaWiki and optional extensions | Passed | Assertions | Expected skips |
+| --- | ---: | ---: | ---: |
+| 1.44.6 without Cargo or Page Forms | 2,039 | 28,346 | 20 |
+| 1.45.3 without Cargo or Page Forms | 2,039 | 28,420 | 20 |
+| 1.45.3 with Cargo 3.8.5 and Page Forms 6.0.3 | 2,056 | 28,701 | 3 |
+
+The 18 Cargo cases skipped in each standalone run passed with Cargo.
+The case requiring an unexpanded query passed without Cargo.
+The two remaining skips in all three reports were the MySQL column
+upgrades. Comparing the exact class, method and data set against all
+four MySQL reports confirmed a passing execution for every discovered
+case. The expanded local 1.45.3 CI selection ran 655 tests with 10,236
+assertions and 18 expected skips. All 66 mandatory cases passed.
+
+**Database upgrades.** On private 8080 fixtures without optional
+extensions, MediaWiki 1.44.6 and 1.45.3 both passed the MySQL 8.4.6
+upgrade checks with utf8mb4 and binary database defaults. Each of
+four runs passed seven tests and 25 assertions without skips, including
+both VARCHAR and VARBINARY identifier conversions. The two upgrade
+cases skipped on SQLite therefore have separate MySQL coverage.
+The temporary schemas and accounts were removed.
+
 ## Gallery setup after template discovery
 
 **December 16 · M4 · HIST-4/8, TYPES-1/2, OPS-3/4, CARGO-4.**
@@ -28,8 +91,8 @@ the repaired batch gave 2,032 passes and 20 expected skips with 28,278
 assertions. Preserve the initial report alongside that replay.
 
 Use the [separate MySQL rehearsal](UPGRADE_PATH_ACCEPTANCE.md#mysql-rehearsal-on-98ff56b2)
-to check the real switch. Passing the rendering fixture does not clear
-the plain-gallery migration finding.
+to check the real switch. The [separate migration case](#plain-gallery-regression-and-full-discovery)
+checks a card carrying a hidden legacy payload.
 
 ## Catalogue repair qualification
 

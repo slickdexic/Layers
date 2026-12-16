@@ -4,6 +4,7 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
+    ('BareNamesAfterMigrationTest', 'testGalleriesAreMigratedAndThenShowThePagesOwnDrawings'),
     ('PlainGalleryMigrationTest', 'testHiddenLatestIsNotAnOwnerCopy'),
     ('PlainGalleryMigrationTest', 'testFileExclusionDistinguishesPlainFromExplicitOn'),
     ('PlainGalleryMigrationTest', 'testExplicitRequestsAndHintsKeepTheirIdentity'),

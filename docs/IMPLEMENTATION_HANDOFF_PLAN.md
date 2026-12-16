@@ -76,9 +76,16 @@ Beta owners and five Alpha owners remained, and both plain pages were
 still searchable by their own wikitext. The index pass changed no
 revision, slot or original layer set.
 
-**Next for M4.** Show the owner the plain and selected controls.
-Verify the exact commit on GitHub and run the full release matrix
-before sign-off. Keep owner acceptance on the six preserved sites
+**Published checkpoint.** Both GitHub workflows passed on `412ad788`.
+[Full native qualification](NATIVE_REGRESSION_TESTING.md#plain-gallery-regression-and-full-discovery)
+found one obsolete expectation outside the hosted selection. The
+follow-up corrects that test and makes it mandatory. All 2,059 cases
+passed in at least one configuration after the test correction.
+The extension runtime is identical.
+
+**Next for M4.** Review the plain and selected controls with the owner.
+Check both hosted workflows after extending the selection. Reconcile
+complete browser reports before release sign-off. Keep owner acceptance on the six preserved sites
 separate from disposable tests. Keep the shared-report upgrade hold.
 No previous migration is automatically rewritten.
 

@@ -199,10 +199,13 @@ class BareNamesAfterMigrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->editPage( $page, "<gallery>\nFile:Gallery_one.png|layerset=anatomy|One\n" .
 			"File:Gallery_two.png|Two\nFile:Gallery_three.png|Three\n</gallery>", '', NS_MAIN, $this->actor );
 
-		// Before the migration a gallery shows shared sets, and the page records them as file embeds do.
+		// The HTML and legacy search property contain both saved sets. With only
+		// gallery activation, the viewer displays just the explicitly selected card.
 		$before = $this->parse( $page );
 		$this->assertSame( 2, substr_count( $before->getRawText(), 'data-layer-data=' ) );
 		$this->assertStringNotContainsString( '|layerset=', $before->getRawText() );
+		$this->assertSame( [ 'gallery' => true ], $before->getJsConfigVars()['wgLayersViewerSources'] );
+		$this->assertSame( 1, substr_count( $before->getRawText(), 'data-layers-gallery=' ) );
 		$shown = $before->getPageProperty( ShownLayerSets::PROPERTY );
 		$this->assertSame( [ [ 'file', 'Gallery_one.png', 'anatomy' ], [ 'file', 'Gallery_two.png', '' ] ],
 			ShownLayerSets::decode( $shown ) );
@@ -213,10 +216,11 @@ class BareNamesAfterMigrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			'pp_page' => $page->getArticleID(), 'pp_propname' => ShownLayerSets::PROPERTY, 'pp_value' => $shown
 		] )->caller( __METHOD__ )->execute();
 
-		// The latest set becomes the page's only drawing of that file, so the unnamed gallery image finds it.
+		// The recorded empty selector must not turn a hidden payload into a local copy.
 		$copies = $this->pilot->newPageCopyMigration();
 		$plan = $copies->plan( $page->getArticleID(), $this->actor );
-		$this->assertSame( [ [ 'anatomy', true ], [ 'labels', true ] ],
+		$this->assertNull( $plan['problem'] );
+		$this->assertSame( [ [ 'anatomy', true ] ],
 			array_map( static fn ( $c ) => [ $c['name'], $c['template'] ], $plan['copies'] ) );
 		$this->assertSame( [], $plan['notMoved'] );
 		$this->assertNull( $plan['main'], 'gallery lines keep their text' );
@@ -226,10 +230,10 @@ class BareNamesAfterMigrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$after = $this->parse( $page );
 		$ids = array_column( $this->surfaces(
 			$this->getServiceContainer()->getRevisionLookup()->getRevisionByTitle( $page ) ), 'id', 'label' );
-		$this->assertEqualsCanonicalizing( [ 'v1:' . $page->getArticleID() . ':' . $ids['anatomy'],
-			'v1:' . $page->getArticleID() . ':' . $ids['labels'] ],
+		$this->assertSame( [ 'anatomy' ], array_keys( $ids ) );
+		$this->assertSame( [ 'v1:' . $page->getArticleID() . ':' . $ids['anatomy'] ],
 			array_keys( $after->getExtensionData( BoundSlideHooks::DATA_KEY ) ?? [] ) );
-		$this->assertSame( 2, substr_count( $after->getRawText(), 'data-layers-binding=' ) );
+		$this->assertSame( 1, substr_count( $after->getRawText(), 'data-layers-binding=' ) );
 		$this->assertStringNotContainsString( 'data-layer-data=', $after->getRawText(), 'never a shared set' );
 	}
 

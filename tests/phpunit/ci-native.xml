@@ -34,6 +34,7 @@
       <file>core/ThumbnailRendererRotationTest.php</file>
       <file>core/FilePageMigrationTest.php</file>
       <file>core/FileNamespaceCheckTest.php</file>
+      <file>core/BareNamesAfterMigrationTest.php</file>
       <file>core/PlainGalleryMigrationTest.php</file>
       <file>core/TemplatePageCopyMigrationTest.php</file>
       <file>core/PageCopyMigrationPdfPageTest.php</file>
