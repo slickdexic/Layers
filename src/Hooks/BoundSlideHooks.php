@@ -195,18 +195,10 @@ class BoundSlideHooks {
 	public static function onlyDrawingOf( Parser $parser, string $fileTitle ): ?string {
 		$parser->getOutput()->setOutputFlag( ParserOutputFlags::VARY_REVISION );
 		try {
-			$labels = [];
-			foreach ( self::pageDrawings( $parser ) as $surface ) {
-				if ( $surface['kind'] !== 'slide' && ( $surface['source']['fileTitle'] ?? null ) === $fileTitle ) {
-					$label = (string)$surface['label'];
-					$key = DrawingName::key( $label );
-					$labels[$key] = $labels[$key] ?? $label;
-				}
-			}
+			return PageOwnedBinding::onlyFileSetName( self::pageDrawings( $parser ), $fileTitle );
 		} catch ( \DomainException $e ) {
 			return null;
 		}
-		return count( $labels ) === 1 ? reset( $labels ) : null;
 	}
 
 	/**

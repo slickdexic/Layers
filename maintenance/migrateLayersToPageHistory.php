@@ -247,7 +247,7 @@ class MigrateLayersToPageHistory extends Maintenance {
 		$page = $plan['title'] ? $plan['title']->getPrefixedText() : "page $pageId";
 		if ( $plan['problem'] !== null ) {
 			$this->output( "$page: not changed ({$plan['problem']})\n" );
-			if ( $commit && $plan['problem'] === 'embed-not-rewritable' ) {
+			if ( $commit && in_array( $plan['problem'], [ 'embed-not-rewritable', 'incomplete-discovery' ], true ) ) {
 				// Unsafe bare output must not be followed by a global switch of name interpretation.
 				$this->failures++;
 			}
@@ -337,14 +337,17 @@ class MigrateLayersToPageHistory extends Maintenance {
 		$reader = $this->planner();
 		foreach ( $this->pageRows( false, $checkFiles ) as $row ) {
 			$title = $titles->makeTitle( (int)$row->page_namespace, $row->page_title );
+			$shown = ShownLayerSets::decode( $row->pp_value );
 			if ( !$scope->includes( $title, IDBAccessObject::READ_LATEST ) ) {
+				if ( $copies->hasOnlyPlainCards( (int)$row->page_id, $shown, $reader ) ) {
+					continue;
+				}
 				$blocked = true;
 				$this->output( $title->getPrefixedText() .
 					" shows shared layers in a namespace that cannot own layer sets.\n" );
 				continue;
 			}
 			if ( $checkFiles ) {
-				$shown = ShownLayerSets::decode( $row->pp_value );
 				foreach ( $copies->blockedFileSources( (int)$row->page_id, $shown, $reader ) as $source ) {
 					$blocked = true;
 					$this->output( $title->getPrefixedText() . ' needs shared layers from ' .
@@ -414,9 +417,8 @@ class MigrateLayersToPageHistory extends Maintenance {
 			} else {
 				$query->join( 'page_props', null, 'pp_page = page_id' )
 					->where( [ 'pp_propname' => ShownLayerSets::PROPERTY ] );
-				if ( $includeFileUses ) {
-					$query->select( 'pp_value' );
-				} elseif ( $namespaces ) {
+				$query->select( 'pp_value' );
+				if ( !$includeFileUses && $namespaces ) {
 					$query->where( $db->expr( 'page_namespace', '!=', $namespaces ) );
 				}
 			}

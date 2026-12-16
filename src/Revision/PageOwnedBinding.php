@@ -8,6 +8,23 @@ namespace MediaWiki\Extension\Layers\Revision;
 final class PageOwnedBinding {
 
 	/**
+	 * Shared by unselected gallery cards and the migration check. PDF members count once.
+	 * @param array[] $surfaces
+	 * @param string $fileTitle
+	 * @return string|null
+	 */
+	public static function onlyFileSetName( array $surfaces, string $fileTitle ): ?string {
+		$labels = [];
+		foreach ( $surfaces as $surface ) {
+			if ( $surface['kind'] !== 'slide' && ( $surface['source']['fileTitle'] ?? null ) === $fileTitle ) {
+				$label = (string)$surface['label'];
+				$labels[DrawingName::key( $label )] ??= $label;
+			}
+		}
+		return count( $labels ) === 1 ? reset( $labels ) : null;
+	}
+
+	/**
 	 * Decode a canonical, case-sensitive version-one binding.
 	 * The page ID bound matches the currently supported pilot request range.
 	 * Do not trim, decode URLs, lowercase or infer a binding from a set name.

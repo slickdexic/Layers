@@ -1,5 +1,87 @@
 # Layers 2.0 engineering handoff
 
+## Plain gallery migration
+
+**December 16, 2026 · M4 · UI-10, TYPES-1/2, HIST-4/8, OPS-1/3/4,
+DATA-1, SRCH-1/2, CARGO-4.** The owner approved the
+[plain gallery brief](MIGRATION_PLAIN_GALLERY_BEHAVIOUR_BRIEF.md).
+Through `91b3b49a`, an unselected card could carry a note in its HTML
+and the old search property even when the viewer was off. The upgrade
+could copy that note or refuse the page depending on the latest name.
+
+**How to verify a change.** Use disposable synthetic sites on
+localhost:8080. Start without Cargo or Page Forms. Keep a record of
+visible canvases, actual image cards, controls, links and captions.
+An HTML payload alone cannot prove what a reader saw.
+
+1. Give two files named sets and make Default latest for just one.
+   For each, test a plain gallery, on, off, a name, plain plus one name,
+   plain plus two names and an ordinary plain embed. Repeat with
+   reversed rows, a template, a helper and an unrelated explicit embed
+   before and after the gallery. Test repeated and blank PDF pages.
+2. Preview and attempt a full commit with unsafe pages present. Expect
+   the existing warning with each title and no first edit. Also inject
+   a single-set conflict before the final check. The switch must stay
+   off. Completed copies remain available for recovery. Check both
+   excluded owners and excluded File pages with the native tests.
+3. Resolve only the conflicting selections on the test pages. Compare
+   first and cached renders, editor controls, source text, owner slots
+   and saved layer sets after migration. Complete the full search
+   cleanup, check hit lists, repeat the migration and test Undo.
+   Repeat the card checks with optional Cargo query output separately.
+
+**Implementation.** An omitted selector is recorded separately during
+migration. The completed parse identifies a page-wide viewer trigger.
+Where direct embeds are masked to find template uses, a full parse
+checks which unselected cards really displayed layers. Check the
+displayed set and PDF member against the proposed owner. Reuse the
+existing sole-set rule to stop an unexpected activation. A plain card
+cannot become a dependency just because its old search property was
+nonempty. The 50-entry search property and existing page-owned viewer
+behaviour are unchanged.
+
+**Results on the local candidate.** Five of six new regression tests
+failed on `91b3b49a`. All six passed with the repair. They are required
+by the Cargo-free CI verifier. Both local native selections ran 647
+tests with 18 expected skips and all 65 mandatory cases passing.
+MediaWiki 1.44.6 recorded 10,143 assertions and 1.45.3 recorded
+10,184. Standalone PHPUnit passed 1,716 tests and 4,264 assertions.
+
+- The 26-title browser rehearsal covered 40 media checks, 27 copied
+  surfaces and eight search terms. Both latest names and a template
+  kept identical plain-card screenshots for anonymous and signed-in
+  readers. An unrelated embed preserved the notes on PDF pages 3
+  and 1 in that order. A blank card on the same PDF as one selected
+  set correctly stopped migration. Repeat kept all 57 revisions and
+  78 slots. Undo restored shared behaviour.
+- On stock Cargo 3.8.5 without Page Forms, the single named row plus
+  a blank row stopped the commit before any edits. Six galleries
+  including repeated images and PDFs passed six browser capture
+  stages through Undo. Two selected sets alongside a blank row
+  kept both labels and a plain card. Both standalone plain pages
+  retained only their original main slots. The optional gallery
+  checks passed 57 tests with 1,282 assertions, including 40
+  gallery occurrence tests.
+- The extended 32-title rehearsal included empty, disabled and viewonly
+  controls for both latest names. Nine signed-in card captures matched
+  pixel for pixel. Draining jobs left stale hits on six unchanged
+  titles. In a separate run the full reindex alone restored all eight
+  expected hit lists. Undo passed after each run.
+
+**Search control.** On the optional 12-page test site, search for
+the Beta note still returned six owners immediately after the switch.
+Two were plain cards with no new owner revision. The required
+`reindexPageDrawings.php` pass removed both stale matches. Four correct
+Beta owners and five Alpha owners remained, and both plain pages were
+still searchable by their own wikitext. The index pass changed no
+revision, slot or original layer set.
+
+**Next for M4.** Show the owner the plain and selected controls.
+Verify the exact commit on GitHub and run the full release matrix
+before sign-off. Keep owner acceptance on the six preserved sites
+separate from disposable tests. Keep the shared-report upgrade hold.
+No previous migration is automatically rewritten.
+
 ## Template migration qualification · December 16, 2026
 
 **M4 · HIST-4/8, DATA-1, OPS-1/4, TYPES-1/2, CARGO-4.** The owner
@@ -58,8 +140,7 @@ Cargo-free cases passed. The root 8080 API, Special:Version and all
 1,979 runtime files matched. The maintenance receipt covered schema,
 links, jobs, reindex of 196 pages and a final empty queue.
 
-**Next for M4.** Hold upgrades involving the
-[plain gallery finding](UPGRADE_PATH_ACCEPTANCE.md#mysql-rehearsal-on-98ff56b2).
+**Follow-up.** See the [plain gallery repair](#plain-gallery-migration).
 The [gallery test setup](NATIVE_REGRESSION_TESTING.md#gallery-setup-after-template-discovery)
 covers rendering independently. Keep hands-on results tied to the build reviewed.
 Review the actual PDF screen and refusal output with the owner. Verify

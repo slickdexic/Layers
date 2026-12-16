@@ -4,6 +4,12 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
+    ('PlainGalleryMigrationTest', 'testHiddenLatestIsNotAnOwnerCopy'),
+    ('PlainGalleryMigrationTest', 'testFileExclusionDistinguishesPlainFromExplicitOn'),
+    ('PlainGalleryMigrationTest', 'testExplicitRequestsAndHintsKeepTheirIdentity'),
+    ('PlainGalleryMigrationTest', 'testUnrelatedEmbedActivatesTheActualLatestSetInEitherOrder'),
+    ('PlainGalleryMigrationTest', 'testTemplatedPdfUsesTheRequestedPageOnlyWhenActivated'),
+    ('PlainGalleryMigrationTest', 'testSingleNamedCopyCannotActivateAPlainCardAtEitherCheck'),
     ('TemplatePageCopyMigrationTest', 'testEmptyCoverAndMissingIndexUseExpandedPageSelectors'),
     ('TemplatePageCopyMigrationTest', 'testTemplateCopiesAreIndependentOfTheSearchLimit'),
     ('TemplatePageCopyMigrationTest', 'testRepeatedTemplatePdfPageTwoWithBlankCover'),

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Migration keeps plain gallery cards plain and preserves layers that a separate embed made visible. Preview flags pages where a copy would unexpectedly show layers on another card.
 - Migration now finds shared layer sets beyond the first 50 template references and honours the selected PDF page even when the cover is blank. A full migration stops if it cannot verify the copies. Completed edits remain available for Undo after a late stop.
 - Migration now stops when a recorded shared image or PDF needs a File page excluded by the ownership settings. Preview lists the affected pages and files.
 - Documented the M4 shared-report upgrade hold, linked fields and native API inputs. Added checks against MediaWiki’s action metadata and the extension’s configuration defaults.

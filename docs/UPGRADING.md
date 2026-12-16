@@ -214,6 +214,24 @@ The command never changes your configuration.
 On builds through `109e0e2b`, completion could still be recorded despite
 missing image and PDF copies. Check the exact code before deployment.
 
+### Plain gallery cards
+
+Check the original page in a browser before previewing migration. A card
+can contain hidden data even when the viewer never starts. That card
+needs no copy. If another embed activates the viewer and the card shows
+a note, verify the same file, layer set and PDF page after migration.
+
+If preview names an unsafe page, check for a plain card beside a named
+card for the same file. With only one local set, both cards could show
+the note. Even a blank page of the same PDF could gain a viewer. If
+that card should stay plain, have the author explicitly select
+`layerset=off` on that occurrence, review the result and repeat preview.
+Check template and Cargo output at its source. The migration never
+makes this editorial choice. If verification fails at the final check,
+keep edits frozen and review completed copies before retry or Undo.
+Earlier migrations are unchanged. Compare affected pages with the
+backup before considering any correction.
+
 **Check long SOPs and PDF pages.** Builds through `4f636657` could miss
 a template reference beyond the 50 retained for search or look for
 the wrong PDF page. The [template migration check](MIGRATION_TEMPLATE_COPIES_BEHAVIOUR_BRIEF.md)
@@ -226,8 +244,8 @@ A full run checks before the first edit and again before switching to
 page ownership. Incomplete expansion, including more than 1,000 distinct
 indirect references on one page, can stop the run. On MediaWiki 1.44 a
 parser warning can also stop verification because its type may be unavailable.
-Named selections with no saved data can still consume this discovery
-budget. The storage limit is 100 entries per owner, including existing entries and
+Unselected gallery cards and named selections with no saved data
+also count towards the discovery limit. The storage limit is 100 entries per owner, including existing entries and
 each annotated PDF page. Other document limits still apply.
 
 If the command names an unsafe page, keep edits paused. Review its
@@ -371,6 +389,12 @@ search work and allow normal database replication to catch up before verifying
 results on reader connections. A separately configured asynchronous search
 backend also needs its own completed refresh and qualification; the native
 database-search evidence does not certify an arbitrary backend.
+
+Include a plain gallery with no new owner revision. Search for a word
+unique to a note that was hidden on the old card. Until the full
+reindex, old search entries can still point to this page. After cleanup,
+only owners with that text should match. Check that a word from the
+plain page's own wikitext still finds it.
 
 Use known content from the rehearsal to check ordinary page text and current
 image, slide and all PDF-member layer text in Special:Search, the search-list

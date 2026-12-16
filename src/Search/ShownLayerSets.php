@@ -58,10 +58,32 @@ final class ShownLayerSets {
 					return null;
 				}
 			}
+			// A later embed can enable the page-wide viewer. Gallery-only activation
+			// scans opted-in cards and leaves unselected cards alone.
+			foreach ( $entries as $key => $entry ) {
+				if ( array_key_exists( 'galleryFallback', $entry ) ) {
+					$entries[$key]['plain'] = $entry['galleryFallback'] === null ||
+						empty( $output->getJsConfigVars()['wgLayersViewerSources']['embed'] );
+				}
+			}
 			ksort( $entries, SORT_STRING );
 			return $overflow ? null : array_values( $entries );
 		} finally {
 			unset( self::$collectors[$parser] );
+		}
+	}
+
+	/**
+	 * Observe even a card without data. A copy for another occurrence can activate it.
+	 * Never persist this distinction in the search property.
+	 * @param Parser $parser
+	 * @param string $filename
+	 * @param int $page
+	 * @param string|null $set Actual payload name, empty if unknown, null if no payload
+	 */
+	public static function noteGalleryFallback( Parser $parser, string $filename, int $page, ?string $set ): void {
+		if ( isset( self::$collectors[$parser] ) ) {
+			( self::$collectors[$parser] )( [ self::FILE, $filename, '', $page, 'galleryFallback' => $set ] );
 		}
 	}
 
@@ -72,10 +94,11 @@ final class ShownLayerSets {
 	 * @param string $set Set name; '' for whichever set was saved most recently
 	 * @param int $page Internal page selector (must be 1 for slide, >= 1 for file)
 	 * @param int|null $requestedPage Expanded file option for migration only
+	 * @param bool $galleryFallback Already observed separately for migration
 	 * @throws InvalidArgumentException If page < 1 or if slide has page != 1
 	 */
 	public static function note( Parser $parser, string $kind, string $name, string $set, int $page = 1,
-		?int $requestedPage = null
+		?int $requestedPage = null, bool $galleryFallback = false
 	): void {
 		if ( $page < 1 ) {
 			throw new InvalidArgumentException( 'Page must be greater than zero' );
@@ -84,7 +107,7 @@ final class ShownLayerSets {
 			throw new InvalidArgumentException( 'Slide page must be 1' );
 		}
 
-		if ( isset( self::$collectors[$parser] ) ) {
+		if ( !$galleryFallback && isset( self::$collectors[$parser] ) ) {
 			$entry = [ $kind, $name, $set ];
 			if ( $kind === self::FILE ) {
 				$entry[] = $requestedPage ?? $page;

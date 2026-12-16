@@ -993,8 +993,13 @@ class WikitextHooks {
 			self::$pageHasLayers = true;
 		}
 		if ( !$isWikitextRender && $parser && $filename ) {
+			if ( $hint === null ) {
+				$payload = isset( $attribs['data-layer-data'] ) || isset( $attribs['data-layers-large'] );
+				ShownLayerSets::noteGalleryFallback( $parser, $filename, self::sourcePage( $thumbnail ),
+					$payload ? ( $attribs['data-layer-setname'] ?? '' ) : null );
+			}
 			self::noteGallerySet( $parser, $filename, $fileParams['setName'], $attribs,
-				$requestedPage ?? self::sourcePage( $thumbnail ) );
+				$requestedPage ?? self::sourcePage( $thumbnail ), $hint === null );
 			// Only the explicit occurrence or helper can opt in. Plain cards may carry
 			// the latest saved payload, and missing sets can carry creation intent.
 			if ( SetNameResolver::isSpecificName( $hint ) &&
@@ -1015,9 +1020,10 @@ class WikitextHooks {
 	 * @param string|null $setName The image's layerset= value, or 'on' for the latest set
 	 * @param array $attribs
 	 * @param int $page Selected page for the migration collector
+	 * @param bool $fallback No selector or helper
 	 */
 	private static function noteGallerySet( Parser $parser, string $filename, ?string $setName,
-		array $attribs, int $page
+		array $attribs, int $page, bool $fallback
 	): void {
 		$named = $setName !== null && SetNameResolver::isSpecificName( $setName );
 		// A named set is noted even when missing, as for file embeds; the latest set only when there was one.
@@ -1028,7 +1034,7 @@ class WikitextHooks {
 		}
 		$set = (string)preg_replace( '/^name:/', '', $setName );
 		ShownLayerSets::note( $parser, ShownLayerSets::FILE, $filename,
-			SetNameResolver::isSpecificName( $set ) ? $set : '', 1, $page );
+			SetNameResolver::isSpecificName( $set ) ? $set : '', 1, $page, $fallback );
 	}
 
 	/**

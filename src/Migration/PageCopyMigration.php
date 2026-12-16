@@ -102,17 +102,13 @@ class PageCopyMigration {
 		$this->emitBareNames = $emitBareNames;
 	}
 
-	/**
-	 * Check the File pages needed by one recorded consumer, before and after migration.
-	 * Use the primary for both the current local upload and the shared rows. A named
-	 * embed can be indexed even if its set has never existed or only an old upload had it.
-	 *
-	 * @param int $pageId
-	 * @param array[] $shown Decoded ShownLayerSets entries
-	 * @param Authority $authority
-	 * @return Title[] Once per blocked source, in recorded order
-	 */
-	public function blockedFileSources( int $pageId, array $shown, Authority $authority ): array {
+	/** Only excuse a recorded consumer when every use is positively identified as plain. */
+	public function hasOnlyPlainCards( int $pageId, array $shown, Authority $authority ): bool {
+		$uses = $this->consumerUses( $pageId, $shown, $authority );
+		return $uses && !array_filter( $uses, static fn ( $entry ) => empty( $entry['plain'] ) );
+	}
+
+	private function consumerUses( int $pageId, array $shown, Authority $authority ): array {
 		// The stored property is capped, and older records have no PDF page. Re-read the
 		// complete page, including direct uses, with the same collector used by plan().
 		$revision = $this->revisions->getRevisionByPageId( $pageId, 0, IDBAccessObject::READ_LATEST );
@@ -124,9 +120,24 @@ class PageCopyMigration {
 				$shown = self::withRecordedUses( $fresh, $shown, [] );
 			}
 		}
+		return $shown;
+	}
+
+	/**
+	 * Check the File pages needed by one recorded consumer, before and after migration.
+	 * Use the primary for both the current local upload and the shared rows. A named
+	 * embed can be indexed even if its set has never existed or only an old upload had it.
+	 *
+	 * @param int $pageId
+	 * @param array[] $shown Decoded ShownLayerSets entries
+	 * @param Authority $authority
+	 * @return Title[] Once per blocked source, in recorded order
+	 */
+	public function blockedFileSources( int $pageId, array $shown, Authority $authority ): array {
+		$shown = $this->consumerUses( $pageId, $shown, $authority );
 		$uses = [];
 		foreach ( $shown as $entry ) {
-			if ( $entry[0] === ShownLayerSets::FILE ) {
+			if ( $entry[0] === ShownLayerSets::FILE && empty( $entry['plain'] ) ) {
 				$uses[str_replace( ' ', '_', $entry[1] )][] = $entry;
 			}
 		}
@@ -289,7 +300,12 @@ class PageCopyMigration {
 		if ( $shown && !MigrationState::isComplete( $this->db->getPrimaryDatabase() ) ) {
 			$indirect = self::withRecordedUses( $indirect, $shown, $direct );
 		}
+		$plain = [];
 		foreach ( $indirect as $entry ) {
+			if ( !empty( $entry['plain'] ) ) {
+				$plain['File:' . $entry[1]] = true;
+				continue;
+			}
 			[ $kind, $name, $set ] = $entry;
 			if ( $kind === ShownLayerSets::SLIDE && self::validSlide( $name ) ) {
 				$plan['slides'][] = str_replace( ' ', '_', $name );
@@ -299,6 +315,12 @@ class PageCopyMigration {
 			$source = $kind === ShownLayerSets::FILE ?
 				$this->fileSource( 'File:' . $name, $set === '' ? 'on' : $set, $entry[3] ?? 1, $authority, $reason ) :
 				$this->slideSource( $name, $set === '' ? null : $set, $reason );
+			if ( isset( $entry['galleryFallback'] ) &&
+				( !$source || $entry['galleryFallback'] === '' || $entry['galleryFallback'] !== $source['legacyName'] )
+			) {
+				$plan['problem'] = 'incomplete-discovery';
+				return $plan;
+			}
 			if ( !$source ) {
 				if ( $reason !== null ) {
 					$plan['notMoved'][] = [ 'what' => $what, 'reason' => $reason ];
@@ -310,6 +332,7 @@ class PageCopyMigration {
 			$copies[$key] ??= $source;
 			$copies[$key]['template'] = true;
 			$copies[$key]['constraints'][] = [ 'latest' => $set === '' && $kind === ShownLayerSets::FILE,
+				'fallback' => isset( $entry['galleryFallback'] ),
 				'name' => $kind === ShownLayerSets::FILE ? $set : $name, 'what' => $what ];
 		}
 		$plan['slides'] = array_values( array_unique( $plan['slides'] ) );
@@ -412,6 +435,17 @@ class PageCopyMigration {
 				unset( $names[$key], $done[$key] );
 			}
 		} while ( $refused );
+		// A plain card would start showing the sole local set, even if the copy
+		// came from another occurrence or a different page of the same PDF.
+		if ( $plain && $proposed ) {
+			$decoded = json_decode( JsonSnapshotCodec::encode( $proposed ), true, 64, JSON_THROW_ON_ERROR );
+			foreach ( $plain as $file => $_ ) {
+				if ( PageOwnedBinding::onlyFileSetName( $decoded, $file ) !== null ) {
+					$plan['problem'] = 'incomplete-discovery';
+					return $plan;
+				}
+			}
+		}
 		$document->surfaces = $proposed;
 		foreach ( $done as $memberNames ) {
 			array_push( $plan['done'], ...array_values( $memberNames ) );
@@ -653,7 +687,8 @@ class PageCopyMigration {
 			}
 		}
 		return [ 'key' => JsonSnapshotCodec::encode( [ $fileKey, $selected->label ] ),
-			'legacyId' => (int)$row['id'], 'kind' => $selected->kind, 'surface' => $selected,
+			'legacyId' => (int)$row['id'], 'legacyName' => $set,
+			'kind' => $selected->kind, 'surface' => $selected,
 			'members' => $members, 'priorIds' => $priorIds, 'wanted' => (string)$selected->label,
 			'source' => $filePage->getPrefixedText(), 'fileKey' => $fileKey,
 			'sourceRevision' => $snapshot['pending'] ? null : $snapshot['baseRevisionId'] ];
@@ -746,7 +781,7 @@ class PageCopyMigration {
 		$options->setCurrentRevisionRecordCallback( static fn () => $revision );
 		$name = $constraint['name'];
 		if ( $source['kind'] !== 'slide' ) {
-			$bareNames = $this->emitBareNames;
+			$bareNames = $this->emitBareNames && !$constraint['fallback'];
 			$parser->setHook( 'layers-migration-probe', static function ( $input, $args, Parser $active ) use (
 				$source, $constraint, $bareNames, &$name
 			) {
@@ -846,6 +881,7 @@ class PageCopyMigration {
 	 * @return array[]|null Complete indirect references or null on incomplete expansion
 	 */
 	private function indirectSets( string $text, array $candidates, Title $title, int $revisionId ): ?array {
+		$original = $text;
 		usort( $candidates, static fn ( $left, $right ) => $right['start'] <=> $left['start'] );
 		foreach ( $candidates as $candidate ) {
 			$text = substr_replace( $text, str_repeat( ' ', strlen( $candidate['raw'] ) ),
@@ -855,9 +891,33 @@ class PageCopyMigration {
 			return [];
 		}
 		$parser = MediaWikiServices::getInstance()->getParserFactory()->create();
-		return ShownLayerSets::collectForMigration( $parser, static fn () =>
+		$entries = ShownLayerSets::collectForMigration( $parser, static fn () =>
 			$parser->parse( $text, $title, ParserOptions::newFromAnon(), true, true, $revisionId )
 		);
+		if ( !$candidates || !$entries || !array_column( $entries, 'plain' ) ) {
+			return $entries;
+		}
+		// Masking direct uses can also hide the embed that activated a gallery.
+		// Recover only those observations from the complete article. Do not
+		// mistake rewritable direct uses for additional template constraints.
+		$whole = $this->indirectSets( $original, [], $title, $revisionId );
+		if ( $whole === null ) {
+			return null;
+		}
+		$cards = array_values( array_filter( $whole, static fn ( $entry ) => isset( $entry['plain'] ) ) );
+		$i = 0;
+		foreach ( $entries as $key => $entry ) {
+			if ( isset( $entry['plain'] ) ) {
+				$card = $cards[$i++] ?? null;
+				if ( !$card || array_diff_key( $card, [ 'plain' => true ] ) !==
+					array_diff_key( $entry, [ 'plain' => true ] )
+				) {
+					return null;
+				}
+				$entries[$key] = $card;
+			}
+		}
+		return $i === count( $cards ) ? $entries : null;
 	}
 
 	/**

@@ -42,11 +42,12 @@ MySQL 8.4.6 ran without Cargo or Page Forms.
   covered four terms. Canvas-rendered media and plain thumbnails were
   checked separately.
 
-**Open finding.** A native gallery card with no selector could gain a
+**Finding through `91b3b49a`.** A native gallery card with no selector could gain a
 visible note and View full size after migration when Default was
 latest. With a different latest name the command refused to proceed.
 The same image in a plain direct embed and an explicit off card stayed
-plain. Hold affected upgrades. Keep this separate from the verified
+plain. See the [subsequent gallery checks](IMPLEMENTATION_HANDOFF_PLAN.md#plain-gallery-migration).
+Keep this separate from the verified
 named selections, S7 owner acceptance and existing shared-report hold.
 No production data was used.
 
