@@ -324,14 +324,29 @@ class MigrateLayersToPageHistory extends Maintenance {
 		}
 		$titles = $this->getServiceContainer()->getTitleFactory();
 		$blocked = false;
-		foreach ( $this->pageRows( false ) as $row ) {
+		// With File enabled every local upload is eligible. Keep the normal
+		// installation on the existing excluded-owner query alone.
+		$checkFiles = !in_array( NS_FILE, PageOwnedScope::configuredNamespaces( $this->getConfig() ), true );
+		$copies = $checkFiles ? $this->getServiceContainer()->getService( 'LayersPageOwnedPilot' )
+			->newPageCopyMigration( true ) : null;
+		$reader = $checkFiles ? $this->planner() : null;
+		foreach ( $this->pageRows( false, $checkFiles ) as $row ) {
 			$title = $titles->makeTitle( (int)$row->page_namespace, $row->page_title );
-			if ( $scope->includes( $title, IDBAccessObject::READ_LATEST ) ) {
+			if ( !$scope->includes( $title, IDBAccessObject::READ_LATEST ) ) {
+				$blocked = true;
+				$this->output( $title->getPrefixedText() .
+					" shows shared layers in a namespace that cannot own layer sets.\n" );
 				continue;
 			}
-			$blocked = true;
-			$this->output( $title->getPrefixedText() .
-				" shows shared layers in a namespace that cannot own layer sets.\n" );
+			if ( $copies ) {
+				$shown = ShownLayerSets::decode( $row->pp_value );
+				foreach ( $copies->blockedFileSources( (int)$row->page_id, $shown, $reader ) as $source ) {
+					$blocked = true;
+					$this->output( $title->getPrefixedText() . ' needs shared layers from ' .
+						$source->getPrefixedText() . '. This File page cannot own layer sets in the ' .
+						"enabled namespaces.\n" );
+				}
+			}
 		}
 		if ( $blocked ) {
 			$message = 'Migration cannot finish. Review the listed pages and enabled owner namespaces, ' .
@@ -345,9 +360,10 @@ class MigrateLayersToPageHistory extends Maintenance {
 
 	/**
 	 * @param bool $inScope All pages in configured namespaces, or only recorded uses outside them
+	 * @param bool $includeFileUses Include all recorded uses and their selectors during File preflight
 	 * @return iterable<stdClass>
 	 */
-	private function pageRows( bool $inScope ): iterable {
+	private function pageRows( bool $inScope, bool $includeFileUses = false ): iterable {
 		$namespaces = PageOwnedScope::configuredNamespaces( $this->getConfig() );
 		$db = $this->getPrimaryDB();
 		$last = 0;
@@ -360,7 +376,9 @@ class MigrateLayersToPageHistory extends Maintenance {
 			} else {
 				$query->join( 'page_props', null, 'pp_page = page_id' )
 					->where( [ 'pp_propname' => ShownLayerSets::PROPERTY ] );
-				if ( $namespaces ) {
+				if ( $includeFileUses ) {
+					$query->select( 'pp_value' );
+				} elseif ( $namespaces ) {
 					$query->where( $db->expr( 'page_namespace', '!=', $namespaces ) );
 				}
 			}

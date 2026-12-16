@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Migration now stops when a recorded shared image or PDF needs a File page excluded by the ownership settings. Preview lists the affected pages and files.
 - Documented the M4 shared-report upgrade hold, linked fields and native API inputs. Added checks against MediaWiki’s action metadata and the extension’s configuration defaults.
 
 ## [1.8.3] - 2026-12-08

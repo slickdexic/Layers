@@ -103,6 +103,119 @@ class PageCopyMigration {
 	}
 
 	/**
+	 * Check the File pages needed by one recorded consumer, before and after migration.
+	 * Use the primary for both the current local upload and the shared rows. A named
+	 * embed can be indexed even if its set has never existed or only an old upload had it.
+	 *
+	 * @param int $pageId
+	 * @param array[] $shown Decoded ShownLayerSets entries
+	 * @param Authority $authority
+	 * @return Title[] Once per blocked source, in recorded order
+	 */
+	public function blockedFileSources( int $pageId, array $shown, Authority $authority ): array {
+		$uses = [];
+		foreach ( $shown as $entry ) {
+			if ( $entry[0] === ShownLayerSets::FILE ) {
+				$uses[str_replace( ' ', '_', $entry[1] )][] = $entry;
+			}
+		}
+		if ( !$uses ) {
+			return [];
+		}
+
+		// One metadata query per consumer, bounded by the names in its page property.
+		$rows = $this->db->getPrimaryDatabase()->newSelectQueryBuilder()
+			->select( [ 'ls_img_name', 'ls_name', 'ls_page', 'ls_img_minor_mime' ] )->distinct()
+			->from( 'layer_sets' )
+			->join( 'image', null, [ 'img_name = ls_img_name', 'img_sha1 = ls_img_sha1' ] )
+			->join( 'page', null, 'page_title = img_name' )
+			->where( [ 'ls_img_name' => array_keys( $uses ), 'page_namespace' => NS_FILE ] )
+			->caller( __METHOD__ )->fetchResultSet();
+		$current = [];
+		foreach ( $rows as $row ) {
+			$current[$row->ls_img_name][] = $row;
+		}
+		$blocked = [];
+		$direct = null;
+		foreach ( $uses as $name => $entries ) {
+			$title = $this->titles->makeTitleSafe( NS_FILE, (string)$name );
+			if ( !isset( $current[$name] ) || !$title ||
+				$this->scope->includes( $title, IDBAccessObject::READ_LATEST )
+			) {
+				continue;
+			}
+			foreach ( $entries as $entry ) {
+				foreach ( $current[$name] as $row ) {
+					if ( $entry[2] !== '' && $row->ls_name !== $entry[2] ) {
+						continue;
+					}
+					$page = (int)$row->ls_page;
+					if ( isset( $entry[3] ) && $page !== $entry[3] ) {
+						continue;
+					}
+					if ( !isset( $entry[3] ) && $row->ls_img_minor_mime === 'pdf' ) {
+						$direct ??= $this->directSourcePages( $pageId, $authority, $shown );
+						$key = self::shownKey( ShownLayerSets::FILE, (string)$name, $entry[2] );
+						if ( isset( $direct[$key] ) && !isset( $direct[$key][$page] ) ) {
+							continue;
+						}
+					}
+					$blocked[] = $title;
+					break 2;
+				}
+			}
+		}
+		return $blocked;
+	}
+
+	/**
+	 * Older properties omit the PDF page. Use the same native page selection as plan().
+	 * An indirect use can share a key with a direct embed. Do not narrow such a key to
+	 * the direct pages alone when the indirect page number is unknown.
+	 *
+	 * @param int $pageId
+	 * @param Authority $authority
+	 * @param array[] $shown
+	 * @return array<string,array<int,true>>
+	 */
+	private function directSourcePages( int $pageId, Authority $authority, array $shown ): array {
+		$revision = $this->revisions->getRevisionByPageId( $pageId, 0, IDBAccessObject::READ_LATEST );
+		$main = $revision ? $revision->getContent( SlotRecord::MAIN, RevisionRecord::FOR_THIS_USER, $authority ) : null;
+		if ( !$main instanceof WikitextContent ) {
+			return [];
+		}
+		try {
+			$candidates = $this->rewriter->scan( $main->getText(), $this->fileTargets );
+		} catch ( \InvalidArgumentException $e ) {
+			return [];
+		}
+		$pages = [];
+		foreach ( $candidates as $candidate ) {
+			if ( $candidate['kind'] !== 'file' ) {
+				continue;
+			}
+			$selector = self::option( $candidate['options'], [ 'layerset', 'layers', 'layer' ] );
+			if ( $selector === null ) {
+				continue;
+			}
+			$key = self::shownKey( 'file', $candidate['target'], $selector );
+			$pages[$key][$this->candidatePage( $candidate )] = true;
+		}
+		if ( !$pages ) {
+			return [];
+		}
+		$title = $this->titles->newFromPageReference( $revision->getPage() );
+		return array_diff_key( $pages, $this->indirectSets(
+			$main->getText(), $candidates, $title, $revision->getId(), $shown
+		) );
+	}
+
+	private function candidatePage( array $candidate ): int {
+		return $this->sourcePages ? ( $this->sourcePages )( $candidate ) :
+			(int)( self::option( $candidate['options'], [ 'page' ] ) ?? 1 );
+	}
+
+	/**
 	 * @param int $pageId
 	 * @param Authority $authority The migration's actor
 	 * @param callable|null $pendingFile (string $fileName): ?string The document step 1 would write on that file's
@@ -177,8 +290,7 @@ class PageCopyMigration {
 			}
 			$reason = null;
 			if ( $candidate['kind'] === 'file' ) {
-				$page = $this->sourcePages ? ( $this->sourcePages )( $candidate ) :
-					(int)( self::option( $options, [ 'page' ] ) ?? 1 );
+				$page = $this->candidatePage( $candidate );
 				$source = $this->fileSource( $candidate['target'], $selector, $page, $authority, $reason );
 			} else {
 				$source = $this->slideSource( $candidate['target'], $selector, $reason );

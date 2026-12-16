@@ -204,9 +204,18 @@ the migration through.
 **Check the File namespace as well as the pages displaying layers.**
 The default namespace setting includes `NS_FILE`. A custom list such as
 `[ NS_MAIN ]` can admit the article but exclude the File pages the migration
-needs first. In this trial a full run can still report completion after
-skipping the image and PDF layer sets. The shared records remain in storage
-but the article may show only its slide.
+needs first. The [File dependency check](MIGRATION_FILE_NAMESPACE_BEHAVIOUR_BRIEF.md)
+lists the displaying page and each required File page in preview. A
+full commit stops before writing if any required File page is blocked
+by this policy. A second check protects the final switch. If it stops
+there, keep the edit freeze and review the partial work before retrying.
+The command never changes your configuration.
+
+On builds through `109e0e2b`, completion could still be recorded despite
+missing image and PDF copies. Check the exact code before deployment.
+The check relies on indexed uses. A page records up to 50 entries.
+Inspect longer pages and indirect uses, especially PDFs whose templates
+do not record a page number. A clean preview cannot certify every embed.
 
 Stop before committing if the preview lists `namespace-not-enabled` on
 a required File page or `file-not-migrated` for a shared layer set.

@@ -33,6 +33,7 @@
       <file>core/ApiLayersExportPrivacyTest.php</file>
       <file>core/ThumbnailRendererRotationTest.php</file>
       <file>core/FilePageMigrationTest.php</file>
+      <file>core/FileNamespaceCheckTest.php</file>
       <file>core/PageCopyMigrationPdfPageTest.php</file>
       <file>core/WholeSetPageCopyMigrationTest.php</file>
       <file>core/MigratedSearchIsolationTest.php</file>

@@ -4,6 +4,9 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
+    ('FileNamespaceCheckTest', 'testFullCommitChecksBeforeWritingAndBeforeSwitching'),
+    ('FileNamespaceCheckTest', 'testOnlyCurrentSharedSetsOnExcludedFilesBlock'),
+    ('FileNamespaceCheckTest', 'testPdfPagesAndRepeatedUsesAreCheckedBeforeSwitch'),
     ('LegacyWriteBoundaryTest', 'testRetainedSetsRejectLegacyWritesAfterMigration'),
     ('ActionApiReferenceTest', 'testDocumentedSlideRoundTrip'),
     ('ActionApiReferenceTest', 'testDocumentedActionsMatchParamInfo'),

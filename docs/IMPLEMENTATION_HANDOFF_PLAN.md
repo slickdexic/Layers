@@ -1,5 +1,51 @@
 # Layers 2.0 engineering handoff
 
+## File namespace safeguard
+
+**December 16, 2026 · M4 · HIST-4/8, DATA-1, OPS-1/4, CARGO-4.**
+The [approved change](MIGRATION_FILE_NAMESPACE_BEHAVIOUR_BRIEF.md) is
+implemented and tested locally on top of `109e0e2b`. That published
+commit alone contains the warning only. No changes were made to the
+six hands-on sites or to production. The default configuration includes
+File and skips the additional queries.
+
+**Command output on MediaWiki 1.45.3.** With Main and CC enabled and
+File excluded, preview listed all four pairs and continued to show the
+plan. The unscoped commit exited 1 before Step 1. The command printed the following lines.
+
+```text
+Migrating.
+Station legacy example needs shared layers from File:Diagram.png. This File page cannot own layer sets in the enabled namespaces.
+Station legacy example needs shared layers from File:Manual.pdf. This File page cannot own layer sets in the enabled namespaces.
+CC:Station custom needs shared layers from File:Diagram.png. This File page cannot own layer sets in the enabled namespaces.
+CC:Station custom needs shared layers from File:Manual.pdf. This File page cannot own layer sets in the enabled namespaces.
+Migration cannot finish. Review the listed pages and enabled owner namespaces, then run the preview again. Shared layer sets are still active.
+```
+
+| Check on synthetic localhost:8080 sites | Result |
+| --- | --- |
+| Original failure | Both ordinary and CC articles reproduced the missing warning on the earlier code. The PDF page number was absent from their recorded properties. |
+| Refusal on 1.45.3 | Completion stayed false. Hashes of the five shared rows, page and revision tables, slots and two uploads were unchanged. The page with a plain image and an absent set name stayed clear. Disabling CC separately preserved the existing displaying-page warning. |
+| Explicit correction on 1.45.3 | Enabling File on the private fixture created File revisions 7 and 8 and SOP revisions 9 and 10. Anonymous reads matched both saved snapshots. Each contained its diagram, PDF pages 2 and 3 and a slide. Original text, upload hashes, timestamps, canvases and file layer content matched. The unrelated PDF cover set stayed separate. |
+| Repeat, Undo and later edit | Repeat created no revision. Only the control page's cache timestamp advanced. Undo and re-migration reproduced the layer snapshots on all five pages. Scoped and full Undo skipped the later edit at revision 19. Retry preserved its full content and revision. |
+| Late indexing on 1.44.6 | With batches of one, a fixture-only database trigger restored a pending reference when slide revision 8 was saved. The final check refused the switch. The next attempt stopped before Step 1. A scoped image migration created revision 9. Excluding File again left only the PDF blocked. After correction the PDF and SOP became revisions 10 and 11. A repeat preserved every page head and all legacy rows. |
+| Controls | Empty and slide-only installations completed with File excluded. Native tests cover a missing set or earlier upload, latest and named sets, repeated uses, a missing PDF page, an existing File owner and both points of refusal. |
+| Native CI selection, local SQLite | Without Cargo or Page Forms, 1.44.6 ran 634 tests with 9,779 assertions and 1.45.3 ran 634 with 9,821. Each had 18 skips, zero failures or errors and all 55 required cases passed. |
+
+**Limits and next action.** The preflight checks recorded uses against
+current local upload hashes on the primary. Older direct PDF references
+use the migration's native page selector. Where an indirect reference
+lacks a page number, a matching current set on the file warrants review.
+The property records at most 50 entries per page. Keep the edit freeze,
+refresh links, drain jobs and review missing copies in the full preview.
+An already completed migration needs separate recovery review.
+
+Keep the raw logs and JUnit results under the candidate's private
+`tmp/m4-fileguard-109e` directory. Review `refusal.log`, `144-late.log`,
+`144-existing.log`, `144-finish.log`, `ciFile.xml` and `ciNative.xml`.
+Before integration, run both hosted workflows on the actual repair commit.
+Keep the owner review and existing shared report upgrade hold separate.
+
 ## Data-bound text fields
 
 **M4.4 · Required for Layers 2.0 · December 15, 2026.**
