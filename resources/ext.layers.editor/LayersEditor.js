@@ -2233,6 +2233,11 @@ class LayersEditor {
 		if ( !synchronous && error && error.code === 'layers-content-not-renderable' && typeof mw !== 'undefined' && mw.msg ) {
 			errorMsg = mw.msg( 'layers-content-not-renderable' );
 		}
+		if ( !synchronous && error?.code === 'layers-pdf-save-rate-limited' ) {
+			errorMsg = this.getMessage( 'layers-pdf-save-rate-limited',
+				'Your changes haven’t been saved. The PDF editing limit has been reached. Keep this tab open, wait a moment, then try Save again.' );
+			window.layersAnnouncer?.announceError( errorMsg );
+		}
 		const draftCode = error && ( error.code || error.message );
 		if ( [ 'layers-draft-storage-failed', 'layers-draft-storage-quota' ].includes( draftCode ) ) {
 			const quota = draftCode === 'layers-draft-storage-quota';

@@ -250,6 +250,30 @@ describe( 'Explicit missing-PDF creation transaction', () => {
 			await expect( transaction.save() ).rejects.toHaveProperty( 'code', code ); expect( transaction.getDraft() ).toEqual( draft );
 			expect( transaction.getStatus().confirmedRevisionId ).toBeNull(); expect( transaction.getStatus().dirty ).toBe( true );
 		} );
+	it.each( [ 1, 2 ] )( 'keeps both pages retryable when the pre-Save read of page %i is limited', async page => {
+		const { transaction, reader, api } = setup( false, 1 );
+		edit( transaction, 'First' );
+		await turn( transaction, 2 );
+		edit( transaction, 'Second' );
+		const before = transaction.getDraft();
+		if ( page === 2 ) {
+			reader.read.mockResolvedValueOnce( fixture( false, 1, 1 ) );
+		}
+		reader.read.mockRejectedValueOnce( { code: 'ratelimited', message: 'Private details' } );
+		await expect( transaction.save() ).rejects.toMatchObject( { code: 'layers-pdf-save-rate-limited' } );
+		expect( transaction.getPublicationAttempt() ).toMatchObject( { dispatchState: 'refused', code: 'ratelimited' } );
+		expect( transaction.getStatus() ).toMatchObject( { phase: 'ready', page: 2, dirty: true, confirmedRevisionId: null } );
+		expect( transaction.getDraft() ).toEqual( before );
+		expect( api.postWithToken ).not.toHaveBeenCalled();
+		await expect( transaction.save() ).resolves.toMatchObject( { revisionId: 13, snapshot: before.snapshot } );
+		expect( api.postWithToken ).toHaveBeenCalledTimes( 1 );
+	} );
+	it( 'does not describe a publisher refusal as a PDF read refusal', async () => {
+		const { transaction, api } = setup();
+		api.postWithToken.mockRejectedValueOnce( { code: 'ratelimited' } );
+		await expect( transaction.save() ).rejects.toMatchObject( { code: 'ratelimited' } );
+		expect( api.postWithToken ).toHaveBeenCalledTimes( 1 );
+	} );
 	it( 'rechecks native source and owner before first publication', async () => {
 		const { transaction, reader, api } = setup(), changed = fixture(); changed.context.surface.source.sha1 = 'b'.repeat( 31 );
 		reader.read.mockResolvedValueOnce( changed ); const before = transaction.getDraft();

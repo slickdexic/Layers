@@ -825,6 +825,7 @@
 				"layers-page-unsaved-list",
 				"layers-page-load-failed",
 				"layers-pdf-page-turn-rate-limited",
+				"layers-pdf-save-rate-limited",
 				"layers-unsaved-pages-confirm",
 				"layers-save-pages-success",
 				"layers-save-pages-failed",

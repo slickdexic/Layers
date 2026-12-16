@@ -6,6 +6,8 @@
 	const importPublications = new WeakMap();
 	const importPublicationRecoveries = new WeakMap();
 	const importReconciliations = new WeakMap();
+	// Private marker for a creation read that refused Save before dispatch.
+	const saveReadLimit = Symbol( 'saveReadLimit' );
 	const storageCodes = new Set( [ 'layers-draft-storage-failed', 'layers-draft-storage-quota' ] );
 	const storageFailure = error => {
 		const code = error && error.code === 'layers-draft-storage-quota' ? error.code : 'layers-draft-storage-failed';
@@ -89,15 +91,18 @@
 		if ( data( transaction ) !== record || record.phase !== phase ||
 			( epoch !== null && record.epoch !== epoch ) ) throw unavailable();
 	}
-	async function readPage( transaction, record, page, epoch, phase = 'ready', navigation = false ) {
+	async function readPage( transaction, record, page, epoch, phase = 'ready', purpose = null ) {
 		if ( !positive( page ) || page > record.fixed.context.pageCount ) throw unavailable();
 		const target = record.fixed.target, selection = record.fixed.selection;
 		let result;
 		try { result = await record.read.call( record.reader, { ...target, selection: clone( record.adapter, selection ), page } ); }
 		catch ( error ) {
 			current( transaction, record, epoch, phase );
-			// Keep recovery and publication failures generic. Never pass through server diagnostics.
-			if ( navigation && error?.code === 'ratelimited' ) {
+			// Recovery and imports keep generic failures. Never pass through server diagnostics.
+			if ( purpose === 'save' && error?.code === 'ratelimited' ) {
+				throw saveReadLimit;
+			}
+			if ( purpose === 'turn' && error?.code === 'ratelimited' ) {
 				throw Object.assign( new Error( 'ratelimited' ), { code: 'ratelimited' } );
 			}
 			throw unavailable();
@@ -749,7 +754,7 @@
 		/** Two phases allow the host to stage the background and complete Undo timeline before mutation. */
 		async preparePage( page ) {
 			const record = data( this, true ), epoch = ++record.epoch;
-			const context = await readPage( this, record, page, epoch, 'ready', true );
+			const context = await readPage( this, record, page, epoch, 'ready', 'turn' );
 			const handle = Object.freeze( {} );
 			preparations.set( handle, { owner: this, record, epoch, kind: 'page', context } );
 			return { handle, context: clone( record.adapter, context ), state: record.adapter.toEditorState(
@@ -836,7 +841,7 @@
 				current( this, record, null, 'saving' );
 				host.check(); current( this, record, null, 'saving' );
 				for ( const member of sent.surfaces.slice( record.base.surfaces.length ) ) {
-					await readPage( this, record, member.source.page, null, 'saving' );
+					await readPage( this, record, member.source.page, null, 'saving', 'save' );
 					host.check(); current( this, record, null, 'saving' );
 				}
 				current( this, record, null, 'saving' );
@@ -853,6 +858,14 @@
 				return clone( record.adapter, { ...record.confirmed, currentSnapshot: snapshot( record ),
 					activePage: record.page, originalCreation: identity( record.fixed ) } );
 			} catch ( error ) {
+				if ( !publishing && error === saveReadLimit ) {
+					// Retain the existing draft format. Only the live editor needs the specific message.
+					record.phase = 'ready';
+					record.attempt.dispatchState = 'refused';
+					record.attempt.code = 'ratelimited';
+					const code = 'layers-pdf-save-rate-limited';
+					throw Object.assign( new Error( code ), { code } );
+				}
 				const code = publishing ? ( error && publicationCodes.has( error.code ) ? error.code : 'layers-publication-outcome-unknown' ) :
 					error && storageCodes.has( error.code ) ? error.code : 'layers-editor-session-unavailable';
 				if ( record.phase !== 'disposed' ) record.phase = code === 'layers-edit-conflict' ? 'conflict' :

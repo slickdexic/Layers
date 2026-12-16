@@ -134,6 +134,7 @@
 	"layers-page-unsaved-list": "Unsaved changes on: $1",
 	"layers-page-load-failed": "Could not open page $1. You are still on page $2, and your unsaved work is safe.",
 	"layers-pdf-page-turn-rate-limited": "Could not open page $1. You are still on page $2, and your unsaved work is safe. The PDF editing limit has been reached. Wait a moment, then try again.",
+	"layers-pdf-save-rate-limited": "Your changes haven’t been saved. The PDF editing limit has been reached. Keep this tab open, wait a moment, then try Save again.",
 	"layers-unsaved-pages-confirm": "You have unsaved changes on pages $1. Save them before leaving?",
 	"layers-save-pages-success": "Saved $1 other page(s).",
 	"layers-save-pages-failed": "Could not save page(s) $1. Their changes are still open in this editor.",

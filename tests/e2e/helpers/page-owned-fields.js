@@ -111,9 +111,16 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 		return ref;
 	};
 	const publish = async () => {
-		const response = page.waitForResponse( ( r ) => r.request().postData()?.includes( 'layerspublish' ) );
+		// A refused PDF check stops Save before a publication request exists.
+		const response = page.waitForResponse( async r => {
+			const data = r.request().postData();
+			return data?.includes( 'layerspublish' ) ||
+				( data?.includes( 'layerspdfcreationread' ) && Boolean( ( await r.json() ).error ) );
+		} );
 		await button( 'Save' ).click();
-		const result = ( await ( await response ).json() ).layerspublish;
+		const body = await ( await response ).json();
+		expect( body.error, 'Save or prerequisite refused' ).toBeUndefined();
+		const result = body.layerspublish;
 		expect( result.result ).toBe( 'Success' );
 		const record = ( await api( { action: 'query', titles: owner, prop: 'revisions',
 			rvprop: 'ids|content', rvslots: 'main' } ) ).query.pages[ 0 ].revisions[ 0 ];

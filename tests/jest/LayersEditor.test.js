@@ -3456,6 +3456,28 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 			return inst;
 		}
 
+		test( 'announces only the PDF pre-Save limit using the localized notice', () => {
+			const inst = pagedInstance( true );
+			const notify = global.mw.notify;
+			notify.mockClear();
+			const previous = window.layersAnnouncer;
+			const announceError = jest.fn();
+			window.layersAnnouncer = { announceError };
+			inst.getMessage = jest.fn( () => 'Localized PDF Save refusal' );
+			try {
+				const fail = LayersEditor.prototype._handleSaveError.bind( inst );
+				expect( fail( { code: 'layers-pdf-save-rate-limited' } ) ).toBe( false );
+				expect( fail( { code: 'ratelimited', message: 'Publisher refused' } ) ).toBe( false );
+			} finally {
+				window.layersAnnouncer = previous;
+			}
+			expect( inst.getMessage ).toHaveBeenCalledWith( 'layers-pdf-save-rate-limited', 'Your changes haven’t been saved. The PDF editing limit has been reached. Keep this tab open, wait a moment, then try Save again.' );
+			expect( announceError ).toHaveBeenCalledTimes( 1 );
+			expect( announceError ).toHaveBeenCalledWith( 'Localized PDF Save refusal' );
+			expect( notify.mock.calls.map( call => call[ 0 ] ) ).toEqual( [ 'Localized PDF Save refusal', 'Publisher refused' ] );
+			expect( notify.mock.calls[ 0 ][ 1 ] ).toEqual( { type: 'error', classes: 'layers-save-error' } );
+		} );
+
 		test( 'only a recognized creation refusal explains the PDF editing limit', () => {
 			const inst = pagedInstance( true );
 			inst.page = 2;

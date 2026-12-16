@@ -1,5 +1,15 @@
 # Optional Cargo acceptance for Layers 2.0
 
+**December 15 · M4.4 combined candidate · CARGO-1/2/3/4, OPS-1/3/4,
+FEAT-9, SEC-2.** [Local qualification on efa3da5d](IMPLEMENTATION_HANDOFF_PLAN.md#combined-qualification-on-efa3da5d)
+covered all 247 browser and 2,024 native cases across configurations.
+The retained SOP showed native values and saved tokens with both
+extensions removed. Both remain optional. Separate ordinary PDF editing
+from archive work in the [fixture schedule](M4_BROWSER_QUALIFICATION.md#combined-qualification-on-efa3da5d).
+Keep the shared report hold. Review the PDF refusal, working screens
+and hosted results before exit. The hosted evidence below covers the
+earlier build only.
+
 **December 15 · M4 engineering checkpoint · OPS-1/3/4, CARGO-1/2/3/4,
 SEC-2, HIST-4/6/8, SRCH-1/2, TYPES-2/4, UI-3.** Both hosted workflows
 and all 231 Chromium cases passed on
@@ -10,7 +20,7 @@ report hold and [S7 comparison](UPGRADE_PATH_ACCEPTANCE.md).
 This supersedes earlier assignments to integrate the hold or rerun the
 preview checkpoint. **M4 remains open for M4.4 and owner review.**
 
-1. Open `tmp/m4-qual-f8aeb96a/Review.html` in the qualification
+1. Open `tmp/m4-qual-efa3da5d/Review.html` in the qualification
    checkout. Record the decision, build and any differing screen for
    Page Forms, report warnings, S1 image history, S3 slides and S7.
    Review the corrected PDF display page by page. Arrange a fresh
@@ -24,11 +34,11 @@ preview checkpoint. **M4 remains open for M4.4 and owner review.**
    cached results. No outside ticket or maintainer reply is required.
 3. **M4.4 · Data-bound text fields · FEAT-9, CARGO-2/4, HIST-6, UI-3.**
    The [field brief](DATA_BOUND_TEXT_FIELDS_BEHAVIOUR_BRIEF.md) is approved. Follow the
-   [Field results and next assignment](IMPLEMENTATION_HANDOFF_PLAN.md#archived-pdf-and-owner-access).
+   [Field results and next assignment](IMPLEMENTATION_HANDOFF_PLAN.md#combined-qualification-on-efa3da5d).
    Include the [retained SOP](M4_BROWSER_QUALIFICATION.md#optional-fields-on-a-disposable-sop)
    when testing removal. A warm page can outlive the extension that supplied its input.
-   Start without Cargo or Page Forms. Require owner review of the finished
-   screens and requalify the combined candidate before M4 exit.
+   Start without Cargo or Page Forms. Check the exact build for owner
+   acceptance and hosted results. Repeat local checks if the code changes.
 4. After M4 exit and explicit approval of the [M5 behaviour brief](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md),
    start with the Link field, Undo, Redo and Save on a single selected
    layer. Then test on-page keyboard, pointer and touch activation on

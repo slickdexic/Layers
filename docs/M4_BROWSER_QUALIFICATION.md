@@ -4,6 +4,133 @@
 Use the local synthetic fixtures in [Release checks](RELEASE_CHECKS.md#local-browser-fixtures).
 Never point missing configuration at the shared wiki or production.
 
+## Combined qualification on efa3da5d
+
+**December 15 · OPS-1/2/3/4, UI-3, FEAT-9, HIST-4/5/6/8, TYPES-2/4,
+SEC-2, SRCH-1/2, CARGO-1/2/3/4.** See the [combined handoff](IMPLEMENTATION_HANDOFF_PLAN.md#combined-qualification-on-efa3da5d).
+The [field matrix](#m44-local-follow-up) adds 16 cases to the
+previous 231. Never count filtered passes alone as release coverage.
+
+### Repeat the local workflows
+
+1. Verify a clean checkout and run discovery with one Chromium worker.
+   Use the [normal fixtures](RELEASE_CHECKS.md#local-browser-fixtures)
+   and separate scoped owners per run. Seed every accessibility owner
+   before starting the ten-minute wait. Compare the time of the last
+   edit on each fixture, including the additional migrated accessibility
+   page. Migration timestamps alone do not establish readiness.
+2. Repeat unfiltered with the field variables, M44Sop, Page Forms and
+   the archive operator. Check the real editing limit with a fresh
+   editor. Preserve the retained revision receipt. Remove the optional
+   extensions only from this disposable site, then repeat with the
+   retained revision, a separate ordinary editor, no archive operator
+   variables and another quiet scoped fixture. Check the field
+   values after re-enabling Cargo independently. Do not supply an
+   ordinary pilot account as a fallback for an absent fixture.
+3. Use [the report verifier](RELEASE_CHECKS.md#reconcile-browser-cases).
+   Check the raw JSON, deployment identities, owner revision chains,
+   browser screenshots and cleanup separately. Never combine incompatible
+   IDs, obsolete results or failed runs into a passing report.
+
+### Additional controls and investigation
+
+The previous CC SOP driver expected no native source preview. That
+expectation predates [the approved repair](NATIVE_SOURCE_PREVIEW_BEHAVIOUR_BRIEF.md).
+On the same saved revision the updated replay required two pressure
+values, two slide notes, a PDF canvas, no backup overlay and no editing
+controls in the preview. It passed both with and without Cargo.
+Use UTF-8 to compare all six saved definitions including the middle dot.
+
+The first general run refused an accessibility owner aged 8.7 minutes.
+A separate field run lost the archive readback connection and lacked a
+scoped fixture. The exact old upload was restored independently and the
+current upload rechecked. An interrupted archive check must always end
+with an independent visibility read before retiring the disposable site.
+Two targeted field attempts timed out during concurrent runs. Both
+groups passed in fresh attempts with unchanged timeouts. Keep all
+initial reports outside the final coverage calculation.
+
+
+### Reconciled inventory
+
+Fresh discovery matched **247 distinct Chromium cases in 45 files**.
+The verifier accepted all three unfiltered JSON reports, one worker
+and zero retries. Each skip had a pass in another configuration.
+The local `tmp/m44-efa3-all/verified.json` contains each case ID,
+its passing installations, the report paths and SHA-256 hashes.
+
+| Report | Passed | Skipped | Failed or flaky |
+| --- | ---: | ---: | ---: |
+| General fixtures, `m4-replay-efa3da5d` | 231 | 16 | 0 |
+| Cargo 3.8.5 and Page Forms 6.0.3, `ratePair` | 41 | 206 | 0 |
+| Neither optional extension, `nativeEditor` | 37 | 210 | 0 |
+
+The 16 additions comprise eleven media cases, four optional field cases
+and one archive case. Ten ran on both field installations, five required
+the combined run's fixtures and the retained gallery check ran after
+removal on the same owner, revision 267. Separate targeted runs under
+`tmp/m44-field-qual/` covered individual extensions, reactivation and
+both thumbnail modes. Static and on-demand checks each recorded a
+complete 100 px backup on the warm read and after restoration, plus
+three HTTP 200 thumbnail responses. Inspect those logs separately from
+the full inventories.
+
+Independent checks matched the original slot contents and parent chains
+of 37 pages plus five Copy and three search or report chains. The two
+plain migration controls were preserved and all five intended copies
+matched. Of 17 comparisons the largest valid change was 2.19%. The
+98.99% difference belonged to the deliberately invalid spaced slide
+name and its creation control. The extra migrated accessibility run
+passed after the quiet period.
+
+The general runs used 17 and 13 disposable sites. The four additional
+field and scope installations included three independent scoped seeds.
+All candidate runtimes matched 1,974 files. A separate v1.84 report
+publisher stayed on its original build. Cleanup followed verification
+of all nine scoped owners, eight restored archived uploads on the
+combined field site and the shared wiki baseline.
+
+### PDF recovery and the editing limit
+
+Three standalone runs (`standalone`, `nativeRepeat`, `nativeAlone`)
+stopped in the same PDF textbox recovery case. All three owners retained
+only the seed. The helper waited 20 seconds for a publication response.
+An isolated replay succeeded, including a publish response in about
+100 ms. Repeating the preceding archive test with the same editor
+reproduced the failure even with no concurrent run. Instrumentation
+showed an HTTP 200 response with Action API error `ratelimited` on
+`layerspdfcreationread` before any `layerspublish` request. This is
+the editing allowance, separate from the saved PDF viewer limit.
+
+Use a fresh editor for the ordinary standalone pass. Do not supply
+archive credentials in that pass. Run the archive and rate scenarios
+on their own fixtures as well. Keep the configured limits and real
+refusal checks. The four-case `proof` diagnostic captured a raw error
+label, unchanged work and one successful manual Save after 62 seconds.
+See the [Save behaviour brief](PDF_CREATION_SAVE_BEHAVIOUR_BRIEF.md).
+The failed inventories and separate diagnostics are excluded from
+the three accepted reports.
+
+### Supplemental page timing
+
+- All four supplementary archive and owner combinations passed their
+  content checks. In the Cargo-only follow-up two 14-second waits
+  expired. With a diagnostic 45-second navigation allowance the
+  anonymous page took 28.72 s, then 29.009 s on a separate replay.
+  The timed article requests reached PHP after about 27.75 s. PHP ran
+  for 10.9 and 12.7 ms. Page Forms alone took 1.151 s and the pair
+  took 1.003 s end to end. The simple idle Main Page control was fast.
+  See `tmp/m44-field-qual/timings/README.md` for the later checks,
+  including the two combinations still listed as outstanding in the
+  earlier targeted ledger.
+- Keep the navigation and Save timings separate. The PDF refusal was an explicit
+  API result. The navigation delay before PHP remains unexplained. Recheck on the local test wiki before
+  release using one worker, no parallel jobs and the same timeout.
+  Compare browser request and response events to the server start
+  time, including any redirects. Record whether the wiki accepted a
+  revision. Do not increase global waits or silently resend a Save.
+  These tests give no production latency estimate.
+
 ## M4.4 local follow-up
 
 **December 15 · FEAT-9, DATA-1, HIST-6, SEC-2, TYPES-2/4, UI-3.** The

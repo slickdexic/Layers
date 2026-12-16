@@ -13,6 +13,28 @@ destination is the exact candidate submitted for owner acceptance.
 The earlier 1.8 rehearsal, the v1.83 Cargo store check and individual
 schema tests are separate evidence. None completes this scenario.
 
+### M4.4 rehearsal on efa3da5d
+
+**December 15 · OPS-1, HIST-8, DATA-1, CARGO-4.** Local engineering
+checks passed. Owner acceptance is separate. A disposable MySQL
+installation with neither optional extension matched 2,156 files
+from v1.5.95 and 3,048 from the candidate. A namespace refusal
+preceded enabling the synthetic Main, File and Template namespaces.
+The interrupted migration resumed. Repetition left 15 surfaces on
+10 owners without duplicates. The original uploads, the archived
+pin, the PDF bytes and all nine legacy versions were verified. The
+earlier versions were checked through the API. The legacy history
+controls were outside this run.
+
+The legacy view repeated the page 1 note on all three PDF pages.
+The candidate displayed notes 1 and 3 and kept page 2 blank, inline
+and full size. A rollback reproduced the legacy display. Eight search
+checks and eight normal-reader screens passed. Undo protected the
+newer image and slide edits. Two separate recovery checks matched
+11 pages, nine saves and four uploads. Cleanup removed the three
+isolated schemas, the temporary account and fixture paths. See
+`tmp/m44-s7-qual/Review.html` and `99-cleanup.json`.
+
 ### Prepare the fixture
 
 1. The test administrator isolates a disposable schema, uploads, cache,

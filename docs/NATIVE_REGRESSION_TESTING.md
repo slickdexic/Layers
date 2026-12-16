@@ -8,6 +8,34 @@ handlers. They are separate from the extension's standalone PHPUnit suite.
 The [release acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) remains authoritative;
 passing this suite does not qualify HTTP, browser or owner acceptance.
 
+## M4.4 combined native qualification
+
+**December 15 · OPS-1/3/4, CARGO-4, HIST-8, FEAT-9, SEC-2.** The
+local commit `efa3da5d9a854e4e640921a3f29c1f6a18385a32` added
+23 cases to the previous 2,001. No earlier case disappeared. Each
+of the three installations used the same Git archive. Six fresh PHP
+batches per installation matched the same 2,024 discovered case names.
+There were no errors or failures. Page Forms was absent throughout.
+
+| MediaWiki | Cargo | Passed | Assertions | Skipped |
+| --- | --- | ---: | ---: | ---: |
+| 1.44.6 | absent | 2,004 | 27,613 | 20 |
+| 1.45.3 | absent | 2,004 | 27,690 | 20 |
+| 1.45.3 | 3.8.5 | 2,021 | 27,972 | 3 |
+
+All 37 mandatory Cargo-free checks passed on both versions. The 20
+skips there were 18 Cargo tests and two MySQL-specific cases. With
+Cargo present all 18 ran. The inverse test for an unavailable Cargo
+parser and the two MySQL cases skipped. MySQL 8.4.6 passed both column
+defaults (utf8mb4 and binary) on each MediaWiki version. Each of the
+four reports contained seven cases and 25 assertions. Across all
+configurations every discovered case passed at least once.
+
+Use `tmp/m44-native-qual/comparison.json`, the original JUnit files
+and `cleanup.json` in the qualification checkout. Reconcile case IDs
+and skipped names before comparing aggregate counts. Never add the
+passes from different installations to count distinct tests.
+
 ## December 15 · Draft and saved values
 
 **FEAT-9, SEC-2, HIST-6, CARGO-4.** The [draft preview trial](IMPLEMENTATION_HANDOFF_PLAN.md#draft-previews-and-export-access)

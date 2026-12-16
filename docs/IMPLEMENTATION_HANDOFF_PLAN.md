@@ -10,7 +10,7 @@
 The owner approved the [interaction and wording](DATA_BOUND_TEXT_FIELDS_BEHAVIOUR_BRIEF.md)
 under [charter Rule 1](PROJECT_CHARTER.md). See the [Save and reopen results](#save-and-reopen-checkpoint)
 and [editor checkpoint](#field-editor-checkpoint). The latest checks are in
-[Archived PDF and owner access](#archived-pdf-and-owner-access). M5 stays separate.
+[Combined qualification on efa3da5d](#combined-qualification-on-efa3da5d). M5 stays separate.
 
 `PageFieldDiscovery` reads the exact saved main slot even before the
 first layer set exists. `TemplateFieldExtractor` walks MediaWiki's
@@ -741,27 +741,87 @@ All 37 required checks ran, including
 `DrawingSearchTest::testLayerSnippetTracksOwnerReadAccess` and
 `PinnedPdfRenderSelectionTest::testSuppressedSourceNeverBindsCurrentPage`.
 
+### Combined qualification on efa3da5d
+
+**December 15 · OPS-1/2/3/4, FEAT-9, SEC-2, HIST-6/8, CARGO-1–4,
+SRCH-1/2, UI-3.** The full candidate is
+`efa3da5d9a854e4e640921a3f29c1f6a18385a32` on
+`codex/v2-cargo-optional`. Record later documentation separately.
+Use the [native inventory](NATIVE_REGRESSION_TESTING.md#m44-combined-native-qualification),
+[S7 rehearsal](UPGRADE_PATH_ACCEPTANCE.md#m44-rehearsal-on-efa3da5d)
+and [browser record](M4_BROWSER_QUALIFICATION.md#combined-qualification-on-efa3da5d).
+Local review files are under `tmp/m4-qual-efa3da5d/` in the v2 checkout.
+
+- All 19,371 JavaScript tests in 343 suites and 1,716 standalone PHP
+  tests with 4,264 assertions passed. The 13 benchmark, two growth
+  and 22 release controls passed. PHP and JavaScript style, i18n,
+  version checks, asset verification and existing bundle limits passed.
+  Use the full SHA with `scripts/check-release-package.py`. The first
+  invocation used the symbolic name `HEAD`, which the verifier
+  refused. The exact 3,048-file package passed with SHA-256
+  `aea1a612d5208ed5fbcab225afc39291f45239d2f0cc8edcf3c42a7f869b4e60`.
+- All 2,024 native cases passed in an applicable configuration. The
+  ordinary wiki can install and upgrade without Cargo or Page Forms.
+  Neither optional extension was used in the S7 rehearsal.
+- On the repeated CC form the saved pressures were 15 and 9 bar.
+  A 19 bar preview stayed private to the editor, including full size.
+  The separate card refreshed without another card Save. Direct reads
+  verified 21 SOP and two card revisions, six form and template texts,
+  both ordinary Cargo rows and the original layer slot across source edits.
+- Shared Layers reports stay paused. The mixed test kept one ordinary
+  row and zero reported layer or surface rows through two rebuilds,
+  replacement population and Restore. The old v1.84 publisher stayed
+  on hold after historical confirmation. Its restored copy matched
+  2,998 files, 72 SQLite tables and 4/5/1 rows. The independent
+  v1.84 ordinary SOP installation passed review and retained its row
+  and query across the code switch. This branch still reports 1.8.3.
+  Repeat the upgrade with the final release version.
+
+
+- All 247 browser cases passed across three unfiltered reports with
+  fresh discovery. The 16 additions ran on the optional and native
+  field sites. Archive and owner checks passed in all four extension
+  combinations. A separate Cargo-only diagnostic recorded a 29 s
+  load, with about 27.75 s elapsed before PHP started. Keep that
+  timing open. The shared site baseline was unchanged after cleanup.
+- **Open PDF wording issue.** A rapid series of PDF edits can exhaust
+  the editing allowance before Save sends a publication. The author
+  sees `layers-editor-session-unavailable`. With neither optional extension
+  loaded, the same tab saved the unchanged draft exactly once
+  after cooldown. No limit or user-facing behaviour changed in this
+  review. Keep the failed runs and the separate refusal proof.
+
 ### Next implementation assignment
 
-1. **Owner review · FEAT-9, UI-3, HIST-6.** Show the native picker,
-   rotated mixed text on touch and desktop, the history labels, SOP
-   preview, repeated gallery cards, saved-token fallback and the
+1. **PDF Save · FEAT-9, TYPES-2/4, HIST-6, UI-3.** The owner approved
+   the [pre-Save refusal](PDF_CREATION_SAVE_BEHAVIOUR_BRIEF.md).
+   The editor distinguishes a refused PDF check from a dispatched
+   publication. Verify both page reads, a publisher refusal and a
+   manual retry in the same tab after cooldown. The ordinary editor
+   and archive trials need separate editing allowances. Keep the
+   viewer and editor limits unchanged. Track the separate pre-PHP
+   delay under [supplemental timing](M4_BROWSER_QUALIFICATION.md#supplemental-page-timing).
+2. **Owner review · FEAT-9, UI-3, HIST-6, SEC-2.** Review
+   `tmp/m4-qual-efa3da5d/Review.html` on the local checkout. Compare
+   the native picker, rotated text on touch and desktop, repeated
+   steps, history labels, Page Forms preview and saved values. Check
+   gallery selection, the saved-token fallback and the
    [archive and owner comparison](#archived-pdf-and-owner-access).
-   Record the owner's decision and any differences from the approved
-   briefs. Do not treat the earlier approval of the design as acceptance
-   of the working screens.
-2. **Candidate · OPS-1/3/4, SEC-2.** Inventory the local M4.4 files,
-   including new untracked tests, and prepare one reviewable revision.
-   On that exact revision repeat the [release checks](RELEASE_CHECKS.md)
-   with a clean Cargo-free install, both MySQL column upgrades, S7,
-   native discovery, full Chromium suite and the optional combinations.
-   Include the new tests explicitly. Check skipped cases against their
-   fixture requirements. Capture warm and fresh thumbnail status
-   separately. Keep the shared report hold in place.
-3. **Exit · OPS-3/4.** Record both hosted workflow links for the same
-   SHA after publication is authorized. Resolve any Layers failures
-   and rerun on the revised commit. M4.4 stays open until review and
-   qualification. M5 needs its own approval.
+   Record the build, decision and any differing screen. Include S1,
+   S3, S7 and the shared report warning. Arrange a fresh synthetic
+   fixture for hands-on legacy history. Design approval alone does
+   not establish acceptance of the working screens.
+3. **Publication · OPS-3/4.** Publication to the feature branch
+   is authorized. Record both hosted run links and verify the exact
+   checkout. Keep the local qualification of `efa3da5d` separate.
+   Repeat the [release checks](RELEASE_CHECKS.md) on the revised
+   commit before exit.
+4. **Exit · OPS-1/4, CARGO-4.** Keep the shared report hold and
+   [upgrade inventory](SHARED_REPORT_UPGRADE.md). Ordinary Cargo
+   tables and Page Forms remain optional. Keep M4.4 open pending the
+   decisions and checks above. M5 requires separate approval. Align
+   versions and repeat clean install, supported upgrades, package,
+   native, browser and hosted checks on the final release revision.
 
 ### Build and verify in order
 

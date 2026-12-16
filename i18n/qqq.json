@@ -132,6 +132,7 @@
 	"layers-page-unsaved-list": "Second line of the page indicator tooltip, listing pages of a multi-page file that carry unsaved changes. $1 is a comma-separated list of page numbers. Only shown when at least one page is unsaved.",
 	"layers-page-load-failed": "Error shown when a page of a multi-page file could not be loaded, so the editor stayed on the page the user was already on. $1 is the page that failed, $2 is the page still displayed.",
 	"layers-pdf-page-turn-rate-limited": "Shown when MediaWiki temporarily limits a page turn before the first Save of a PDF layer set. $1 is the requested page number. $2 is the current page number. The editor remains open.",
+	"layers-pdf-save-rate-limited": "Error shown when the PDF editing limit prevents a required check before the first Save of a PDF layer set. No Save was sent. Save is the label of the button to press after waiting.",
 	"layers-unsaved-pages-confirm": "Prompt shown when the user leaves the editor with unsaved changes on more than one page of a multi-page file. $1 is a comma-separated list of page numbers. The dialog offers Save, Discard and Cancel.",
 	"layers-save-pages-success": "Notification shown after saving, when pages other than the one on screen were also written. $1 is the number of other pages saved.",
 	"layers-save-pages-failed": "Error shown when some pages of a multi-page file could not be saved. $1 is a comma-separated list of page numbers. Their changes remain open in the editor.",

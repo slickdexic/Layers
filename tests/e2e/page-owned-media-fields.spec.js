@@ -328,19 +328,45 @@ test( 'PDF creation limit preserves both unsaved pages and allows a same-tab ret
 	const live = page.locator( '#layers-announcer-assertive' );
 	await expect( live ).toHaveAttribute( 'aria-live', 'assertive' );
 	await expect.poll( () => live.ariaSnapshot() ).toContain( message );
-	expect( await notice.evaluate( node => {
+	const aboveEditor = node => {
 		const overlay = node.closest( '.mw-notification-area-overlay' ) || node.closest( '.mw-notification-area' );
 		return Number( getComputedStyle( overlay ).zIndex ) > Number( getComputedStyle( document.querySelector( '.layers-editor' ) ).zIndex );
-	} ) ).toBe( true );
+	};
+	expect( await notice.evaluate( aboveEditor ) ).toBe( true );
 	await page.screenshot( { path: testInfo.outputPath( 'turn-limit.png' ) } );
 	await notice.screenshot( { path: testInfo.outputPath( 'notice.png' ) } );
+	expect( await state() ).toEqual( before );
+	expect( await revision() ).toBe( current() );
+	// The same editing allowance also protects each required read before Save.
+	let publications = 0;
+	page.on( 'request', request => {
+		if ( request.postData()?.includes( 'layerspublish' ) ) {
+			publications++;
+		}
+	} );
+	const check = page.waitForResponse( r => r.request().postData()?.includes( 'layerspdfcreationread' ) );
+	await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
+	expect( ( await ( await check ).json() ).error?.code ).toBe( 'ratelimited' );
+	const saveMessage = 'Your changes haven’t been saved. The PDF editing limit has been reached. Keep this tab open, wait a moment, then try Save again.';
+	const saveNotice = page.locator( '.mw-notification.layers-save-error' );
+	await expect( saveNotice ).toBeVisible();
+	await expect( saveNotice ).toBeInViewport();
+	await expect( saveNotice ).toContainText( saveMessage );
+	await expect( saveNotice ).toHaveClass( /mw-notification-visible/ );
+	expect( await saveNotice.evaluate( aboveEditor ) ).toBe( true );
+	await expect.poll( () => live.ariaSnapshot() ).toContain( saveMessage );
+	await page.screenshot( { path: testInfo.outputPath( 'save-limit.png' ) } );
+	expect( publications ).toBe( 0 );
 	expect( await state() ).toEqual( before );
 	expect( await revision() ).toBe( current() );
 	// Allow the real counter to expire. No configuration changes or automatic client retries.
 	await page.waitForTimeout( 61000 );
 	expect( await state() ).toEqual( before );
+	expect( publications ).toBe( 0 );
+	expect( await revision() ).toBe( current() );
 	await turn( target, [ refs[ target ] ] );
 	const saved = await publish();
+	expect( publications ).toBe( 1 );
 	for ( const number of [ 1, 2 ] ) {
 		const member = saved.find( s => s.source.page === number );
 		expect( member.layers.map( layer => layer.richText ) ).toEqual( [ [ { text: '\uFFFC', fieldRef: refs[ number ] } ] ] );
