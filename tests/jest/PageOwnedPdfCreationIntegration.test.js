@@ -19,13 +19,13 @@ it( 'announces the localized PDF read refusal and forwards the same text to the 
 	try {
 		await work.manager.loadLayers();
 		work.edit( 'Retain this draft' );
-		work.editor.getMessage = jest.fn( () => 'Localized PDF Save refusal' );
+		mw.msg.mockImplementation( key => key === 'layers-pdf-save-rate-limited' ? 'Localized PDF Save refusal' : key );
 		work.api.post.mockRejectedValueOnce( { code: 'ratelimited' } );
 		mw.notify.mockClear();
 		const save = () => work.manager.saveLayers().catch( error => Editor.prototype._handleSaveError.call( work.editor, error ) );
 		expect( await save() ).toBe( false );
 		expect( work.api.postWithToken ).not.toHaveBeenCalled();
-		expect( work.editor.getMessage ).toHaveBeenCalledWith( 'layers-pdf-save-rate-limited', 'Your changes haven’t been saved. The PDF editing limit has been reached. Keep this tab open, wait a moment, then try Save again.' );
+		expect( mw.msg ).toHaveBeenCalledWith( 'layers-pdf-save-rate-limited' );
 		expect( mw.notify ).toHaveBeenCalledWith( 'Localized PDF Save refusal', { type: 'error', classes: 'layers-save-error' } );
 		work.api.postWithToken.mockRejectedValueOnce( { code: 'ratelimited' } );
 		expect( await save() ).toBe( false );

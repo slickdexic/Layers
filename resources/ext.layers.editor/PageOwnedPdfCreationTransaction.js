@@ -9,12 +9,12 @@
 	// Private marker for a creation read that refused Save before dispatch.
 	const saveReadLimit = Symbol( 'saveReadLimit' );
 	const storageCodes = new Set( [ 'layers-draft-storage-failed', 'layers-draft-storage-quota' ] );
+	const failure = ( code, message = code ) => Object.assign( new Error( message ), { code } );
 	const storageFailure = error => {
 		const code = error && error.code === 'layers-draft-storage-quota' ? error.code : 'layers-draft-storage-failed';
-		return Object.assign( new Error( code ), { code } );
+		return failure( code );
 	};
-	const unavailable = () => Object.assign( new Error( 'layers-editor-session-unavailable' ),
-		{ code: 'layers-editor-session-unavailable' } );
+	const unavailable = () => failure( 'layers-editor-session-unavailable' );
 	const positive = value => Number.isInteger( value ) && value > 0 && value <= 2147483647;
 	const controls = value => Array.from( value ).some( character => character.charCodeAt( 0 ) < 32 );
 	const publicationCodes = new Set( [ 'permissiondenied', 'badtoken', 'ratelimited', 'layers-owner-edit-denied',
@@ -103,7 +103,7 @@
 				throw saveReadLimit;
 			}
 			if ( purpose === 'turn' && error?.code === 'ratelimited' ) {
-				throw Object.assign( new Error( 'ratelimited' ), { code: 'ratelimited' } );
+				throw failure( 'ratelimited' );
 			}
 			throw unavailable();
 		}
@@ -595,7 +595,7 @@
 				if ( sourceFree ) {
 					const result = clone( record.adapter, proof );
 					if ( !result || !positive( result.revisionId ) || result.revisionId <= record.fixed.target.revisionId ) {
-						throw Object.assign( new Error( 'layers-publication-outcome-unknown' ), { code: 'layers-publication-outcome-unknown' } );
+						throw failure( 'layers-publication-outcome-unknown' );
 					}
 					const output = clone( record.adapter, { revisionId: result.revisionId, snapshot: sent, currentSnapshot: snapshot( record ),
 						activePage: record.page, originalCreation: identity( record.fixed ) } );
@@ -604,7 +604,7 @@
 					record.phase = 'confirmed'; record.epoch++; return output;
 				}
 				if ( !publication.confirm.call( publication.Client, proof, publication.client, request ) ) {
-					throw Object.assign( new Error( 'layers-publication-outcome-unknown' ), { code: 'layers-publication-outcome-unknown' } );
+					throw failure( 'layers-publication-outcome-unknown' );
 				}
 				const output = clone( record.adapter, { revisionId: proof.revisionId, snapshot: sent, currentSnapshot: snapshot( record ),
 					activePage: record.page, originalCreation: identity( record.fixed ), sourceReferences: capsule.sources } );
@@ -618,7 +618,7 @@
 				if ( record.phase !== 'disposed' ) record.phase = code === 'layers-edit-conflict' ? 'conflict' :
 					code === 'layers-publication-outcome-unknown' ? 'uncertain' : 'ready';
 				publication.attempt.dispatchState = code === 'layers-publication-outcome-unknown' ? 'unknown' : 'refused';
-				publication.attempt.code = code; throw Object.assign( new Error( code ), { code } );
+				publication.attempt.code = code; throw failure( code );
 			}
 		}
 
@@ -850,7 +850,7 @@
 					baseRevisionId: target.revisionId, snapshotJson: JSON.stringify( sent ), summary } ) );
 				current( this, record, null, 'saving' );
 				if ( !result || !positive( result.revisionId ) || result.revisionId <= target.revisionId ) {
-					throw Object.assign( new Error( 'layers-publication-outcome-unknown' ), { code: 'layers-publication-outcome-unknown' } );
+					throw failure( 'layers-publication-outcome-unknown' );
 				}
 				record.confirmed = { revisionId: result.revisionId, snapshot: sent };
 				record.attempt.dispatchState = 'confirmed'; record.attempt.revisionId = result.revisionId;
@@ -858,23 +858,18 @@
 				return clone( record.adapter, { ...record.confirmed, currentSnapshot: snapshot( record ),
 					activePage: record.page, originalCreation: identity( record.fixed ) } );
 			} catch ( error ) {
-				if ( !publishing && error === saveReadLimit ) {
-					// Retain the existing draft format. Only the live editor needs the specific message.
-					record.phase = 'ready';
-					record.attempt.dispatchState = 'refused';
-					record.attempt.code = 'ratelimited';
-					const code = 'layers-pdf-save-rate-limited';
-					throw Object.assign( new Error( code ), { code } );
-				}
+				const limited = !publishing && error === saveReadLimit;
 				const code = publishing ? ( error && publicationCodes.has( error.code ) ? error.code : 'layers-publication-outcome-unknown' ) :
+					limited ? 'ratelimited' :
 					error && storageCodes.has( error.code ) ? error.code : 'layers-editor-session-unavailable';
 				if ( record.phase !== 'disposed' ) record.phase = code === 'layers-edit-conflict' ? 'conflict' :
 					code === 'layers-publication-outcome-unknown' ? 'uncertain' : 'ready';
 				record.attempt.dispatchState = code === 'layers-publication-outcome-unknown' ? 'unknown' : 'refused'; record.attempt.code = code;
+				if ( limited ) throw failure( 'layers-pdf-save-rate-limited' );
 				const description = code === 'layers-invalid-snapshot' && error && Object.getOwnPropertyDescriptor( error, 'message' );
 				const message = description && Object.hasOwn( description, 'value' ) && typeof description.value === 'string' &&
 					description.value.length <= 300 ? description.value : code;
-				throw Object.assign( new Error( message ), { code } );
+				throw failure( code, message );
 			}
 		}
 
