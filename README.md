@@ -24,7 +24,7 @@ cleanup; an edit-only freeze is insufficient. Use the
 
 Add layers to **images and PDF pages**, or build **standalone slides** without a background file. A layer set belongs to its wiki page and file or slide. Saving creates a native revision of the owning page; uploaded originals remain separate.
 
-> **Version:** 1.8.4 (December 14, 2026) — [PDF marker numbering across pages](docs/PDF_MARKER_NUMBERING.md).
+> **Version:** 1.8.5 (December 16, 2026) — [PDF overlays before first Save](docs/UNLINKED_PDF_OVERLAY.md).
 
 Layers 1.8 includes draft recovery, complete-PDF history restoration and accessibility improvements for the editor. It requires MediaWiki 1.44 or newer and the PHP and database versions required by that MediaWiki release. See the [1.8 release notes](docs/RELEASE_NOTES_1_8.md) and [GitHub Releases](https://github.com/slickdexic/Layers/releases).
 

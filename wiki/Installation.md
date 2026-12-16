@@ -2,13 +2,12 @@
 
 **Layers is a MediaWiki extension, not a Docker-based application. Docker is only used for our development/test environment. Layers features must not require or provide Docker workers, host supervisors, PowerShell or .NET backends.**
 
-The PDF marker release is **v1.84**, manifest **1.8.4**.
-For an existing v1.83 installation, back up the extension directory and
-replace it with the complete `Layers/` directory from the v1.84 archive.
+The PDF overlay patch is **v1.8.5**, manifest **1.8.5**.
+For an existing v1.84 installation, back up the extension directory and
+replace it with the complete `Layers/` directory from the v1.8.5 archive.
 Keep your wiki configuration. This patch needs no database changes.
-Check that Special:Version shows **1.8.4** and reload any open editor
-after saving your work. Wait for the destination page to finish loading
-before placing a marker in the legacy PDF editor.
+Check that Special:Version shows **1.8.5** and reload open pages after
+saving your work. No template changes are needed.
 
 For the stable release, obtain the archive and `SHA256SUMS`
 from [the v1.8 release](https://github.com/slickdexic/Layers/releases/tag/v1.8).

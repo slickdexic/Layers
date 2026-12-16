@@ -14,8 +14,8 @@ and [GitHub Releases](https://github.com/slickdexic/Layers/releases).
 
 | Current manifest and tagged baseline | Value |
 | --- | --- |
-| **Manifest version** | 1.8.4 |
-| **Release date for this version** | December 14, 2026 |
+| **Manifest version** | 1.8.5 |
+| **Release date for this version** | December 16, 2026 |
 
 ## What Layers 1.8 does
 

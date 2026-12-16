@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.8.5] - 2026-12-16
+
+- Fixed missing **View full size** and **Edit layers** controls before the first Save on PDF thumbnails with an empty `link=` and a named layer set. Layers now requests the original PDF even when the thumbnail is a JPEG.
+- Existing templates can keep the file link disabled. Plain attachments stay plain. No schema update is required from 1.8.4.
+
 ## [1.8.4] - 2026-12-14
 
 - **Auto-number** continues across pages of a PDF layer set. If you place markers 1 and 2 on page 1, the next marker on page 2 is 3. Returning to page 1 continues at 4.

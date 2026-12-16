@@ -609,6 +609,38 @@ describe( 'ApiFallback', () => {
 			jest.useRealTimers();
 		} );
 
+		it.each( [ '001', 'default' ] )( 'requests the unlinked PDF for set %s', async ( name ) => {
+			const UrlParser = require( '../../resources/ext.layers/viewer/UrlParser.js' );
+			fallback.urlParser = new UrlParser();
+			const img = document.createElement( 'img' );
+			img.src = '/images/thumb/a/ab/Work_Sheet.pdf/page2-400px-Work_Sheet.pdf.jpg';
+			img.setAttribute( 'data-file-name', 'Work_Sheet.pdf' );
+			img.setAttribute( 'data-layers-intent', name );
+			img.setAttribute( 'data-page', '2' );
+
+			fallback.processCandidate( img, mockApi, false, 0, 'File' );
+			await Promise.resolve();
+
+			expect( mockApi.get ).toHaveBeenCalledWith( expect.objectContaining( {
+				filename: 'Work Sheet.pdf', setname: name, page: 2
+			} ) );
+			expect( mockViewerManager.initializeOverlayOnly ).toHaveBeenCalledWith( img, name );
+		} );
+
+		it.each( [ null, '', 'off', 'none' ] )( 'does not opt in a PDF with intent %s', ( intent ) => {
+			const UrlParser = require( '../../resources/ext.layers/viewer/UrlParser.js' );
+			fallback.urlParser = new UrlParser();
+			const img = document.createElement( 'img' );
+			img.setAttribute( 'data-file-name', 'Backup.PDF' );
+			if ( intent !== null ) {
+				img.setAttribute( 'data-layers-intent', intent );
+			}
+
+			fallback.processCandidate( img, mockApi, false, 0, 'File' );
+
+			expect( mockApi.get ).not.toHaveBeenCalled();
+		} );
+
 		it( 'should skip images that already have layersViewer', () => {
 			const img = document.createElement( 'img' );
 			img.layersViewer = {};
