@@ -3,6 +3,7 @@
 namespace MediaWiki\Extension\Layers\Tests\Core;
 
 use MediaWiki\Content\WikitextContent;
+use MediaWiki\Extension\Layers\Revision\DrawingAutoSummary;
 use MediaWiki\Extension\Layers\Revision\PageHistoryAccess;
 use MediaWiki\Extension\Layers\Revision\PagePublicationService;
 use MediaWiki\Extension\Layers\Revision\PageRevisionWriter;
@@ -15,6 +16,7 @@ use MediaWiki\Revision\SlotRecord;
 require_once __DIR__ . '/TestingAdmissionRegistration.php';
 
 /**
+ * @covers \MediaWiki\Extension\Layers\Revision\DrawingAutoSummary
  * @covers \MediaWiki\Extension\Layers\Revision\PagePublicationService
  * @covers \MediaWiki\Extension\Layers\Revision\PublicationException
  * @covers \MediaWiki\Extension\Layers\Revision\PageHistoryAccess
@@ -213,6 +215,39 @@ class PagePublicationServiceTest extends \MediaWikiIntegrationTestCase {
 		$id = $service->publish( $page->getTitle(), $actor, $id, $this->snapshot(), '',
 			new WikitextContent( 'Text only' ) );
 		$this->assertSame( '', $comment( $id ) );
+	}
+
+	public function testPdfSummaryFollowsSetsAndOnlyListsChangedPages(): void {
+		$this->setContentLang( 'en' );
+		$pdf = static function ( int $page, string $file = 'A', string $name = '001', int $value = 0 ) {
+			return (object)[
+				'kind' => 'pdf', 'id' => "$file-$page", 'label' => $name, 'layers' => [ $value ],
+				'source' => (object)[ 'fileTitle' => "File:$file.pdf", 'page' => $page ]
+			];
+		};
+		$summary = static fn ( array $old, array $new ) =>
+			DrawingAutoSummary::text( $old, (object)[ 'surfaces' => $new ] );
+		$base = [ $pdf( 1 ), $pdf( 2 ), $pdf( 3 ) ];
+		$full = array_map( static fn ( $i ) => $pdf( $i, 'A', '001', 1 ), [ 6, 2, 5, 3, 1, 4 ] );
+		$this->assertSame( 'Edited layer set “001” on PDF pages 1–6', $summary( $base, $full ) );
+		$this->assertSame( 'Edited layer set “001” on PDF pages 1, 3 and 6',
+			$summary( $base, [ $pdf( 6 ), $pdf( 2 ) ] ) );
+		$this->assertSame( 'Edited layer set “001” on PDF page 3', $summary( $base, array_slice( $base, 0, 2 ) ) );
+		$this->assertSame( 'Edited layer set “001” on PDF page 4', $summary( $base, [ ...$base, $pdf( 4 ) ] ) );
+		$this->assertSame( 'Added layer set “001”', $summary( [], $full ) );
+		$this->assertSame( 'Removed layer set “001”', $summary( $full, [] ) );
+		$this->assertSame( '', $summary( $full, array_reverse( $full ) ) );
+		$rename = [ $pdf( 1, 'A', 'New' ), $pdf( 2, 'A', 'New' ), $pdf( 3, 'A', 'New' ) ];
+		$this->assertSame( 'Renamed layer set “001” to “New”', $summary( $base, $rename ) );
+		$this->assertSame( 'Added layer set “001”; Renamed layer set “001” to “New”',
+			$summary( $base, [ $pdf( 4 ), ...$rename ] ) );
+		$this->assertSame( 'Edited layer set “001” on PDF pages 1–3 and 5',
+			$summary( $base, [ $pdf( 5 ) ] ) );
+		$rename[] = $pdf( 5, 'A', 'New' );
+		$this->assertSame( 'Renamed layer set “001” to “New”; Edited layer set “New” on PDF page 5',
+			$summary( $base, $rename ) );
+		$this->assertSame( 'Edited layer set “001” on PDF page 5; Edited layer set “001” on PDF page 2',
+			$summary( [ ...$base, $pdf( 1, 'B' ) ], [ ...$base, $pdf( 5 ), $pdf( 1, 'B' ), $pdf( 2, 'B' ) ] ) );
 	}
 
 	public function testRenamingADrawingRewritesThisPagesEmbeds(): void {

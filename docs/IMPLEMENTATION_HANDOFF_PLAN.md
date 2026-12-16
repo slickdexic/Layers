@@ -1,5 +1,28 @@
 # Layers 2.0 engineering handoff
 
+## PDF history summaries · December 16, 2026
+
+**M4 · HIST-1/2/4, SEC-2.** The [approved summary change](PDF_HISTORY_SUMMARY_BEHAVIOUR_BRIEF.md)
+groups changed pages by the owning file and layer set. Keep filenames and
+slide titles in the access-checked history actions. Never rewrite earlier
+comments. A new Save with an editor comment preserves that comment.
+
+**Regression to repeat.** On a synthetic owner, save PDF pages 1–3 in set
+001. Edit all three and add the first layers on 4–6 in one Save. Expect
+one new revision, one tag and **Edited layer set “001” on PDF pages 1–6**.
+Edit 1, 3 and 6, then only 3. Check the exact lists, a separate image
+and named slide also called 001, and a typed comment. Read back both
+slots. Check that View Layers opens the new revision and Undo targets the
+previous version or first-save confirmation. Anonymous readers get no Undo.
+
+**Engineering evidence.** The new regression failed on the old six-phrase
+output. In a private localhost:8080 fixture with neither Cargo nor Page
+Forms, all seven Action API Saves matched both slots, tags and comments.
+Chromium verified the seven rows as an editor and reader, including
+the parent labels for Inspection.pdf, Inlet.png and Station A. Native
+1.45.3 CI selection ran 635 tests with 9,838 assertions, 18 skips and no
+errors or failures. Continue M4 owner review and exact-commit hosted CI.
+
 ## File namespace safeguard
 
 **December 16, 2026 · M4 · HIST-4/8, DATA-1, OPS-1/4, CARGO-4.**

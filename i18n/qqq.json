@@ -79,6 +79,8 @@
 	"layers-page-copy-close": "Button that closes the copy dialog.\n{{Identical|Close}}",
 	"layers-autosummary-added": "Automatic edit summary, in the content language, when a save adds a stored surface of a layer set to the page and no summary was given. $1 is the layer set name (plain text). Several changes are joined with {{msg-mw|semicolon-separator}}.",
 	"layers-autosummary-edited": "Automatic edit summary, in the content language, when a save changes a stored surface of a layer set and no summary was given. $1 is the layer set name (plain text).",
+	"layers-autosummary-pdf-page": "Automatic edit summary for a change to one page of an existing PDF layer set. $1 is the set name and $2 is the PDF page number.",
+	"layers-autosummary-pdf-pages": "Automatic edit summary for a change to several pages of one PDF layer set. $1 is the set name and $2 is a localized list of page numbers or ranges, e.g. 1–3 and 6.",
 	"layers-autosummary-renamed": "Automatic edit summary, in the content language, when a save renames a layer set and no summary was given. $1 is the old name, $2 the new name (plain text).",
 	"layers-autosummary-removed": "Automatic edit summary, in the content language, when a save removes a stored surface of a layer set from the page and no summary was given. $1 is the layer set name (plain text).",
 	"layers-page-draft-blocked": "Page-owned editor draft message: layers-page-draft-blocked",

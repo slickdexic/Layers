@@ -79,6 +79,8 @@
 	"layers-page-copy-close": "Close",
 	"layers-autosummary-added": "Added layer set “$1”",
 	"layers-autosummary-edited": "Edited layer set “$1”",
+	"layers-autosummary-pdf-page": "Edited layer set “$1” on PDF page $2",
+	"layers-autosummary-pdf-pages": "Edited layer set “$1” on PDF pages $2",
 	"layers-autosummary-renamed": "Renamed layer set “$1” to “$2”",
 	"layers-autosummary-removed": "Removed layer set “$1”",
 	"layers-page-draft-blocked": "Your local draft is preserved and saving is blocked. Reopen to restore the draft, or review page history and reconcile an interrupted save before publishing.",
