@@ -4,11 +4,49 @@ The project owner's October 25, 2026 direction is **one test wiki per target
 MediaWiki version**. This organization advances Milestone 1 / OPS-2 / OPS-3.
 It describes the local development setup, not an extension runtime requirement.
 
+## Main wiki update check
+
+**December 16, 2026 · OPS-1/2/3/4.** The owner tests the latest Layers
+build at [the main wiki](http://localhost:8080/). A test under a separate
+path can pass while that wiki still serves older files. Always check the
+root site. Preserve other test versions, private guards and owner edits.
+
+1. Identify the full commit of the active integration build. The current
+   development source is `codex/v2-cargo-optional`. Verify the release
+   package for that commit. Keep the mounted runtime on its dedicated
+   local branch `codex/8080-current`. A change of branch or worktree
+   needs an explicit handoff of the local publisher.
+2. In the owner's configured integration worktree, local post-commit
+   and post-merge hooks invoke the private publisher. Its scripts live
+   in `testing/layers-8080` under the local MediaWiki project, outside
+   the extension. They are test tools only. From that project directory
+   run `python testing/layers-8080/update.py` to retry. Git can finish
+   a commit even when its hook fails. Check the result independently.
+3. Preserve backups before deployment. Run MediaWiki's schema updater,
+   refresh links, drain jobs, run the Layers search reindex and drain
+   jobs again. Check each exit status. A completed page-history migration
+   stays complete. Do not repeat a content migration as routine maintenance.
+   If the flag is absent, follow [the upgrade guide](UPGRADING.md) first.
+4. Run `python testing/layers-8080/verify.py`. Require zero mismatches
+   against the commit inside the running wiki, matching full Git and API
+   IDs, matching [Special:Version](http://localhost:8080/index.php?title=Special:Version),
+   a completed maintenance record and an empty queue. The manifest version
+   alone can be shared by multiple builds.
+5. If any check fails, keep the logs, investigate and retry. Do not
+   overwrite unrelated edits, mark a failed run current or switch the
+   main wiki back to older code after testing.
+
+The project owner approved the four existing synthetic Layers reporting
+templates on the main 8080 test wiki remaining in place after backup.
+Their shared results may become stale or empty. This exception is local
+to that fixture. The [shared report hold](SHARED_REPORT_UPGRADE.md) still
+applies elsewhere. Ordinary Cargo fields and galleries remain supported.
+
 ## Version layout
 
 | Purpose | Local URL | Core version currently installed | Layers source |
 | --- | --- | --- | --- |
-| Primary development and owner testing | <http://localhost:8080> | 1.45.3 | The actual working Layers checkout, mounted directly. |
+| Primary development and owner testing | <http://localhost:8080> | 1.45.3 | The mounted 8080 checkout synchronized to the active Layers integration build. |
 | Compatibility and release-installation testing | <http://localhost:8082> | 1.44.6 | A reviewed public candidate installed on the service's local filesystem; no working-checkout mount. |
 | Older-build testing | <http://localhost:8081> | 1.43.6 | The existing separate legacy extension checkout. |
 
@@ -47,8 +85,7 @@ See the [1.8 acceptance record](RELEASE_1_8_ACCEPTANCE.md).
 ## Work on the maintained wikis
 
 - Use the appropriate version URL and record which version a result covers.
-  Working-folder changes appear on 8080 after normal PHP/ResourceLoader cache
-  handling. The 8082 lane remains on its installed candidate: rebuild and install
+  Verify the main runtime after each integration build. The 8082 lane remains on its installed candidate: rebuild and install
   a reviewed public-only candidate before claiming changed code passed on 1.44.
   A saved copy in a task directory is not the active extension. Candidate inputs
   must exclude private settings, data, credentials, captures and private Git history;
