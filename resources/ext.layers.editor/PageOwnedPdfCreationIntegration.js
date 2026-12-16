@@ -177,6 +177,13 @@
 				return { ...result, ...await this.handoff() };
 			} catch ( error ) {
 				if ( result ) { this.notify( 'layers-page-draft-failed' ); return { ...result, dirty: true, editorStateValid: false, draftPersisted: false }; }
+				if ( error?.code === 'layers-pdf-save-rate-limited' ) {
+					// The shared Save handler displays the message outside the editor focus boundary.
+					const message = this.editor.getMessage( 'layers-pdf-save-rate-limited',
+						'Your changes haven’t been saved. The PDF editing limit has been reached. Keep this tab open, wait a moment, then try Save again.' );
+					window.layersAnnouncer?.announceError( message );
+					throw Object.assign( new Error( message ), { code: error.code } );
+				}
 				throw error;
 			} finally { this.operation = null; }
 		}

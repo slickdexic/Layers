@@ -11,6 +11,33 @@ window.Layers.Editor.ExportController = class {};
 require( '../../resources/ext.layers.editor/APIManager.js' );
 require( '../../resources/ext.layers.editor/LayersEditor.js' );
 const APIManager = window.Layers.Core.APIManager, Editor = window.Layers.Core.Editor;
+it( 'announces the localized PDF read refusal and forwards the same text to the Save notice', async () => {
+	const work = make();
+	const previous = window.layersAnnouncer;
+	const announceError = jest.fn();
+	window.layersAnnouncer = { announceError };
+	try {
+		await work.manager.loadLayers();
+		work.edit( 'Retain this draft' );
+		work.editor.getMessage = jest.fn( () => 'Localized PDF Save refusal' );
+		work.api.post.mockRejectedValueOnce( { code: 'ratelimited' } );
+		mw.notify.mockClear();
+		const save = () => work.manager.saveLayers().catch( error => Editor.prototype._handleSaveError.call( work.editor, error ) );
+		expect( await save() ).toBe( false );
+		expect( work.api.postWithToken ).not.toHaveBeenCalled();
+		expect( work.editor.getMessage ).toHaveBeenCalledWith( 'layers-pdf-save-rate-limited', 'Your changes haven’t been saved. The PDF editing limit has been reached. Keep this tab open, wait a moment, then try Save again.' );
+		expect( mw.notify ).toHaveBeenCalledWith( 'Localized PDF Save refusal', { type: 'error', classes: 'layers-save-error' } );
+		work.api.postWithToken.mockRejectedValueOnce( { code: 'ratelimited' } );
+		expect( await save() ).toBe( false );
+		expect( work.api.postWithToken ).toHaveBeenCalledTimes( 1 );
+		expect( announceError ).toHaveBeenCalledTimes( 1 );
+		expect( announceError ).toHaveBeenCalledWith( 'Localized PDF Save refusal' );
+	} finally {
+		window.layersAnnouncer = previous;
+		work.close();
+	}
+} );
+
 function exactTextResponse( value ) {
 	const data = JSON.stringify( value.layerspdfcreationread ).split( '' ).map( character => character.charCodeAt( 0 ) > 127 ?
 		'\\u' + character.charCodeAt( 0 ).toString( 16 ).padStart( 4, '0' ) : character ).join( '' );
