@@ -9,6 +9,10 @@ It cannot retract old rows or cached results. A grouped report may retain
 earlier counts. An undeleted page may need Cargo repopulation. Ordinary
 `#cargo_store` templates, gallery selections and field display remain separate.
 
+- Hold upgrades with [plain gallery cards showing files that have shared
+  sets](UPGRADE_PATH_ACCEPTANCE.md#mysql-rehearsal-on-98ff56b2). Preview
+  can refuse an unselected card, or the switch can show a note on a
+  previously plain card. Review actual renders alongside the copy list.
 - Through `109e0e2b`, a custom namespace list could allow migration to
   finish without copying shared image and PDF annotations. Through
   `4f636657`, template copies could also be missed on long pages or PDFs

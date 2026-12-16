@@ -4,6 +4,36 @@
 Use the local synthetic fixtures in [Release checks](RELEASE_CHECKS.md#local-browser-fixtures).
 Never point missing configuration at the shared wiki or production.
 
+## PDF history regression
+
+**December 16, 2026 · HIST-1/2/4, FEAT-9, OPS-3/4, CARGO-4.**
+Use `tests/e2e/page-owned-media-fields.spec.js` on a disposable
+localhost:8080 fixture with neither optional extension installed.
+Select the case beginning `history identifies equally named sets`.
+
+1. Create layer set A on two images and on both pages of one PDF.
+   Save the two PDF pages together. Reopen the PDF from the article,
+   add a second linked layer to each page and save both again. Finally
+   save A on the two slides. Expect six distinct edits.
+2. Match each API revision ID to its exact automatic comment. Five
+   should say **Added layer set “A”**. The second PDF Save should say
+   **Edited layer set “A” on PDF pages 1–2** once. Open history and
+   check that both actions name the correct parent. First Saves must
+   use the first-edit Undo action. The second PDF Undo must point to
+   the preceding PDF revision with the same set.
+3. An in-memory duplicate first PDF comment passed the old substring
+   check and failed the revised comparison. Keep this as a negative
+   control when changing history expectations.
+
+The revised case and two related field and visual history cases passed
+on MediaWiki 1.45.3 with SQLite, using all 1,979 runtime files from
+`98ff56b2`. There were no skips or retries. A separate SQL check
+confirmed the six revisions, their parents, comments and tags.
+
+Fresh discovery before strengthening this case reconciled the 247 IDs
+below. Those reports represent the earlier runtime at `97b28f45`.
+Repeat the matrix on the release build before claiming full coverage.
+
 ## Catalogue candidate browser results
 
 **December 16, 2026.** Fresh discovery reconciled all **247 distinct

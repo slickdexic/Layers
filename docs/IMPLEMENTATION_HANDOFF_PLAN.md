@@ -46,10 +46,26 @@ each ran 640 native cases with 18 skips, no failures or errors, and all
 respectively. Four mandatory cases now guard template copy selection,
 blank covers, missing search metadata and refusal before File writes.
 
-**Next for M4.** Review the actual PDF screen and refusal output with
-the owner. Verify the release package, 8080 and both hosted workflows on
-the new commit. The previous hosted results cover only `4f636657`.
-Keep the six hands-on sites and the separate shared-report hold intact.
+**Published on the integration branch.** Both workflow logs show
+the exact checkout of [98ff56b2](https://github.com/slickdexic/Layers/commit/98ff56b245987bfd476ea7506c1e5e7d121b655c).
+[CI](https://github.com/slickdexic/Layers/actions/runs/49859863094)
+passed all 19,387 JavaScript and 1,716 standalone PHP tests. The 3,065
+archive files matched the local package with SHA-256
+`c3cbc57ae6e35e230cc4f05f97f047d7742ef9042fedc908d3188c3d1b70465a`.
+[Native MediaWiki 1.44](https://github.com/slickdexic/Layers/actions/runs/49859863149)
+ran 640 tests with 9,810 assertions and 18 skips. All 59 required
+Cargo-free cases passed. The root 8080 API, Special:Version and all
+1,979 runtime files matched. The maintenance receipt covered schema,
+links, jobs, reindex of 196 pages and a final empty queue.
+
+**Next for M4.** Hold upgrades involving the
+[plain gallery finding](UPGRADE_PATH_ACCEPTANCE.md#mysql-rehearsal-on-98ff56b2).
+The [gallery test setup](NATIVE_REGRESSION_TESTING.md#gallery-setup-after-template-discovery)
+covers rendering independently. Keep hands-on results tied to the build reviewed.
+Review the actual PDF screen and refusal output with the owner. Verify
+the [PDF regression](M4_BROWSER_QUALIFICATION.md#pdf-history-regression)
+and repeat the complete browser matrix on the release candidate.
+Preserve all six hands-on sites and the separate shared-report hold.
 There is no automatic repair of a previous migration.
 
 ## PDF history summaries · December 16, 2026

@@ -8,6 +8,29 @@ handlers. They are separate from the extension's standalone PHPUnit suite.
 The [release acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) remains authoritative;
 passing this suite does not qualify HTTP, browser or owner acceptance.
 
+## Gallery setup after template discovery
+
+**December 16 · M4 · HIST-4/8, TYPES-1/2, OPS-3/4, CARGO-4.**
+The full MediaWiki 1.45.3 run on `98ff56b2` discovered 2,052 cases.
+The short hosted selection passed, but three tests in
+`UnnamedGalleryPreservationTest` failed in the full run. The setup
+used an incomplete search property to decide which sets a page owned.
+Fresh discovery also found selections in the gallery text itself.
+
+For a renderer test, create the intended named sets using direct embeds,
+migrate those references and save the original gallery text on the same
+owner. Verify its file, label and PDF page tuples before checking the
+rendered bindings. Keep omitted, explicit, ambiguous, missing, nested
+and other-owner expectations intact. The focused class passed ten tests
+with 269 assertions. Repeating the entire affected batch gave 373
+passes and one expected skip. Across the six batches, substituting
+the repaired batch gave 2,032 passes and 20 expected skips with 28,278
+assertions. Preserve the initial report alongside that replay.
+
+Use the [separate MySQL rehearsal](UPGRADE_PATH_ACCEPTANCE.md#mysql-rehearsal-on-98ff56b2)
+to check the real switch. Passing the rendering fixture does not clear
+the plain-gallery migration finding.
+
 ## Catalogue repair qualification
 
 **M4 · HIST-8, SEC-2, OPS-1/3/4, CARGO-4.** The local runtime on

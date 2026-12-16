@@ -836,6 +836,8 @@ async function editRotatedFields( page, testInfo, target ) {
 test( 'history identifies equally named sets on an image, PDF and template slides', async ( { page }, testInfo ) => {
 	const { open, turn, place, publish, current, article, errors, api, owner, img, otherImg, pdf } = await setup( page, { slide: true, history: true } );
 	const revisions = [];
+	const added = 'Added layer set “A”';
+	const edited = 'Edited layer set “A” on PDF pages 1–2';
 	await open( 'A' );
 	const first = await place( '12 bar' );
 	await publish();
@@ -849,7 +851,30 @@ test( 'history identifies equally named sets on an image, PDF and template slide
 	await turn( 2, [] );
 	await place( '8 bar', true );
 	await publish();
-	revisions.push( [ current(), '(PDF “' + pdf + '”)' ] );
+	const pdfRevision = current();
+	const pdfParent = '(PDF “' + pdf + '”)';
+	revisions.push( [ pdfRevision, pdfParent ] );
+
+	// Edit both saved pages in one Save. Undo targets the earlier PDF revision.
+	await page.goto( article );
+	await page.locator( '#manual canvas' ).first().hover();
+	await page.locator( '#manual .layers-viewer-overlay-btn--edit' ).click();
+	const ready = n => page.waitForFunction( number => {
+		const editor = window.layersEditorInstance;
+		return editor?.apiManager?.pageOwnedDrafts?.ready && editor.page === number &&
+			!editor.pendingPdfPage && !editor.stateManager.get( 'isLoading' );
+	}, n );
+	await ready( 1 );
+	await place( '8 bar', false, 0.65 );
+	await page.locator( '.page-next-button' ).click();
+	await ready( 2 );
+	expect( await place( '12 bar', false, 0.65 ) ).toBe( first );
+	const saved = await publish();
+	for ( const number of [ 1, 2 ] ) {
+		const member = saved.find( s => s.kind === 'pdf' && s.source.page === number );
+		expect( member.layers ).toHaveLength( 2 );
+	}
+	revisions.push( [ current(), pdfParent, edited, pdfRevision ] );
 	for ( const station of [ 'Inlet', 'Outlet' ] ) {
 		await page.goto( article );
 		const slide = page.locator( '#panel-' + station + ' .layers-creation-slide' );
@@ -861,7 +886,7 @@ test( 'history identifies equally named sets on an image, PDF and template slide
 		revisions.push( [ current(), '(slide “' + station + '”)' ] );
 	}
 	await page.goto( article + '&action=history' );
-	for ( const [ id, parent ] of revisions ) {
+	for ( const [ id, parent, summary = added, previous ] of revisions ) {
 		const row = page.locator( 'li[data-mw-revid="' + id + '"]' );
 		const view = row.locator( '.layers-history-view-link' );
 		const undo = row.locator( '.layers-history-undo-link' );
@@ -873,15 +898,17 @@ test( 'history identifies equally named sets on an image, PDF and template slide
 		const selected = await link( view );
 		expect( selected.get( 'revid' ) ).toBe( String( id ) );
 		expect( selected.get( 'surface' ) ).toBeTruthy();
-		expect( ( await link( undo ) ).get( 'surface' ) ).toBe( selected.get( 'surface' ) );
-		expect( ( await link( undo ) ).get( 'undoFirst' ) ).toBe( '1' );
+		expect( ( await row.innerText() ).split( summary ) ).toHaveLength( 2 );
+		const target = await link( undo );
+		expect( target.get( 'surface' ) ).toBe( selected.get( 'surface' ) );
+		expect( target.get( 'revid' ) ).toBe( String( previous || id ) );
+		expect( target.get( 'undoFirst' ) ).toBe( previous ? null : '1' );
 	}
 	const comments = ( await api( { action: 'query', titles: owner, prop: 'revisions',
 		rvprop: 'ids|comment', rvlimit: revisions.length } ) ).query.pages[ 0 ].revisions;
-	for ( const { comment } of comments ) {
-		expect( comment ).toContain( 'Added layer set “A”' );
-		expect( comment ).not.toMatch( /Inlet|Outlet|\.pdf|\.png/ );
-	}
+	expect( comments.map( r => [ r.revid, r.comment ] ) ).toEqual(
+		revisions.map( ( [ id, , summary = added ] ) => [ id, summary ] ).reverse()
+	);
 	const pageChange = page.locator( '#pagehistory li' ).last();
 	await expect( pageChange.locator( '.layers-history-view-link, .layers-history-undo-link' ) ).toHaveCount( 0 );
 	await page.locator( '#pagehistory' ).screenshot( { path: testInfo.outputPath( 'history.png' ) } );

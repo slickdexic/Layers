@@ -13,6 +13,43 @@ destination is the exact candidate submitted for owner acceptance.
 The earlier 1.8 rehearsal, the v1.83 Cargo store check and individual
 schema tests are separate evidence. None completes this scenario.
 
+### MySQL rehearsal on 98ff56b2
+
+**December 16 · HIST-4/8, DATA-1, OPS-1/3/4, SRCH-1/2, CARGO-4.**
+On a private localhost:8080 fixture, the original v1.5.95 archive and
+the [candidate archive](https://github.com/slickdexic/Layers/commit/98ff56b245987bfd476ea7506c1e5e7d121b655c)
+matched all 2,156 and 3,065 files respectively. MediaWiki 1.45.3 and
+MySQL 8.4.6 ran without Cargo or Page Forms.
+
+- Restoring a backup before and after the exercise reproduced nine
+  shared saves, four uploads and the original revisions on 11 pages.
+  Excluding Template blocked the full command without writing. The
+  operator enabled it only inside the disposable fixture.
+- Stop the command after the first File edit, resume, then repeat.
+  The first revision retained its migration tag. The repeat wrote
+  nothing. The 15 resulting entries on ten owners matched source bytes,
+  file versions and PDF pages. Eight positive and obsolete search
+  checks passed using both list and generator queries.
+- Undo, migrate again and reopen all nine earlier saves. Chromium
+  compared the first and latest labels, verified the old upload by
+  its pixels and checked the inline and full-size PDF. Pages 1 and 3
+  showed different notes and page 2 stayed blank. Later image and
+  slide Saves were independent. Undo refused to replace those edits.
+- On a separate restored copy the named native gallery and a reversed
+  template gallery showed the right notes on first and repeat visits.
+  The blank-only owner stored no copy. Selecting only page 3 retained
+  both saved PDF pages and their searchable text. The search checks
+  covered four terms. Canvas-rendered media and plain thumbnails were
+  checked separately.
+
+**Open finding.** A native gallery card with no selector could gain a
+visible note and View full size after migration when Default was
+latest. With a different latest name the command refused to proceed.
+The same image in a plain direct embed and an explicit off card stayed
+plain. Hold affected upgrades. Keep this separate from the verified
+named selections, S7 owner acceptance and existing shared-report hold.
+No production data was used.
+
 ### Original nine-save rehearsal after the catalogue repair
 
 **S7 · HIST-2/4/8, OPS-1, DATA-1, SEC-2, TYPES-4.** On a separate

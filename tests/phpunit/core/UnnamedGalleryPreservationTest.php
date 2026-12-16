@@ -8,7 +8,6 @@ use DOMDocument;
 use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\Layers\Hooks\WikitextHooks;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
-use MediaWiki\Extension\Layers\Search\ShownLayerSets;
 use MediaWiki\FileRepo\File\LocalFile;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
@@ -62,21 +61,33 @@ class UnnamedGalleryPreservationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 	/** @param string $text @param array $references @return array */
 	private function owner( string $text, array $references ): array {
 		$title = $this->getNonexistingTestPage()->getTitle();
-		$this->editPage( $title, $text, '', NS_MAIN, $this->actor );
-		if ( $references ) {
-			$this->getDb()->newDeleteQueryBuilder()->deleteFrom( 'page_props' )
-				->where( [ 'pp_page' => $title->getArticleID(), 'pp_propname' => ShownLayerSets::PROPERTY ] )
-				->caller( __METHOD__ )->execute();
-			$this->getDb()->newInsertQueryBuilder()->insertInto( 'page_props' )->row( [
-				'pp_page' => $title->getArticleID(), 'pp_propname' => ShownLayerSets::PROPERTY,
-				'pp_value' => json_encode( $references )
-			] )->caller( __METHOD__ )->execute();
+		// Seed only the intended sets, then save the gallery on that owner. Migration
+		// now discovers every expanded use, even if the search property omits it.
+		$embeds = [];
+		$expected = [];
+		foreach ( $references as $reference ) {
+			[ , $file, $set ] = $reference;
+			$embeds[] = "[[File:$file|layerset=$set]]";
+			foreach ( $reference[3] ?? [ 1 ] as $page ) {
+				$expected[] = [ 'File:' . $file, $set, $page ];
+			}
+		}
+		if ( $embeds ) {
+			$this->assertStatusGood( $this->editPage( $title, implode( "\n", $embeds ), '', NS_MAIN, $this->actor ) );
 			$migration = $this->pilot->newPageCopyMigration();
 			$migration->commit( $migration->plan( $title->getArticleID(), $this->actor ), $this->actor );
 		}
+		$this->assertStatusGood( $this->editPage( $title, $text, '', NS_MAIN, $this->actor ) );
 		$revision = $this->getServiceContainer()->getRevisionLookup()->getRevisionByTitle( $title );
-		return [ 'title' => $title, 'revision' => $revision->getId(), 'text' => $text,
-			'surfaces' => $revision->hasSlot( 'layers' ) ? $this->surfaces( $revision ) : [] ];
+		$this->assertSame( $text, $revision->getContent( 'main' )->getText() );
+		$surfaces = $revision->hasSlot( 'layers' ) ? $this->surfaces( $revision ) : [];
+		$actual = array_map( static fn ( $surface ) => [
+			$surface['source']['fileTitle'], $surface['label'], $surface['source']['page']
+		], $surfaces );
+		sort( $expected );
+		sort( $actual );
+		$this->assertSame( $expected, $actual );
+		return [ 'title' => $title, 'revision' => $revision->getId(), 'text' => $text, 'surfaces' => $surfaces ];
 	}
 
 	/** @return string */
@@ -237,7 +248,7 @@ class UnnamedGalleryPreservationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$key = $file->getName();
 		$text = "<gallery>\nFile:$key|page=1|First\nFile:$key|page=2|Second\n" .
 			"File:$key|page=1|Repeated\nFile:$key|page=2|layerset=on|Missing Default\n</gallery>";
-		$owner = $this->owner( $text, [ [ 'file', $key, 'Notes' ] ] );
+		$owner = $this->owner( $text, [ [ 'file', $key, 'Notes', [ 1, 2 ] ] ] );
 		MigrationState::markComplete( $this->getDb() );
 		$images = $this->images( $this->parseOwner( $owner ) );
 		$first = $this->binding( $owner, $file, 'Notes', 1 );
