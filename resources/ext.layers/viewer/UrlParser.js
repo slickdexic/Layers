@@ -359,6 +359,13 @@ class UrlParser {
 	 * @return {string|null} Inferred filename or null
 	 */
 	inferFilename ( imgEl, fileNamespace ) {
+		// A PDF preview ends in .pdf.jpg. With link= there is no file link
+		// to recover the original name from, but Layers supplies it directly.
+		const sourceName = ( imgEl.getAttribute( 'data-file-name' ) || '' ).trim();
+		if ( /\.pdf$/i.test( sourceName ) ) {
+			return sourceName.replace( /_/g, ' ' );
+		}
+
 		let filename = null;
 		const a = imgEl.closest( 'a' );
 

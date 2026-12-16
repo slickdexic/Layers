@@ -1,5 +1,23 @@
 # Layers 2.0 engineering handoff
 
+## Unlinked PDF controls before first Save
+
+**December 16, 2026 · UI-10, HIST-4, TYPES-2, OPS-3/4.** Carry the
+[approved v1.8.5 repair](UNLINKED_PDF_OVERLAY.md) forward from
+[fa87919f](https://github.com/slickdexic/Layers/commit/fa87919f5433b938ee5a76ea30bb8c5bee0af162).
+Before the first Save, a legacy thumbnail could request the JPEG
+preview as the source PDF. A previously saved set could bypass that
+lookup. Use the supplied PDF filename and preserve the exact set and page.
+
+The v1.8.5 package passed the local 8080 browser check without Cargo or
+Page Forms. On single-page and page-2 embeds with an empty file link,
+open View and Edit, save a marker in `001`, then reopen in a new editor.
+Wait for layer data as well as the background. Confirm exactly one marker,
+an independent empty `default`, working linked controls, and no actions
+on the plain and off copies. Repeat on the integration build. Keep the
+main 8080 site on the integration branch and verify its maintenance run.
+This check does not replace M4 owner acceptance.
+
 ## Plain gallery migration
 
 **December 16, 2026 · M4 · UI-10, TYPES-1/2, HIST-4/8, OPS-1/3/4,
