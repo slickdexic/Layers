@@ -358,6 +358,16 @@ describe( 'UrlParser', () => {
 			expect( result ).toBe( 'DataFile Test.gif' );
 		} );
 
+		it( 'keeps the file attribute ahead of an image alias on a linked thumbnail', () => {
+			const anchor = document.createElement( 'a' );
+			anchor.setAttribute( 'data-file', 'Original_File.png' );
+			const img = document.createElement( 'img' );
+			img.setAttribute( 'data-image-name', 'Preview.png' );
+			anchor.appendChild( img );
+
+			expect( urlParser.inferFilename( img, 'File' ) ).toBe( 'Original File.png' );
+		} );
+
 		it( 'should extract filename from data-image-name attribute', () => {
 			const img = document.createElement( 'img' );
 			img.setAttribute( 'data-image-name', 'ImageName_Test.webp' );

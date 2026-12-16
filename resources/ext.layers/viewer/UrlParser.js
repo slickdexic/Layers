@@ -399,19 +399,12 @@ class UrlParser {
 			}
 		}
 
-		// Try data attributes
+		// Prefer data-file over data-image-name on either element.
 		if ( !filename ) {
-			const dataFile = imgEl.getAttribute( 'data-file' ) ||
-				( a && a.getAttribute( 'data-file' ) );
-			if ( dataFile ) {
-				filename = String( dataFile ).replace( /_/g, ' ' );
-			}
-		}
-		if ( !filename ) {
-			const dataImageName = imgEl.getAttribute( 'data-image-name' ) ||
-				( a && a.getAttribute( 'data-image-name' ) );
-			if ( dataImageName ) {
-				filename = String( dataImageName ).replace( /_/g, ' ' );
+			const dataName = imgEl.getAttribute( 'data-file' ) || ( a && a.getAttribute( 'data-file' ) ) ||
+				imgEl.getAttribute( 'data-image-name' ) || ( a && a.getAttribute( 'data-image-name' ) );
+			if ( dataName ) {
+				filename = dataName.replace( /_/g, ' ' );
 			}
 		}
 
