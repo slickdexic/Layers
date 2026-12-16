@@ -993,7 +993,8 @@ class WikitextHooks {
 			self::$pageHasLayers = true;
 		}
 		if ( !$isWikitextRender && $parser && $filename ) {
-			self::noteGallerySet( $parser, $filename, $fileParams['setName'], $attribs );
+			self::noteGallerySet( $parser, $filename, $fileParams['setName'], $attribs,
+				$requestedPage ?? self::sourcePage( $thumbnail ) );
 			// Only the explicit occurrence or helper can opt in. Plain cards may carry
 			// the latest saved payload, and missing sets can carry creation intent.
 			if ( SetNameResolver::isSpecificName( $hint ) &&
@@ -1013,9 +1014,10 @@ class WikitextHooks {
 	 * @param string $filename DB key
 	 * @param string|null $setName The image's layerset= value, or 'on' for the latest set
 	 * @param array $attribs
+	 * @param int $page Selected page for the migration collector
 	 */
 	private static function noteGallerySet( Parser $parser, string $filename, ?string $setName,
-		array $attribs
+		array $attribs, int $page
 	): void {
 		$named = $setName !== null && SetNameResolver::isSpecificName( $setName );
 		// A named set is noted even when missing, as for file embeds; the latest set only when there was one.
@@ -1026,7 +1028,7 @@ class WikitextHooks {
 		}
 		$set = (string)preg_replace( '/^name:/', '', $setName );
 		ShownLayerSets::note( $parser, ShownLayerSets::FILE, $filename,
-			SetNameResolver::isSpecificName( $set ) ? $set : '' );
+			SetNameResolver::isSpecificName( $set ) ? $set : '', 1, $page );
 	}
 
 	/**
@@ -1695,7 +1697,8 @@ class WikitextHooks {
 						if ( strpos( $layersValue, 'id:' ) !== 0 ) {
 							$shownSet = preg_replace( '/^name:/', '', $layersValue );
 							ShownLayerSets::note( $parser, ShownLayerSets::FILE, $filename,
-								SetNameResolver::isSpecificName( $shownSet ) ? $shownSet : '' );
+								SetNameResolver::isSpecificName( $shownSet ) ? $shownSet : '', 1,
+								$requestedPages[$offset] ?? null );
 						}
 					}
 					self::$fileSetNames[$filename][] = $isBoolean ? $normalized : $layersValue;

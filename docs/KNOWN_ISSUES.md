@@ -10,9 +10,10 @@ earlier counts. An undeleted page may need Cargo repopulation. Ordinary
 `#cargo_store` templates, gallery selections and field display remain separate.
 
 - Through `109e0e2b`, a custom namespace list could allow migration to
-  finish without copying shared image and PDF annotations. The current
-  check covers recorded uses. [Review the File pages in preview](UPGRADING.md)
-  and inspect any unindexed embeds before committing.
+  finish without copying shared image and PDF annotations. Through
+  `4f636657`, template copies could also be missed on long pages or PDFs
+  with a blank cover. [Review the preview and limits](UPGRADING.md).
+  Already migrated wikis need individual review against their backups.
 - Check the exact commit. The trial at `97b28f45` and tag `v1.83` both
   report 1.8.3. Owner review is pending.
 - The [saved PDF allowance](../wiki/Configuration-Reference.md#saved-pdf-views)

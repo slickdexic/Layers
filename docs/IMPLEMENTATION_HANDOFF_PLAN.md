@@ -1,5 +1,57 @@
 # Layers 2.0 engineering handoff
 
+## Template migration qualification · December 16, 2026
+
+**M4 · HIST-4/8, DATA-1, OPS-1/4, TYPES-1/2, CARGO-4.** The owner
+approved the [template migration safeguards](MIGRATION_TEMPLATE_COPIES_BEHAVIOUR_BRIEF.md).
+In `4f636657` the long SOPs hid one instruction in each order and the
+template missed the note on PDF page 2. A fresh, bounded expansion now
+tracks actual page selections separately from search. Direct and repeated
+uses resolve to the same copy when they request the same set.
+
+**Replay on a disposable localhost:8080 installation without Cargo or
+Page Forms.** Give 51 images distinct instructions in set 001. Build
+50 and 51 template rows, reverse the 51, and use 51 direct embeds.
+Add template and direct uses of the same three-page PDF with a note
+only on page 2. Refresh links, drain jobs and preview before committing.
+Chromium and saved copies agreed on **205 of 205** instructions, up from
+202. Both PDF paths showed “Close the inlet valve” on page 2. Pages 1
+and 3 stayed blank. Undo restored the originals. Re-migration reproduced
+both slots on all 58 pages, including the File pages. Repeat made no edits.
+
+**Limits and recovery.** Test a 49-row control, exactly 100 stored entries,
+101 entries including a multipage PDF, and 1,000 then 1,001 distinct
+indirect selections. A refused full run must name the owner before any
+write, exit nonzero and keep shared lookup active. Change the owner again
+during Step 3. Verify the final refusal, every completed revision’s
+migration tag and RecentChanges row, a safe retry and protection of a
+later editor Save during both scoped and full Undo. Keep both namespace
+checks. Follow the [operator procedure](UPGRADING.md) on a fresh fixture.
+Do not rerun migration on an already switched wiki.
+
+**Recovery result.** On 8080 the 100-entry owner passed. The 101-entry
+owner stopped before Step 1. The discovery threshold also stopped 1,001
+distinct indirect references and accepted 1,000. Excluding File identified
+252 affected owner and file pairs, with no false match for a blank cover.
+In the late-stop test MediaWiki initially exited before recording the last
+three edits for Undo. The command now finishes deferred work before the
+final check. All 106 completed revisions and all 106 Undo revisions had
+both expected tags and a RecentChanges entry. Revision 223, a later editor
+Save, survived scoped Undo, full Undo and re-migration.
+
+**Local qualification.** The standalone suite passed 1,716 tests with
+4,264 assertions. Without Cargo or Page Forms, MediaWiki 1.44.6 and 1.45.3
+each ran 640 native cases with 18 skips, no failures or errors, and all
+59 mandatory cases passing. Assertion totals were 10,003 and 10,045
+respectively. Four mandatory cases now guard template copy selection,
+blank covers, missing search metadata and refusal before File writes.
+
+**Next for M4.** Review the actual PDF screen and refusal output with
+the owner. Verify the release package, 8080 and both hosted workflows on
+the new commit. The previous hosted results cover only `4f636657`.
+Keep the six hands-on sites and the separate shared-report hold intact.
+There is no automatic repair of a previous migration.
+
 ## PDF history summaries · December 16, 2026
 
 **M4 · HIST-1/2/4, SEC-2.** The [approved summary change](PDF_HISTORY_SUMMARY_BEHAVIOUR_BRIEF.md)
@@ -55,18 +107,15 @@ Migration cannot finish. Review the listed pages and enabled owner namespaces, t
 | Controls | Empty and slide-only installations completed with File excluded. Native tests cover a missing set or earlier upload, latest and named sets, repeated uses, a missing PDF page, an existing File owner and both points of refusal. |
 | Native CI selection, local SQLite | Without Cargo or Page Forms, 1.44.6 ran 634 tests with 9,779 assertions and 1.45.3 ran 634 with 9,821. Each had 18 skips, zero failures or errors and all 55 required cases passed. |
 
-**Limits and next action.** The preflight checks recorded uses against
-current local upload hashes on the primary. Older direct PDF references
-use the migration's native page selector. Where an indirect reference
-lacks a page number, a matching current set on the file warrants review.
-The property records at most 50 entries per page. Keep the edit freeze,
-refresh links, drain jobs and review missing copies in the full preview.
-An already completed migration needs separate recovery review.
+**Original scope on `4f636657`.** This safeguard used a search property
+limited to 50 entries. The template checks above supersede that limit
+for migration. Keep the edit freeze, refresh links and drain jobs
+before preview, especially for uses outside the enabled namespaces.
 
 Keep the raw logs and JUnit results under the candidate's private
 `tmp/m4-fileguard-109e` directory. Review `refusal.log`, `144-late.log`,
 `144-existing.log`, `144-finish.log`, `ciFile.xml` and `ciNative.xml`.
-Before integration, run both hosted workflows on the actual repair commit.
+Both hosted workflows passed on the File safeguard in `4f636657`.
 Keep the owner review and existing shared report upgrade hold separate.
 
 ## Data-bound text fields

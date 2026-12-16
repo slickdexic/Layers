@@ -4,6 +4,10 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
+    ('TemplatePageCopyMigrationTest', 'testEmptyCoverAndMissingIndexUseExpandedPageSelectors'),
+    ('TemplatePageCopyMigrationTest', 'testTemplateCopiesAreIndependentOfTheSearchLimit'),
+    ('TemplatePageCopyMigrationTest', 'testRepeatedTemplatePdfPageTwoWithBlankCover'),
+    ('TemplatePageCopyMigrationTest', 'testTooManyTemplateCopiesStopBeforeFileWrites'),
     ('FileNamespaceCheckTest', 'testFullCommitChecksBeforeWritingAndBeforeSwitching'),
     ('FileNamespaceCheckTest', 'testOnlyCurrentSharedSetsOnExcludedFilesBlock'),
     ('FileNamespaceCheckTest', 'testPdfPagesAndRepeatedUsesAreCheckedBeforeSwitch'),

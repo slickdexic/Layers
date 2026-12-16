@@ -213,9 +213,31 @@ The command never changes your configuration.
 
 On builds through `109e0e2b`, completion could still be recorded despite
 missing image and PDF copies. Check the exact code before deployment.
-The check relies on indexed uses. A page records up to 50 entries.
-Inspect longer pages and indirect uses, especially PDFs whose templates
-do not record a page number. A clean preview cannot certify every embed.
+
+**Check long SOPs and PDF pages.** Builds through `4f636657` could miss
+a template reference beyond the 50 retained for search or look for
+the wrong PDF page. The [template migration check](MIGRATION_TEMPLATE_COPIES_BEHAVIOUR_BRIEF.md)
+expands the page afresh. Search still keeps 50 references. Check the
+first and last rows against the original instructions, including an SOP
+with a blank cover and a note on PDF page 2. One copy of the set includes
+its other annotated pages. An empty selection needs no copy.
+
+A full run checks before the first edit and again before switching to
+page ownership. Incomplete expansion, including more than 1,000 distinct
+indirect references on one page, can stop the run. On MediaWiki 1.44 a
+parser warning can also stop verification because its type may be unavailable.
+Named selections with no saved data can still consume this discovery
+budget. The storage limit is 100 entries per owner, including existing entries and
+each annotated PDF page. Other document limits still apply.
+
+If the command names an unsafe page, keep edits paused. Review its
+expanded templates, parser warnings and required copies. Resolve the
+cause, refresh links and drain jobs, then preview again. A late stop
+leaves shared lookup active. Compare any completed revisions before
+retrying or previewing Undo. Never discard notes just to fit a limit.
+On a wiki that already switched, compare suspected omissions with the
+backup and review subsequent edits separately. Installing this fix
+does not backfill copies or rewrite history.
 
 Stop before committing if the preview lists `namespace-not-enabled` on
 a required File page or `file-not-migrated` for a shared layer set.

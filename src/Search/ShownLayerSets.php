@@ -18,15 +18,65 @@ final class ShownLayerSets {
 	/** More are shown but not indexed. */
 	private const MAX_ENTRIES = 50;
 
+	// A migration may see many empty placeholders. Never silently truncate its input.
+	private const MAX_MIGRATION_ENTRIES = 1000;
+	private static ?\WeakMap $collectors = null;
+
+	/**
+	 * Observe one fresh migration parse without enlarging the persisted search property.
+	 * @param Parser $parser
+	 * @param callable $parse Returns the ParserOutput
+	 * @return array[]|null Null means the caller cannot prove discovery was complete.
+	 */
+	public static function collectForMigration( Parser $parser, callable $parse ): ?array {
+		$entries = [];
+		$overflow = false;
+		self::$collectors ??= new \WeakMap();
+		self::$collectors[$parser] = static function ( array $entry ) use ( &$entries, &$overflow ): void {
+			if ( !$overflow ) {
+				$entries[self::encode( $entry )] = $entry;
+				$overflow = count( $entries ) > self::MAX_MIGRATION_ENTRIES;
+			}
+		};
+		try {
+			$output = $parse();
+			// On 1.44 the warnings are already localized and cannot be classified by key.
+			if ( !method_exists( $output, 'getWarningMsgs' ) ) {
+				if ( $output->getWarnings() ) {
+					return null;
+				}
+				$warnings = [];
+			} else {
+				$warnings = $output->getWarningMsgs();
+			}
+			foreach ( $warnings as $warning ) {
+				if ( in_array( $warning->getKey(), [
+					'node-count-exceeded-warning', 'expansion-depth-exceeded-warning',
+					'post-expand-template-argument-warning', 'post-expand-template-inclusion-warning',
+					'expensive-parserfunction-warning'
+				], true ) ) {
+					return null;
+				}
+			}
+			ksort( $entries, SORT_STRING );
+			return $overflow ? null : array_values( $entries );
+		} finally {
+			unset( self::$collectors[$parser] );
+		}
+	}
+
 	/**
 	 * @param Parser $parser
 	 * @param string $kind self::FILE or self::SLIDE
 	 * @param string $name File DB key or slide name
 	 * @param string $set Set name; '' for whichever set was saved most recently
 	 * @param int $page Internal page selector (must be 1 for slide, >= 1 for file)
+	 * @param int|null $requestedPage Expanded file option for migration only
 	 * @throws InvalidArgumentException If page < 1 or if slide has page != 1
 	 */
-	public static function note( Parser $parser, string $kind, string $name, string $set, int $page = 1 ): void {
+	public static function note( Parser $parser, string $kind, string $name, string $set, int $page = 1,
+		?int $requestedPage = null
+	): void {
 		if ( $page < 1 ) {
 			throw new InvalidArgumentException( 'Page must be greater than zero' );
 		}
@@ -34,6 +84,13 @@ final class ShownLayerSets {
 			throw new InvalidArgumentException( 'Slide page must be 1' );
 		}
 
+		if ( isset( self::$collectors[$parser] ) ) {
+			$entry = [ $kind, $name, $set ];
+			if ( $kind === self::FILE ) {
+				$entry[] = $requestedPage ?? $page;
+			}
+			( self::$collectors[$parser] )( $entry );
+		}
 		$output = $parser->getOutput();
 		$keys = array_map( [ self::class, 'encode' ], self::decode( $output->getPageProperty( self::PROPERTY ) ) );
 		$newEntry = ( $kind === self::FILE && $page > 1 ) ?

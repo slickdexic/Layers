@@ -113,6 +113,17 @@ class PageCopyMigration {
 	 * @return Title[] Once per blocked source, in recorded order
 	 */
 	public function blockedFileSources( int $pageId, array $shown, Authority $authority ): array {
+		// The stored property is capped, and older records have no PDF page. Re-read the
+		// complete page, including direct uses, with the same collector used by plan().
+		$revision = $this->revisions->getRevisionByPageId( $pageId, 0, IDBAccessObject::READ_LATEST );
+		$main = $revision ? $revision->getContent( SlotRecord::MAIN, RevisionRecord::FOR_THIS_USER, $authority ) : null;
+		if ( $main instanceof WikitextContent ) {
+			$title = $this->titles->newFromPageReference( $revision->getPage() );
+			$fresh = $this->indirectSets( $main->getText(), [], $title, $revision->getId() );
+			if ( $fresh !== null ) {
+				$shown = self::withRecordedUses( $fresh, $shown, [] );
+			}
+		}
 		$uses = [];
 		foreach ( $shown as $entry ) {
 			if ( $entry[0] === ShownLayerSets::FILE ) {
@@ -123,9 +134,9 @@ class PageCopyMigration {
 			return [];
 		}
 
-		// One metadata query per consumer, bounded by the names in its page property.
+		// One metadata query per consumer, bounded by the migration collector.
 		$rows = $this->db->getPrimaryDatabase()->newSelectQueryBuilder()
-			->select( [ 'ls_img_name', 'ls_name', 'ls_page', 'ls_img_minor_mime' ] )->distinct()
+			->select( [ 'ls_img_name', 'ls_name', 'ls_page' ] )->distinct()
 			->from( 'layer_sets' )
 			->join( 'image', null, [ 'img_name = ls_img_name', 'img_sha1 = ls_img_sha1' ] )
 			->join( 'page', null, 'page_title = img_name' )
@@ -136,7 +147,6 @@ class PageCopyMigration {
 			$current[$row->ls_img_name][] = $row;
 		}
 		$blocked = [];
-		$direct = null;
 		foreach ( $uses as $name => $entries ) {
 			$title = $this->titles->makeTitleSafe( NS_FILE, (string)$name );
 			if ( !isset( $current[$name] ) || !$title ||
@@ -153,13 +163,6 @@ class PageCopyMigration {
 					if ( isset( $entry[3] ) && $page !== $entry[3] ) {
 						continue;
 					}
-					if ( !isset( $entry[3] ) && $row->ls_img_minor_mime === 'pdf' ) {
-						$direct ??= $this->directSourcePages( $pageId, $authority, $shown );
-						$key = self::shownKey( ShownLayerSets::FILE, (string)$name, $entry[2] );
-						if ( isset( $direct[$key] ) && !isset( $direct[$key][$page] ) ) {
-							continue;
-						}
-					}
 					$blocked[] = $title;
 					break 2;
 				}
@@ -168,46 +171,17 @@ class PageCopyMigration {
 		return $blocked;
 	}
 
-	/**
-	 * Older properties omit the PDF page. Use the same native page selection as plan().
-	 * An indirect use can share a key with a direct embed. Do not narrow such a key to
-	 * the direct pages alone when the indirect page number is unknown.
-	 *
-	 * @param int $pageId
-	 * @param Authority $authority
-	 * @param array[] $shown
-	 * @return array<string,array<int,true>>
-	 */
-	private function directSourcePages( int $pageId, Authority $authority, array $shown ): array {
-		$revision = $this->revisions->getRevisionByPageId( $pageId, 0, IDBAccessObject::READ_LATEST );
-		$main = $revision ? $revision->getContent( SlotRecord::MAIN, RevisionRecord::FOR_THIS_USER, $authority ) : null;
-		if ( !$main instanceof WikitextContent ) {
-			return [];
+	/** Keep older hints only when the same selection was not rediscovered in this parse. */
+	private static function withRecordedUses( array $fresh, array $shown, array $seen ): array {
+		foreach ( $fresh as [ $kind, $name, $set ] ) {
+			$seen[self::shownKey( $kind, $name, $set )] = true;
 		}
-		try {
-			$candidates = $this->rewriter->scan( $main->getText(), $this->fileTargets );
-		} catch ( \InvalidArgumentException $e ) {
-			return [];
-		}
-		$pages = [];
-		foreach ( $candidates as $candidate ) {
-			if ( $candidate['kind'] !== 'file' ) {
-				continue;
+		foreach ( $shown as $entry ) {
+			if ( !isset( $seen[self::shownKey( $entry[0], $entry[1], $entry[2] )] ) ) {
+				$fresh[] = $entry;
 			}
-			$selector = self::option( $candidate['options'], [ 'layerset', 'layers', 'layer' ] );
-			if ( $selector === null ) {
-				continue;
-			}
-			$key = self::shownKey( 'file', $candidate['target'], $selector );
-			$pages[$key][$this->candidatePage( $candidate )] = true;
 		}
-		if ( !$pages ) {
-			return [];
-		}
-		$title = $this->titles->newFromPageReference( $revision->getPage() );
-		return array_diff_key( $pages, $this->indirectSets(
-			$main->getText(), $candidates, $title, $revision->getId(), $shown
-		) );
+		return $fresh;
 	}
 
 	private function candidatePage( array $candidate ): int {
@@ -248,7 +222,7 @@ class PageCopyMigration {
 			return $plan;
 		}
 		$shown = $this->shownSets( $pageId );
-		if ( !$shown && !preg_match( '/layer|#slide/i', $main->getText() ) ) {
+		if ( !$shown && !preg_match( '/layer|\{\{|<gallery/i', $main->getText() ) ) {
 			return $plan;
 		}
 		try {
@@ -267,7 +241,11 @@ class PageCopyMigration {
 		foreach ( $document->surfaces as $surface ) {
 			$existing[$surface->id] = $surface;
 		}
-		$indirect = $this->indirectSets( $main->getText(), $candidates, $title, $base->getId(), $shown );
+		$indirect = $this->indirectSets( $main->getText(), $candidates, $title, $base->getId() );
+		if ( $indirect === null ) {
+			$plan['problem'] = 'incomplete-discovery';
+			return $plan;
+		}
 
 		$copies = [];
 		$rewrites = [];
@@ -304,19 +282,22 @@ class PageCopyMigration {
 			$copies[$source['key']] ??= $source;
 			$rewrites[] = [ $candidate, $source['key'], $source['legacyId'] ];
 		}
-		foreach ( $shown as [ $kind, $name, $set ] ) {
+		// A property can omit both the page number and every reference after the first 50.
+		// A fresh indirect occurrence supersedes that hint, even for a directly used file.
+		// Once lookup switched, old search metadata may still describe a shared template.
+		// Never revive these former sources on a repeat migration.
+		if ( $shown && !MigrationState::isComplete( $this->db->getPrimaryDatabase() ) ) {
+			$indirect = self::withRecordedUses( $indirect, $shown, $direct );
+		}
+		foreach ( $indirect as $entry ) {
+			[ $kind, $name, $set ] = $entry;
 			if ( $kind === ShownLayerSets::SLIDE && self::validSlide( $name ) ) {
 				$plan['slides'][] = str_replace( ' ', '_', $name );
-			}
-			$shownKey = self::shownKey( $kind, $name, $set === '' ? null : $set );
-			if ( isset( $direct[$shownKey] ) && !isset( $indirect[$shownKey] ) ) {
-				// The page's own text shows it; that embed was handled above.
-				continue;
 			}
 			$what = $kind . ' ' . $name . ( $set === '' ? '' : ' ' . $set );
 			$reason = null;
 			$source = $kind === ShownLayerSets::FILE ?
-				$this->fileSource( 'File:' . $name, $set === '' ? 'on' : $set, 1, $authority, $reason ) :
+				$this->fileSource( 'File:' . $name, $set === '' ? 'on' : $set, $entry[3] ?? 1, $authority, $reason ) :
 				$this->slideSource( $name, $set === '' ? null : $set, $reason );
 			if ( !$source ) {
 				if ( $reason !== null ) {
@@ -405,6 +386,15 @@ class PageCopyMigration {
 				if ( isset( $names[$key] ) ) {
 					array_push( $proposed, ...$members );
 				}
+			}
+			// Reject oversized documents before constructing content for any selection probe.
+			try {
+				( new LayersDocumentContent( JsonSnapshotCodec::encode( (object)[
+					'schemaVersion' => DocumentSchema::VERSION, 'surfaces' => $proposed
+				] ) ) )->getCanonicalText();
+			} catch ( \InvalidArgumentException $e ) {
+				$plan['problem'] = 'document-limits';
+				return $plan;
 			}
 			$refused = [];
 			foreach ( $names as $key => $memberNames ) {
@@ -570,6 +560,13 @@ class PageCopyMigration {
 			return null;
 		}
 		$page = max( 1, $page );
+		if ( $page > 1 ) {
+			if ( $file->getMimeType() !== 'application/pdf' ) {
+				$page = 1;
+			} elseif ( $file->isMultipage() && $file->pageCount() > 0 ) {
+				$page = min( $page, $file->pageCount() );
+			}
+		}
 		$set = SetNameResolver::resolve( $this->legacy, $file->getName(), $file->getSha1(), $selector, $page );
 		$row = $set === null ? null :
 			$this->legacy->getLayerSetByName( $file->getName(), $file->getSha1(), $set, $page );
@@ -846,27 +843,21 @@ class PageCopyMigration {
 	 * @param array $candidates
 	 * @param Title $title
 	 * @param int $revisionId
-	 * @param array $shown
-	 * @return array
+	 * @return array[]|null Complete indirect references or null on incomplete expansion
 	 */
-	private function indirectSets( string $text, array $candidates, Title $title, int $revisionId,
-		array $shown
-	): array {
-		if ( !$shown ) {
-			return [];
-		}
+	private function indirectSets( string $text, array $candidates, Title $title, int $revisionId ): ?array {
 		usort( $candidates, static fn ( $left, $right ) => $right['start'] <=> $left['start'] );
 		foreach ( $candidates as $candidate ) {
 			$text = substr_replace( $text, str_repeat( ' ', strlen( $candidate['raw'] ) ),
 				$candidate['start'], strlen( $candidate['raw'] ) );
 		}
-		$output = MediaWikiServices::getInstance()->getParserFactory()->create()->parse( $text, $title,
-			ParserOptions::newFromAnon(), true, true, $revisionId );
-		$indirect = [];
-		foreach ( ShownLayerSets::decode( $output->getPageProperty( ShownLayerSets::PROPERTY ) ) as $entry ) {
-			$indirect[self::shownKey( $entry[0], $entry[1], $entry[2] === '' ? null : $entry[2] )] = true;
+		if ( trim( $text ) === '' ) {
+			return [];
 		}
-		return $indirect;
+		$parser = MediaWikiServices::getInstance()->getParserFactory()->create();
+		return ShownLayerSets::collectForMigration( $parser, static fn () =>
+			$parser->parse( $text, $title, ParserOptions::newFromAnon(), true, true, $revisionId )
+		);
 	}
 
 	/**

@@ -17,6 +17,7 @@ if ( $IP === false ) {
 require_once "$IP/maintenance/Maintenance.php";
 // @codeCoverageIgnoreEnd
 
+use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\Extension\Layers\Migration\FilePageMigration;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Extension\Layers\Migration\MigrationUndo;
@@ -94,11 +95,17 @@ class MigrateLayersToPageHistory extends Maintenance {
 			$this->migrateUnshownSlides( $pilot->newSlidePageMigration(), $pilot->newPageCopyMigration( true ), $user,
 				$commit );
 		}
+		if ( $commit ) {
+			// MediaWiki records migration tags and recent changes after the edit. A late
+			// refusal exits immediately, so finish this work before rechecking or failing.
+			// Undo needs these tags to find every completed edit on a partial run.
+			DeferredUpdates::doUpdates();
+		}
 		if ( $this->failures > 0 ) {
 			$this->fatalError( $this->failures . " edit(s) failed; run the script again to retry them." );
 		}
 		if ( $commit && !$scoped ) {
-			$this->checkNamespaces( $pilot->getScope(), true );
+			$this->checkNamespaces( $pilot->getScope(), true, true );
 			MigrationState::markComplete( $this->getPrimaryDB() );
 			$this->output( "Migration recorded as complete: bare set and slide names now mean each page's own " .
 				"layer sets and slides.\n" );
@@ -317,19 +324,17 @@ class MigrateLayersToPageHistory extends Maintenance {
 	 * An owner moved to a disabled namespace still owns its existing layer sets.
 	 * @param PageOwnedScope $scope
 	 * @param bool $commit
+	 * @param bool $final Verify actual copies after writing, without pending File plans
 	 */
-	private function checkNamespaces( PageOwnedScope $scope, bool $commit ): void {
+	private function checkNamespaces( PageOwnedScope $scope, bool $commit, bool $final = false ): void {
 		if ( MigrationState::isComplete( $this->getPrimaryDB() ) ) {
 			return;
 		}
 		$titles = $this->getServiceContainer()->getTitleFactory();
 		$blocked = false;
-		// With File enabled every local upload is eligible. Keep the normal
-		// installation on the existing excluded-owner query alone.
 		$checkFiles = !in_array( NS_FILE, PageOwnedScope::configuredNamespaces( $this->getConfig() ), true );
-		$copies = $checkFiles ? $this->getServiceContainer()->getService( 'LayersPageOwnedPilot' )
-			->newPageCopyMigration( true ) : null;
-		$reader = $checkFiles ? $this->planner() : null;
+		$copies = $this->getServiceContainer()->getService( 'LayersPageOwnedPilot' )->newPageCopyMigration( true );
+		$reader = $this->planner();
 		foreach ( $this->pageRows( false, $checkFiles ) as $row ) {
 			$title = $titles->makeTitle( (int)$row->page_namespace, $row->page_title );
 			if ( !$scope->includes( $title, IDBAccessObject::READ_LATEST ) ) {
@@ -338,7 +343,7 @@ class MigrateLayersToPageHistory extends Maintenance {
 					" shows shared layers in a namespace that cannot own layer sets.\n" );
 				continue;
 			}
-			if ( $copies ) {
+			if ( $checkFiles ) {
 				$shown = ShownLayerSets::decode( $row->pp_value );
 				foreach ( $copies->blockedFileSources( (int)$row->page_id, $shown, $reader ) as $source ) {
 					$blocked = true;
@@ -348,7 +353,24 @@ class MigrateLayersToPageHistory extends Maintenance {
 				}
 			}
 		}
-		if ( $blocked ) {
+		// Include owners with stale or absent search metadata. Resolve the same pending File
+		// snapshots as preview, then require real, committed copies at the final check.
+		$unsafe = false;
+		$pending = $final ? null : fn ( string $name ): ?string => $this->pendingFor( $name, $reader );
+		foreach ( $this->pageRows( true ) as $row ) {
+			// Bound preflight memory to the dependencies of this one owner.
+			$this->pending = [];
+			$plan = $copies->plan( (int)$row->page_id, $reader, $pending );
+			if ( self::verifiedCopies( $plan, $final ) ) {
+				continue;
+			}
+			$unsafe = true;
+			$title = $titles->makeTitle( (int)$row->page_namespace, $row->page_title );
+			$this->output( $title->getPrefixedText() . ' cannot be migrated safely. Layers could not verify ' .
+				"all shared layer sets shown on this page. Review the page and run the preview again.\n" );
+		}
+		$this->pending = [];
+		if ( $blocked || $unsafe ) {
 			$message = 'Migration cannot finish. Review the listed pages and enabled owner namespaces, ' .
 				'then run the preview again. Shared layer sets are still active.';
 			if ( $commit ) {
@@ -356,6 +378,22 @@ class MigrateLayersToPageHistory extends Maintenance {
 			}
 			$this->output( $message . "\n" );
 		}
+	}
+
+	/** A named placeholder with no saved content has nothing to copy. */
+	private static function verifiedCopies( array $plan, bool $final ): bool {
+		if ( $plan['problem'] === 'not-wikitext' ) {
+			return true;
+		}
+		if ( $plan['problem'] !== null || ( $final && $plan['copies'] ) ) {
+			return false;
+		}
+		foreach ( $plan['notMoved'] as $skip ) {
+			if ( !in_array( $skip['reason'], [ 'no-current-set', 'invalid-slide-name', 'pinned-revision' ], true ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

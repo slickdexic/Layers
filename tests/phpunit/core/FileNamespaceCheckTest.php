@@ -105,7 +105,17 @@ class FileNamespaceCheckTest extends \MediaWikiIntegrationTestCase {
 				}
 			};
 			if ( $late ) {
-				$script->onLastStep = $record;
+				// With a direct reference, preflight now catches the dependency even without
+				// the property. Introduce a genuinely new use at the last step instead.
+				$this->assertStatusGood( $this->editPage( $title, 'No layers yet', '', NS_MAIN, $this->actor ) );
+				$script->onLastStep = function () use ( $title, $record, $key, $db, $caller ) {
+					$this->assertStatusGood( $this->editPage(
+						$title, '[[File:Dependency.png|layerset=Steps]]', '', NS_MAIN, $this->actor
+					) );
+					$db->newDeleteQueryBuilder()->deleteFrom( 'page_props' )
+						->where( $key )->caller( $caller )->execute();
+					$record();
+				};
 			} else {
 				$record();
 			}
