@@ -274,6 +274,24 @@ If the process is interrupted, retain its output and run the same reviewed plan
 again. Already completed, unchanged copies are recognized. Investigate edited
 targets or new refusals rather than forcing them through.
 
+### Check earlier shared versions
+
+On a migrated page choose **View history**, then **Show earlier layer
+history** beside the migration edit. Open **View shared versions** if
+the saves are grouped. Check the parent and layer set, then select
+two versions in that set and choose **Compare**. Verify the original
+upload and saved text. Repeat on a page that inherited the same set.
+No extra migration or preparation of individual files is needed.
+
+In a rehearsal, preview **Restore** on one page. Confirm only after
+checking the destination. This adds one revision to that page. Check
+normal Undo and the unchanged sibling page. A PDF needs a complete
+history of the marked pages for the selected save. Never fill a gap
+with the current upload. File pages and **Special:Slides** also offer
+**Versions before migration** for retained sources without a destination.
+Keep the original layer set rows and uploads in backups. See the
+[S7 checks](UPGRADE_PATH_ACCEPTANCE.md#shared-history-acceptance).
+
 ## 4. Clean search and validate before reopening
 
 Keep the reader/editor restriction in place. Confirm the completion flag above

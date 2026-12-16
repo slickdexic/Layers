@@ -1,5 +1,74 @@
 # Page-history performance
 
+## Catalogue candidate benchmark
+
+**M4 · PERF-0 to PERF-7, OPS-3, DATA-1.** Local synthetic
+MediaWiki 1.45.3, SQLite, Chromium, no Cargo or Page Forms. This
+measures the working tree on `9231514f`. All 1,979 runtime files
+matched the general-suite manifest. Run the
+[disposable benchmark](RELEASE_CHECKS.md#measure-a-disposable-local-benchmark)
+separately from the [large slide catalogue](M4_BROWSER_QUALIFICATION.md#large-slide-catalogue-on-the-local-candidate).
+Reference qualification remains in M8.
+
+### What the reader actually saw
+
+The benchmark used to wait for the whole page before looking for the
+red rectangle. On saved revisions 5, 11, 17, 23 and 29 we observed
+the same pixel from document start and again after the load event.
+The four repeat visits painted in 56–68 ms, but the later observation
+reported 1,051–1,116 ms. A missing skin logo on the disposable site
+redirected to the main wiki. Serving the exact standard logo from
+the test path removed that redirect. The original and repaired
+fixture results cannot be used to claim an extension speedup.
+
+The benchmark now starts observing at navigation commit. It records
+the first matching frame before waiting for remaining resources and
+reports page load separately. Preserve late and early paints. Keep
+the first visit in the evidence even when assessing a warm target.
+
+### Five iterations with the corrected observer
+
+| Check | Measured here | Follow-up |
+| --- | --- | --- |
+| PERF-1 · compressed Layers modules | 104,094 bytes on the annotated page, zero on the plain page | Check render blocking separately on the reference configuration. |
+| PERF-2 · image to visible annotation | 720.1 ms first, then 188.7, 92.2, 77.5 and 84.8 ms | Warm median 88.5 ms. First visit exceeded 300 ms. |
+| PERF-3 · Edit to usable canvas | 717 ms first, 270.5 ms warm median | Keep the three-second warm budget. |
+| PERF-4 · 100 layers | Drag, resize and pan each 60.5 fps median. Slowest character 19.6 ms. | Preserve movement and actual text checks. |
+| PERF-5 · server | Save 116 ms median, 121 ms maximum. Historical response 73 ms median, 78 ms maximum. | Each of the ten requests was under one second. |
+| PERF-6 · 20 slides | All 20 painted. No long tasks in five runs. | Confirm offscreen deferral separately. |
+| PERF-7 · text edit with an embedded image | Each slot was 200,787 bytes. All five pairs repeated the same 200,034-byte data URI. | **Open.** A zero size difference still means a full copy. Carry this to FEAT-3c and retest in M8. |
+
+The first image visit received the viewer module at +382 ms. The
+viewer was ready at +683 ms and the source loaded at +717 ms.
+Profile module delivery and initialisation before changing how the
+reader loads. Do not prefetch private values or load Layers on
+plain pages to improve a score.
+
+The editor's separate click-to-response median was 357 ms and opening
+a previous revision to a visible canvas took 254 ms median. The server
+profile measures Apache request start through the PHP shutdown callback
+in the disposable entry point, including work after a response may
+have reached the client. Compare like intervals.
+
+### Verify the evidence
+
+In `tmp/m4-catalogue-lead/perf/` compare `observer.json` with
+`observer-after.json`. Use `qualified/identity.json`, the report
+in `qualified/results/`, `qualified/verified.json` and
+`qualified/perf7.json` for the corrected tests. Every editor Save
+had its own 100-layer seed as parent. The five separate profile
+pairs matched too. Revisions 73 and 80 restored both slots to the
+baseline at revision 4. All 77 parent links from creation matched.
+
+A read-only control repeated the same saved image at revision 43
+in five fresh anonymous browser contexts. Paint took 752–794 ms
+after image load. Module readiness was at 735–762 ms. In the sixth
+context we deliberately held only the skin logo for 2.4 seconds.
+The corrected observer still caught the red pixel at 770 ms,
+1,651 ms before full page load. See `qualified/cold.json`. The
+test site, SQLite stores and uploads were removed after readback.
+The shared site's metadata matched. See `99-cleanup.json`.
+
 ## Stable 1.8 owner decision — November 21, 2026
 
 The owner accepts the USB-backed development wiki timings as nonblocking for

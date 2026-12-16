@@ -124,6 +124,18 @@ class PageOwnedHistoryHooks implements PageHistoryLineEndingHook, HistoryToolsHo
 					] ) . self::mediaSuffix( $historyAction, $surface );
 			}
 			$s .= $extra;
+			foreach ( $surfaces as $surface ) {
+				if ( preg_match( '/^m[0-9a-f]{24}$/D', $surface['id'] ) ) {
+					$history = $this->pilot->newSharedHistory();
+					if ( $history->groups( $owner, $revisionId, $historyAction->getAuthority() ) ) {
+						$s .= ' ' . $this->links->makeKnownLink( SpecialPage::getTitleFor( 'SharedLayerHistory' ),
+							$historyAction->msg( 'layers-shared-history-link' )->text(),
+							[ 'class' => 'layers-shared-history-link' ],
+							[ 'owner' => $owner->getPrefixedDBkey(), 'revid' => $revisionId ] );
+					}
+					break;
+				}
+			}
 		} catch ( \DomainException $e ) {
 			// Denied/hidden/missing snapshots expose no surface labels or links.
 		} catch ( \Throwable $e ) {

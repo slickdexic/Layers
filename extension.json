@@ -298,6 +298,10 @@
 		"layers-document": "MediaWiki\\Extension\\Layers\\Content\\LayersDocumentContentHandler"
 	},
 	"SpecialPages": {
+		"SharedLayerHistory": {
+			"class": "MediaWiki\\Extension\\Layers\\SpecialPages\\SpecialSharedLayerHistory",
+			"services": [ "LayersPageOwnedPilot" ]
+		},
 		"ViewLayersPage": {
 			"class": "MediaWiki\\Extension\\Layers\\SpecialPages\\SpecialViewLayersPage",
 			"services": [ "LayersPageOwnedPilot" ]
@@ -500,6 +504,19 @@
 			"dependencies": [ "jquery", "mediawiki.api" ],
 			"targets": [ "desktop", "mobile" ],
 			"scripts": [ "ext.layers/viewer/PageOwnedInlineRead.js" ]
+		},
+		"ext.layers.sharedHistory": {
+			"localBasePath": "resources",
+			"remoteExtPath": "Layers/resources",
+			"targets": [ "desktop", "mobile" ],
+			"dependencies": [ "jquery", "ext.layers.history" ],
+			"scripts": [ "ext.layers/viewer/SharedHistory.js" ],
+			"messages": [ "layers-page-history-render-failed" ]
+		},
+		"ext.layers.sharedHistory.styles": {
+			"localBasePath": "resources",
+			"remoteExtPath": "Layers/resources",
+			"styles": [ "ext.layers/viewer/SharedHistory.css" ]
 		},
 		"ext.layers.history": {
 			"localBasePath": "resources",
@@ -1738,6 +1755,7 @@
 				"SpecialSlides.js"
 			],
 			"messages": [
+				"sharedlayerhistory",
 				"special-slides",
 				"special-slides-create",
 				"special-slides-create-and-edit",

@@ -4,6 +4,25 @@
 
 const { isDeepStrictEqual } = require( 'node:util' );
 
+// Never drop a disposable wiki's script path and accidentally write to the host wiki.
+function benchmarkBase( base, disposable ) {
+	const target = disposable ?
+		/^http:\/\/localhost:8080\/layers_m4_bench_[a-z0-9_]+$/ :
+		/^http:\/\/(?:localhost|127\.0\.0\.1):8080(?:\/(?:index\.php)?)?$/;
+	if ( typeof base !== 'string' || !target.test( base ) ) {
+		throw new Error( 'Expected the dedicated local benchmark wiki on port 8080' );
+	}
+	return disposable ? base : new URL( base ).origin;
+}
+
+async function verifyBenchmarkSite( api, base ) {
+	const info = await api( { action: 'query', meta: 'siteinfo', siprop: 'general' } );
+	const url = new URL( base );
+	if ( info.query?.general?.scriptpath !== url.pathname.replace( /\/$/, '' ) ) {
+		throw new Error( 'The benchmark wiki returned a different script path' );
+	}
+}
+
 async function verifyBenchmarkFixture( api, owner, expected ) {
 	const result = await api( {
 		action: 'query',
@@ -150,4 +169,7 @@ async function runBenchmarkWithCleanup( run, cleanup ) {
 	}
 }
 
-module.exports = { verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup };
+module.exports = {
+	benchmarkBase, verifyBenchmarkSite,
+	verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup
+};

@@ -214,7 +214,7 @@ final class PageSurfaceRestore {
 	 * @param \stdClass $selected Historical member, including one now absent from the owner
 	 * @return \stdClass[]
 	 */
-	private static function restorePdf( array $current, array $historical, \stdClass $selected ): array {
+	public static function restorePdf( array $current, array $historical, \stdClass $selected ): array {
 		$key = LayerSetIdentity::key( $selected );
 		$wanted = self::pdfSet( $historical, $key );
 		$existing = self::pdfSet( $current, $key );

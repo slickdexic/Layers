@@ -338,20 +338,34 @@ test( 'PDF creation limit preserves both unsaved pages and allows a same-tab ret
 	expect( await state() ).toEqual( before );
 	expect( await revision() ).toBe( current() );
 	// The same editing allowance also protects each required read before Save.
+	// Save checks both pages in sequence. The allowance can admit the first and refuse the second.
+	const reads = [];
 	let publications = 0;
 	page.on( 'request', request => {
-		if ( request.postData()?.includes( 'layerspublish' ) ) {
+		const body = request.postData();
+		if ( body?.includes( 'layerspublish' ) ) {
 			publications++;
+		} else if ( body?.includes( 'layerspdfcreationread' ) ) {
+			reads.push( request );
 		}
 	} );
-	const check = page.waitForResponse( r => r.request().postData()?.includes( 'layerspdfcreationread' ) );
 	await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
-	expect( ( await ( await check ).json() ).error?.code ).toBe( 'ratelimited' );
 	const saveMessage = 'Your changes haven’t been saved. The PDF editing limit has been reached. Keep this tab open, wait a moment, then try Save again.';
 	const saveNotice = page.locator( '.mw-notification.layers-save-error' );
 	await expect( saveNotice ).toBeVisible();
 	await expect( saveNotice ).toBeInViewport();
 	await expect( saveNotice ).toContainText( saveMessage );
+	const attempts = reads.length;
+	expect( [ 1, 2 ] ).toContain( attempts );
+	for ( const [ index, request ] of reads.entries() ) {
+		const result = await ( await request.response() ).json();
+		if ( index === attempts - 1 ) {
+			expect( result.error?.code ).toBe( 'ratelimited' );
+		} else {
+			expect( result.error ).toBeUndefined();
+			expect( result.layerspdfcreationread ).toBeDefined();
+		}
+	}
 	await expect( saveNotice ).toHaveClass( /mw-notification-visible/ );
 	expect( await saveNotice.evaluate( aboveEditor ) ).toBe( true );
 	await expect.poll( () => live.ariaSnapshot() ).toContain( saveMessage );
@@ -361,6 +375,7 @@ test( 'PDF creation limit preserves both unsaved pages and allows a same-tab ret
 	expect( await revision() ).toBe( current() );
 	// Allow the real counter to expire. No configuration changes or automatic client retries.
 	await page.waitForTimeout( 61000 );
+	expect( reads ).toHaveLength( attempts );
 	expect( await state() ).toEqual( before );
 	expect( publications ).toBe( 0 );
 	expect( await revision() ).toBe( current() );

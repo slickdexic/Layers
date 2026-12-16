@@ -24,9 +24,14 @@ final class LegacySearchSourceAdmission {
 	 * @return bool
 	 */
 	public function allows( Title $title, string $sha1, int $page, Authority $authority ): bool {
+		return $this->timestamp( $title, $sha1, $page, $authority ) !== null;
+	}
+
+	/** Exact authorized timestamp for retained media without a page-owned pin. */
+	public function timestamp( Title $title, string $sha1, int $page, Authority $authority ): ?string {
 		if ( $title->getNamespace() !== NS_FILE || !$title->canExist() || $title->hasFragment() ||
 			$sha1 === '' || $page < 1 || !$authority->authorizeRead( 'read', $title ) ) {
-			return false;
+			return null;
 		}
 		$current = $this->repo->findFile( $title, [ 'ignoreRedirect' => true, 'latest' => true ] );
 		$db = $this->repo->getPrimaryDB();
@@ -35,7 +40,7 @@ final class LegacySearchSourceAdmission {
 			->limit( 2 )->caller( __METHOD__ )->fetchFieldValues();
 		$currentMatches = $current && $current->getSha1() === $sha1;
 		if ( count( $oldTimes ) + ( $currentMatches ? 1 : 0 ) !== 1 ) {
-			return false;
+			return null;
 		}
 		$file = $currentMatches ? $current : $this->repo->findFile( $title, [
 			'time' => $oldTimes[0], 'ignoreRedirect' => true, 'latest' => true
@@ -43,16 +48,17 @@ final class LegacySearchSourceAdmission {
 		if ( !$file || $file->getRepo() !== $this->repo || !$file->isVisible() ||
 			$file->isDeleted( File::DELETED_FILE ) || $file->getName() !== $title->getDBkey() ||
 			$file->getSha1() !== $sha1 || ( !$currentMatches && $file->getTimestamp() !== $oldTimes[0] ) ) {
-			return false;
+			return null;
 		}
 		$path = $file->getPath();
 		if ( !$path || !$this->repo->fileExists( $path ) ) {
-			return false;
+			return null;
 		}
 		if ( $file->getMimeType() === 'application/pdf' ) {
 			$pages = $file->pageCount();
-			return is_int( $pages ) && $page <= $pages;
+			return is_int( $pages ) && $page <= $pages ? $file->getTimestamp() : null;
 		}
-		return $page === 1 && in_array( $file->getMediaType(), [ 'BITMAP', 'DRAWING' ], true );
+		return $page === 1 && in_array( $file->getMediaType(), [ 'BITMAP', 'DRAWING' ], true ) ?
+			$file->getTimestamp() : null;
 	}
 }

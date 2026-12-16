@@ -8,6 +8,85 @@ handlers. They are separate from the extension's standalone PHPUnit suite.
 The [release acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) remains authoritative;
 passing this suite does not qualify HTTP, browser or owner acceptance.
 
+## Catalogue repair qualification
+
+**M4 · HIST-8, SEC-2, OPS-1/3/4, CARGO-4.** The local runtime on
+`9231514f` includes the [indexed slide lookup](M4_BROWSER_QUALIFICATION.md#large-slide-catalogue-on-the-local-candidate).
+All 1,979 runtime hashes agreed across fixtures. Fresh discovery found
+the same 2,037 cases on each installation with no lost cases, errors or
+failures. Each case passed in at least one configuration.
+
+| Installation | Passed | Assertions | Expected skips |
+| --- | ---: | ---: | ---: |
+| MediaWiki 1.44.6 without Cargo | 2,017 | 27,832 | 20 |
+| MediaWiki 1.45.3 without Cargo | 2,017 | 27,914 | 20 |
+| MediaWiki 1.45.3 with Cargo 3.8.5 | 2,034 | 28,189 | 3 |
+
+The two Cargo-free runs skipped 18 Cargo cases and two MySQL cases.
+With Cargo, the missing-parser control and both MySQL cases skipped.
+MySQL 8.4.6 passed the utf8mb4 and binary column upgrades separately
+on each MediaWiki version. All four runs passed seven tests with
+25 assertions each. See `tmp/shared-qualification/comparison.json`,
+`verified.json`, the four MySQL reports and `cleanup.json`.
+
+The full inventory included shared history but the shorter hosted
+selection omitted it. The subsequent CI-only change adds
+`SharedLayerHistoryTest` to `tests/phpunit/ci-native.xml`.
+The 12 behaviour cases are mandatory, alongside the previous 37.
+The additional PHPUnit coverage annotation check is outside that
+mandatory count. The revised verifier accepted both full Cargo-free
+reports and rejected 24 altered reports, one omission and one skip
+for each new required case.
+
+The updated short suite ran locally on 1.44.6 without Cargo.
+It reported 625 cases, 9,681 assertions, 18 expected Cargo skips
+and all 49 required passes. See `tmp/m4-catalogue-lead/ci144.xml`
+and `ci-cleanup.json`. Run `python3 -m unittest discover -s tests/release`
+to check that every required class is selected. The new offline control
+omits and skips each of the 49 cases in turn and expects rejection.
+All 23 release controls passed. Hosted checks remain open.
+
+## Shared history on the local candidate
+
+**December 15 · HIST-2/4/8, OPS-1, DATA-1, SEC-2, TYPES-4.** The
+13 new `SharedLayerHistoryTest` cases passed with 222 assertions
+each on MediaWiki 1.44.6 and 1.45.3 without Cargo. They exercise
+the Special page, original save identity, retained field tokens,
+renamed slides with conflicting labels, uncertain dates, source and
+revision visibility, permissions, incomplete PDFs, Restore and Undo.
+
+On 1.45.3 without Cargo the full SQLite run discovered 2,037 cases.
+Six fresh processes reported 2,017 passes, 27,913 assertions and
+20 expected skips across the suite. The skips were 18 Cargo checks
+and two MySQL upgrade cases. No failures or errors. See
+`tmp/shared-native/full/full.xml`, `offers2.xml` and `compat144.xml`.
+The standalone suite passed 1,716 cases with 4,264 assertions.
+See [S7 on MySQL](UPGRADE_PATH_ACCEPTANCE.md#engineering-results)
+for the independent browser exercise. Full 1.44, Cargo-enabled and
+column-type runs on this exact candidate remain release checks.
+
+## Native qualification on 9231514f
+
+**December 15 · OPS-1/3/4, HIST-8, SEC-2, CARGO-4, FEAT-9.**
+Fresh discovery matched 2,024 tests in each installation, including
+all 37 mandatory cases. Each installation used six independent PHP
+batches. The inventory matched `efa3da5d`. All cases passed somewhere
+across the matrix.
+
+| MediaWiki configuration | Passed | Assertions | Expected skips |
+| --- | ---: | ---: | ---: |
+| 1.44.6 without Cargo | 2,004 | 27,615 | 20 |
+| 1.45.3 without Cargo | 2,004 | 27,689 | 20 |
+| 1.45.3 with Cargo 3.8.5 | 2,021 | 27,969 | 3 |
+
+The first two runs skipped 18 Cargo cases and two MySQL upgrades.
+With Cargo, the token fallback test for an absent query parser and
+the two MySQL cases skipped. MySQL 8.4.6 covered both column types
+on both MediaWiki versions. Each of the four runs passed seven cases
+and 25 assertions with no skips. See `tmp/m44-native-9231/comparison.json`
+for the archive and report hashes. Check the separate [S7 result](UPGRADE_PATH_ACCEPTANCE.md#s7-history-comparison-on-9231514f)
+for the legacy version controls.
+
 ## M4.4 combined native qualification
 
 **December 15 · OPS-1/3/4, CARGO-4, HIST-8, FEAT-9, SEC-2.** The

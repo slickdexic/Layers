@@ -179,6 +179,13 @@
 			html += mw.message( 'special-slides-layers', layerCount ).escaped() + ' • ';
 			html += mw.message( 'special-slides-modified-by', modifiedDate, modifiedBy ).escaped();
 			html += '</div>';
+			// The list returns the retained slide's display name, without the Slide: prefix.
+			if ( this.config.sharedHistory === true && slide.revisionCount > 0 &&
+				typeof slide.name === 'string' && slide.name.trim() && !slide.name.startsWith( 'Slide:' ) ) {
+				const url = mw.util.getUrl( 'Special:SharedLayerHistory', { slide: slide.name } );
+				const label = mw.message( 'sharedlayerhistory' ).escaped();
+				html += `<a class="layers-slide-history" href="${ mw.html.escape( url ) }" aria-label="${ label }: ${ name }">${ label }</a>`;
+			}
 			html += '</div>';
 			html += '<div class="layers-slide-actions">';
 			html += `<button type="button" class="layers-slide-edit-btn cdx-button" aria-label="${ mw.html.escape( mw.message( 'special-slides-edit' ).text() + ': ' + slide.name ) }">` +

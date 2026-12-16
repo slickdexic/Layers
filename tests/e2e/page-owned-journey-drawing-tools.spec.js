@@ -399,14 +399,17 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 		const sampleDrawingPixels = async ( canvasLocator ) => {
 			await expect( canvasLocator ).toBeVisible();
 
-			const samples = await canvasLocator.evaluate( ( c, outlines ) => {
+			const samples = await canvasLocator.evaluate( ( c, { outlines, textbox } ) => {
 				const ctx = c.getContext( '2d' );
 				const samplePixel = ( x, y ) => Array.from( ctx.getImageData( x, y, 1, 1 ).data );
 
-				const checkInkInBox = ( x, y, w, h ) => {
+				const checkInkInBox = ( x, y, w, h, redOnly = false ) => {
 					const data = ctx.getImageData( Math.max( 0, Math.round( x ) ), Math.max( 0, Math.round( y ) ), w, h ).data;
 					let ink = 0;
 					for ( let i = 0; i < data.length; i += 4 ) {
+						if ( redOnly && !( data[ i ] > 150 && data[ i + 1 ] < 105 && data[ i + 2 ] < 105 ) ) {
+							continue;
+						}
 						if ( ( data[ i ] < 250 || data[ i + 1 ] < 250 || data[ i + 2 ] < 250 ) && data[ i + 3 ] > 0 ) {
 							ink++;
 						}
@@ -414,6 +417,9 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 					return ink;
 				};
 
+				// The editor can resize between gestures. Sample the saved text area, excluding its border.
+				const { x, y, width, height, padding } = textbox;
+				const interior = [ x + padding, y + padding, width - 2 * padding, height - 2 * padding ];
 				return {
 					outlineInk: Object.fromEntries( Object.entries( outlines ).map( ( [ type, [ x, y ] ] ) =>
 						[ type, checkInkInBox( x - 3, y - 3, 7, 7 ) ] ) ),
@@ -425,12 +431,13 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 					arrowInk: checkInkInBox( 200, 175, 20, 20 ),
 					pathInk: checkInkInBox( 50, 240, 40, 40 ),
 					textInk: checkInkInBox( 60, 480, 50, 30 ),
-					textboxInk: checkInkInBox( 560, 40, 100, 40 ),
+					textboxInk: checkInkInBox( ...interior ),
+					redTextInk: checkInkInBox( ...interior, true ),
 					calloutInk: checkInkInBox( 320, 170, 50, 50 ),
 					dimInk: checkInkInBox( 50, 320, 50, 15 ),
 					angleDimInk: checkInkInBox( 435, 345, 20, 20 )
 				};
-			}, shapeOutlines );
+			}, { outlines: shapeOutlines, textbox: publishedTextBox } );
 
 			// Each shape's stroke is drawn where its geometry puts it; the default fill leaves the inside white.
 			for ( const [ type, ink ] of Object.entries( samples.outlineInk ) ) {
@@ -443,7 +450,8 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 			expect( samples.arrowInk ).toBeGreaterThan( 0 );
 			expect( samples.pathInk ).toBeGreaterThan( 0 );
 			expect( samples.textInk ).toBeGreaterThan( 0 );
-			expect( samples.textboxInk ).toBeGreaterThan( 0 );
+			expect( samples.redTextInk ).toBeGreaterThan( 0 );
+			expect( samples.textboxInk ).toBeGreaterThan( samples.redTextInk );
 			expect( samples.calloutInk ).toBeGreaterThan( 0 );
 			expect( samples.dimInk ).toBeGreaterThan( 0 );
 			expect( samples.angleDimInk ).toBeGreaterThan( 0 );

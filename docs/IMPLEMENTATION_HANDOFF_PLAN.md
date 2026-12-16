@@ -10,7 +10,7 @@
 The owner approved the [interaction and wording](DATA_BOUND_TEXT_FIELDS_BEHAVIOUR_BRIEF.md)
 under [charter Rule 1](PROJECT_CHARTER.md). See the [Save and reopen results](#save-and-reopen-checkpoint)
 and [editor checkpoint](#field-editor-checkpoint). The latest checks are in
-[Combined qualification on efa3da5d](#combined-qualification-on-efa3da5d). M5 stays separate.
+[Catalogue and upgrade qualification](#catalogue-and-upgrade-qualification). M5 stays separate.
 
 `PageFieldDiscovery` reads the exact saved main slot even before the
 first layer set exists. `TemplateFieldExtractor` walks MediaWiki's
@@ -791,37 +791,159 @@ Local review files are under `tmp/m4-qual-efa3da5d/` in the v2 checkout.
   after cooldown. No limit or user-facing behaviour changed in this
   review. Keep the failed runs and the separate refusal proof.
 
+### PDF Save checkpoint on 9231514f
+
+**December 15 · M4.4 · FEAT-9, TYPES-2/4, UI-3, HIST-6, OPS-3/4, CARGO-4.**
+The owner approved the [Save wording](PDF_CREATION_SAVE_BEHAVIOUR_BRIEF.md).
+The exact candidate is [9231514f](https://github.com/slickdexic/Layers/commit/9231514fe12ee50e7e755ecef8d73ece1217dd07)
+on `codex/v2-cargo-optional`. Both hosted jobs checked out that SHA.
+
+- [CI](https://github.com/slickdexic/Layers/actions/runs/49685000723)
+  passed 19,375 JavaScript tests in 343 suites, 1,716 standalone PHP
+  tests with 4,264 assertions, 13 benchmark checks, two growth controls
+  and 22 release tests. The local and hosted 3,049-file package matched
+  SHA-256 `55fd7a3853eadb38ba8f8b1b285433ce3ae340a4ee90e1728dbddc3bc21cc9a8`.
+- [Native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/49685000721)
+  reported 612 tests, 9,262 assertions and 18 skips without Cargo.
+- The first push exceeded the editor file limit by five lines. The
+  next passed that guard but exceeded the page-owned module budget by
+  0.5 KB. The final implementation uses the page-owned integration,
+  the existing localized notification path and a shared error factory.
+  All limits were retained. Handwritten JavaScript is 116,431 of
+  116,500 lines and the page-owned module is 936.7 of 937 KB.
+- On a fresh local MediaWiki 1.45.3 installation without Cargo or
+  Page Forms all 1,974 runtime files matched. Refusing a required PDF
+  check before Save displayed and announced the approved text. No
+  publication occurred. A manual retry in the same tab after 62 seconds
+  produced exactly one revision, 38 with parent 37. Independent reads
+  verified unchanged main text, blank page one and the bold linked value
+  and italic literal 8 bar on page two. Access checks, editing and viewer
+  limits, conflicts and uncertain publication handling are unchanged.
+
+All three disposable sites were removed after the original archived
+uploads and owner revisions were checked. The shared wiki metadata
+matched its baseline. Public main and release tags were left alone.
+
+All 16 M4.4 browser cases passed across 19 targeted executions on
+the four optional extension configurations. The retained SOP at
+revision 180 kept native readings and displayed saved tokens after
+removal. Re-enabling Cargo restored 51 psi on the image and 34 psi
+in the full-size PDF. History kept `{{reading}}`. See
+`tmp/m44-save-9231514f/field-coverage.json` for case IDs. The
+[full local rerun](M4_BROWSER_QUALIFICATION.md#local-qualification-on-9231514f)
+is recorded separately.
+
+### Local qualification on 9231514f
+
+**December 15 · M4.4 · HIST-8, OPS-1/3/4, CARGO-1/2/3/4, FEAT-9,
+SEC-2, UI-3.** The [PDF Save candidate](#pdf-save-checkpoint-on-9231514f)
+is the published branch checkpoint. Its 3,049-file package passed
+asset verification and the 22 release controls. The SHA-256 digest
+is `55fd7a3853eadb38ba8f8b1b285433ce3ae340a4ee90e1728dbddc3bc21cc9a8`.
+The [native matrix](NATIVE_REGRESSION_TESTING.md#native-qualification-on-9231514f)
+covered all 2,024 cases, including both MySQL column upgrades on
+both supported MediaWiki versions. [SOP and upgrade checks](OPTIONAL_CARGO_ACCEPTANCE.md#local-sop-and-upgrade-controls-on-9231514f)
+preserved ordinary data and kept existing report publishers on hold.
+
+**S7 is open.** A normal login on v1.5.95 could load each earlier
+labels save. The candidate retained all nine API payloads. The File
+page and both migration revisions showed only the latest labels.
+The original selector and both earlier texts returned on rollback.
+See the [exact comparison](UPGRADE_PATH_ACCEPTANCE.md#s7-history-comparison-on-9231514f).
+The 20-screen candidate review and 38-screen upgrade comparison
+loaded offline at 390 and 1,280 px. No owner acceptance is inferred.
+
+The [browser ledger](M4_BROWSER_QUALIFICATION.md#local-qualification-on-9231514f)
+covers all 247 cases in three unfiltered reports on the published
+runtime. General fixtures passed 231 cases, the combined site 41
+and the same site after removing Cargo and Page Forms 37. The
+gallery owner at revision 770 retained its native values and tokens.
+No failed attempt was counted. The local tests now account for
+both PDF prerequisite reads, sample the saved textbox and start
+recording gallery turns at the click. The first two changes were
+used for all three reports. The click change passed a separate
+focused replay. Hosted CI predates these test-only edits.
+
+### Catalogue and upgrade qualification
+
+**M4 · Local changes on `9231514f` · HIST-2/4/8, DATA-1, SEC-2,
+OPS-1/3/4, PERF-5, CARGO-4.** See the [timing comparison](M4_BROWSER_QUALIFICATION.md#large-slide-catalogue-on-the-local-candidate).
+The indexed lookup took the earlier versions list from 476 to 116 ms
+on the large local fixture. The separate 100,000-slide check needed
+no fallback queries with standard labels. For a missing link, check
+migration completion and tag, owner page ID, revision access, original
+save ID and source pin in `SharedHistoryCatalog`. A label is a search
+hint only. Preserve the ID search for custom labels.
+
+The [original upgrade](UPGRADE_PATH_ACCEPTANCE.md#original-nine-save-rehearsal-after-the-catalogue-repair)
+now opens all nine saves before and after migration replay. Include
+the [native qualification](NATIVE_REGRESSION_TESTING.md#catalogue-repair-qualification)
+in the checkpoint. All 2,037 native tests passed across configurations,
+including the four separate MySQL runs. The short CI selection now
+requires the 12 shared history behaviours. Both the XML selection and
+the report verifier must ship together.
+
+The [optional extension checks](OPTIONAL_CARGO_ACCEPTANCE.md#sop-and-upgrade-controls-after-the-catalogue-repair)
+covered Page Forms on its own and with Cargo. The mixed owner kept
+the ordinary SOP row through replacement and restore. The older
+report publisher remained on hold. Both [S7 paths](UPGRADE_PATH_ACCEPTANCE.md#five-pages-after-the-catalogue-repair)
+passed again on the indexed runtime. The two local review pages
+loaded all 34 screenshots and all links at 390 and 1,280 px.
+
+The [performance rehearsal](PAGE_HISTORY_PERFORMANCE.md#catalogue-candidate-benchmark)
+used five iterations of each writable test. Preserve the benchmark
+path check and early pixel observation. Investigate the 720 ms first
+paint separately from the 89 ms warm median. FEAT-3c still needs a
+design for repeated image bytes. Do not infer production performance
+from these local measurements.
+
+**Browser reconciliation · OPS-3/4.** The [complete inventory](M4_BROWSER_QUALIFICATION.md#catalogue-candidate-browser-results)
+passed all 247 cases on the final runtime. Check the three full
+reports together and preserve the excluded attempts separately.
+The retained field revision on this fixture is 123. The earlier
+revision 770 belongs to the preceding candidate.
+
+**Release inventory · OPS-3/4.** All 19,387 Jest tests passed across
+344 suites with 94.07% statement coverage. Standalone PHPUnit passed
+1,716 tests and 4,264 assertions. The 17 offline script tests include
+15 benchmark checks. All 23 release controls passed. The local archive
+rehearsal checked 3,057 files, 238 ResourceLoader references, 106 fonts,
+1,385 symbols, 2,817 emoji, pinned pdf.js and notices. Runtime bytes
+matched. Of 65 browser inputs, 14 matched after CRLF normalisation and
+the rest matched exactly. Use `tmp/m4-catalogue-lead/package.json.output`.
+The temporary Git tree does not identify a published commit.
+
 ### Next implementation assignment
 
-1. **PDF Save · FEAT-9, TYPES-2/4, HIST-6, UI-3.** The owner approved
-   the [pre-Save refusal](PDF_CREATION_SAVE_BEHAVIOUR_BRIEF.md).
-   The editor distinguishes a refused PDF check from a dispatched
-   publication. Verify both page reads, a publisher refusal and a
-   manual retry in the same tab after cooldown. The ordinary editor
-   and archive trials need separate editing allowances. Keep the
-   viewer and editor limits unchanged. Track the separate pre-PHP
-   delay under [supplemental timing](M4_BROWSER_QUALIFICATION.md#supplemental-page-timing).
-2. **Owner review · FEAT-9, UI-3, HIST-6, SEC-2.** Review
-   `tmp/m4-qual-efa3da5d/Review.html` on the local checkout. Compare
-   the native picker, rotated text on touch and desktop, repeated
-   steps, history labels, Page Forms preview and saved values. Check
-   gallery selection, the saved-token fallback and the
-   [archive and owner comparison](#archived-pdf-and-owner-access).
-   Record the build, decision and any differing screen. Include S1,
-   S3, S7 and the shared report warning. Arrange a fresh synthetic
-   fixture for hands-on legacy history. Design approval alone does
-   not establish acceptance of the working screens.
-3. **Publication · OPS-3/4.** Publication to the feature branch
-   is authorized. Record both hosted run links and verify the exact
-   checkout. Keep the local qualification of `efa3da5d` separate.
-   Repeat the [release checks](RELEASE_CHECKS.md) on the revised
-   commit before exit.
-4. **Exit · OPS-1/4, CARGO-4.** Keep the shared report hold and
-   [upgrade inventory](SHARED_REPORT_UPGRADE.md). Ordinary Cargo
-   tables and Page Forms remain optional. Keep M4.4 open pending the
-   decisions and checks above. M5 requires separate approval. Align
-   versions and repeat clean install, supported upgrades, package,
-   native, browser and hosted checks on the final release revision.
+1. **Review working screens · HIST-2/4/8, OPS-1, UI-3.** Start with
+   `tmp/m4-catalogue-lead/Review.html` in the candidate checkout. Compare
+   the original two texts and original file pixels with the legacy
+   selector. Then use the five-page exercise. Verify Page E's one
+   inherited entry, Page C's later save, the comparison captions,
+   Restore destination and Undo on the single new revision. Check
+   the whole PDF warning and both marked pages. Keep owner acceptance
+   separate from the [engineering evidence](UPGRADE_PATH_ACCEPTANCE.md#shared-history-acceptance).
+2. **Prepare the checkpoint · OPS-3/4, SEC-2, TYPES-4.** Check the
+   tracked file list against the local rehearsal. Include the special
+   page, migration services, styles and scripts, aliases, messages,
+   tests, prior optional field test repairs and approved brief. Exclude
+   local evidence and credentials. Reconcile all browser reports and
+   verify the [release archive](RELEASE_CHECKS.md) from the actual
+   commit. Record both hosted run URLs against that same SHA. Repeat
+   affected controls after any new changes. Keep both upgrade fixtures.
+3. **Owner review · FEAT-9, UI-3, HIST-6, SEC-2.** Use
+   `tmp/m44-general-9231/Review.html` for the earlier PDF Save,
+   field and S1/S3 screens. Record decisions by build for the editor,
+   previews, galleries, fallback, history labels, report warning and
+   S1, S3 and S7. A Chromium live region does not establish what a
+   screen reader spoke. Linked callouts and wiki image references
+   remain separate.
+4. **Scope · CARGO-4, OPS-1.** Keep Cargo and Page Forms independently
+   optional. Check the [upgrade hold](SHARED_REPORT_UPGRADE.md) before
+   installing files. Keep existing shared report publishers on their
+   current version. The owner handles Cargo contact. No upstream reply
+   is needed. Use only synthetic localhost fixtures. M4.4 and owner
+   acceptance remain open. M5 needs its own approval.
 
 ### Build and verify in order
 

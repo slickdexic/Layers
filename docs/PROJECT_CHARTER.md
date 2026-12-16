@@ -94,6 +94,7 @@ Changes the owner has approved (the only removals allowed):
 
 | Date | Change | Where decided |
 | --- | --- | --- |
+| December 15, 2026 | Access earlier shared versions from each inheriting page, compare two versions and restore one to that page. Keep existing history and Undo. | Owner approved the [revised history brief](PRE_MIGRATION_HISTORY_BEHAVIOUR_BRIEF.md), including one inherited entry for saves that predate the page (HIST-2/4/8, S7). |
 | December 15, 2026 | Refresh affected Layers output when Cargo availability changes. Preserve native values and show the saved token for an unavailable Cargo query. | Owner approved the [saved-token fallback](OPTIONAL_FIELD_FALLBACK_BEHAVIOUR_BRIEF.md) (CARGO-2/3/4, FEAT-9, HIST-6). |
 | December 15, 2026 | Add a verified parent to each View Layers and Undo action in page history. Keep existing comments, targets and permissions. | Owner approved the [history labels](HISTORY_PARENT_MEDIA_BEHAVIOUR_BRIEF.md) (HIST-2/4, SEC-2). |
 | December 15, 2026 | Open linked sentences through Edit text in Properties. Keep the toolbar clear, distinguish distant taps and preserve double-tap zoom. | Owner approved the [touch repair](MIXED_FIELD_TOUCH_BEHAVIOUR_BRIEF.md) (FEAT-9, UI-3/8, TYPES-2/4). |
@@ -450,9 +451,9 @@ additional service or reporting schema may become a Layers prerequisite.
 
 | ID | Criterion | Baseline |
 | --- | --- | --- |
-| OPS-1 | Install and upgrade from 1.5.x with `update.php` and documented maintenance scripts. The migration has a dry run and a way back. | Partial: [upgrade guide](UPGRADING.md) written (September 29) and rehearsed on the test wiki (September 30: undo, refresh, migrate again, undo and migrate a second time); the local S7 candidate rehearsal remains open |
+| OPS-1 | Install and upgrade from 1.5.x with `update.php` and documented maintenance scripts. The migration has a dry run and a way back. | Partial. The [nine-save upgrade](UPGRADE_PATH_ACCEPTANCE.md#original-nine-save-rehearsal-after-the-catalogue-repair) and [five-page history checks](UPGRADE_PATH_ACCEPTANCE.md#five-pages-after-the-catalogue-repair) passed locally. S7 owner review and the exact release build remain open. |
 | OPS-2 | Every setting and API is documented, examples are checked against real behaviour, and [known issues](KNOWN_ISSUES.md) is current. | Partial (October 1, 2026): J110's known-issues refresh is accepted; J108/J109 usage and limitations are documented. A complete settings/API/example acceptance pass remains outstanding |
-| OPS-3 | All automated gates are green: `npm test`, PHP style, standalone and native PHPUnit, and the full browser suite, with statement coverage of at least 90%. | Partial: JavaScript statement coverage 94.95%, branches 86.45% (September 30, 15,072 tests); PHP coverage cannot be measured here (no coverage driver); the full browser suite has not been run in one pass since the migration |
+| OPS-3 | All automated gates are green: `npm test`, PHP style, standalone and native PHPUnit, and the full browser suite, with statement coverage of at least 90%. | Partial (December 16). [Local candidate](IMPLEMENTATION_HANDOFF_PLAN.md#catalogue-and-upgrade-qualification) passed 19,387 Jest tests with 94.07% statement coverage, standalone PHPUnit, 2,037 native and 247 browser cases across configurations. Lint had existing warnings. Verify the exact commit in hosted CI. |
 | OPS-4 | Every criterion in this charter has an automated test, and every user-facing one also has a browser acceptance spec. | Partial |
 
 ## 6. Decisions

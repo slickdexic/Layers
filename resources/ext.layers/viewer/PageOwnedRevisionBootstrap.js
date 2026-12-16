@@ -407,6 +407,16 @@
 		} );
 		return Promise.all( requests ).then( ( disposers ) => () => disposers.forEach( ( dispose ) => dispose() ) );
 	}
+	function watchHistory( dispose ) {
+		window.addEventListener( 'pagehide', dispose, { once: true } );
+		window.addEventListener( 'pageshow', ( event ) => {
+			if ( event.persisted ) {
+				// Reauthorize the exact URL after back/forward cache restoration.
+				window.location.reload();
+			}
+		} );
+	}
+	window.Layers.Viewer.history = { mount, watchHistory };
 	if ( typeof module !== 'undefined' && module.exports ) {
 		module.exports = mount;
 		module.exports.mountInline = mountInline;
@@ -454,15 +464,9 @@
 					}
 				} );
 			}
-			window.addEventListener( 'pagehide', () => {
+			watchHistory( () => {
 				disposed = true;
 				dispose();
-			}, { once: true } );
-			window.addEventListener( 'pageshow', ( event ) => {
-				if ( event.persisted ) {
-					// Reauthorize this exact URL after back/forward cache restoration.
-					window.location.reload();
-				}
 			} );
 		} );
 	}

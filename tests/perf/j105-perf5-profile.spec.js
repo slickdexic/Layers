@@ -5,6 +5,7 @@ const { test, expect } = require( '@playwright/test' );
 const fs = require( 'fs' );
 const path = require( 'path' );
 const assert = require( 'assert' );
+const { benchmarkBase, verifyBenchmarkSite } = require( './benchmark-fixture' );
 
 test.describe.configure( { mode: 'serial' } );
 
@@ -12,14 +13,10 @@ test( 'J105 PERF-5 server profile: five 100-layer saves and old-revision views',
 	test.setTimeout( 600000 );
 	const configPath = process.env.LAYERS_ACCEPTANCE_CONFIG ||
 		( process.env.TEMP ? path.join( process.env.TEMP, 'layers-original-session.json' ) : null );
-	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires the original test wiki automation session' );
+	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires a configured, seeded test wiki' );
 
 	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const configuredUrl = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( configuredUrl.hostname );
-	expect( configuredUrl.protocol ).toBe( 'http:' );
-	expect( configuredUrl.port ).toBe( '8080' );
-	const base = configuredUrl.origin;
+	const base = benchmarkBase( config.base, process.env.LAYERS_E2E_DISPOSABLE === '1' );
 	const owner = 'Layers_browser_acceptance';
 	const surfaceId = 'perf5_profile_image';
 	const expectedMainText = 'Dedicated automated Layers history acceptance page.';
@@ -86,6 +83,7 @@ test( 'J105 PERF-5 server profile: five 100-layer saves and old-revision views',
 		};
 	};
 
+	await verifyBenchmarkSite( api, base );
 	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
 	const login = await api( {
 		action: 'login', lgname: config.username, lgpassword: config.password, lgtoken: loginToken
@@ -213,7 +211,7 @@ test( 'J105 PERF-5 server profile: five 100-layer saves and old-revision views',
 				`&revid=${ previousRevisionId }&surface=${ encodeURIComponent( surfaceId ) }`;
 			const routeMatcher = ( rawUrl ) => {
 				const candidate = new URL( rawUrl );
-				return candidate.origin === base && candidate.pathname.endsWith( '/index.php' ) &&
+				return candidate.origin + candidate.pathname === base + '/index.php' &&
 					candidate.searchParams.get( 'title' ) === 'Special:ViewLayersPage' &&
 					candidate.searchParams.get( 'owner' ) === owner &&
 					candidate.searchParams.get( 'revid' ) === String( previousRevisionId ) &&

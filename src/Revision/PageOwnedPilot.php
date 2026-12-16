@@ -32,6 +32,7 @@ use MediaWiki\Extension\Layers\Migration\FilePageMigration;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Extension\Layers\Migration\MigrationUndo;
 use MediaWiki\Extension\Layers\Migration\PageCopyMigration;
+use MediaWiki\Extension\Layers\Migration\SharedLayerHistory;
 use MediaWiki\Extension\Layers\Migration\SlidePageMigration;
 use MediaWiki\FileRepo\File\File;
 use MediaWiki\MediaWikiServices;
@@ -72,6 +73,11 @@ class PageOwnedPilot {
 				'height' => $config->get( 'LayersSlideDefaultHeight' ),
 				'backgroundColor' => $config->get( 'LayersSlideDefaultBackground' )
 			] );
+	}
+
+	/** Shared history is separate from ordinary revision reads and writes. */
+	public function newSharedHistory(): SharedLayerHistory {
+		return new SharedLayerHistory( $this->services, $this->scope, $this->publisher );
 	}
 
 	/** @return PageOwnedScope Pages taking part in the pilot */

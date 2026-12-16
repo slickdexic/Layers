@@ -4,6 +4,21 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
+    ('SharedLayerHistoryTest', 'testHistoryIsBoundToMigrationAndNotToNameAlone'),
+    ('SharedLayerHistoryTest', 'testNamedSlideCanBeTracedDespiteDifferentDisplayLabel'),
+    ('SharedLayerHistoryTest', 'testReaderCanViewButNeverRestore'),
+    ('SharedLayerHistoryTest', 'testTiedAndUnknownCreationDatesStayGrouped'),
+    ('SharedLayerHistoryTest', 'testAccessAndBaseAreRecheckedAtConfirmation'),
+    ('SharedLayerHistoryTest', 'testHiddenArchivedFileCannotBeViewedOrRestored'),
+    ('SharedLayerHistoryTest', 'testHiddenMigrationRevisionCannotIdentifyASet'),
+    ('SharedLayerHistoryTest', 'testRestoreChangesJustOneOwnerAndOneSet with data set "image"'),
+    ('SharedLayerHistoryTest', 'testRestoreChangesJustOneOwnerAndOneSet with data set "slide"'),
+    ('SharedLayerHistoryTest',
+     'testPdfRestoreRequiresBothPagesAtSelectedSave with data set "complete timeline"'),
+    ('SharedLayerHistoryTest',
+     'testPdfRestoreRequiresBothPagesAtSelectedSave with data set "page one missing its first save"'),
+    ('SharedLayerHistoryTest',
+     'testPdfRestoreRequiresBothPagesAtSelectedSave with data set "page one missing its migrated member"'),
     ('PinnedPdfRenderSelectionTest', 'testSuppressedSourceNeverBindsCurrentPage'),
     ('DrawingSearchTest', 'testLayerSnippetTracksOwnerReadAccess'),
     ('DrawingFieldsTest', 'testParserCacheRecognizesFieldAvailability'),

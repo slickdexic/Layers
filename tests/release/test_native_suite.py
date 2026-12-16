@@ -77,3 +77,35 @@ class NativeSuiteTest(unittest.TestCase):
                             self.assertFalse((out / 'full.xml').exists())
                         else:
                             self.assertEqual(len(ET.parse(out / 'full.xml').findall('.//skipped')), 1)
+
+    def test_required_cargo_free_cases_are_selected_and_cannot_skip(self):
+        project = Path(__file__).resolve().parents[2]
+        guard = runpy.run_path(str(project / 'scripts/verify-cargo-free.py'))
+        selection = ET.parse(project / 'tests/phpunit/ci-native.xml')
+        files = {node.text for node in selection.iter('file')}
+        suite = ET.Element('testsuite')
+        for cls, name in sorted(guard['REQUIRED']):
+            self.assertIn(f'core/{cls}.php', files)
+            ET.SubElement(suite, 'testcase', {
+                'class': 'MediaWiki\\Extension\\Layers\\Tests\\Core\\' + cls,
+                'name': name,
+                'assertions': '1',
+            })
+        self.assertTrue(any(case.get('class').endswith('\\SharedLayerHistoryTest') for case in suite))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'required.xml'
+            report = ET.ElementTree(suite)
+            report.write(path)
+            guard['verify'](path)
+            for case in list(suite):
+                with self.subTest(name=case.get('name')):
+                    skip = ET.SubElement(case, 'skipped')
+                    report.write(path)
+                    with self.assertRaisesRegex(ValueError, 'Required case did not pass'):
+                        guard['verify'](path)
+                    case.remove(skip)
+                    suite.remove(case)
+                    report.write(path)
+                    with self.assertRaisesRegex(ValueError, 'Missing required cases'):
+                        guard['verify'](path)
+                    suite.append(case)

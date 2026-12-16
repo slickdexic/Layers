@@ -4,6 +4,308 @@
 Use the local synthetic fixtures in [Release checks](RELEASE_CHECKS.md#local-browser-fixtures).
 Never point missing configuration at the shared wiki or production.
 
+## Catalogue candidate browser results
+
+**December 16, 2026.** Fresh discovery reconciled all **247 distinct
+Chromium cases in 45 files** on the working build. The three complete
+reports used one worker and zero retries. No unexpected or flaky
+case appeared. Every skip had a passing execution elsewhere.
+
+| Run | Passed | Skipped | Seconds |
+| --- | ---: | ---: | ---: |
+| General · `m44-general-56ae` | 231 | 16 | 852 |
+| Cargo and Page Forms · `m44-cases-56ad/rateCombined` | 41 | 206 | 594 |
+| Both removed · `m44-cases-56ad/nativeFinal` | 37 | 210 | 370 |
+
+All 17 installations matched 1,979 runtime files. See
+`tmp/m44-cases-56ad/verified.json` for identities, report hashes,
+case mapping and the process-only localhost overrides. The field
+checks covered the same retained revision 123. Re-enabling Cargo
+restored its values on warmed, fresh and historical reads. Final
+readback found one archived upload, no hidden flag and no owner
+access override. The earlier fixture's archive count does not apply.
+The independent [SOP checks](OPTIONAL_CARGO_ACCEPTANCE.md#sop-and-upgrade-controls-after-the-catalogue-repair)
+include Page Forms alone. Keep the owner screen decision separate.
+
+**M4.4 · OPS-3/4, HIST-8, FEAT-9, SEC-2, CARGO-4.** The working
+copy builds on `9231514f` with the shared history and catalogue changes.
+Check the runtime and test hashes before reusing these results.
+Use [the release procedure](RELEASE_CHECKS.md#reconcile-browser-cases)
+to reconcile complete reports. Individual suites explicitly skip
+unavailable configurations.
+
+The independent readback verified 37 original slot pairs and their
+revision chains, five Copy chains, three search or report chains,
+the legacy set, five migrated copies, both plain controls and nine
+original scoped slot pairs. Of 17 visual comparisons, the largest
+valid difference was 2.19%. The deliberate invalid name containing
+a space produced 98.99% separately. The general run included the
+pre-migration accessibility case. The migrated accessibility check
+ran separately. All 31 disposable sites across accepted and
+excluded attempts were removed. The shared site's metadata matched.
+
+Use `tmp/m44-general-56ae/README.md` and `chains.json`. The frozen
+manifest is `tmp/m44-general-56ac/checksums.json`. It predates the
+runs and covers all 65 browser inputs. The later benchmark edits
+are under `tests/perf` and have their own identity record.
+
+### Excluded attempts
+
+The original general run had 230 passes and a closed local connection
+on a scoped owner read. With both extensions installed, the first
+attempt passed 39. A historical page timed out at 20 seconds waiting
+for the load event after the equal-pressure reorder. A different case
+timed out at 10 seconds waiting for the PDF draft dialog. The page
+reported that page 1 could not open. The 498 matching local access
+records showed no HTTP 429 or other 4xx or 5xx. An API failure in a
+200 response remains possible. The two optional databases had
+independent rate counters. Preserve `tmp/m44-cases-56ac/rateCombined`
+and `site-http-summary.json`. These attempts do not count toward
+qualification.
+
+Repeat whole suites sequentially from clean fixtures. Require the
+original test timeouts and zero retries. Check that the IPv4-only
+test launch preserves every project, title, path and timeout. The
+local [transport comparison](#local-browser-timing-after-the-catalogue-repair)
+does not establish the cause of either interruption.
+
+## Large slide catalogue on the local candidate
+
+**HIST-8, TYPES-4, SEC-2, PERF-5, OPS-1/3.** The published base is
+`9231514f`. Both measured builds contain the local shared history
+implementation. Only `src/Migration/SharedHistoryCatalog.php` changed
+between them. The synthetic MySQL fixture ran on localhost:8080 using
+MediaWiki 1.45.3 without Cargo or Page Forms.
+
+Migration can display the two sets of `Deck` as `Deck (intro)` and
+`Deck (outro)`. Neither display label is the original slide name.
+The lookup now includes the text before the first space in the same
+indexed name query. Legacy slide names cannot contain spaces. Matching
+the original save ID and destination page ID against the copied ID
+still decides which rows belong. A decoy called `Deck (intro)` did
+not appear. Existing migrations need no index rebuild or conversion.
+
+### What changed
+
+Each cell gives **median / p95 milliseconds** for a complete anonymous
+HTTP response, including a new IPv4 connection. Each route had one
+warm-up and 21 measured reads in each condition. The 252 samples
+exclude browser painting. The original Windows address-selection
+probe spent about two seconds connecting and is separate.
+
+| Route | Before, 8 rows | Before, 100,008 | After, 8 rows | After, 100,008 |
+| --- | ---: | ---: | ---: | ---: |
+| Owner revision history | 153 / 164 | 514 / 576 | 163 / 183 | 160 / 182 |
+| Owner shared versions | 115 / 119 | 476 / 509 | 122 / 133 | 116 / 130 |
+| Standalone shared versions | 103 / 109 | 106 / 128 | 111 / 121 | 108 / 119 |
+
+A separate SQLite probe used 100,000 distinct unrelated slides.
+Ten timed lookups of the two named sets went from 201 fallback
+queries and a median 211.37 ms to zero fallback queries and 1.10 ms.
+Direct lookup of one set issued zero fallback queries on both builds.
+These are local regression measurements. The separate
+[100-layer benchmark](PAGE_HISTORY_PERFORMANCE.md#catalogue-candidate-benchmark)
+covers the server portion of Save and historical viewing for PERF-5.
+
+### Repeat before release
+
+1. Use a disposable local fixture. Save two versions of each set and
+   two standalone versions. Include a same-label decoy. Place the
+   target rows after 100 slides with 1,000 synthetic retained versions
+   each. Verify both owners, the migration tag and the saved IDs.
+2. Compare each build with only the eight control rows and with all
+   100,008 rows. Keep the target IDs and owner revision fixed. Use
+   the same route order, host and address family. Check every body.
+   In Chromium open the four owner and two standalone versions.
+   Verify text, no decoy, no standalone Restore and unchanged slots.
+3. Check the direct and named-set paths against the distinct-name
+   fixture. Investigate any fallback batches on standard generated
+   labels. Keep the verified ID fallback for customized labels that
+   put the source elsewhere. That exceptional path can still scan
+   the catalogue in batches of 500. Never hide the originals to
+   satisfy a timing target.
+4. Preserve the runtime hashes, query counts, timings, original-row
+   checks and fixture cleanup. See `tmp/shared-s7-catalog/README.md`,
+   `verification.json` and `99-cleanup.json`. The separate native
+   measurements are in `tmp/m4-catalogue-lead/{before,after}.json`.
+
+## Local browser timing after the catalogue repair
+
+**OPS-3/4, PERF-0, PERF-2.** The original [transport question](#local-timing-follow-up)
+concerned two waits of about 26 seconds before PHP. On the quiet
+localhost fixture, the same anonymous template page was loaded in
+12 matched pairs per condition after a warm-up. Each pair used one
+fresh and one reused browser context. These are medians in ms.
+All 48 requests reached the intended PHP page without redirects.
+
+| Resolution and context | Request start | PHP entry | PHP through shutdown | Full load |
+| --- | ---: | ---: | ---: | ---: |
+| Default, fresh | 311.8 | 314.1 | 77.5 | 2,531.5 |
+| Default, reused | 0.8 | 4.1 | 30.3 | 1,167 |
+| IPv4, fresh | 1.6 | 4.4 | 79.9 | 1,914 |
+| IPv4, reused | 0.8 | 3.4 | 32.0 | 1,090 |
+
+The browser reused an actual connection for seven default and nine
+IPv4 navigations in the reused contexts. A 500 ms delay completing
+the request headers produced an Apache request timestamp at about
+1 ms and entry into PHP at 502–503 ms. The temporary timing code
+was removed and the fixture entry point matched its initial hash
+after each test. See `tmp/m4-catalogue-lead/quiet-joined.json` and
+`ipvfour-joined.json`.
+
+A separate socket check found that the local IPv6 listener refused
+the connection after 2,037 ms. IPv4 connected in 1 ms. This explains
+a repeatable startup cost. Neither the quiet pairs nor the earlier
+busy pairs reproduced a 26-second delay. Its cause remains unknown.
+Do not extrapolate these times to readers on another wiki.
+
+For this host only, keep `http://localhost:8080` and select IPv4
+using Node's `--dns-result-order=ipv4first` and Chromium's
+`--host-resolver-rules=MAP localhost 127.0.0.1` in the test processes.
+Compare project names, paths, case IDs and timeouts against ordinary
+discovery before running. Make sure the skin's logo returns the file
+on the disposable site. A request for a missing asset can redirect to
+the main wiki and delay full page load long after the layer appears.
+
+## Earlier shared versions on the local candidate
+
+**December 15 · HIST-2/4/8, OPS-1, DATA-1, SEC-2, UI-3, TYPES-4.**
+The [latest S7 results](UPGRADE_PATH_ACCEPTANCE.md#five-pages-after-the-catalogue-repair)
+cover the fresh upgrade and an existing migration, each with 24 Views
+and eight comparisons. Restore, Undo and the refusal cases are recorded
+separately. Review `tmp/shared-s7-56ac/Review.html`. The working tree also
+passed all 19,387 Jest tests across 344 suites. These focused browser
+runs supplement the complete three-report inventory above. Hosted CI
+on the new checkpoint is pending.
+
+## Local qualification on 9231514f
+
+**December 15 · FEAT-9, UI-3, HIST-6/8, CARGO-1/2/3/4, SEC-2,
+OPS-1/3/4, TYPES-2/4.** The installed code matched the published
+commit on all 1,974 runtime paths. The browser tests included two
+local corrections for Save and textbox verification. These tests
+postdate the hosted runs. Check the exact test hashes in
+`tmp/m44-general-923c/checksums.json`.
+
+Fresh discovery matched **247 distinct Chromium cases in 45 files**.
+The verifier accepted three unfiltered reports with one worker, zero
+retries, zero failures and zero flaky results. Each skip had a pass in
+another configuration. See `tmp/m44-cases-9231/verified.json` for the
+case IDs, paths, test and report hashes and the archive readback.
+
+| Run | Passed | Skipped |
+| --- | ---: | ---: |
+| General, `m44-general-923c` | 231 | 16 |
+| Both extensions, `rateVerified` | 41 | 206 |
+| Both removed, `nativeFinal` | 37 | 210 |
+
+Ten field cases passed on both field installations. Five needed
+the combined setup. One used retained revision 770 after removal.
+All four archived uploads had clear visibility flags at final read.
+The migrated accessibility check passed independently.
+
+The final general run matched the original 37 owner slot pairs and
+revision chains, five Copy chains and three search or report chains.
+Both plain migration controls and all five intended copies matched.
+Of 17 comparisons the largest valid change was 2.19%. The deliberate
+invalid spaced slide name accounted for the separate 98.99% result.
+All nine additional scoped originals retained their slot contents.
+The final 17 disposable sites were removed after verification.
+
+### Excluded attempts and test repairs
+
+* **PDF Save.** The combined run stopped at the first prerequisite
+  response, which had no error code. The captured page then contained
+  the correct Save refusal. The transaction checks each new page
+  before publishing. The first response alone cannot prove which
+  check failed. The revised test records all reads through the notice,
+  allows one or two, validates any earlier success and requires a final
+  `ratelimited` response. No extra reads or publication may occur
+  during the 61-second wait. Verify both field references after one
+  manual Save. A real first-check refusal passed. A separate control
+  replayed a valid first response from the same fixture and got a real
+  second refusal. The simulated case counts only as a diagnostic.
+* **Formatted textbox.** Revision 80 stored the top of the box at
+  y = 8.97 with 8 px padding. The fixed sample starting at y = 40
+  missed the entire line. On both independent fixtures at that revision the article, viewer
+  and diff each showed 642 ink pixels including 82 red ones inside the
+  saved box. Use its padded bounds, require both red and other ink,
+  and retain the rich text and font assertions. The separate full
+  tools journey passed after the fixture quiet interval. Keep
+  `tmp/m44-general-9231/textbox-ink.json` with the three captures.
+* **Standalone image.** A localhost API connection closed while
+  reading the owner revision before the rotated editing assertions.
+  Keep the report as an interruption. Repeat on a fresh scoped owner
+  with the retained gallery revision. No timeouts or limits were raised.
+
+The PDF and textbox controls passed independently before inclusion
+in the full local inventory. Never replace a failed report with
+selected passing cases.
+
+### Local timing follow-up
+
+The optional Cargo access run passed. Two supplemental variants stopped
+at separate 14-second navigation timeouts. Across 37 instrumented
+navigations, one signed-in redirect waited about 26.2 seconds before
+PHP began. An anonymous direct request without a redirect waited
+26.8 seconds before PHP, even before a visibility change. The PHP
+steps in those samples took 16–45 ms each. No explicit client retry
+was observed. This does not establish a cause for the connection loss.
+
+See `tmp/m44-timing-9231/README.md`. Compare reused and fresh browser
+contexts on a quiet localhost fixture. Record browser request start,
+web-server acceptance and PHP entry. Do not infer production latency
+from these simultaneous test runs or change release timeouts to hide
+a failed navigation.
+
+### Gallery recording boundary
+
+One combined attempt included both 12 bar and 8 bar while checking
+the second page. The screen showed only 8 bar and 34 psi. In 18
+turns on the same synthetic article, every paint matched both the
+page indicator and canvas orientation. The recorder caught a wide
+page 1 repaint 20 ms **before** Next received the click. Both values
+of the new portrait page were then correct. See
+`tmp/m44-cases-9231/gallery-trace.json`.
+
+Use a one-shot capture listener on the actual navigation button to
+clear the recorder at the click. Keep every subsequent paint in the
+comparison. A separate focused run of this test refinement passed
+both gallery orders, historical tokens, viewer navigation, editor
+destinations and exports. It is separate from the three complete
+reports. No viewer code or wait time changed.
+
+## PDF Save check on 9231514f
+
+**December 15 · FEAT-9, UI-3, TYPES-2/4, HIST-6, CARGO-4.**
+See the [candidate record](IMPLEMENTATION_HANDOFF_PLAN.md#pdf-save-checkpoint-on-9231514f).
+On the local wiki use the ordinary editor separately from the archive
+test. Do not reduce any limits. With `LAYERS_TEST_PDF_TURN_LIMIT=1`
+run the existing PDF creation limit case on a clean site. At the
+refused page turn press Save while the same limit is active. Check
+the API error code, visible message above the editor and assertive
+live region. Compare the layer content, image, active page, selection,
+Undo timeline and owner revision. Wait 61 seconds. Confirm zero
+publication requests, then turn and save manually. Require one publish
+and both pages' linked values. Keep `turn-limit.png`, `notice.png`
+and `save-limit.png`.
+
+The separate recovered textbox run used the same real allowance,
+including the earlier archive and editing steps. Its readback is
+in `tmp/m44-save-9231514f/readback.json`. The editor preserved the draft
+through refusal and cooldown. There was no automatic retry. The new
+helper reports a refused prerequisite immediately. A failed or delayed
+publish still needs the existing saved-page check.
+
+All 16 M4.4 browser cases passed across 19 targeted executions on
+the four optional extension configurations. The retained SOP at
+revision 180 kept native readings and displayed saved tokens after
+removal. Re-enabling Cargo restored 51 psi on the image and 34 psi
+in the full-size PDF. History kept `{{reading}}`. See
+`tmp/m44-save-9231514f/field-coverage.json` for case IDs. The
+[full local rerun](M4_BROWSER_QUALIFICATION.md#local-qualification-on-9231514f)
+is recorded separately.
+
 ## Combined qualification on efa3da5d
 
 **December 15 · OPS-1/2/3/4, UI-3, FEAT-9, HIST-4/5/6/8, TYPES-2/4,
@@ -153,8 +455,8 @@ cool down between passes. All eleven cases passed locally without either optiona
    and `stale-base.png`. Repeat with Cargo alone.
 3. Set `LAYERS_TEST_PDF_TURN_LIMIT=1` and select only
    `--grep "PDF creation limit"`.
-   Require a real refusal and manual retry after 61 seconds. Retain
-   `notice.png`, the full screen and the visual comparison. Never
+   Require real turn and Save refusals, then a manual retry after
+   61 seconds. Retain `notice.png`, `turn-limit.png` and `save-limit.png`. Never
    reduce the configured limits to make the test pass.
 4. Use `--grep "rotated sentences|history identifies"`. Confirm both
    pressures at 85% and 125% zoom in text, a textbox and a callout on

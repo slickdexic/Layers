@@ -3,6 +3,7 @@
 const assert = require( 'node:assert/strict' );
 const { test } = require( 'node:test' );
 const {
+	benchmarkBase, verifyBenchmarkSite,
 	verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup
 } = require( '../../tests/perf/benchmark-fixture' );
 
@@ -278,3 +279,34 @@ for ( const [ description, options, forwarded, nativeRead, failure ] of [
 		assert.deepEqual( latest().snapshot, seeded.snapshot );
 	} );
 }
+
+test( 'benchmark keeps a disposable wiki distinct from the shared root', () => {
+	const root = 'http://localhost:8080';
+	const fixture = root + '/layers_m4_bench_f01';
+	for ( const path of [ '', '/', '/index.php' ] ) {
+		assert.equal( benchmarkBase( root + path, false ), root );
+		assert.throws( () => benchmarkBase( root + path, true ) );
+	}
+	assert.equal( benchmarkBase( fixture, true ), fixture );
+	assert.throws( () => benchmarkBase( fixture, false ) );
+	for ( const base of [ root + '/other', fixture + '/..', fixture + '?x', fixture + '#x',
+		'http://example.org:8080', 'http://localhost:8081', 'http://other@localhost:8080' ] ) {
+		for ( const disposable of [ true, false ] ) {
+			assert.throws( () => benchmarkBase( base, disposable ) );
+		}
+	}
+} );
+
+test( 'benchmark checks the actual script path before login', async () => {
+	const root = 'http://localhost:8080';
+	const path = '/layers_m4_bench_f01';
+	const site = scriptpath => async params => {
+		assert.deepEqual( params, { action: 'query', meta: 'siteinfo', siprop: 'general' } );
+		return { query: { general: { scriptpath } } };
+	};
+	await verifyBenchmarkSite( site( '' ), root );
+	await verifyBenchmarkSite( site( path ), root + path );
+	await assert.rejects( verifyBenchmarkSite( site( '' ), root + path ), /different script path/ );
+	await assert.rejects( verifyBenchmarkSite( site( path ), root ), /different script path/ );
+	await assert.rejects( verifyBenchmarkSite( site( undefined ), root ), /different script path/ );
+} );

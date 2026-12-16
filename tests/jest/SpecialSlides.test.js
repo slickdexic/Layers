@@ -372,6 +372,36 @@ describe( 'SpecialSlides', () => {
 			expect( html ).toContain( '&lt;script&gt;' );
 		} );
 
+		it( 'links even a single retained save to its exact slide independently of Edit', () => {
+			manager.config = { sharedHistory: true, canDelete: false };
+			const name = 'Valve_A-19';
+			const url = '/index.php?title=Special:SharedLayerHistory&slide=' + name;
+			global.mw.util.getUrl.mockReturnValueOnce( url );
+			document.body.innerHTML = manager.renderSlideItem( { name, revisionCount: 1 } );
+			const item = document.querySelector( '.layers-slide-item' );
+			const link = item.querySelector( 'a' );
+			expect( global.mw.util.getUrl ).toHaveBeenCalledWith( 'Special:SharedLayerHistory', { slide: name } );
+			expect( link.getAttribute( 'href' ) ).toBe( url );
+			expect( link.textContent ).toBe( '[sharedlayerhistory]' );
+			expect( link.getAttribute( 'aria-label' ) ).toContain( name );
+			expect( link.closest( '.layers-slide-edit-btn, .layers-slide-delete-btn' ) ).toBeNull();
+			expect( item.querySelector( '.layers-slide-edit-btn' ) ).not.toBeNull();
+		} );
+
+		it.each( [
+			[ false, 'Valve', 2 ],
+			[ undefined, 'Valve', 1 ],
+			[ true, 'Valve', 0 ],
+			[ true, 'Valve', undefined ],
+			[ true, 'Slide:Valve', 2 ],
+			[ true, ' ', 1 ]
+		] )( 'omits history for flag %s, name "%s" and count %s', ( sharedHistory, name, revisionCount ) => {
+			manager.config = { sharedHistory };
+			const html = manager.renderSlideItem( { name, revisionCount } );
+			expect( html ).not.toContain( 'layers-slide-history' );
+			expect( global.mw.util.getUrl ).not.toHaveBeenCalled();
+		} );
+
 		it( 'includes delete button when canDelete is true', () => {
 			manager.config = { canDelete: true };
 			const slide = { name: 'S', canvasWidth: 800, canvasHeight: 600, layerCount: 0, modifiedBy: 'u', modified: null };

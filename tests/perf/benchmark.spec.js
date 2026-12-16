@@ -30,6 +30,7 @@ const path = require( 'path' );
 const os = require( 'os' );
 const http = require( 'http' );
 const {
+	benchmarkBase, verifyBenchmarkSite,
 	verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup
 } = require( './benchmark-fixture' );
 
@@ -62,11 +63,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
 
 	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const url = new URL( config.base );
-	expect( [ 'localhost', '127.0.0.1' ] ).toContain( url.hostname );
-	expect( url.protocol ).toBe( 'http:' );
-	expect( url.port ).toBe( '8080' );
-	const base = url.origin;
+	const base = benchmarkBase( config.base, process.env.LAYERS_E2E_DISPOSABLE === '1' );
 
 	const owner = 'Layers_browser_acceptance';
 
@@ -79,6 +76,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 	};
 
 	// Authenticate as QA actor
+	await verifyBenchmarkSite( api, base );
 	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
 	const login = await api( {
 		action: 'login',
@@ -422,7 +420,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			const matchesHistoryModuleRequest = ( requestUrl ) => {
 				try {
 					const parsed = new URL( requestUrl );
-					if ( parsed.origin !== base || !parsed.pathname.endsWith( '/load.php' ) ) {
+					if ( parsed.origin + parsed.pathname !== base + '/load.php' ) {
 						return false;
 					}
 					return parsed.searchParams.getAll( 'modules' ).some( ( rawModules ) => {
@@ -448,7 +446,8 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 				}
 			};
 			page.on( 'request', captureHistoryModuleRequest );
-			await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
+			// Observing only after window.load can add unrelated resource waits to the first paint.
+			await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }`, { waitUntil: 'commit' } );
 
 			// Poll with requestAnimationFrame until pixel inside seeded solid probe rectangle is painted with its color
 			const perf2Timing = await page.evaluate( async ( fileName ) => {
@@ -470,6 +469,10 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					} : null;
 
 					const finishAfterPaint = async ( paintedTime ) => {
+						// Preserve the sampled frame, then collect the complete resource timeline.
+						if ( document.readyState !== 'complete' ) {
+							await new Promise( done => window.addEventListener( 'load', done, { once: true } ) );
+						}
 						const decodePromise = window.__perf2?.pinnedImageDecodePromise;
 						let decodePromiseStatus = 'unsupported';
 						if ( decodePromise ) {
@@ -528,6 +531,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 						resolve( {
 							coreImgLoadTime,
 							paintedTime,
+							pageLoadTime: performance.getEntriesByType( 'navigation' )[ 0 ].loadEventStart,
 							layersreadDuration,
 							historyModuleReadyAt: window.__perf2?.historyModuleReadyAt ?? null,
 							pinnedImageSetAt: window.__perf2?.pinnedImageSetAt ?? null,
@@ -615,6 +619,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			const perf2Timeline = {
 				coreImageLoadedAtMs: Number( perf2Timing.coreImgLoadTime.toFixed( 2 ) ),
 				layerSetPaintedAtMs: Number( perf2Timing.paintedTime.toFixed( 2 ) ),
+				pageLoadedAtMs: Number( perf2Timing.pageLoadTime.toFixed( 2 ) ),
 				imageLoadToPaintedMs: perf2DurationMs,
 				historyModule: {
 					requestObserved: Boolean( perf2Timing.moduleTiming ),

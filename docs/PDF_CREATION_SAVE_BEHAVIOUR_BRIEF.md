@@ -53,3 +53,9 @@ reload or change to any limit. Cargo and Page Forms remain optional.
    exercise. Make the helper surface a refused prerequisite immediately
    instead of waiting for a publish that cannot occur. Keep the real
    refusal in its own test. Requalify the revised commit.
+
+## Verification on 9231514f
+
+The [candidate record](IMPLEMENTATION_HANDOFF_PLAN.md#pdf-save-checkpoint-on-9231514f)
+records the same-tab retry and independent saved-page check. See
+`tmp/m44-save-9231514f/Review.html` for the previous and current notices.

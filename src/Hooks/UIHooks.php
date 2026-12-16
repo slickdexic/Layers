@@ -18,6 +18,7 @@ use MediaWiki\Extension\Layers\Migration\FilePageDrawings;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Html\Html;
 use MediaWiki\MediaWikiServices;
+use MediaWiki\SpecialPage\SpecialPage;
 
 class UIHooks {
 	/**
@@ -247,6 +248,15 @@ class UIHooks {
 			if ( MigrationState::isCompleteNow() ) {
 				// Shared sets are read-only; list the drawings the File: page owns instead.
 				$html .= self::buildDrawingsSection( $imagePage->getContext(), $title );
+				$history = MediaWikiServices::getInstance()->getService( 'LayersPageOwnedPilot' )->newSharedHistory();
+				$context = $imagePage->getContext();
+				if ( $history->standalone( $title->getDBkey(), false, $context->getAuthority() ) ) {
+					$html .= Html::element( 'a', [
+						'class' => 'layers-shared-history-link',
+						'href' => SpecialPage::getTitleFor( 'SharedLayerHistory' )
+							->getLocalURL( [ 'file' => $title->getDBkey() ] )
+					], $context->msg( 'sharedlayerhistory' )->text() );
+				}
 				return true;
 			}
 

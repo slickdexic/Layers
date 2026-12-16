@@ -80,7 +80,8 @@ class SpecialSlides extends SpecialPage {
 		$permissionManager = $services->getPermissionManager();
 		$canCreate = $permissionManager->userHasRight( $user, 'editlayers' );
 		$canDelete = $permissionManager->userHasRight( $user, 'layers-admin' );
-		if ( MigrationState::isCompleteNow() ) {
+		$sharedHistory = MigrationState::isCompleteNow();
+		if ( $sharedHistory ) {
 			// Shared slides are read-only; new slides are drawings of a page.
 			$out->addWikiMsg( 'layers-shared-sets-migrated' );
 			$out->addWikiMsg( 'special-slides-migrated' );
@@ -92,6 +93,7 @@ class SpecialSlides extends SpecialPage {
 		$jsConfig = [
 			'canCreate' => $canCreate,
 			'canDelete' => $canDelete,
+			'sharedHistory' => $sharedHistory,
 			'defaultWidth' => (int)$this->getConfig()->get( 'LayersSlideDefaultWidth' ),
 			'defaultHeight' => (int)$this->getConfig()->get( 'LayersSlideDefaultHeight' ),
 			'defaultBackground' => $this->getConfig()->get( 'LayersSlideDefaultBackground' ),

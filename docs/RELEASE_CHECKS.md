@@ -15,6 +15,36 @@ temporary source archive, checks its receipt, counts files, compares the
 extension manifest with Git and verifies the extracted assets. It does
 not publish or retain a release. The normal release builder remains separate.
 
+## Measure a disposable local benchmark
+
+**PERF-0/2/5, OPS-3, DATA-1.** Use a separate synthetic wiki on
+`http://localhost:8080/layers_m4_bench_<id>` with lowercase letters,
+digits and underscores in the ID. Check that siteinfo reports the
+exact script path. Serve the standard logo and check that static
+files load without redirecting to the root wiki.
+
+1. Use a migrated site with the candidate runtime, a synthetic
+   800 × 600 PNG as the first image and a dedicated test editor.
+   Seed `Layers_browser_acceptance` with the exact main text and
+   Welcome Slide from `tests/perf/benchmark.spec.js`. Check both
+   slots. Keep the owner quiet for ten minutes after another author.
+2. Set `LAYERS_E2E_DISPOSABLE=1` and point `LAYERS_ACCEPTANCE_CONFIG`
+   at a private temporary JSON file containing `base`, `username`
+   and `password`. Use the full script URL above with no trailing
+   slash. Both writable tests check the path before login. An
+   unexpected path or root target in disposable mode must fail.
+3. From the checkout run
+   `npx playwright test -c tests/perf benchmark.spec.js j105-perf5-profile.spec.js --workers=1 --retries=0`.
+   Preserve the five iterations and exact first sample. Match the
+   first red pixel against core image load separately from full
+   page load. A missing image, canvas or timing witness is a failure.
+4. For server timings, record the ten labelled `X-Layers-Perf5`
+   requests on that fixture only. Pair each Save and historical read
+   with its revision IDs. Confirm all five editor Save parents and
+   both restored slots after each suite. Keep browser and server
+   intervals separate. Remove the temporary configuration, timing
+   code and synthetic site after checking readback.
+
 ## Reconcile browser cases
 
 1. Provision the matching runtime and synthetic fixtures on the local test

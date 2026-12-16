@@ -131,7 +131,12 @@ test( 'Cargo gallery choices follow each row and keep live and revision fields s
 				for ( const direction of [ 'next', 'prev' ] ) {
 					const next = page.locator( '.layers-lightbox-page-' + direction );
 					await expect( next ).toBeEnabled();
-					await page.evaluate( () => { window.paints = []; } );
+					// The current page can repaint while Playwright waits for the button to settle.
+					await next.evaluate( button => {
+						button.addEventListener( 'click', () => {
+							window.paints = [];
+						}, { once: true, capture: true } );
+					} );
 					await next.click();
 					await painted( 'large', label, direction === 'next' );
 				}

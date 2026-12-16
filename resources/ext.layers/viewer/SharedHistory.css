@@ -1,0 +1,79 @@
+/* Shared history can include wide version lists and long untranslated file names. */
+.layers-shared-history {
+	max-width: 100%;
+	overflow-x: auto;
+	overflow-wrap: anywhere;
+}
+
+.layers-shared-history table.wikitable {
+	width: 100%;
+	margin: 1em 0;
+}
+
+.layers-shared-history table.wikitable th,
+.layers-shared-history table.wikitable td {
+	padding: 0.5em 0.75em;
+	vertical-align: middle;
+}
+
+.layers-shared-history .layers-shared-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75em;
+	margin-block: 1em;
+}
+
+.layers-shared-history .layers-shared-pair {
+	display: grid;
+	grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	gap: 1em;
+	margin-block: 1em;
+}
+
+.layers-shared-history figure {
+	margin: 0;
+	min-width: 0;
+}
+
+.layers-shared-history figcaption {
+	font-weight: bold;
+	margin-bottom: 0.5em;
+}
+
+.layers-shared-history .layers-shared-canvas {
+	width: fit-content;
+	max-width: 100%;
+}
+
+@media ( max-width: 720px ) {
+	.layers-shared-history .layers-shared-pair {
+		grid-template-columns: minmax( 0, 1fr );
+	}
+}
+
+.layers-shared-group {
+	margin-block-end: 2em;
+}
+
+.layers-shared-group summary {
+	cursor: pointer;
+	font-weight: bold;
+	padding-block: 0.5em;
+}
+
+.layers-shared-history button {
+	background-color: var( --background-color-interactive-subtle, #f8f9fa );
+	color: var( --color-progressive, #36c );
+	border: 1px solid var( --border-color-progressive, #36c );
+	border-radius: 2px;
+	padding: 0.4em 1em;
+	margin-top: 0.5em;
+	font: inherit;
+	font-weight: bold;
+	cursor: pointer;
+}
+
+.layers-shared-history button:hover {
+	text-decoration: underline;
+}

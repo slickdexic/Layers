@@ -1,5 +1,68 @@
 # Optional Cargo acceptance for Layers 2.0
 
+**December 15 · M4.4 · FEAT-9, UI-3, TYPES-2/4, HIST-6, OPS-3/4, CARGO-4.**
+[Candidate 9231514f](IMPLEMENTATION_HANDOFF_PLAN.md#pdf-save-checkpoint-on-9231514f)
+passed [CI](https://github.com/slickdexic/Layers/actions/runs/49685000723)
+and [Native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/49685000721).
+The [approved PDF Save notice](PDF_CREATION_SAVE_BEHAVIOUR_BRIEF.md)
+passed a real refusal and manual retry without either optional extension.
+One child revision retained the recovered textbox.
+[Local qualification on 9231514f](IMPLEMENTATION_HANDOFF_PLAN.md#local-qualification-on-9231514f)
+records the independent runtime checks and the test-only changes.
+The [S7 comparison](UPGRADE_PATH_ACCEPTANCE.md#s7-history-comparison-on-9231514f)
+found the original saves in storage without a normal viewing route.
+The [local S7 repair](UPGRADE_PATH_ACCEPTANCE.md#shared-history-acceptance)
+adds View, Compare and Restore to migrated pages without either optional
+extension. Owner screen review and hosted checks on the new code remain open.
+
+## SOP and upgrade controls after the catalogue repair
+
+**M4.4 · FEAT-9, CARGO-1/2/3/4, SEC-2, OPS-1.** All candidate
+sites matched the same 1,979 runtime files used in the
+[native tests](NATIVE_REGRESSION_TESTING.md#catalogue-repair-qualification).
+On MediaWiki 1.45.3, Page Forms 6.0.3 worked first on its own, then
+with Cargo 3.8.5. The form checks included reordering and removing
+steps, draft and ordinary source previews, stale bases and publication.
+Final checks covered 21 SOP revisions, two card revisions, six
+templates and both ordinary Cargo rows.
+
+All seven mixed-report checks passed. Preview, two rebuilds,
+replacement and restore preserved one ordinary SOP row. The active
+and replacement tables for both Layers report modes remained empty.
+Preflight still identified the declarations. After reviewing prior
+publication, the ordinary v1.84 site upgraded and retained its result.
+The separate publisher stayed on v1.84. Keep the
+[upgrade hold](SHARED_REPORT_UPGRADE.md) in place. Empty tables on
+the candidate cannot prove removal of old publisher data or caches.
+
+The four disposable fixtures were removed. Shared metadata matched.
+See `tmp/shared-hold-fbc7/evidence.json`, `runtime.json` and
+`cleanup.json` in the candidate checkout.
+
+## Local SOP and upgrade controls on 9231514f
+
+**December 15 · CARGO-1/2/3/4, FEAT-9, SEC-2, OPS-1.** The three
+upgraded or newly installed sites matched all 1,974 candidate runtime
+files. A fourth synthetic publisher stayed on v1.84.
+
+* With Page Forms alone, then with Cargo, repeat the SOP edits,
+  reordered and missing rows, draft and source previews, cancellation,
+  stale base and publication. Readback matched 21 SOP revisions, two
+  card revisions, six templates and both ordinary Cargo rows.
+* On the mixed owner, compare the warning with the ordinary form.
+  Preview, two rebuilds, replacement and restore left one ordinary
+  SOP row. Both shared report tables and both replacements held
+  zero rows. Preflight still identified the declarations.
+* On v1.84, review prior publication and caches before changing
+  files. The ordinary site cleared review and preserved the SOP row
+  and query through upgrade. The publisher remained on hold after
+  review. Its separate restore matched 2,998 files, 72 tables and
+  the original four surface rows, five layer rows and one SOP row.
+
+All four fixtures were removed after verification. Shared wiki
+metadata matched. See `tmp/m44-hold-9231/evidence.json` and
+`cleanup.json`. Keep the [shared report hold](SHARED_REPORT_UPGRADE.md).
+
 **December 15 · M4.4 combined candidate · CARGO-1/2/3/4, OPS-1/3/4,
 FEAT-9, SEC-2.** [Local qualification on efa3da5d](IMPLEMENTATION_HANDOFF_PLAN.md#combined-qualification-on-efa3da5d)
 covered all 247 browser and 2,024 native cases across configurations.
@@ -34,7 +97,7 @@ preview checkpoint. **M4 remains open for M4.4 and owner review.**
    cached results. No outside ticket or maintainer reply is required.
 3. **M4.4 · Data-bound text fields · FEAT-9, CARGO-2/4, HIST-6, UI-3.**
    The [field brief](DATA_BOUND_TEXT_FIELDS_BEHAVIOUR_BRIEF.md) is approved. Follow the
-   [Field results and next assignment](IMPLEMENTATION_HANDOFF_PLAN.md#combined-qualification-on-efa3da5d).
+   [Field results and next assignment](IMPLEMENTATION_HANDOFF_PLAN.md#pdf-save-checkpoint-on-9231514f).
    Include the [retained SOP](M4_BROWSER_QUALIFICATION.md#optional-fields-on-a-disposable-sop)
    when testing removal. A warm page can outlive the extension that supplied its input.
    Start without Cargo or Page Forms. Check the exact build for owner
