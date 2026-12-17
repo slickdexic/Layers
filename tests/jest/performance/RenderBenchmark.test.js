@@ -12,10 +12,11 @@
 /**
  * LOW-6 FIX: Control benchmark output verbosity
  * Set VERBOSE=true when running benchmarks manually for detailed output
- * e.g., VERBOSE=true npm run test:js -- --testPathPattern=performance
+ * e.g., VERBOSE=true npm run test:benchmark
  */
 const VERBOSE = process.env.VERBOSE === 'true';
-const log = ( ...args ) => VERBOSE && log( ...args );
+// eslint-disable-next-line no-console
+const log = ( ...args ) => VERBOSE && console.log( ...args );
 
 // Mock MediaWiki environment
 global.mw = {

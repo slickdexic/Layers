@@ -10,16 +10,16 @@
 			'border-' + side + '-width', 'border-' + side + '-style', 'border-' + side + '-color' ] ) );
 	// {{name}} in drawing text shows the value the page gives through {{#layers_fields:}}.
 	const DrawingFields = () => window.Layers.DrawingFields;
-	/** Defer ordinary vector slides; retain eager preparation for source images and async SVG/image layers. */
+	/** Prepare async slide assets for printing. Hold paint until shown, focused or printed. */
 	function renderInline( canvas, surface, failure, source, defer ) {
-		const paint = () => window.Layers.Viewer.renderPageOwnedRevision(
-			canvas, surface, failure, window.Layers.LayerRenderer, document.fonts, source );
-		if ( !defer || surface.kind !== 'slide' || surface.layers.some( layer =>
-			layer.type === 'image' || layer.type === 'customShape' ) ||
-			typeof window.IntersectionObserver !== 'function' ) {
+		const paint = paused => window.Layers.Viewer.renderPageOwnedRevision(
+			canvas, surface, failure, window.Layers.LayerRenderer, document.fonts, source, paused );
+		if ( !defer || surface.kind !== 'slide' || typeof window.IntersectionObserver !== 'function' ) {
 			return paint();
 		}
-		let observer = null, started = false, stopped = false, cleanup = null;
+		let observer = null, started = false, stopped = false;
+		let cleanup = surface.layers.some( l => l.type === 'image' || ( l.type === 'customShape' && l.svg ) ) ?
+			paint( true ) : null;
 		const host = canvas.closest( '.layers-bound-slide' ) || canvas.parentElement;
 		const clearHooks = () => {
 			if ( observer ) {
@@ -38,6 +38,10 @@
 			if ( stopped || started ) { return; }
 			started = true; clearHooks();
 			try {
+				if ( cleanup ) {
+					cleanup.activate();
+					return;
+				}
 				const release = paint();
 				if ( typeof release !== 'function' ) { failure(); return; }
 				if ( stopped ) { release(); } else { cleanup = release; }

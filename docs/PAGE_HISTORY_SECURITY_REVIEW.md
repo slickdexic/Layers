@@ -1,5 +1,49 @@
 # Page-history release security review
 
+## December 17 review of the M4 checkpoint
+
+**SEC-1 through SEC-7, DATA-1 and OPS-3.** Scope is the exact
+[5d246bbd source](https://github.com/slickdexic/Layers/commit/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2).
+This defensive review links the [OWASP Top 10:2025](https://owasp.org/Top10/2025/)
+to the extension's controls and current regression evidence. Retain the
+earlier role and HTTP evidence below under its original build.
+
+The standalone suite passed 1,716 tests and 4,264 assertions. Full native
+discovery on a new synthetic MediaWiki 1.45.3 SQLite installation without
+Cargo or Page Forms ran 2,059 cases in six batches with 28,423 assertions,
+zero failures and 20 skips. Eighteen require Cargo and two require MySQL.
+Source hashes for all 3,068 files matched before and after. These results
+are separate from the hosted 1.44 selection. Counts in the table refer
+to passing native cases. They overlap across risk areas.
+
+| Review area | Control and evidence | Remaining verification |
+| --- | --- | --- |
+| A01 · Owner and source access | `PageHistoryAccessTest` (22) covers owner rights, protection, blocks, hidden revisions and exact old snapshots. `PagePublicationSourceGuardTest` (17), `SharedLayerHistoryTest` (13) and `ReaderSourceRevalidationTest` (2) cover access and identity changes. | Retest permission changes on open previews and exports if the delivery path changes. Distinguish readable page text from access to the source file. |
+| A02 · Configuration | The clean installation ran without optional extensions. The report hold and [old-site inventory](SHARED_REPORT_UPGRADE.md) protect upgrade decisions. | Review actual site permissions, namespace scope, private files, caches and prior reporting before each deployment. Keep the test wiki exception local. |
+| A03 · Dependencies | [Audit](SHIPPED_ASSET_AUDIT.md) and [CI](https://github.com/slickdexic/Layers/actions/runs/49989637008) agree on zero shipped npm findings and no high or critical development findings. All 30 moderate entries remain visible. | Recheck npm, Composer and vendored assets at the release cut. Verify the Composer result directly because its CI step is advisory. |
+| A04 · Protected data | `PinnedPdfStream::capture` verifies the stream length, MediaWiki source identity and rewind before delivery. `PinnedPdfPrivacyHooksTest` (25), `ApiLayersExportPrivacyTest` (2) and `ThumbnailRendererPrivacyTest` (3) passed. | File identity is not an authorization decision. Keep read admission and private delivery checks separate. Transport and backup protection belong to the operator. |
+| A05 · Input and output | Standalone colour, layer, slide name and link validators passed. Native `LayerLinkPolicyFailureTest` (3) covers configured protocols and unavailable policy. | Prove publication policy and rendered link behaviour before M5. Repeat SVG, text and export checks when those renderers change. |
+| A06 · Design | The rate check reconciled all eight declared and enforced buckets. Import and page-owned read rate suites passed 13 and 22 cases. Shared report publication stays held. | Keep the source, saved text and optional data supplier boundaries separate. Verify rate limits under the final configuration. |
+| A07 · Identity | Existing MediaWiki authority and token checks remain required. `PageOwnedAdmissionTest` (18) and `PageCopyPublicationGuardTest` (12) passed. | Recheck logged-out, ordinary, blocked and restricted roles on the release build. Never store session material in reports. |
+| A08 · Integrity | `PagePublicationServiceTest` (24), `WorkingCopyImportPublicationTest` (25), `WholePdfHistoryRestoreTest` (11) and the atomic-section check passed. Both benchmark slots matched after cleanup. | Preserve stale-base refusal, whole-PDF grouping, unrelated slots and newer edits. Verify the final packaged source and backup restoration independently. |
+| A09 · Logging | Logger trait tests and synthetic operation results passed. The build now retains the dependency audit log and fails on high or critical findings. | Trait tests cannot demonstrate operational alert delivery. Review redaction and the operator's alert path on synthetic failures before sign-off. |
+| A10 · Failed operations | Exact source read, denied Restore, failed policy lookup and working-copy recovery controls passed. `PageSurfaceRestoreTest` covered four cases. | Retest interruption and recovery after any publication change. Confirm no silent fallback to a current source or another owner. |
+
+**PHP tooling.** The local Composer resolution contained 66 development
+packages and no runtime packages. The [OSV bulk catalogue](https://google.github.io/osv.dev/data/)
+for Packagist, with records through December 16, yielded 17 applicable
+package-name ranges. None included the resolved versions. Exclude
+withdrawn records. The local lock is untracked, so this does not attest
+to the versions resolved in a different build.
+
+**Decision.** No new high or critical finding was established in this
+scope. SEC-6 remains open for the final candidate. Repeat the optional
+and database-specific lanes when affected. Review native title matches
+separately from Layer results. Keep the M5 publication-filter question
+open until tested. A passing link tracking test cannot answer it. No new
+production data, site permission changes or public defect reports were
+needed for this review.
+
 ## Successor candidate review — November 20, 2026
 
 This checkpoint advances Milestone 1 / SEC-2, SEC-3, SEC-4, SEC-6 and SEC-7 for

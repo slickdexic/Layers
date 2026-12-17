@@ -1,6 +1,6 @@
 # Known limits and release acceptance
 
-## M4 trial · December 16, 2026
+## M4 trial · December 17, 2026
 
 **Existing shared Layers reports block this upgrade.** Follow the
 [preflight on the old installation](SHARED_REPORT_UPGRADE.md) before
@@ -20,8 +20,15 @@ earlier counts. An undeleted page may need Cargo repopulation. Ordinary
   `4f636657`, template copies could also be missed on long pages or PDFs
   with a blank cover. [Review the preview and limits](UPGRADING.md).
   Already migrated wikis need individual review against their backups.
-- Check the exact commit. The trial at `97b28f45` and tag `v1.83` both
-  report 1.8.3. Owner review is pending.
+- [Integration 5d246bbd](RELEASE_NOTES_2_0_TRIAL.md), the review build
+  `97b28f45` and tag `v1.83` all report 1.8.3. Check the commit.
+- [Local performance](PAGE_HISTORY_PERFORMANCE.md#december-17--reader-and-complex-slide-follow-up)
+  still misses the first-visit and embedded image storage targets.
+  Image-backed slides now defer offscreen paint in the local follow-up.
+  The [isolated storage prototype](EMBEDDED_IMAGE_STORAGE_REVIEW.md)
+  leaves current saves unchanged. Keep a full backup for recovery.
+- [Link publication policy](LINKS_FROM_LAYERS_DESIGN.md#engineering-readiness-on-5d246bbd)
+  still needs verification. Clickable layer links await M5 approval.
 - The [saved PDF allowance](../wiki/Configuration-Reference.md#saved-pdf-views)
   can be reached by a shared address. Turning pages normally reuses the
   open file. Reopening it requests another copy. Initial editing of a PDF

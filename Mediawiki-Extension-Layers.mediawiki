@@ -55,7 +55,7 @@
 
 
 == Current candidate and release status ==
-This page describes '''Layers 1.8''' (manifest '''1.8.0'''). See the [https://github.com/slickdexic/Layers/blob/main/docs/RELEASE_NOTES_1_8.md release notes] for verification and deployment limits.
+The [https://github.com/slickdexic/Layers/commit/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2 Layers 2.0 integration trial] reports <code>1.8.3</code>. Check commit <code>5d246bbd</code>. Owner acceptance is pending. The [https://github.com/slickdexic/Layers/blob/main/docs/RELEASE_NOTES_1_8.md Layers 1.8 release notes] describe the earlier release.
 
 The candidate stores layer sets in the '''owning page's native revision history''' after migration completion. A layer set belongs to one page and one file or slide. Equal names on different owners or files are independent. A PDF has one visible set name across all its pages; the page number selects an internal member, not a different set name.
 
@@ -108,12 +108,13 @@ The candidate's manifest requires MediaWiki 1.44 or newer. Use the PHP/database 
 
 For an older compatible 1.43 wiki, check the separate <code>REL1_43</code> branch and its actual fixes. <code>REL1_39</code> is unmaintained. Do not assume branch feature parity or mix PHP and assets from different branches. Shipped runtime assets are included; npm/Composer tools are for development checks, not a new extension runtime dependency.
 
-From MediaWiki's <code>extensions</code> directory:
+Before any upgrade, review the [https://github.com/slickdexic/Layers/blob/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2/docs/SHARED_REPORT_UPGRADE.md shared report hold] on the old code. Do not upgrade existing <code>#layers_cargo_store</code> publishers. Ordinary Cargo fields remain separate. Cargo and Page Forms are optional.
+
+For a new synthetic test installation, use these commands from the MediaWiki root.
 <syntaxhighlight lang="bash">
-git clone https://github.com/slickdexic/Layers.git
-git -C Layers checkout --detach v1.8
+git clone --no-checkout https://github.com/slickdexic/Layers.git extensions/Layers
+git -C extensions/Layers checkout --detach 5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2
 </syntaxhighlight>
-Use tag v1.8 after publication and verify the package against the release checksum.
 
 Add to <code>LocalSettings.php</code>:
 <syntaxhighlight lang="php">
@@ -126,12 +127,9 @@ php maintenance/run.php update
 
 The fully rehearsed starting release is '''Layers 1.5.95''' on MediaWiki 1.44.6 with MySQL. This is a tested starting point, not an enforced technical minimum; rehearse an older installation's actual data before choosing its route.
 
-The updater is not migration completion. Follow the [https://github.com/slickdexic/Layers/blob/main/docs/UPGRADING.md full upgrade and recovery procedure]: rehearse on an actual wiki copy; retain consistent database/uploads/configuration backups and matching old code; restrict readers and editors; drain old-code work; refresh discovery; review the dry run; apply the unscoped migration; verify <code>layerspagehistorymigrated: true</code> through siteinfo; then run successful search cleanup and verify the results before readers regain access. An edit-only freeze is insufficient. A fresh empty wiki also needs completion recorded by that procedure. A scoped migration does not complete the whole wiki. Never fabricate the completion record or install a sample table manually.
+The updater is not migration completion. Follow the [https://github.com/slickdexic/Layers/blob/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2/docs/UPGRADING.md full upgrade and recovery procedure]: rehearse with synthetic local fixtures; retain consistent database/uploads/configuration backups and matching old code; restrict readers and editors; drain old-code work; refresh discovery; review the dry run; apply the unscoped migration; verify <code>layerspagehistorymigrated: true</code> through siteinfo; then run successful search cleanup and verify the results before readers regain access. An edit-only freeze is insufficient. A fresh empty wiki also needs completion recorded by that procedure. A scoped migration does not complete the whole wiki. Never fabricate the completion record or install a sample table manually.
 
 Validate images, slides, complete PDFs, native history and current/old source versions before reopening reader and editor access. Retain shared rows and archived sources. Distinguish safe reruns, native content restoration and full backup rollback. A fresh successful migration does not automatically reconcile all earlier migrated history.
-
-== Search and visibility ==
-Current page-owned layer text is included in MediaWiki search after migration and successful cleanup. Old revisions and retained legacy rows do not supply obsolete terms. Layer text follows the owning page revision's permissions: hiding a referenced file does not hide readable page-owned text. Restrict the appropriate page revision to restrict that text. Media viewing still checks its source. Public unmigrated legacy operation and arbitrary external search backends are outside this candidate's qualification.
 
 == Search and visibility ==
 Current page-owned layer text is included in MediaWiki search after migration and successful cleanup. Old revisions and retained legacy rows do not supply obsolete terms. Layer text follows the owning page revision's permissions: hiding a referenced file does not hide readable page-owned text. Restrict the appropriate page revision to restrict that text. Media viewing still checks its source. Public unmigrated legacy operation and arbitrary external search backends are outside this candidate's qualification.

@@ -191,38 +191,27 @@ class CustomShapeRenderer {
 	 * @param {Object} [_options] - Render options
 	 */
 	renderSVG( ctx, shapeData, layer, _options = {} ) {
-		const layerWidth = layer.width || 100;
-		const layerHeight = layer.height || 100;
-		const layerX = layer.x || 0;
-		const layerY = layer.y || 0;
-
-		// Build a compact cache key from shape ID and style properties.
-		// Do NOT use the full SVG string - it can be thousands of characters
-		// and Map key comparison would be O(n) on every lookup.
-		// Do NOT include size - SVGs scale perfectly.
-		// Do NOT include strokeWidth - we don't modify stroke-width in SVG shapes.
+		// Size-independent, compact key. Preparation and paint must share the same cache.
 		const shapeId = shapeData.id || layer.shapeId || layer.id || '';
 		const stroke = layer.stroke || '';
 		const fill = layer.fill || '';
 		const cacheKey = `${ shapeId }|${ stroke }|${ fill }`;
 
-		// Check if we have a cached image FIRST, before doing any string manipulation
 		if ( this.svgImageCache.has( cacheKey ) ) {
-			// Draw the cached image - this is the fast path
-			// No LRU reordering - not worth the overhead for ~100 items
-			this.drawSVGImage( ctx, this.svgImageCache.get( cacheKey ), layer, _options );
+			if ( !_options.prepareOnly ) {
+				this.drawSVGImage( ctx, this.svgImageCache.get( cacheKey ), layer, _options );
+			}
 			return;
 		}
-
-		// If already loading this shape, just draw placeholder and wait
-		// This prevents a cascade of duplicate loads during drag/resize
-		if ( this.pendingLoads.has( cacheKey ) ) {
+		if ( !_options.prepareOnly ) {
 			ctx.save();
 			ctx.strokeStyle = '#ccc';
 			ctx.lineWidth = 1;
 			ctx.setLineDash( [ 4, 4 ] );
-			ctx.strokeRect( layerX, layerY, layerWidth, layerHeight );
+			ctx.strokeRect( layer.x || 0, layer.y || 0, layer.width || 100, layer.height || 100 );
 			ctx.restore();
+		}
+		if ( this.pendingLoads.has( cacheKey ) ) {
 			return;
 		}
 
@@ -263,13 +252,11 @@ class CustomShapeRenderer {
 			}
 			this.svgImageCache.set( cacheKey, img );
 
-			// Draw the image
-			this.drawSVGImage( ctx, img, layer, _options );
-
-			// Clean up blob URL
 			URL.revokeObjectURL( url );
-
-			// Request re-render if we have a callback
+			// A preloaded SVG must only paint through the active slide's ordered redraw.
+			if ( !_options.prepareOnly ) {
+				this.drawSVGImage( ctx, img, layer, _options );
+			}
 			if ( _options.onLoad ) {
 				_options.onLoad();
 			}
@@ -283,14 +270,6 @@ class CustomShapeRenderer {
 			}
 		};
 		img.src = url;
-
-		// Draw placeholder rectangle while loading
-		ctx.save();
-		ctx.strokeStyle = '#ccc';
-		ctx.lineWidth = 1;
-		ctx.setLineDash( [ 4, 4 ] );
-		ctx.strokeRect( layerX, layerY, layerWidth, layerHeight );
-		ctx.restore();
 	}
 
 	/**

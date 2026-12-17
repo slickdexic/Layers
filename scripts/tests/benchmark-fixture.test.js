@@ -3,7 +3,7 @@
 const assert = require( 'node:assert/strict' );
 const { test } = require( 'node:test' );
 const {
-	benchmarkBase, verifyBenchmarkSite,
+	benchmarkBase, verifyBenchmarkSite, scoreBenchmark,
 	verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup
 } = require( '../../tests/perf/benchmark-fixture' );
 
@@ -309,4 +309,71 @@ test( 'benchmark checks the actual script path before login', async () => {
 	await assert.rejects( verifyBenchmarkSite( site( '' ), root + path ), /different script path/ );
 	await assert.rejects( verifyBenchmarkSite( site( path ), root ), /different script path/ );
 	await assert.rejects( verifyBenchmarkSite( site( undefined ), root ), /different script path/ );
+} );
+
+function samples() {
+	return Array.from( { length: 5 }, () => ( {
+		perf1: { ownerPageLayersGzipBytes: 150 * 1024, mainPageLayersGzipBytes: 0,
+			layersModuleLoadedOnMainPage: false },
+		perf2: { imageLoadToPaintedMs: 300 },
+		perf3: { editLinkToEditorReadyMs: 3000 },
+		perf4: { dragFramesPerSecond: 50, resizeFramesPerSecond: 50,
+			panFramesPerSecond: 50, typingDelayWorstMs: 50 },
+		perf6: { maxLongTaskDurationMs: 200, deferredSlides: 1 },
+		perf7: { duplicatedImageBytes: 0 }
+	} ) );
+}
+
+test( 'benchmark distinguishes measured thresholds from unverified claims', () => {
+	const runs = samples();
+	assert.throws( () => scoreBenchmark( runs.slice( 1 ) ), /four repeat visits/ );
+	runs[ 0 ].perf3.editLinkToEditorReadyMs = 4000;
+	assert.deepEqual( scoreBenchmark( runs ), {
+		'PERF-1': null, 'PERF-2': true, 'PERF-3': true, 'PERF-4': true,
+		'PERF-5': null, 'PERF-6': true, 'PERF-7': null
+	} );
+} );
+
+test( 'no missed deadline or repeated image can be concealed by the median', () => {
+	for ( const [ number, key, value ] of [
+		[ 1, 'ownerPageLayersGzipBytes', 0 ],
+		[ 1, 'ownerPageLayersGzipBytes', 150 * 1024 + 1 ],
+		[ 1, 'layersModuleLoadedOnMainPage', true ],
+		[ 1, 'mainPageLayersGzipBytes', 1 ],
+		[ 2, 'imageLoadToPaintedMs', 720.1 ],
+		[ 2, 'imageLoadToPaintedMs', null ],
+		[ 3, 'editLinkToEditorReadyMs', 3001 ],
+		[ 4, 'panFramesPerSecond', 49 ],
+		[ 4, 'resizeFramesPerSecond', 49 ],
+		[ 4, 'dragFramesPerSecond', 49 ],
+		[ 4, 'typingDelayWorstMs', 51 ],
+		[ 6, 'maxLongTaskDurationMs', 201 ],
+		[ 6, 'deferredSlides', 0 ],
+		[ 7, 'duplicatedImageBytes', 200034 ]
+	] ) {
+		for ( const index of number === 3 ? [ 1, 4 ] : [ 0, 4 ] ) {
+			const runs = samples();
+			runs[ index ][ 'perf' + number ][ key ] = value;
+			assert.equal( scoreBenchmark( runs )[ 'PERF-' + number ], false, key );
+		}
+	}
+} );
+
+test( 'render blocking must be observed on every visit and the plain page must stay free of Layers', () => {
+	const runs = samples();
+	for ( const { perf1 } of runs ) {
+		perf1.ownerRequests = [ 'non-blocking' ];
+		perf1.plainRequests = [];
+	}
+	const score = () => scoreBenchmark( runs )[ 'PERF-1' ];
+	assert.equal( score(), true );
+	runs[ 4 ].perf1.ownerRequests = [];
+	assert.equal( score(), null );
+	runs[ 4 ].perf1.ownerRequests = [ 'non-blocking', 'unknown' ];
+	assert.equal( score(), null );
+	runs[ 0 ].perf1.ownerRequests.push( 'blocking' );
+	assert.equal( score(), false );
+	runs[ 0 ].perf1.ownerRequests.pop();
+	runs[ 2 ].perf1.plainRequests.push( 'non-blocking' );
+	assert.equal( score(), false );
 } );

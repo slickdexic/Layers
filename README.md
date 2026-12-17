@@ -7,8 +7,9 @@ Keep wikis that publish through `#layers_cargo_store` on their present build.
 The trial does not retract stored rows or cached results. Reading existing
 Cargo data and using ordinary SOP tables remain separate.
 
-The M4 runtime at `97b28f45` reports 1.8.3, just like tag `v1.83`.
-Check the commit as well as the manifest. Owner acceptance is pending.
+Use the [trial installation and upgrade steps](docs/RELEASE_NOTES_2_0_TRIAL.md)
+for `5d246bbd`. The owner review sites remain on `97b28f45`. Both report
+1.8.3, as does `v1.83`. Verify the exact commit. M4 acceptance is pending.
 Use [Insert Field](docs/WIKITEXT_USAGE.md#insert-a-page-field-in-text-v20-candidate)
 to display saved page values. Cargo and Page Forms are optional.
 

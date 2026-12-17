@@ -2,13 +2,31 @@
 
 **Layers is a MediaWiki extension, not a Docker-based application. Docker is only used for our development/test environment. Layers features must not require or provide Docker workers, host supervisors, PowerShell or .NET backends.**
 
-**M4 trial · 97b28f45.** Before replacing any files, read the
-[shared report hold](https://github.com/slickdexic/Layers/blob/97b28f452e9f0a413572ab9ee984dc38ecbc9d18/docs/SHARED_REPORT_UPGRADE.md). Keep installations
-that publish through `#layers_cargo_store` on their existing code.
-Ordinary SOP tables using `#cargo_store` are separate. This trial needs
-neither Cargo nor Page Forms. Use the [matching upgrade guide](https://github.com/slickdexic/Layers/blob/97b28f452e9f0a413572ab9ee984dc38ecbc9d18/docs/UPGRADING.md)
-and the exact checkpoint on a synthetic local test wiki. Check the commit as well as
-the manifest **1.8.3**. The earlier first-save Undo release `v1.83` reports the same version.
+## Layers 2.0 integration trial
+
+The [tested integration commit](https://github.com/slickdexic/Layers/commit/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2)
+is `5d246bbd`. The separate owner review uses `97b28f45`. Both report
+manifest **1.8.3**. Confirm the commit before testing. No 2.0 release is published.
+
+Follow the [upgrade procedure](https://github.com/slickdexic/Layers/blob/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2/docs/UPGRADING.md).
+Before replacing any files on an existing installation, check the
+[shared report hold](https://github.com/slickdexic/Layers/blob/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2/docs/SHARED_REPORT_UPGRADE.md).
+Keep existing `#layers_cargo_store` publishers on their current code.
+Ordinary SOP tables using `#cargo_store` are separate. Cargo and Page
+Forms are optional.
+
+For a new synthetic test site, use these commands from the MediaWiki root.
+
+```sh
+git clone --no-checkout https://github.com/slickdexic/Layers.git extensions/Layers
+git -C extensions/Layers checkout --detach 5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2
+```
+
+Load `wfLoadExtension( 'Layers' );` once in `LocalSettings.php`. Run the
+updater, refresh links and drain jobs. Preview and complete the unscoped
+migration even on an empty installation. Verify completion and reindex
+before opening access. A previously migrated site keeps its migration
+record and skips content migration.
 
 ## Historical v1.8 instructions
 

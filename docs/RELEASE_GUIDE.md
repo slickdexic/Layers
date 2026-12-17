@@ -1,7 +1,17 @@
 # Release guide
 
-Updated November 23, 2026. [Layers 1.8](https://github.com/slickdexic/Layers/releases/tag/v1.8)
-is the current stable release, manifest **1.8.0**, at
+## 2.0 preparation
+
+Use the [trial notes](RELEASE_NOTES_2_0_TRIAL.md) and [release checks](RELEASE_CHECKS.md)
+for the M4 checkpoint. The trial has no stable 2.0 tag. Keep existing
+shared report publishers on their current installation pending review.
+The [v1.8.5 patch](https://github.com/slickdexic/Layers/releases/tag/v1.8.5)
+is a separate release.
+
+## Historical release record
+
+[Layers 1.8](https://github.com/slickdexic/Layers/releases/tag/v1.8)
+was published with manifest **1.8.0** at
 0c2c6b0e920c3a558a538552530cf2ba16275f73.
 The [acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) records the exact
 archive verification, hosted gates and installed qualification. See the

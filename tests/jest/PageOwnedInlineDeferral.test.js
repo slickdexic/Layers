@@ -89,13 +89,95 @@ describe( 'Native inline slide viewport deferral', () => {
 		create(); enter(); expect( root.querySelector( 'canvas' ) ).toBeNull();
 		expect( root.textContent ).toContain( 'layers-page-history-render-failed' ); expect( root.textContent ).not.toContain( 'private diagnostics' );
 	} );
-	it( 'preserves eager preparation for image layers inside slides', () => {
-		create( 1, surface => { surface.layers.push( { id: 'img', type: 'image', x: 0, y: 0, width: 10, height: 10, src: 'data:image/png;base64,AA==' } ); surface.readingOrder.push( 'img' ); } );
-		expect( render ).toHaveBeenCalledTimes( 1 ); expect( observers ).toHaveLength( 0 );
-	} );
-	it( 'preserves eager preparation for custom SVG shapes inside slides', () => {
-		create( 1, surface => { surface.layers.push( { id: 'shape', type: 'customShape', x: 0, y: 0, width: 10, height: 10, shapeId: 'shape' } ); surface.readingOrder.push( 'shape' ); } );
-		expect( render ).toHaveBeenCalledTimes( 1 ); expect( observers ).toHaveLength( 0 );
+	describe( 'asset-backed slides with the real painter', () => {
+		let oldImage, oldRenderer, oldCreate, oldRevoke, originalContext, images, context;
+		beforeEach( () => {
+			oldImage = window.Image;
+			oldRenderer = window.Layers.LayerRenderer;
+			oldCreate = URL.createObjectURL;
+			oldRevoke = URL.revokeObjectURL;
+			originalContext = HTMLCanvasElement.prototype.getContext;
+			context = document.createElement( 'canvas' ).getContext( '2d' );
+			context.setLineDash = jest.fn();
+			context.canvas = { width: 800, height: 600 };
+			HTMLCanvasElement.prototype.getContext = () => context;
+			images = [];
+			window.Image = function () { images.push( this ); };
+			URL.createObjectURL = jest.fn( () => 'blob:synthetic' );
+			URL.revokeObjectURL = jest.fn();
+			require( '../../resources/ext.layers.shared/CustomShapeRenderer.js' );
+			window.Layers.LayerRenderer = require( '../../resources/ext.layers.shared/LayerRenderer.js' );
+			window.Layers.Viewer.renderPageOwnedRevision =
+				require( '../../resources/ext.layers/viewer/PageOwnedRevisionRenderer.js' );
+		} );
+		afterEach( () => {
+			window.Image = oldImage;
+			window.Layers.LayerRenderer = oldRenderer;
+			URL.createObjectURL = oldCreate;
+			URL.revokeObjectURL = oldRevoke;
+			HTMLCanvasElement.prototype.getContext = originalContext;
+		} );
+		function mixed( surface ) {
+			const box = { x: 0, y: 0, width: 10, height: 10 };
+			surface.layers = [
+				{ ...box, id: 'photo', type: 'image', src: 'data:image/png;base64,AA==' },
+				{ ...box, id: 'shape', type: 'customShape', svg: '<svg></svg>' },
+				{ ...box, id: 'hidden', type: 'image', src: 'data:image/png;base64,AQ==', visible: false }
+			];
+			surface.readingOrder = surface.layers.map( layer => layer.id );
+		}
+		function decode() {
+			expect( images ).toHaveLength( 2 );
+			for ( const image of images ) {
+				Object.assign( image, { complete: true, naturalWidth: 10, naturalHeight: 10 } );
+				image.onload();
+			}
+			expect( URL.revokeObjectURL ).toHaveBeenCalledWith( 'blob:synthetic' );
+		}
+		it.each( [ 'viewport', 'focus', 'beforeprint' ] )(
+			'warms both assets without canvas writes and paints from cache synchronously on %s', async reason => {
+				create( 1, mixed );
+				decode();
+				await Promise.resolve();
+				expect( context.clearRect ).not.toHaveBeenCalled();
+				expect( context.fillRect ).not.toHaveBeenCalled();
+				expect( context.strokeRect ).not.toHaveBeenCalled();
+				expect( context.drawImage ).not.toHaveBeenCalled();
+				if ( reason === 'beforeprint' ) {
+					window.dispatchEvent( new Event( 'beforeprint' ) );
+				} else if ( reason === 'focus' ) {
+					root.firstChild.focus();
+				} else {
+					enter();
+				}
+				enter();
+				expect( context.clearRect ).toHaveBeenCalledTimes( 1 );
+				expect( context.drawImage.mock.calls.map( call => call[ 0 ].src ) ).toEqual(
+					[ 'blob:synthetic', 'data:image/png;base64,AA==' ]
+				);
+				expect( images ).toHaveLength( 2 );
+				expect( root.querySelectorAll( '.layers-viewer-overlay-btn' ) ).toHaveLength( 2 );
+			}
+		);
+		it( 'allows pending image and SVG loads to redraw only once active', () => {
+			create( 1, mixed );
+			enter();
+			expect( context.clearRect ).toHaveBeenCalledTimes( 1 );
+			decode();
+			expect( context.clearRect ).toHaveBeenCalledTimes( 3 );
+			expect( context.drawImage.mock.calls.slice( -2 ).map( call => call[ 0 ].src ) ).toEqual(
+				[ 'blob:synthetic', 'data:image/png;base64,AA==' ]
+			);
+		} );
+		it( 'releases a pending SVG URL and ignores late decodes after disposal', () => {
+			create( 1, mixed );
+			dispose();
+			decode();
+			enter();
+			window.dispatchEvent( new Event( 'beforeprint' ) );
+			expect( context.clearRect ).not.toHaveBeenCalled();
+			expect( context.drawImage ).not.toHaveBeenCalled();
+		} );
 	} );
 	it( 'keeps standalone historical rendering eager', () => {
 		const bundle = { owner: 'Owner', pageId: 10, revisionId: 42, surface: fixture.surfaces[ 0 ] };

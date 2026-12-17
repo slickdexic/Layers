@@ -16,8 +16,23 @@
 	},
 	{
 		"resourceModule": "ext.layers.shared",
-		"maxSize": "540 KB",
-		"note": "Shared renderers, raw source bytes. Loaded by both viewer and editor, so growth here is paid for twice."
+		"maxSize": "40 KB",
+		"note": "Editor helpers. The existing module still loads the full rendering dependency."
+	},
+	{
+		"resourceModule": "ext.layers.render",
+		"maxSize": "497 KB",
+		"note": "Renderers and fonts shared by viewers and editors."
+	},
+	{
+		"resourceModule": "ext.layers.history.styles",
+		"maxSize": "2 KB",
+		"note": "Page-owned styles scheduled alongside the renderer."
+	},
+	{
+		"resourceModule": "ext.layers.viewer.core.styles",
+		"maxSize": "18 KB",
+		"note": "Lightbox styles scheduled alongside the renderer."
 	},
 	{
 		"resourceModule": "ext.layers.history.read",
@@ -31,7 +46,7 @@
 	},
 	{
 		"resourceModule": "ext.layers.viewer.core",
-		"maxSize": "198 KB",
+		"maxSize": "181 KB",
 		"note": "Viewer core, raw source bytes; loaded as a dependency of the page-owned reader."
 	},
 	{

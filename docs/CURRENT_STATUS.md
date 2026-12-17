@@ -1,6 +1,15 @@
 # Current release status
 
-## M4 trial · December 16, 2026
+## December 17 engineering checkpoint
+
+[5d246bbd](https://github.com/slickdexic/Layers/commit/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2)
+passed [CI](https://github.com/slickdexic/Layers/actions/runs/49989637008)
+and [native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/49989636872).
+The manifest remains 1.8.3. M4 owner acceptance, performance work and
+final release review remain open. Keep the separate review sites on
+their recorded build.
+
+## Owner review · December 16, 2026
 
 The [M4 checkpoint](https://github.com/slickdexic/Layers/commit/97b28f452e9f0a413572ab9ee984dc38ecbc9d18)
 is under owner review. Verify its commit because both this build and

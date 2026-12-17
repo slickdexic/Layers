@@ -1,5 +1,26 @@
 # Layers 2.0 engineering handoff
 
+## December 17 · performance follow-up
+
+**M4 remains open. PERF-0–7, UI-10, DATA-1, SEC-2, OPS-3/4.**
+[Reader measurements and reproduction](PAGE_HISTORY_PERFORMANCE.md#december-17--reader-and-complex-slide-follow-up)
+cover the local changes after the published 5d246bbd checkpoint. The
+viewer now downloads less code and defers complex slide paint. Cargo
+and Page Forms remain optional. No storage or user interface change.
+
+1. Reproduce the 300 ms cold target on the local reference setup.
+   Keep the first visible pixel, skin timing, render-blocking status
+   and repeat visits separate. First paint still missed on 8080.
+2. Keep PNG, SVG, focus, disposal, Print and both Downloads as regression
+   controls alongside the 20-vector and 50-page PDF checks. Retain all
+   five benchmark results, independent Save ancestry and restored slots.
+3. Follow the [storage compatibility checklist](EMBEDDED_IMAGE_STORAGE_REVIEW.md#next-isolated-checks-and-stop-conditions)
+   in isolation. Require full restore evidence and owner review before
+   any live change. Do not convert existing pages.
+4. Retain the six pinned owner sites and pending M4 decisions below.
+   Check hosted CI against the next published commit. The existing
+   hosted results cover 5d246bbd only.
+
 ## Development dependency review
 
 **December 16, 2026 · M4 · SEC-6, SEC-7, OPS-3.** The
@@ -15,9 +36,27 @@ and the source and asset checks passed. The full npm audit now reports
 in the job log and summary. Local checks reproduced the report and
 preserved failing exit codes through the log pipeline.
 
-Next, verify both hosted workflows on the exact integration commit.
-Keep the full release security review and M4 owner decisions open.
-The earlier S7 upgrade result applies to the unchanged wiki runtime.
+**December 17 · 5d246bbd published.** [CI](https://github.com/slickdexic/Layers/actions/runs/49989637008)
+and [native](https://github.com/slickdexic/Layers/actions/runs/49989636872)
+passed on this exact integration commit. CI confirmed 19,394 Jest tests,
+94.07% statements and zero production npm findings. The hosted 1.44
+selection reported 655 tests, 9,994 assertions and 18 skips. The local
+1.45.3 run and release limitations are in the
+[security review](PAGE_HISTORY_SECURITY_REVIEW.md#december-17-review-of-the-m4-checkpoint).
+Keep the six review sites at their assigned build. Keep the main 8080
+wiki on the latest integration runtime.
+
+1. Use the [trial notes](RELEASE_NOTES_2_0_TRIAL.md) to distinguish new,
+   previously migrated and shared-report installations. Get the M4
+   decisions on fields, gallery and copy behaviour, S7 recovery and
+   the shared report hold. Record the reviewed build for each.
+2. Use the updated performance follow-up above for the local results.
+   Keep the reference test and storage decision open.
+3. After M4 exit and owner approval of the [M5 brief](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md),
+   start with [publication policy](LINKS_FROM_LAYERS_DESIGN.md#engineering-readiness-on-5d246bbd).
+   Keep optional integrations separate. Requalify the eventual release
+   source and archive, including the outstanding database, optional
+   extension and interface coverage.
 
 ## Unlinked PDF controls before first Save
 

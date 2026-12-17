@@ -58,3 +58,47 @@ describe( 'reader bundle budget guard', () => {
 		expect( result.stdout ).toContain( 'ext.layers.core is' );
 	} );
 } );
+
+describe( 'reader module composition', () => {
+	const modules = require( '../../extension.json' ).ResourceModules;
+	const helpers = [ 'FontConfig.js', 'IdGenerator.js', 'TimeoutTracker.js',
+		'DeepClone.js', 'BoundsCalculator.js', 'LayerBounds.js' ];
+	function scriptsFor( root ) {
+		const visited = new Set();
+		function visit( name ) {
+			if ( !modules[ name ] || visited.has( name ) ) {
+				return;
+			}
+			visited.add( name );
+			( modules[ name ].dependencies || [] ).forEach( visit );
+		}
+		visit( root );
+		return Array.from( visited ).flatMap( name => modules[ name ].scripts || [] )
+			.map( file => path.basename( file ) );
+	}
+	it.each( [ 'ext.layers', 'ext.layers.history', 'ext.layers.viewer.core' ] )(
+		'keeps editor helpers out of %s', name => {
+			const scripts = scriptsFor( name );
+			expect( scripts ).toContain( 'LayerRenderer.js' );
+			for ( const file of helpers ) {
+				expect( scripts ).not.toContain( file );
+			}
+		}
+	);
+	it.each( [ 'ext.layers.editor', 'ext.layers.editor.pageOwned' ] )(
+		'preserves shared helpers in %s', name => {
+			const scripts = scriptsFor( name );
+			for ( const file of helpers.concat( 'LayerRenderer.js' ) ) {
+				expect( scripts.filter( script => script === file ) ).toHaveLength( 1 );
+			}
+		}
+	);
+	it( 'loads viewer styles independently of script execution', () => {
+		expect( modules[ 'ext.layers.render' ].styles ).toContain( 'fonts.css' );
+		for ( const name of [ 'ext.layers.history', 'ext.layers.viewer.core' ] ) {
+			expect( modules[ name ].dependencies ).toContain( name + '.styles' );
+			expect( modules[ name + '.styles' ].styles ).toHaveLength( 1 );
+			expect( modules[ name ].styles ).toBeUndefined();
+		}
+	} );
+} );

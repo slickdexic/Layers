@@ -2,10 +2,17 @@
 
 **2.0 trial · CARGO-1/3/4, SEC-2, OPS-1.** Check the [shared report hold](SHARED_REPORT_UPGRADE.md) before deploying files. Both report projections remain testable. The trial publishes neither to Cargo. Earlier writer results below apply only to the named builds.
 
-This guide covers the independent page-history release, **Layers 1.8**, and advances [Milestone 1 and OPS-1](PROJECT_CHARTER.md).
-The [release acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) tracks the remaining
-qualification. Layers uses MediaWiki's extension, database and maintenance
-mechanisms; Docker is not a deployment requirement.
+For **5d246bbd**, follow the [trial decision table](RELEASE_NOTES_2_0_TRIAL.md#choose-the-right-path-before-changing-files)
+first. An existing installation with verified global completion retains
+its page history. After the old-site checks, update, refresh links and
+drain jobs. Confirm completion stayed true, then go directly to
+[search cleanup](#4-clean-search-and-validate-before-reopening).
+Check for omissions from earlier migrations against backups. Do not rerun
+content migration as routine maintenance.
+
+The [1.8 ledger](RELEASE_1_8_ACCEPTANCE.md) records the earlier release.
+This procedure advances [OPS-1](PROJECT_CHARTER.md). Docker is used for
+local testing only.
 
 Migration copies legacy shared layer sets into their owning pages' native
 `layers` revision slots. It retains the `layer_sets` rows for historical reads
@@ -21,7 +28,7 @@ the approved names `<slide> (<set>)` when separate slide names are needed.
 
 ## Starting version and prerequisites
 
-**The fully tested starting release is Layers 1.5.95.** The documented full
+**The full rehearsal starts at Layers 1.5.95.** The documented full
 upgrade path is **1.5.95 → the 1.8 candidate**, on MediaWiki 1.44.6 / MySQL.
 This is the qualified starting point, not a runtime version gate or proof that
 earlier releases cannot upgrade directly. Do not describe it as a technical
@@ -434,7 +441,10 @@ php extensions/Layers/maintenance/migrateLayersToPageHistory.php --undo --commit
 Review the first command's plan before applying it. Undo restores unedited
 migration targets and removes pages created solely by migration. A target edited
 since migration is refused as `edited-since-migration`; newer work remains.
-Unscoped undo removes the completion record; scoped undo does not. Before
+A successful process exit can include skipped targets. Read every
+refusal before proceeding. Unscoped Undo clears the completion record
+even if newer edits were skipped. Check the flag again and keep access
+restricted. Scoped Undo leaves the record intact. Before
 migrating again after unscoped undo, refresh links and run jobs again to restore
 template/gallery discovery. Undo does not replace a backup or authorize
 overwriting subsequent owner edits.

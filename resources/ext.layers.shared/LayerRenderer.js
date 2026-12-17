@@ -480,13 +480,15 @@ class LayerRenderer {
 		if ( this.shapeRenderer ) { this.shapeRenderer.setContext( this.ctx ); this.shapeRenderer.drawPath( layer, this._prepareRenderOptions( options ) ); }
 	}
 
-	/**
-	 * Draw an image layer
-	 * Delegates to ImageLayerRenderer for caching and rendering
-	 *
-	 * @param {Object} layer - Image layer with src, x, y, width, height properties
-	 * @param {Object} [options] - Rendering options
-	 */
+	/** Start the same per-renderer decodes used by drawLayer, without touching the canvas. */
+	prepareLayer( layer ) {
+		if ( layer.type === 'image' ) {
+			this.imageLayerRenderer?.prepare( layer );
+		} else if ( layer.type === 'customShape' && layer.svg ) {
+			this.drawCustomShape( layer, { prepareOnly: true } );
+		}
+	}
+
 	drawImage( layer, options ) {
 		if ( this.imageLayerRenderer ) {
 			this.imageLayerRenderer.setContext( this.ctx );
@@ -501,12 +503,9 @@ class LayerRenderer {
 	 * @param {Object} [options] - Rendering options
 	 */
 	drawCustomShape( layer, options ) {
-		// Support SVG string, single-path (layer.path) and multi-path (layer.paths) shapes
 		const hasSvg = layer.svg && typeof layer.svg === 'string';
-		const hasPath = layer.path && layer.viewBox;
-		const hasPaths = layer.paths && Array.isArray( layer.paths ) && layer.viewBox;
-
-		if ( !hasSvg && !hasPath && !hasPaths ) {
+		const hasPaths = Array.isArray( layer.paths ) && layer.viewBox;
+		if ( !hasSvg && !hasPaths && !( layer.path && layer.viewBox ) ) {
 			return;
 		}
 
@@ -520,29 +519,16 @@ class LayerRenderer {
 		) : null;
 
 		if ( CustomShapeRenderer ) {
-			// Use dedicated custom shape renderer
 			if ( !this._customShapeRenderer ) {
 				this._customShapeRenderer = new CustomShapeRenderer();
 			}
-
-			// Get shape data - support SVG, single-path and multi-path
-			const shapeData = {
-				id: layer.shapeId,
-				viewBox: layer.viewBox,
-				fillRule: layer.fillRule
-			};
-
-			// Add svg, paths, or path depending on format
-			if ( hasSvg ) {
-				shapeData.svg = layer.svg;
-			} else if ( hasPaths ) {
-				shapeData.paths = layer.paths;
-			} else {
-				shapeData.path = layer.path;
-			}
-
-			// For SVG shapes, request re-render when image loads
+			const shapeData = { id: layer.shapeId, viewBox: layer.viewBox, fillRule: layer.fillRule };
+			const key = hasSvg ? 'svg' : ( hasPaths ? 'paths' : 'path' );
+			shapeData[ key ] = layer[ key ];
 			const renderOptions = { scale, shadowScale: opts.shadowScale || scale };
+			if ( options?.prepareOnly ) {
+				renderOptions.prepareOnly = true;
+			}
 			if ( hasSvg && this.onImageLoad ) {
 				renderOptions.onLoad = this.onImageLoad;
 			}
@@ -551,6 +537,9 @@ class LayerRenderer {
 			return;
 		}
 
+		if ( options?.prepareOnly ) {
+			return;
+		}
 		// Fallback: basic Path2D rendering
 		const x = ( layer.x || 0 ) * scale.sx;
 		const y = ( layer.y || 0 ) * scale.sy;

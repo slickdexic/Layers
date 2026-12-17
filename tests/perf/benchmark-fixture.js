@@ -169,7 +169,37 @@ async function runBenchmarkWithCleanup( run, cleanup ) {
 	}
 }
 
+// Medians describe typical runs but can hide a single missed deadline.
+// null means this browser probe cannot establish the full criterion.
+function scoreBenchmark( runs ) {
+	if ( runs.length !== 5 ) {
+		throw new Error( 'Expected one first visit and four repeat visits' );
+	}
+	const within = ( value, limit ) => Number.isFinite( value ) && value >= 0 && value <= limit;
+	const fps = ( value ) => Number.isFinite( value ) && value >= 50;
+	const payload = runs.every( ( { perf1 } ) =>
+		within( perf1.ownerPageLayersGzipBytes, 150 * 1024 ) && perf1.ownerPageLayersGzipBytes > 0 &&
+		perf1.mainPageLayersGzipBytes === 0 && perf1.layersModuleLoadedOnMainPage === false );
+	const blocked = runs.some( ( { perf1 } ) =>
+		perf1.ownerRequests?.includes( 'blocking' ) || perf1.plainRequests?.length > 0 );
+	const observed = runs.every( ( { perf1 } ) => perf1.plainRequests?.length === 0 &&
+		perf1.ownerRequests?.length > 0 && perf1.ownerRequests.every( status => status === 'non-blocking' ) );
+	return {
+		'PERF-1': !payload || blocked ? false : ( observed ? true : null ),
+		'PERF-2': runs.every( ( { perf2 } ) => within( perf2.imageLoadToPaintedMs, 300 ) ),
+		'PERF-3': runs.slice( 1 ).every( ( { perf3 } ) => within( perf3.editLinkToEditorReadyMs, 3000 ) ),
+		'PERF-4': runs.every( ( { perf4 } ) => fps( perf4.dragFramesPerSecond ) &&
+			fps( perf4.resizeFramesPerSecond ) && fps( perf4.panFramesPerSecond ) &&
+			within( perf4.typingDelayWorstMs, 50 ) ),
+		'PERF-5': null, // Server timing is collected separately.
+		'PERF-6': runs.every( ( { perf6 } ) => within( perf6.maxLongTaskDurationMs, 200 ) &&
+			perf6.deferredSlides > 0 ),
+		'PERF-7': runs.some( ( { perf7 } ) => perf7.duplicatedImageBytes > 0 ) ? false : null
+	};
+}
+
 module.exports = {
+	scoreBenchmark,
 	benchmarkBase, verifyBenchmarkSite,
 	verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup
 };

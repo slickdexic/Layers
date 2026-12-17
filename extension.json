@@ -518,10 +518,15 @@
 			"remoteExtPath": "Layers/resources",
 			"styles": [ "ext.layers/viewer/SharedHistory.css" ]
 		},
+		"ext.layers.history.styles": {
+			"localBasePath": "resources",
+			"remoteExtPath": "Layers/resources",
+			"styles": [ "ext.layers/viewer/PageOwnedRevisionView.css" ]
+		},
 		"ext.layers.history": {
 			"localBasePath": "resources",
 			"remoteExtPath": "Layers/resources",
-			"dependencies": [ "ext.layers.history.read", "jquery", "mediawiki.api", "ext.layers.shared", "ext.layers.viewer.core" ],
+			"dependencies": [ "ext.layers.history.read", "jquery", "mediawiki.api", "ext.layers.render", "ext.layers.viewer.core", "ext.layers.history.styles" ],
 			"scripts": [
 				"ext.layers.editor/PageOwnedSnapshotAdapter.js",
 				"ext.layers/viewer/PageOwnedRevisionView.js",
@@ -531,15 +536,19 @@
 				"ext.layers/viewer/PageOwnedPdfPageBootstrap.js",
 				"ext.layers/viewer/PageOwnedRevisionBootstrap.js"
 			],
-			"styles": [ "ext.layers/viewer/PageOwnedRevisionView.css" ],
 			"messages": [ "layers-page-history-caption", "layers-page-history-render-failed" ]
+		},
+		"ext.layers.viewer.core.styles": {
+			"localBasePath": "resources/ext.layers",
+			"remoteExtPath": "Layers/resources/ext.layers",
+			"targets": [ "desktop", "mobile" ],
+			"styles": [ "viewer/LayersLightbox.css" ]
 		},
 		"ext.layers.viewer.core": {
 			"localBasePath": "resources/ext.layers",
 			"remoteExtPath": "Layers/resources/ext.layers",
 			"targets": [ "desktop", "mobile" ],
-			"dependencies": [ "jquery", "mediawiki.api", "mediawiki.util", "ext.layers.shared" ],
-			"styles": [ "viewer/LayersLightbox.css" ],
+			"dependencies": [ "jquery", "mediawiki.api", "mediawiki.util", "ext.layers.render", "ext.layers.viewer.core.styles" ],
 			"scripts": [
 				"LayersViewer.js",
 				"viewer/UrlParser.js",
@@ -596,6 +605,20 @@
 			"localBasePath": "resources/ext.layers.shared",
 			"remoteExtPath": "Layers/resources/ext.layers.shared",
 			"targets": [ "desktop", "mobile" ],
+			"dependencies": [ "ext.layers.render" ],
+			"scripts": [
+				"FontConfig.js",
+				"IdGenerator.js",
+				"TimeoutTracker.js",
+				"DeepClone.js",
+				"BoundsCalculator.js",
+				"LayerBounds.js"
+			]
+		},
+		"ext.layers.render": {
+			"localBasePath": "resources/ext.layers.shared",
+			"remoteExtPath": "Layers/resources/ext.layers.shared",
+			"targets": [ "desktop", "mobile" ],
 			"styles": [
 				"fonts.css"
 			],
@@ -603,14 +626,8 @@
 				"LayerDefaults.js",
 				"SetNameUtil.js",
 				"FreshnessCacheKey.js",
-				"FontConfig.js",
 				"MathUtils.js",
-				"IdGenerator.js",
-				"TimeoutTracker.js",
 				"LayerDataNormalizer.js",
-				"DeepClone.js",
-				"BoundsCalculator.js",
-				"LayerBounds.js",
 				"PolygonGeometry.js",
 				"GradientRenderer.js",
 				"ShadowRenderer.js",
@@ -638,7 +655,7 @@
 			"localBasePath": "resources/ext.layers",
 			"remoteExtPath": "Layers/resources/ext.layers",
 			"targets": [ "desktop", "mobile" ],
-			"dependencies": [ "jquery", "jquery.makeCollapsible", "mediawiki.api", "mediawiki.util", "ext.layers.shared", "ext.layers.modal", "ext.layers.viewer.core" ],
+			"dependencies": [ "jquery", "jquery.makeCollapsible", "mediawiki.api", "mediawiki.util", "ext.layers.render", "ext.layers.modal", "ext.layers.viewer.core" ],
 			"styles": [
 				"viewer/SlideViewer.css"
 			],

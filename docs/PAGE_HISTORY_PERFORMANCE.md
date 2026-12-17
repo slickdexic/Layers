@@ -1,5 +1,148 @@
 # Page-history performance
 
+## December 17 · reader and complex slide follow-up
+
+**PERF-0–7, UI-10, SEC-2, OPS-3/4.** Tested only on disposable
+localhost:8080 sites with MediaWiki 1.45.3, SQLite and Chromium. No
+Cargo or Page Forms. The same synthetic page, layer and viewport were
+used on separate fresh installs. Both candidate installs matched all
+1,979 runtime files. Independent reads checked all five editor Save
+parents and both restored slots on each site. No read checks were removed.
+
+### First visible layer
+
+Viewers now request the shared renderer and fonts without six editor
+helpers. Both editor paths still receive those helpers. The viewer and
+history styles load alongside their scripts. The combined budget for
+the reorganized modules stays at 818 KiB of uncompressed source.
+
+| Build | Gzip bytes on annotated / plain page | First visible layer after image load | Four repeat visits in order |
+| --- | --- | --- | --- |
+| 5d246bbd | 104,131 / 0 | 751.4 ms | 204.5, 88.5, 71.3, 76.1 ms |
+| Reader change | 100,488 / 0 | 709.6 ms | 174.8, 72.9, 90.1, 83.2 ms |
+| Same runtime with request checks | 100,488 / 0 | 717.1 ms | 182.5, 71.4, 80.4, 78.0 ms |
+
+**PERF-1 passed locally.** Each final sample recorded a non-blocking
+Layers request on the annotated article and none on the plain article.
+The scorer preserves unknown browser classifications as unverified.
+A single blocking Layers request or a Layers request on the plain
+control fails the run. The median is descriptive only.
+
+**PERF-2 remains open.** In separate fresh-context traces at the same
+historical revision, median time from the end of the skin stylesheet
+request to history module readiness went from 77 ms (three visits)
+to 51 ms (five visits). Full waits were 804 and 796 ms at the median.
+The browser marked the core/skin stylesheet request as blocking. The
+final benchmark delivered viewer code at +375 ms, recorded it ready
+at +639 ms and showed the first red layer pixel at +717 ms. This
+does not demonstrate a reliable end-to-end speedup or meet 300 ms.
+Measure on the charter reference configuration locally. Keep the
+image load as time zero and include all waits. Do not change the
+skin, bypass authorization or prefetch private content on plain pages.
+
+**Final controls.** The four warm editor starts took 267–440 ms. All
+three gestures reached at least 60 fps. Worst typing delay was 20 ms.
+Independent server profiles gave median/max Save times of 112.07/118.74
+ms and historical view times of 71.91/82.54 ms. Each vector pass
+deferred all 17 offscreen slides and painted all 20 on traversal.
+No long tasks were observed. Each text edit repeated 200,034 image
+bytes. Preserve browser and server evidence separately.
+
+### Complex slides and controls
+
+Renderers prepare embedded images and SVGs in their existing private
+caches. An inline slide paints on visibility, keyboard focus or page
+Print. A missing observer falls back to eager rendering. Full-size and
+historical views retain their own rendering paths. Decoding still costs
+memory and CPU. This change defers canvas work only.
+
+1. Use 20 slides at 800 × 600 in a 1600 × 960 viewport. On each, put
+   a green PNG at (0, 0) and 49 text layers below y=90. Wait for a
+   visible green pixel at (10, 10). Previously all 18 offscreen slides
+   were painted. On three new visits zero of 18 were painted and all
+   20 passed on traversal. No observed long tasks.
+2. Replace one text layer per slide with a magenta SVG at (120, 0).
+   Read both (10, 10) and (130, 10). Two full traversals showed both
+   marks on every slide with no observed long tasks. Independently
+   focus the last slide host with scrolling prevented. It painted
+   both marks immediately and slide 19 stayed blank until Print.
+   The initial probe targeted a hidden child button. The tab stop is
+   the slide host. Check late decoding and disposal with
+   `PageOwnedInlineDeferral.test.js`.
+3. Print the article in Chromium and rasterize the output. All 20 pages
+   contained both marks. Open the last slide full size. Both marks
+   survived PNG and PDF Download and the Print frame. PNG colours
+   matched exactly. JPEG in the Print frame differed by one channel
+   level, within two levels allowed for compression.
+4. The 50-page, 1,874,817-byte vector PDF passed the alternating colour
+   check from page 1 through 50, back to 49 and forward to 50. One
+   PDF response served all 52 observations.
+
+### Storage boundary
+
+The [isolated slot review](EMBEDDED_IMAGE_STORAGE_REVIEW.md) verified
+physical reuse and found an XML recovery limit. No storage change is
+enabled. The live format still repeats the embedded bytes on a text Save.
+
+## December 17 qualification on 5d246bbd
+
+**PERF-0 to PERF-7, OPS-3/4, TYPES-2/3.** Two empty synthetic
+localhost:8080 sites used MediaWiki 1.45.3, SQLite and Chromium without
+Cargo or Page Forms. Both used the published runtime and local scoring
+corrections. Each ran the five-iteration benchmark and five server
+profiles. Independent MediaWiki reads matched all editor Save parents,
+the revision chains, the original and restored slots and the timing labels.
+The second run waited for a visible slide before sampling offscreen
+pixels. These local numbers are separate from reference qualification.
+
+| Criterion | Evidence from the second run | Decision |
+| --- | --- | --- |
+| PERF-1 | 104,132 gzip bytes on the annotated page, zero on the plain page in every run | Payload within budget. Render blocking still needs measurement. |
+| PERF-2 | 717.2 ms first, then 189.9, 81.1, 79.4 and 73.3 ms | **Miss.** First visit exceeds 300 ms. |
+| PERF-3 | Editor ready in 738 ms first, 266–452 ms on repeats | All warm visits within three seconds. |
+| PERF-4 | Minimum 60 fps across drag, resize and pan. Slowest character 20.1 ms | All 100-layer runs within budget. |
+| PERF-5 | Save median/max 118.19/139.29 ms. Previous revision median/max 80.56/83.09 ms | All ten server timings within one second. The browser report alone cannot establish this. |
+| PERF-6 | For 20 vector slides, 17 were initially offscreen and unpainted on every run. All 20 painted on traversal. No long tasks observed. | Pass for vector slides only. Mixed content failed deferral below. |
+| PERF-7 | All five text edits copied the unchanged 200,034-byte inline image payload into the next revision | **Miss.** Equal slot lengths hide the copy. Follow FEAT-3c. |
+
+**First visit.** The first run took 740.3 ms. Five additional fresh
+browser contexts on that site took 830.4–904.1 ms. Holding the logo
+delayed full page load to 2,512 ms while the annotation appeared at
++865.9 ms relative to image load. In the second run, module delivery
+ended at +385 ms, module readiness was +676 ms and rendition decode
+finished at +709 ms. Profile the module request and initialization first.
+Do not loosen authorization, prefetch private content on plain pages or
+attribute the entire delay to the API.
+
+**Complex slides.** Create 20 slide sets at 800 × 600, each containing
+one 100 × 80 embedded PNG and 49 text layers. The 1,000-layer document
+reaches the total limit. A separate 2,000-layer attempt was rejected.
+On each of six reads at 1600 × 960, the PNG witness pixel was already
+present in all 18 offscreen slides when the first visible slide painted.
+All 20 rendered on traversal. Separate image preparation from canvas
+paint in a future experiment. Verify keyboard focus, page Print, full-size
+Print, Download and disposal before changing the current eager path.
+Custom SVG needs its own case.
+
+**PDF navigation.** Generate 50 labeled pages of 800 × 600 points.
+Give every page a text layer and alternate red and blue corner rectangles.
+Open full size, visit pages 1 through 50, go back to 49, then return to
+50. Check the page indicator and expected colour on every turn. The
+14,315-byte text PDF and the 1,874,817-byte PDF with 1,700 vector segments
+per page each used one PDF response. Opening took 670 and 672 ms.
+Across 51 turns per file, median/p95/max click-to-witness times were
+84/99/100 ms and 100/111/124 ms respectively. A larger upload was refused
+by the test installation. Limits were unchanged. Image-heavy scans and
+larger byte sizes remain unmeasured.
+
+**Repeat.** Follow the [disposable procedure](RELEASE_CHECKS.md#measure-a-disposable-local-benchmark).
+The scorer now checks every applicable sample, retains first-visit
+evidence, and leaves incomplete verdicts unset. Missing long-task
+observation fails the probe. Re-run `node --test scripts/tests/benchmark-fixture.test.js`
+and use `VERBOSE=true npm run test:benchmark` for the separate mocked
+canvas and selection checks. The supplemental PDF and mixed-slide
+observations are manual qualification evidence outside that command.
+
 ## Catalogue candidate benchmark
 
 **M4 · PERF-0 to PERF-7, OPS-3, DATA-1.** Local synthetic

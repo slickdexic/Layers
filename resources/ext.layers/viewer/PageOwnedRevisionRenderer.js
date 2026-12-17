@@ -16,9 +16,10 @@
 	 * @param {Function} Renderer Shared LayerRenderer constructor
 	 * @param {FontFaceSet} [fonts] Font readiness source; redraw only this exact snapshot
 	 * @param {Object} [source] Rendition { url } for image/PDF surfaces
-	 * @return {Function} Idempotent disposer
+	 * @param {boolean} [paused] Inline slide waiting for viewport, keyboard focus or print
+	 * @return {Function} Idempotent disposer with activate() when paused
 	 */
-	function render( canvas, surface, onFailure, Renderer, fonts, source ) {
+	function render( canvas, surface, onFailure, Renderer, fonts, source, paused = false ) {
 		let painter = null;
 		let stopped = false;
 		let image = null;
@@ -79,7 +80,7 @@
 				}
 			};
 			const draw = () => {
-				if ( stopped || ( hasSource && !( image.complete && image.naturalWidth > 0 ) ) ) {
+				if ( paused || stopped || ( hasSource && !( image.complete && image.naturalWidth > 0 ) ) ) {
 					return;
 				}
 				try {
@@ -121,6 +122,13 @@
 				image.onload = draw;
 				image.onerror = fail;
 				image.src = source.url;
+			} else if ( paused ) {
+				dispose.activate = () => { paused = false; draw(); };
+				for ( const layer of surface.layers ) {
+					if ( layer.visible !== false && layer.visible !== 0 ) {
+						painter.prepareLayer( layer );
+					}
+				}
 			} else {
 				draw();
 			}

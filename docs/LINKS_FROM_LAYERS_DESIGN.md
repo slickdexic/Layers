@@ -24,6 +24,42 @@ proposals below are retained for history and do not authorize implementation.
 
 ---
 
+### Engineering readiness on 5d246bbd
+
+**December 17 · FEAT-8, SEC-3/5, SRCH-3, HIST-2, UI-3, CARGO-1/4.**
+[The behaviour brief](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md) still needs
+approval and M4 exit. The following engineering order corrects the
+assumptions in the earlier design.
+
+1. **Prove publication checks first.** `LayerLinkValidator` enforces
+   protocol policy. The native suite passed three policy, four secondary
+   slot publication and two tracking tests. In `PagePublicationService`,
+   the merged-content filter call receives wikitext when a main-slot
+   change is present. It does not establish that a layer-only target
+   reaches configured filters. Use a benign, designated test title
+   and an operator-configured refusal. Compare main-only, layer-only,
+   combined, Copy and Restore. For every refusal verify identical
+   revision and both slots, unchanged link/search results and an
+   editable draft. Check allowed controls and record installed filter
+   versions. This is an evidence gap, not a confirmed upstream defect.
+2. **Authoring.** After approval, add, replace and clear a target on
+   supported layer types. Clear must delete the property. The validator
+   rejects an empty string and `StateManager` merges updates. Test Undo,
+   Redo, Save and reopen. Keep group and invalid targets refused.
+3. **Reader.** Restrict interactive targets to visible layers in the
+   inline article. Keep media controls and existing file anchors working.
+   Exercise overlap, keyboard order, zoom, rotation, touch and PDF page
+   changes. Remove old targets on disposal. Keep the shared history,
+   diff and full-size surfaces free of new active links. Verify actual
+   external link attributes against the wiki's configured policy.
+4. **Downstream.** On image, slide and PDF, replace A with B, clear,
+   then Restore. Verify the link-only diff, the old revision, current
+   What links here, LinkSearch and text search. Preserve unrelated
+   entries. Hidden layers can have indexed text under the existing
+   search rule but must have no clickable or focusable target. Run first
+   without optional extensions. Check the optional `link_target`
+   projection separately with zero shared report writes.
+
 ## 1. Executive summary
 
 This document settles the architecture for **Links from layers** as one cohesive, MediaWiki-native subsystem before implementation begins.
@@ -31,7 +67,7 @@ This document settles the architecture for **Links from layers** as one cohesive
 In Layers 2.0, any shape, text, or image layer can link to a wiki page (with an optional section anchor) or an external URL. Rather than treating drawing links as isolated client-side metadata, Layers integrates links directly into MediaWiki core:
 
 1. **Storage & Schema (FEAT-8, SEC-3):** An optional `link` string property on layer objects in the `layers-document` revision slot.
-2. **Security & Validation (SEC-3, SEC-5):** Strict protocol whitelisting against `$wgUrlProtocols`, rejection of dangerous URI schemes (`javascript:`, `data:`, `vbscript:`), `$wgNoFollowLinks` compliance, and automated interception by `$wgSpamRegex`, `SpamBlacklist`, and `AbuseFilter`.
+2. **Security & Validation (SEC-3, SEC-5):** Strict protocol whitelisting against `$wgUrlProtocols`, rejection of dangerous URI schemes (`javascript:`, `data:`, `vbscript:`), `$wgNoFollowLinks` compliance, and the requirement to verify enforcement by `$wgSpamRegex`, `SpamBlacklist`, and `AbuseFilter`.
 3. **Core Database Tracking (FEAT-8):** Registration in MediaWiki's native `ParserOutput` during revision rendering, populating core `pagelinks` (for "What links here" and cache invalidation) and `externallinks` (for `Special:LinkSearch`).
 4. **Missing Page Indication (FEAT-8):** Native red-link styling (`class="new"`) for target pages that do not exist.
 5. **Search Indexing (SRCH-3):** Indexing both link text and link target URIs/titles into page search documents (`PageDrawingSearchText`), making targets searchable and highlighting matches in search snippets.
@@ -49,14 +85,14 @@ In Layers 2.0, any shape, text, or image layer can link to a wiki page (with an 
 The first draft had defects that would have shipped silent failures. Each is fixed below or overridden here.
 
 1. **Classification.** `UrlUtils::validProtocols()` returns a *partial* pattern (`https:\/\/|http:\/\/`), not a regex; build `'/^(?:' . $protocols . ')/i'`. Internal links resolve in the **main namespace** by default, exactly like `[[Foo]]`, never in the owning page's namespace (a drawing on a `File:` page linking "Foo" means `Foo`). A bare `#Section` targets the page itself and is never recorded in `pagelinks` (an empty DB key would be).
-2. **Raw `link` is never an `href`.** The browser needs a URL and an existence flag for internal targets. It gets them from one batched `action=query&titles=A|B&prop=info&inprop=url` per drawing (`fullurl`, `missing`, `iwurl`). That honours read rights and is never baked into the publicly cached `layersread` response, so a red link turns blue when the page is created without an edit to the drawing. External hrefs are used only after the same protocol test on the client.
+2. **Raw `link` is never an `href`.** The browser needs a URL and an existence flag for internal targets. It gets them from one batched `action=query&titles=A|B&prop=info&inprop=url` per drawing (`fullurl`, `missing`, `iwurl`). That honours read rights and is never baked into the private `layersread` response, so a red link turns blue when the page is created without an edit to the drawing. External hrefs are used only after the same protocol test on the client.
 3. **One bounds function.** The draft used `x, y, width, height`, which is wrong for `circle`, `ellipse`, `line`, `arrow`, `path`, `polygon`, `star`, `marker` and for rotation. The overlay and the PDF annotations both take the axis-aligned box from **one** shared function (reuse the editor's hit-test geometry; do not write two). Overlay positions are percentages of the surface canvas (or an SVG `viewBox`), so they follow responsive thumbnails and the lightbox.
-4. **Cargo compatibility.** Shipped rows remain one per stored surface with the fields in `PageOwnedCargoStore::FIELDS`. Changing the granularity under existing tables is not compatible, so those rows stay exactly as they are, and per-layer rows are opt-in: `{{#layers_cargo_store:_table=X|_rows=layers}}` stores `page`, `revision`, `layer_set`, `kind`, `layer`, `type`, `text`, `link_target` for each layer that has text or a link. The "compatibility aliases on layer rows" of section 6 are dropped.
+4. **Cargo compatibility.** Historical projection only under the M4 report hold. Shipped rows remain one per stored surface with the fields in `PageOwnedCargoStore::FIELDS`. Changing the granularity under existing tables is not compatible, so those rows stay exactly as they are, and per-layer rows are opt-in: `{{#layers_cargo_store:_table=X|_rows=layers}}` stores `page`, `revision`, `layer_set`, `kind`, `layer`, `type`, `text`, `link_target` for each layer that has text or a link. The "compatibility aliases on layer rows" of section 6 are dropped.
 5. **Search.** Index the link target (raw and spaced) and nothing new besides: layer *names* such as "Rectangle 3" are noise. Link text is the layer's existing text.
-6. **SEC-5 honesty.** `$wgSpamRegex` is checked in code (core applies it only to the main text and summary). SpamBlacklist and AbuseFilter are **not installed on the test wiki**, and the draft's claim that they see links from a non-main slot is unverified. Before PR 2, read their code for how they obtain links; if they do not cover other slots, call the same check explicitly at publication. Until tested on an install that has them, SEC-5 is reported **partial**, not met.
+6. **Publication policy (SEC-5).** The earlier proposed spam and abuse checks still require proof on the layer slot. Keep SEC-5 partial. See the engineering readiness review above.
 7. **Scope.** The validator accepts `link` (add it to `STRICT_PROPERTIES`: a bad link fails the layer, never dropped). Overlay, link tables and PDF honour it for **page-owned** drawings only. The legacy `layerssave` refuses a layer carrying `link` with its own message rather than storing a link nothing tracks. Copying a drawing keeps its links verbatim.
 8. **External link attributes** follow core: `$wgNoFollowLinks`/`$wgNoFollowDomainExceptions` for `rel`, `$wgExternalLinkTarget` for `target` (not a forced `_blank`). Internal links take neither. Missing pages use core's `new` class, `red-link-title` message and the skin's styling, with no custom colour.
-9. **PDF.** Only the client `PdfBuilder` path (the lightbox Download, which matches Print) can carry annotations. The server ImageMagick export rasterises and cannot; say so in the docs, as for its other omissions.
+9. **PDF.** Historical proposal outside M5 scope. Only the client `PdfBuilder` path (the lightbox Download, which matches Print) can carry annotations. The server ImageMagick export rasterises and cannot; say so in the docs, as for its other omissions.
 10. **Screen-reader text.** `cdx-reader-only` does not exist in core or Codex; ship a small `.layers-link-sr` rule.
 11. **Parser output.** `fillParserOutput` must not emit the JSON table HTML that `JsonContentHandler` produces; register links and return empty text. A test must show core really writes `pagelinks`/`externallinks` rows from a secondary slot (the draft assumed it).
 12. **Section 6 wording:** `revision` is a column we fill; Cargo's own `_pageID`/`_pageName` remain.
@@ -166,18 +202,18 @@ In accordance with `SEC-3` and `SEC-5`:
 
 ### 3.2 Spam and Abuse prevention ($wgSpamRegex, SpamBlacklist, AbuseFilter)
 
-External links in drawings must not become a bypass for wiki abuse filters:
-
-1. **$wgSpamRegex:** During pre-save validation in `LayersDocumentContentHandler::validateSave` and `PageRevisionWriter`, all external URLs extracted from drawing layers are checked against `$wgSpamRegex`. A match aborts publication with standard spam error reporting.
-2. **SpamBlacklist:** If the `SpamBlacklist` extension is installed, drawing links are checked using `SpamBlacklist::filter(...)` or by exposing links during the `EditFilterMergedContent` hook. If an external link matches a blacklisted regex, publication fails with `spamprotectiontext`.
-3. **AbuseFilter:** AbuseFilter inspects the `added_links` variable during edits. By registering drawing external links in `ParserOutput::addExternalLink()` (see Section 4), AbuseFilter automatically receives all drawing links in `added_links` when evaluating filter rules.
+Treat this as a requirement. Establish how each configured policy
+receives a layer target before choosing an implementation. Verify
+`$wgSpamRegex`, SpamBlacklist and AbuseFilter independently. Link
+tracking alone does not demonstrate that any of these checks ran.
+Use the controls in the engineering readiness review above.
 
 ### 3.3 Link relations and nofollow ($wgNoFollowLinks)
 
-When rendering external links in client views:
+Proposed checks for external links on the article, subject to native wiki policy and approval of the brief:
 - The server checks `$wgNoFollowLinks` and `$wgNoFollowDomainExceptions`.
 - For external targets, the rendered anchor element includes `rel="nofollow noreferrer noopener"` (or `rel="noreferrer noopener"` if exempt).
-- External links open with `target="_blank"`.
+- Follow wiki policy for the target window. Do not force a new tab.
 
 ---
 

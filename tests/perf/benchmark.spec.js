@@ -30,7 +30,7 @@ const path = require( 'path' );
 const os = require( 'os' );
 const http = require( 'http' );
 const {
-	benchmarkBase, verifyBenchmarkSite,
+	benchmarkBase, verifyBenchmarkSite, scoreBenchmark,
 	verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup
 } = require( './benchmark-fixture' );
 
@@ -262,6 +262,14 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			await p1Page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
 			await p1Page.waitForLoadState( 'networkidle' );
 
+			// ResourceLoader may combine Layers with other modules in a single request.
+			// Only record classifications. URLs can contain private wiki details.
+			const layersRequests = () => performance.getEntriesByType( 'resource' ).filter( ( entry ) => {
+				const url = new URL( entry.name );
+				return /(?:^|\|)ext\.layers(?:[.,|]|$)/.test( url.searchParams.get( 'modules' ) || '' ) ||
+					url.pathname.includes( '/extensions/Layers/' );
+			} ).map( ( entry ) => entry.renderBlockingStatus || 'unknown' );
+			const ownerRequests = await p1Page.evaluate( layersRequests );
 			const ownerLayersModules = await p1Page.evaluate( () => {
 				if ( !window.mw || !window.mw.loader ) return [];
 				return window.mw.loader.getModuleNames().filter( ( name ) =>
@@ -291,12 +299,14 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 				const loadUrl = `${ base }/load.php?modules=${ encodeURIComponent( mainPageLayersModules.join( '|' ) ) }&lang=en&skin=vector-2022`;
 				mainPageLayersGzipBytes = await fetchGzipBytes( loadUrl );
 			}
+			const plainRequests = await p1Page.evaluate( layersRequests );
 			await p1Context.close();
 
 			runData.perf1 = {
 				ownerPageLayersGzipBytes: ownerLayersGzipBytes,
 				mainPageLayersGzipBytes: mainPageLayersGzipBytes,
 				layersModuleLoadedOnMainPage: mainPageLayersModules.length > 0,
+				ownerRequests, plainRequests,
 				ownerLoadedModules: ownerLayersModules
 			};
 			// eslint-disable-next-line no-console
@@ -1171,30 +1181,31 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			expect( p6Pub.layerspublish?.result ).toBe( 'Success' );
 			lastOwnedRevision = p6Pub.layerspublish.revid;
 
-			// Observe long tasks during load of owner page with buffered: true
-			await page.goto( 'about:blank' );
-			await page.addInitScript( {
-				content: `
+			// Register once. Each navigation starts with a new observer and task list.
+			if ( runIndex === 1 ) {
+				await page.addInitScript( () => {
+					if ( !window.PerformanceObserver?.supportedEntryTypes?.includes( 'longtask' ) ) {
+						return;
+					}
 					window.__perf6_longTasks = [];
-					try {
-						const po = new PerformanceObserver( ( list ) => {
-							for ( const entry of list.getEntries() ) {
-								window.__perf6_longTasks.push( {
-									name: entry.name,
-									startTime: entry.startTime,
-									duration: entry.duration
-								} );
-							}
-						} );
-						po.observe( { type: 'longtask', buffered: true } );
-					} catch ( e ) {}
-				`
-			} );
+					window.__perf6_observer = new PerformanceObserver( ( list ) => {
+						window.__perf6_longTasks.push( ...list.getEntries() );
+					} );
+					window.__perf6_observer.observe( { type: 'longtask', buffered: true } );
+				} );
+			}
 
 			await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
 
 			// Offscreen vector slides must remain unpainted until visited.
-			await page.waitForFunction( () => document.querySelectorAll( '.layers-bound-slide canvas' ).length >= 20 );
+			await page.waitForFunction( () => {
+				const canvases = document.querySelectorAll( '.layers-bound-slide canvas' );
+				return canvases.length === 20 && Array.from( canvases ).some( ( canvas ) => {
+					const bounds = canvas.getBoundingClientRect();
+					return bounds.bottom > 0 && bounds.top < innerHeight &&
+						canvas.getContext( '2d' ).getImageData( 10, 10, 1, 1 ).data[ 3 ] > 0;
+				} );
+			} );
 			const initialSlidePaint = await page.evaluate( () =>
 				Array.from( document.querySelectorAll( '.layers-bound-slide canvas' ), ( canvas ) => {
 					const bounds = canvas.getBoundingClientRect();
@@ -1229,21 +1240,25 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					}
 				}
 				return true;
-			}, { timeout: 45000 } );
+			}, undefined, { timeout: 45000 } );
 
 			// Allow a frame for any active task to conclude
 			await page.evaluate( () => new Promise( ( resolve ) => requestAnimationFrame( () => setTimeout( resolve, 50 ) ) ) );
 
 			const longTasksData = await page.evaluate( () => {
-				const tasks = window.__perf6_longTasks || [];
+				if ( !window.__perf6_observer ) {
+					throw new Error( 'Long task observation unavailable' );
+				}
+				const tasks = window.__perf6_longTasks.concat( window.__perf6_observer.takeRecords() );
 				const count = tasks.length;
 				const durations = tasks.map( ( t ) => t.duration );
 				const totalMs = Number( durations.reduce( ( a, b ) => a + b, 0 ).toFixed( 2 ) );
 				const maxMs = Number( ( durations.length ? Math.max( ...durations ) : 0 ).toFixed( 2 ) );
-				return { count, totalDurationMs: totalMs, maxDurationMs: maxMs, tasks };
+				return { count, totalDurationMs: totalMs, maxDurationMs: maxMs };
 			} );
 
 			runData.perf6 = {
+				deferredSlides: initialSlidePaint.filter( ( row ) => !row.inViewport && !row.painted ).length,
 				longTaskCount: longTasksData.count,
 				totalLongTaskDurationMs: longTasksData.totalDurationMs,
 				maxLongTaskDurationMs: longTasksData.maxDurationMs
@@ -1257,7 +1272,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			// eslint-disable-next-line no-console
 			console.log( `[PERF-7] Run ${ runIndex }: Measuring layers slot sizes with a 200 KB image layer...` );
 
-			// Build valid 200KB PNG data URI
+			// Synthetic storage payload only. It is never decoded as a PNG.
 			const rawPngHeader = Buffer.from( '\x89PNG\r\n\x1a\n', 'binary' );
 			const rawPadding = Buffer.alloc( 150000, 0 );
 			const rawPngBuffer = Buffer.concat( [ rawPngHeader, rawPadding ] );
@@ -1344,7 +1359,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			const revSlotsQuery = await api( {
 				action: 'query',
 				prop: 'revisions',
-				rvprop: 'ids|slotsize',
+				rvprop: 'ids|slotsize|content',
 				rvslots: 'layers',
 				revids: `${ p7RevId1 }|${ p7RevId2 }`
 			} );
@@ -1353,9 +1368,19 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			const r2Data = revsList.find( ( r ) => r.revid === p7RevId2 );
 			const slotSize1 = r1Data?.slots?.layers?.size || 0;
 			const slotSize2 = r2Data?.slots?.layers?.size || 0;
+			expect( slotSize1 ).toBeGreaterThan( 0 );
+			expect( slotSize2 ).toBeGreaterThan( 0 );
+			expect( r2Data.parentid ).toBe( p7RevId1 );
+			const storedLayers = ( rev ) => JSON.parse( rev.slots.layers.content )
+				.surfaces.find( ( surface ) => surface.id === 'perf7_hybrid' ).layers;
+			const imageSource = ( rev ) => storedLayers( rev ).find( ( layer ) => layer.id === 'img_200k' ).src;
+			const label = ( rev ) => storedLayers( rev ).find( ( layer ) => layer.id === 'txt_probe' ).text;
+			expect( label( r2Data ) ).not.toBe( label( r1Data ) );
+			const duplicated = imageSource( r1Data ) === dataUri200KB && imageSource( r2Data ) === dataUri200KB;
 			const slotSizeDelta = slotSize2 - slotSize1;
 
 			runData.perf7 = {
+				duplicatedImageBytes: duplicated ? Buffer.byteLength( dataUri200KB ) : 0,
 				revision1SlotSizeBytes: slotSize1,
 				revision2SlotSizeBytes: slotSize2,
 				slotSizeDeltaBytes: slotSizeDelta
@@ -1416,10 +1441,11 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 		// ---------------------------------------------------------------------
 		// Criteria Summary: cold run vs warm/median against charter targets
 		// ---------------------------------------------------------------------
+		const scores = scoreBenchmark( runResults );
 		const criteriaSummary = {
 			'PERF-1': {
-				charterTarget: 'A page with layer sets gets at most 150 KB (gzip) of Layers code and styles; a page without layer sets gets none.',
-				verdictUses: 'median',
+				charterTarget: 'A page with layer sets gets at most 150 KB (gzip) of Layers code and styles; a page without layer sets gets none. Layers must not block rendering.',
+				verdictUses: 'all runs',
 				coldRun: {
 					ownerPageLayersGzipBytes: runResults[ 0 ].perf1.ownerPageLayersGzipBytes,
 					mainPageLayersGzipBytes: runResults[ 0 ].perf1.mainPageLayersGzipBytes,
@@ -1430,13 +1456,12 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					mainPageLayersGzipBytes: medians[ 'PERF-1' ].mainPageLayersGzipBytesMedian,
 					layersModuleLoadedOnMainPage: medians[ 'PERF-1' ].layersModuleLoadedOnMainPage
 				},
-				isMetOnTestWiki: medians[ 'PERF-1' ].ownerPageLayersGzipBytesMedian <= 150 * 1024 &&
-					!medians[ 'PERF-1' ].layersModuleLoadedOnMainPage,
-				notes: 'Met on test wiki. Measures only Layers\' own ResourceLoader modules alone (gzip compressed); excludes core bundles.'
+				isMetOnTestWiki: scores[ 'PERF-1' ],
+				notes: 'Check every payload and browser request. Missing render-blocking classifications leave this unverified.'
 			},
 			'PERF-2': {
 				charterTarget: 'A layer set appears within 300 ms after its image has loaded.',
-				verdictUses: 'warm',
+				verdictUses: 'all runs',
 				coldRun: {
 					imageLoadToPaintedMs: runResults[ 0 ].perf2.imageLoadToPaintedMs,
 					layersreadDurationMs: runResults[ 0 ].perf2.layersreadDurationMs
@@ -1449,14 +1474,12 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					imageLoadToPaintedMs: medians[ 'PERF-2' ].imageLoadToPaintedMsWarmMedian,
 					layersreadDurationMs: medians[ 'PERF-2' ].layersreadDurationMsWarmMedian
 				},
-				isMetOnTestWiki: medians[ 'PERF-2' ].imageLoadToPaintedMsWarmMedian <= 300,
-				notes: medians[ 'PERF-2' ].imageLoadToPaintedMsWarmMedian <= 300 ?
-					'Met on test wiki (warm layer set painted within 300 ms of photo load).' :
-					`Not met on test wiki (warm ${ medians[ 'PERF-2' ].imageLoadToPaintedMsWarmMedian } ms > 300 ms; cold was ${ runResults[ 0 ].perf2.imageLoadToPaintedMs } ms). Slower due to shared folder mount overhead and layersread API round-trip (${ medians[ 'PERF-2' ].layersreadDurationMsWarmMedian } ms); target applies to production reference install. Verdict uses warm measurement.`
+				isMetOnTestWiki: scores[ 'PERF-2' ],
+				notes: 'All first and repeat visits must paint within 300 ms of image load.'
 			},
 			'PERF-3': {
 				charterTarget: 'The editor is usable within 3 s of pressing Edit, with a warm cache.',
-				verdictUses: 'warm',
+				verdictUses: 'all warm runs',
 				coldRun: {
 					editLinkToEditorReadyMs: runResults[ 0 ].perf3.editLinkToEditorReadyMs
 				},
@@ -1466,12 +1489,12 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 				median: {
 					editLinkToEditorReadyMs: medians[ 'PERF-3' ].editLinkToEditorReadyMsWarmMedian
 				},
-				isMetOnTestWiki: medians[ 'PERF-3' ].editLinkToEditorReadyMsWarmMedian <= 3000,
-				notes: `Met on test wiki (warm median ${ medians[ 'PERF-3' ].editLinkToEditorReadyMsWarmMedian } ms < 3 s; cold was ${ runResults[ 0 ].perf3.editLinkToEditorReadyMs } ms). Verdict uses warm measurement.`
+				isMetOnTestWiki: scores[ 'PERF-3' ],
+				notes: 'Every warm editor start must meet the three-second target.'
 			},
 			'PERF-4': {
 				charterTarget: 'With 100 layers, dragging, resizing and panning run at 50 frames per second or more, and each typed character appears within 50 ms.',
-				verdictUses: 'median',
+				verdictUses: 'all runs',
 				coldRun: {
 					dragFramesPerSecond: runResults[ 0 ].perf4.dragFramesPerSecond,
 					resizeFramesPerSecond: runResults[ 0 ].perf4.resizeFramesPerSecond,
@@ -1486,16 +1509,8 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					typingDelayMedianMs: medians[ 'PERF-4' ].typingDelayMedianMsMedian,
 					typingDelayWorstMs: medians[ 'PERF-4' ].typingDelayWorstMsMedian
 				},
-				isMetOnTestWiki: medians[ 'PERF-4' ].dragFramesPerSecondMedian >= 50 &&
-					medians[ 'PERF-4' ].resizeFramesPerSecondMedian >= 50 &&
-					medians[ 'PERF-4' ].panFramesPerSecondMedian >= 50 &&
-					medians[ 'PERF-4' ].typingDelayWorstMsMedian <= 50,
-				notes: ( medians[ 'PERF-4' ].dragFramesPerSecondMedian >= 50 &&
-					medians[ 'PERF-4' ].resizeFramesPerSecondMedian >= 50 &&
-					medians[ 'PERF-4' ].panFramesPerSecondMedian >= 50 &&
-					medians[ 'PERF-4' ].typingDelayWorstMsMedian <= 50 ) ?
-					'Met on test wiki.' :
-					`Dragging (${ medians[ 'PERF-4' ].dragFramesPerSecondMedian } FPS), resizing (${ medians[ 'PERF-4' ].resizeFramesPerSecondMedian } FPS), and panning (${ medians[ 'PERF-4' ].panFramesPerSecondMedian } FPS) all >= 50 FPS; typing median is ${ medians[ 'PERF-4' ].typingDelayMedianMsMedian } ms (<= 50 met), but worst single-character latency was ${ medians[ 'PERF-4' ].typingDelayWorstMsMedian } ms (target: <= 50 ms).`
+				isMetOnTestWiki: scores[ 'PERF-4' ],
+				notes: 'Each run must meet all three movement budgets and the worst-character budget.'
 			},
 			'PERF-5': {
 				charterTarget: 'Saving a layer set with 100 layers takes at most 1 s on the server, and so does viewing an old revision.',
@@ -1515,12 +1530,12 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					layersPublishResponseTimeMs: medians[ 'PERF-5' ].layersPublishResponseTimeMsWarmMedian,
 					viewPreviousRevisionInSpecialPageMs: medians[ 'PERF-5' ].viewPreviousRevisionInSpecialPageMsWarmMedian
 				},
-				isMetOnTestWiki: null,
+				isMetOnTestWiki: scores[ 'PERF-5' ],
 				notes: 'Server-only timings are required to assess the charter target.'
 			},
 			'PERF-6': {
 				charterTarget: 'On a page with 20 layer sets, off-screen layer sets are deferred, and no Layers task blocks the browser for more than 200 ms.',
-				verdictUses: 'median',
+				verdictUses: 'all runs',
 				coldRun: {
 					longTaskCount: runResults[ 0 ].perf6.longTaskCount,
 					totalLongTaskDurationMs: runResults[ 0 ].perf6.totalLongTaskDurationMs,
@@ -1531,12 +1546,12 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					totalLongTaskDurationMs: medians[ 'PERF-6' ].totalLongTaskDurationMsMedian,
 					maxLongTaskDurationMs: medians[ 'PERF-6' ].maxLongTaskDurationMsMedian
 				},
-				isMetOnTestWiki: medians[ 'PERF-6' ].maxLongTaskDurationMsMedian <= 200,
-				notes: 'Observed with type: \'longtask\', buffered: true after waiting until all 20 layer sets are confirmed painted.'
+				isMetOnTestWiki: scores[ 'PERF-6' ],
+				notes: 'The offscreen checks cover vector slides. The longest observed task in every run must stay within 200 ms.'
 			},
 			'PERF-7': {
 				charterTarget: 'A small edit to a layer set that contains images does not copy image data into the new revision (see FEAT-3c).',
-				verdictUses: 'median',
+				verdictUses: 'all runs',
 				coldRun: {
 					revision1SlotSizeBytes: runResults[ 0 ].perf7.revision1SlotSizeBytes,
 					revision2SlotSizeBytes: runResults[ 0 ].perf7.revision2SlotSizeBytes,
@@ -1547,8 +1562,8 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					revision2SlotSizeBytes: medians[ 'PERF-7' ].revision2SlotSizeBytesMedian,
 					slotSizeDeltaBytes: medians[ 'PERF-7' ].slotSizeDeltaBytesMedian
 				},
-				isMetOnTestWiki: false,
-				notes: 'Criterion is not met: each edit re-serializes the entire layer set including the 200 KB image payload into the layers slot (slot size ~200 KB for both revisions), rather than storing only the delta (FEAT-3c).'
+				isMetOnTestWiki: scores[ 'PERF-7' ],
+				notes: 'Repeated inline image bytes fail the storage check even when the slot sizes match. Verify referenced storage separately.'
 			}
 		};
 
@@ -1561,7 +1576,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			criteriaSummary,
 			charterCriteria: {
 				'PERF-0': 'Benchmark script implemented in tests/perf/benchmark.spec.js with npm run bench entry',
-				'PERF-1': 'A page with layer sets gets at most 150 KB (gzip) of Layers code and styles; a page without layer sets gets none.',
+				'PERF-1': 'A page with layer sets gets at most 150 KB (gzip) of Layers code and styles; a page without layer sets gets none. Layers must not block rendering.',
 				'PERF-2': 'A layer set appears within 300 ms after its image has loaded.',
 				'PERF-3': 'The editor is usable within 3 s of pressing Edit, with a warm cache.',
 				'PERF-4': 'With 100 layers, dragging, resizing and panning run at 50 frames per second or more, and each typed character appears within 50 ms.',

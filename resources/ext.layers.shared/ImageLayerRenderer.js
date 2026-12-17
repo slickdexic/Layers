@@ -166,7 +166,12 @@
 			return 'img_' + ( hash >>> 0 ).toString( 36 );
 		}
 
-		/**		 * Get or create cached image element for a layer
+		/** Populate the private image cache before a deferred slide is painted. */
+		prepare( layer ) {
+			this._getImageElement( layer );
+		}
+
+		/** Get or create cached image element for a layer
 		 *
 		 * @param {Object} layer - Image layer
 		 * @return {HTMLImageElement|null} - Image element or null if not available
