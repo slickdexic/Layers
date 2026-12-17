@@ -872,22 +872,7 @@
 				return false;
 			}
 
-			this.historyIndex--;
-			const state = this.history[ this.historyIndex ];
-
-			// CORE-9 FIX: Defensive bounds check
-			if ( !state ) {
-				if ( typeof mw !== 'undefined' && mw.log ) {
-					mw.log.error( '[HistoryManager] undo() - state at index', this.historyIndex, 'is undefined' );
-				}
-				this.historyIndex++; // Restore index
-				return false;
-			}
-
-			this.restoreState( state );
-			this.updateUndoRedoButtons();
-
-			return true;
+			return this._stepHistory( -1 );
 		}
 
 		/**
@@ -904,21 +889,23 @@
 				return false;
 			}
 
-			this.historyIndex++;
-			const state = this.history[ this.historyIndex ];
+			return this._stepHistory( 1 );
+		}
 
-			// CORE-9 FIX: Defensive bounds check
+		/** @private */
+		_stepHistory( step ) {
+			const index = this.historyIndex + step;
+			const state = this.history[ index ];
 			if ( !state ) {
 				if ( typeof mw !== 'undefined' && mw.log ) {
-					mw.log.error( '[HistoryManager] redo() - state at index', this.historyIndex, 'is undefined' );
+					const action = step < 0 ? 'undo' : 'redo';
+					mw.log.error( '[HistoryManager] ' + action + '() - state at index', index, 'is undefined' );
 				}
-				this.historyIndex--; // Restore index
 				return false;
 			}
-
+			this.historyIndex = index;
 			this.restoreState( state );
 			this.updateUndoRedoButtons();
-
 			return true;
 		}
 
@@ -1252,12 +1239,7 @@
 		}
 
 		/**
-		 * Check if current state differs from last saved state.
-		 *
-		 * CORE-2 FIX: Uses efficient comparison that avoids serializing large
-		 * base64 image data (500KB+ per image). Falls back to layersEqual()
-		 * which compares properties individually.
-		 *
+		 * Compare against saved layers without serializing embedded images.
 		 * @return {boolean} True if state has changed
 		 */
 		hasUnsavedChanges() {
@@ -1269,27 +1251,14 @@
 				return initialLayers.length > 0;
 			}
 
-			// Fast path: if historyIndex matches lastSaveHistoryIndex and
-			// no edits have been made since, there are no unsaved changes
-			if ( this.lastSaveHistoryIndex >= 0 && this.historyIndex === this.lastSaveHistoryIndex ) {
+			const index = this.lastSaveHistoryIndex;
+			if ( index >= 0 && this.historyIndex === index ) {
 				return false;
 			}
 
-			// Need to compare current state with saved state
-			const currentLayers = this.getLayersSnapshot();
-
-			// If we have a saved index, compare against that entry
-			if ( this.lastSaveHistoryIndex >= 0 && this.history[ this.lastSaveHistoryIndex ] ) {
-				return !this.layersEqual( currentLayers, this.history[ this.lastSaveHistoryIndex ].layers );
-			}
-
-			// Fall back to comparing with initial state (index 0)
-			const referenceIndex = 0;
-			if ( this.history[ referenceIndex ] ) {
-				return !this.layersEqual( currentLayers, this.history[ referenceIndex ].layers );
-			}
-
-			return true;
+			const current = this.getLayersSnapshot();
+			const saved = ( index >= 0 && this.history[ index ] ) || this.history[ 0 ];
+			return !saved || !this.layersEqual( current, saved.layers );
 		}
 
 		/**

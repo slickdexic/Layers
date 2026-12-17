@@ -99,13 +99,14 @@
 		}
 	}
 
-	function capture( instance, state, external ) {
+	function capture( instance, state, external, forStorage = false ) {
 		const session = state.session;
 		const pendingNameMode = pendingRenameModes.has( instance );
 		if ( external() !== undefined || active( instance ) !== state ) { throw unavailable(); }
 		const sessionWitness = objectWitness( session );
 		for ( const key of sessionWitness.keys ) { descriptor( session, key ); }
-		if ( session._phase !== 'ready' || session._readOnly !== false || session._reconciling !== false || session._pdfRecovery !== null ||
+		const allowed = forStorage ? [ 'ready', 'saving', 'conflict', 'uncertain' ] : [ 'ready' ];
+		if ( !allowed.includes( session._phase ) || session._readOnly !== false || session._reconciling !== false || session._pdfRecovery !== null ||
 			session._baseHasDrawings !== true || session._newSurface !== null || !session._pdf || !session._snapshot ||
 			typeof session._savedJson !== 'string' || !Number.isInteger( session._pageId ) || session._pageId < 1 ) { throw unavailable(); }
 		const pdfWitness = objectWitness( session._pdf );
@@ -149,52 +150,7 @@
 	}
 
 	function captureForStorage( instance, state, external ) {
-		const session = state.session;
-		const pendingNameMode = pendingRenameModes.has( instance );
-		if ( external() !== undefined || active( instance ) !== state ) { throw unavailable(); }
-		const sessionWitness = objectWitness( session );
-		for ( const key of sessionWitness.keys ) { descriptor( session, key ); }
-		if ( ![ 'ready', 'saving', 'conflict', 'uncertain' ].includes( session._phase ) || session._readOnly !== false || session._reconciling !== false || session._pdfRecovery !== null ||
-			session._baseHasDrawings !== true || session._newSurface !== null || !session._pdf || !session._snapshot ||
-			typeof session._savedJson !== 'string' || !Number.isInteger( session._pageId ) || session._pageId < 1 ) { throw unavailable(); }
-		const pdfWitness = objectWitness( session._pdf );
-		for ( const witness of [ sessionWitness, pdfWitness ] ) {
-			for ( const key of witness.keys ) { descriptor( witness.object, key ); }
-		}
-		const maps = [ 'temporary', 'admissions' ].map( key => {
-			const map = session._pdf[ key ];
-			if ( !( map instanceof Map ) || Object.getPrototypeOf( map ) !== Map.prototype || Reflect.ownKeys( map ).length ) { throw unavailable(); }
-			const entries = Array.from( Map.prototype.entries.call( map ) );
-			return { key, map, entries, data: copy( state, entries ) };
-		} );
-		const pdfData = Object.fromEntries( pdfWitness.keys.filter( key => ![ 'temporary', 'admissions' ].includes( key ) )
-			.map( key => [ key, descriptor( session._pdf, key ).value ] ) );
-		const witness = { instance, state, external, sessionWitness, pdfWitness, maps,
-			mapMethods: maps.flatMap( value => [ 'entries', 'get', 'values', 'has' ].map( key => method( value.map, key ) ) ),
-			pdfData: copy( state, pdfData ), snapshot: copy( state, session._snapshot ),
-			context: copy( state, session._pdfContext ), base: copy( state, JSON.parse( session._savedJson ) ) };
-		witness.check = () => {
-			if ( pendingRenameModes.has( instance ) !== pendingNameMode ) { throw unavailable(); }
-			if ( active( instance ) !== state ) { throw unavailable(); }
-			if ( external() !== undefined || active( instance ) !== state ) { throw unavailable(); }
-			checkObject( sessionWitness ); checkObject( pdfWitness );
-			for ( const captured of witness.mapMethods ) {
-				const current = method( captured.object, captured.key );
-				if ( current.holder !== captured.holder || !exactDescriptor( current.descriptor, captured.descriptor ) ) { throw unavailable(); }
-			}
-			if ( !equal( copy( state, session._snapshot ), witness.snapshot ) ||
-				!equal( copy( state, session._pdfContext ), witness.context ) ||
-				!equal( copy( state, pdfData ), witness.pdfData ) ) { throw unavailable(); }
-			for ( const captured of maps ) {
-				if ( Reflect.ownKeys( captured.map ).length ) { throw unavailable(); }
-				const current = Array.from( Map.prototype.entries.call( captured.map ) );
-				if ( current.length !== captured.entries.length || current.some( ( entry, index ) =>
-					entry[ 0 ] !== captured.entries[ index ][ 0 ] || entry[ 1 ] !== captured.entries[ index ][ 1 ] ) ||
-					!equal( copy( state, current ), captured.data ) ) { throw unavailable(); }
-			}
-		};
-		witness.check();
-		return witness;
+		return capture( instance, state, external, true );
 	}
 
 	function invoke( witness, object, key, ...args ) {

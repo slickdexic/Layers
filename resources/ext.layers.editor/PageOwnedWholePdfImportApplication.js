@@ -52,9 +52,9 @@
 			if ( !current || Reflect.ownKeys( assignment.original ).some( key => current[ key ] !== assignment.original[ key ] ) ) { throw unavailable(); }
 		}
 	}
-	function capture( instance, external ) {
+	function capture( instance, external, forStorage = false ) {
 		const mode = active( instance ), { bridge, binding, editor, coordinator, store, history, selection, Store } = mode;
-		const generation = mode.generation;
+		const generation = mode.generation, phase = forStorage ? mode.session._phase : null;
 		const methods = [ [ instance, [ 'prepare', 'inspect', 'apply', 'undo', 'redo', 'release', 'releaseCommand', 'dispose' ] ],
 			[ binding, [ 'ownsSession', 'prepare', 'inspect', 'prepareImportCommit', 'inspectImportCommit', 'commitPreparedImport',
 				'releaseImportCommit', 'release', 'prepareImportRestore', 'inspectImportRestore', 'commitImportRestore', 'releaseImportRestore' ] ],
@@ -73,12 +73,21 @@
 				!mode.ownsSession.call( binding, mode.session ) || !store.isWorkingCopyAlive() || store.isLocked || store._isProcessingPending ||
 				store.pendingOperations.length || store.lockingQueue.length || store.lockTimeout !== null || store.lockAutoRecoveryTimeout !== null ||
 				coordinator.stage || coordinator.committing || coordinator.recovering || history.batchMode ) { throw unavailable(); }
-			coordinator.assertReady(); Store.checkWorkingCopyMethods( methods );
+			if ( !forStorage ) {
+				coordinator.assertReady();
+			} else if ( mode.session._phase !== phase || ![ 'ready', 'saving', 'conflict', 'uncertain' ].includes( phase ) ||
+				mode.session._readOnly || bridge.disposed || !bridge.loaded || bridge.reconciling || editor.isDestroyed ||
+				mode.canvas.isDestroyed || history.isDestroyed ||
+				( phase === 'saving' ? !mode.busy || !bridge.saving || !publicationModes.has( mode ) : mode.busy || bridge.saving ) ) { throw unavailable(); }
+			Store.checkWorkingCopyMethods( methods );
 			const value = external();
 			if ( value !== undefined ) { if ( value instanceof Promise ) { Promise.prototype.catch.call( value, () => {} ); } throw unavailable(); }
 		};
 		ready();
-		if ( !equal( bridge.getLiveState(), mode.session.getEditorState() ) ||
+		if ( forStorage ) {
+			const backup = history.captureTimeline( true ), state = bridge.getLiveState();
+			if ( !equal( state, mode.session.getEditorState() ) || !equal( backup.history[ backup.historyIndex ].layers, state.layers ) ) { throw unavailable(); }
+		} else if ( !equal( bridge.getLiveState(), mode.session.getEditorState() ) ||
 			!equal( history.captureTimeline().history[ history.historyIndex ].layers, bridge.getLiveState().layers ) ) { throw unavailable(); }
 		const observations = [ Store.observeWorkingCopyObject( bridge, false ), Store.observeWorkingCopyObject( editor, false ),
 			Store.observeWorkingCopyObject( editor.config ), Store.observeWorkingCopyObject( coordinator, false ),
@@ -94,49 +103,7 @@
 		check(); return { mode, check };
 	}
 	function captureForStorage( instance, external ) {
-		const mode = active( instance ), { bridge, binding, editor, coordinator, store, history, selection, Store } = mode;
-		const generation = mode.generation, phase = mode.session._phase;
-		const methods = [ [ instance, [ 'prepare', 'inspect', 'apply', 'undo', 'redo', 'release', 'releaseCommand', 'dispose' ] ],
-			[ binding, [ 'ownsSession', 'prepare', 'inspect', 'prepareImportCommit', 'inspectImportCommit', 'commitPreparedImport',
-				'releaseImportCommit', 'release', 'prepareImportRestore', 'inspectImportRestore', 'commitImportRestore', 'releaseImportRestore' ] ],
-			[ bridge, [ 'getLiveState', 'capture' ] ], [ coordinator, [ 'witness', 'assertReady', 'freshTimeline' ] ],
-			[ history, [ 'captureTimeline', 'copyTimeline', 'preflightTimeline', 'updateUndoRedoButtons' ] ],
-			[ selection, [ 'captureWorkingCopyImportSelection', 'prepareWorkingCopyImportSelection' ] ],
-			[ store, [ 'isWorkingCopyAlive', 'prepareWorkingCopyPatch', 'prepareWorkingCopyPatchCommit', 'notifyWorkingCopyPatch', 'releaseWorkingCopyPatch' ] ] ]
-			.flatMap( ( [ object, keys ] ) => keys.map( key => Store.captureWorkingCopyMethod( object, key ) ) );
-		methods.push( Store.captureWorkingCopyMethod( instance, 'enableHistory' ),
-			...[ 'enablePdfImportHistory', 'hasPdfImportHistory', 'preflightPdfImportTimeline' ].map( key => Store.captureWorkingCopyMethod( history, key ) ) );
-		const ready = () => {
-			if ( active( instance ) !== mode || mode.generation !== generation || bridge.editor !== editor || bridge.session !== mode.session ||
-				bridge.pdfCoordinator !== coordinator || editor.stateManager !== store || editor.historyManager !== history ||
-				editor.canvasManager !== mode.canvas || mode.canvas.selectionManager !== selection || coordinator.bridge !== bridge ||
-				store.editor !== editor || history.editor !== editor || mode.canvas.editor !== editor || selection.canvasManager !== mode.canvas ||
-				!mode.ownsSession.call( binding, mode.session ) || !store.isWorkingCopyAlive() || store.isLocked || store._isProcessingPending ||
-				store.pendingOperations.length || store.lockingQueue.length || store.lockTimeout !== null || store.lockAutoRecoveryTimeout !== null ||
-				coordinator.stage || coordinator.committing || coordinator.recovering || history.batchMode ) { throw unavailable(); }
-			if ( mode.session._phase !== phase || ![ 'ready', 'saving', 'conflict', 'uncertain' ].includes( phase ) ||
-				mode.session._readOnly || bridge.disposed || !bridge.loaded || bridge.reconciling || editor.isDestroyed ||
-				mode.canvas.isDestroyed || history.isDestroyed ||
-				( phase === 'saving' ? !mode.busy || !bridge.saving || !publicationModes.has( mode ) : mode.busy || bridge.saving ) ) { throw unavailable(); }
-			Store.checkWorkingCopyMethods( methods );
-			const value = external();
-			if ( value !== undefined ) { if ( value instanceof Promise ) { Promise.prototype.catch.call( value, () => {} ); } throw unavailable(); }
-		};
-		ready();
-		const backup = history.captureTimeline( true ), state = bridge.getLiveState();
-		if ( !equal( state, mode.session.getEditorState() ) || !equal( backup.history[ backup.historyIndex ].layers, state.layers ) ) { throw unavailable(); }
-		const observations = [ Store.observeWorkingCopyObject( bridge, false ), Store.observeWorkingCopyObject( editor, false ),
-			Store.observeWorkingCopyObject( editor.config ), Store.observeWorkingCopyObject( coordinator, false ),
-			Store.observeWorkingCopyObject( history, false ), Store.observeWorkingCopyObject( history.history ),
-			Store.observeWorkingCopyObject( history.batchChanges ), Store.observeWorkingCopyObject( store, false ),
-			Store.observeWorkingCopyObject( store.state ), Store.observeWorkingCopyObject( mode.canvas, false ) ];
-		const witness = coordinator.witness( true ), selectionWitness = selection.captureWorkingCopyImportSelection();
-		if ( !mode.Selection.isWorkingCopyImportSelection( selectionWitness ) ) { throw unavailable(); }
-		const check = () => {
-			ready(); observations.forEach( Store.checkWorkingCopyObservation ); selectionWitness.preflight();
-			if ( coordinator.witness( true ) !== witness ) { throw unavailable(); }
-		};
-		check(); return { mode, check };
+		return capture( instance, external, true );
 	}
 	function entry( instance, handle ) {
 		const mode = active( instance ), record = handles.get( handle );

@@ -28,6 +28,17 @@
 			return window[ globalName ] || null;
 		};
 
+	function insertLayer( editor, layerData ) {
+		layerData = editor.validationManager.sanitizeLayerData( layerData );
+		layerData.id = editor.apiManager.generateLayerId();
+		layerData.visible = layerData.visible !== false && layerData.visible !== 0;
+
+		const layers = [ layerData, ...( editor.stateManager.get( 'layers' ) || [] ) ];
+		editor.stateManager.set( 'layers', layers );
+		if ( editor.canvasManager ) { editor.canvasManager.renderLayers( layers ); }
+		return { layerData, layers };
+	}
+
 	function pageUrl( editor, page ) {
 		const url = new URL( window.location.href );
 		url.searchParams.set( 'page', String( page ) );
@@ -797,19 +808,9 @@ class LayersEditor {
 	 * @param {Object} layerData - Layer data object
 	 */
 	addLayer ( layerData ) {
-		layerData = this.validationManager.sanitizeLayerData( layerData );
-		layerData.id = this.apiManager.generateLayerId();
-		layerData.visible = layerData.visible !== false && layerData.visible !== 0;
-
-		const layers = [ ...( this.stateManager.get( 'layers' ) || [] ) ];
-		layers.unshift( layerData );
-		this.stateManager.set( 'layers', layers );
-
-		if ( this.canvasManager ) {
-			this.canvasManager.renderLayers( layers );
-		}
+		const { layerData: inserted } = insertLayer( this, layerData );
 		this.markDirty();
-		this.selectLayer( layerData.id );
+		this.selectLayer( inserted.id );
 		this.saveState( 'Add layer' );
 	}
 
@@ -819,17 +820,7 @@ class LayersEditor {
 	 * @param {Object} layerData - Layer data object
 	 */
 	addLayerWithoutSelection ( layerData ) {
-		layerData = this.validationManager.sanitizeLayerData( layerData );
-		layerData.id = this.apiManager.generateLayerId();
-		layerData.visible = layerData.visible !== false && layerData.visible !== 0;
-
-		const layers = [ ...( this.stateManager.get( 'layers' ) || [] ) ];
-		layers.unshift( layerData );
-		this.stateManager.set( 'layers', layers );
-
-		if ( this.canvasManager ) {
-			this.canvasManager.renderLayers( layers );
-		}
+		const { layers } = insertLayer( this, layerData );
 		// Update layer panel without selecting the new layer
 		if ( this.layerPanel ) {
 			this.layerPanel.updateLayerList( layers );

@@ -9,9 +9,24 @@
 	const pendingPdfDrafts = new WeakMap();
 
 	function failure( code ) {
-		const error = new Error( code );
-		error.code = code;
-		return error;
+		return Object.assign( new Error( code ), { code } );
+	}
+
+	function publicationFailure( session, error ) {
+		const safe = error && typeof error.code === 'string' ? error : failure( 'layers-publication-outcome-unknown' );
+		if ( session._phase !== 'disposed' ) {
+			session._phase = safe.code === 'layers-edit-conflict' ? 'conflict' :
+				safe.code === 'layers-publication-outcome-unknown' ? 'uncertain' : 'ready';
+		}
+		return safe;
+	}
+
+	function finishReconciliation( session, merged, server, revisionId ) {
+		session._snapshot = merged;
+		session._savedJson = JSON.stringify( server );
+		session._revisionId = revisionId;
+		session._phase = 'ready';
+		return session.getStatus();
 	}
 
 	// Snapshots have already passed finite-JSON copying; object key order is not a content change.
@@ -2000,11 +2015,7 @@
 			if ( !active && remoteGroup.some( member => member.source.page === this._pdf.page ) ) {
 				throw failure( 'layers-editor-reconciliation-required' );
 			}
-			this._snapshot = merged;
-			this._savedJson = JSON.stringify( server );
-			this._revisionId = revisionId;
-			this._phase = 'ready';
-			return this.getStatus();
+			return finishReconciliation( this, merged, server, revisionId );
 		}
 
 		/** @return {Object} UI state; conflict/uncertain requires explicit reconciliation */
@@ -2067,13 +2078,7 @@
 				this._phase = 'ready';
 				return this.getStatus();
 			} catch ( error ) {
-				const safeError = error && typeof error.code === 'string' ? error :
-					failure( 'layers-publication-outcome-unknown' );
-				if ( this._phase !== 'disposed' ) {
-					this._phase = safeError.code === 'layers-edit-conflict' ? 'conflict' :
-						safeError.code === 'layers-publication-outcome-unknown' ? 'uncertain' : 'ready';
-				}
-				throw safeError;
+				throw publicationFailure( this, error );
 			}
 		}
 
@@ -2114,9 +2119,7 @@
 				this._revisionId = result.revisionId; this._savedJson = snapshotJson; this._baseHasDrawings = true;
 				mode.current = []; mode.epoch++; this._phase = 'ready'; return this.getStatus();
 			} catch ( error ) {
-				const safe = error && typeof error.code === 'string' ? error : failure( 'layers-publication-outcome-unknown' );
-				if ( this._phase !== 'disposed' ) { this._phase = safe.code === 'layers-edit-conflict' ? 'conflict' : safe.code === 'layers-publication-outcome-unknown' ? 'uncertain' : 'ready'; }
-				throw safe;
+				throw publicationFailure( this, error );
 			}
 		}
 
@@ -2151,9 +2154,7 @@
 				this._revisionId = result.revisionId; this._savedJson = snapshotJson; this._baseHasDrawings = true;
 				provenance.current = []; provenance.epoch++; this._phase = 'ready'; return this.getStatus();
 			} catch ( error ) {
-				const safe = error && typeof error.code === 'string' ? error : failure( 'layers-publication-outcome-unknown' );
-				if ( this._phase !== 'disposed' ) { this._phase = safe.code === 'layers-edit-conflict' ? 'conflict' : safe.code === 'layers-publication-outcome-unknown' ? 'uncertain' : 'ready'; }
-				throw safe;
+				throw publicationFailure( this, error );
 			}
 		}
 
@@ -2195,11 +2196,7 @@
 				const merged = this._adapter.withEditorState( server, this._surfaceId, this.getEditorState() );
 				this._selected( merged ).label = this._selected( this._snapshot ).label;
 				this._reconcileRename( base, server, merged );
-				this._snapshot = merged;
-				this._savedJson = JSON.stringify( server );
-				this._revisionId = revisionId;
-				this._phase = 'ready';
-				return this.getStatus();
+				return finishReconciliation( this, merged, server, revisionId );
 			} finally {
 				this._reconciling = false;
 			}
@@ -2276,12 +2273,9 @@
 				throw failure( 'layers-editor-reconciliation-required' );
 			}
 			const merged = Object.assign( {}, server, { surfaces: server.surfaces.concat( [ local ] ) } );
-			this._snapshot = this._adapter.withEditorState( merged, this._surfaceId, this.getEditorState() );
-			this._savedJson = JSON.stringify( server );
-			this._revisionId = revisionId;
+			const next = this._adapter.withEditorState( merged, this._surfaceId, this.getEditorState() );
 			this._baseHasDrawings = true;
-			this._phase = 'ready';
-			return this.getStatus();
+			return finishReconciliation( this, next, server, revisionId );
 		}
 
 		/** Preserve a recovery hold until the UI explicitly reconciles with server history. */
