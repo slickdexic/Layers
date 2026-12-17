@@ -1,5 +1,100 @@
 # Embedded image storage review
 
+## December 17 · editing, rollback and native comparisons
+
+**PERF-7, HIST-2/4/6, DATA-1–5, SEC-2, UI-10.** Isolated trials on
+MediaWiki 1.45.3, SQLite and PdfHandler at localhost:8080, based on
+`feb8b22e` without Cargo or Page Forms. These tests used separate
+adapters. No single deployable implementation has passed all of them.
+Keep the live writer inline. The earlier MySQL measurements still
+apply only to their specific trials.
+
+### Browser editing and history
+
+1. Put one slide, one image and both members of a PDF on one owner.
+   Insert distinct synthetic PNGs. In Chromium, move the text on the
+   slide, then on the image, then on both PDF pages. Save each set.
+   Compare the native slots and the anonymous reader after each edit.
+   Confirm one PDF revision and unchanged siblings.
+2. Use the page history links for Undo and Restore on the PDF, image
+   and slide. Verify the parent and main text. All ten revisions from
+   seed through these six actions shared the same 1,678-byte image
+   content and origin. The expected per-member states returned exactly.
+3. On another owner use first-save Undo on the PDF, image, then slide.
+   Membership went 4 → 2 → 1 → 0. The image slot disappeared at zero.
+   Restore recovered both PDF pages and just their two images. This
+   does not establish re-creation of an absent slide. An earlier pilot
+   lost an HTTP read after a commit. The measured run used fresh owners
+   and never retried writes automatically.
+4. Upload a newer PDF, hide the pinned archived upload, then restore
+   visibility. The anonymous reader lost the PDF canvas, View action
+   and history filename even after purge. The image and slide remained
+   visible. The original PDF display and exact snapshot returned on
+   restoration. The latest file did not change.
+
+### Native search, access and rollback
+
+- Extend the normal owner search policy test with an embedded PNG,
+  both experimental roles and a second case using two PDF pages.
+  Adapt both the revision change listener and search reader. Read the
+  exact revision and check its visibility before joining the two parts.
+  Keep independently readable owner text indexed when its pinned file
+  is suppressed. Confirm both search API modes find page text, slide
+  text and the image or PDF notes, including the second page, while
+  media resolution follows source access. Suppress an earlier owner
+  revision and check both roles through the revisions API. Anonymous
+  readers received neither part, the authorized reader retained access,
+  and the readable child still used the inherited PNG. Denying public
+  wiki read also denied both search routes. Four native tests including
+  harness checks passed with 141 assertions.
+- For native rollback, locate candidate revisions by the proposed graph
+  digest and the same page ID on the primary database. Exclude deleted
+  text, check edit rights, compare the actual graph and require identical
+  image-slot presence and serialized contents from that very revision.
+  The test supplied no target revision. Rollback recovered the prior
+  pair after replacement and after last-image removal. A main-text-only
+  rollback succeeded. The hook refused slot removal, lack of editlayers,
+  foreign or hidden pairs and either half alone. Nine native tests
+  including harness checks passed with 51 assertions. This is a private
+  eligibility check. It does not qualify arbitrary writers, races after
+  the last permission check or migration from historical inline revisions.
+
+### Cost of the history page
+
+Measure the HTML navigation response before and after HTTP gzip on
+ten placements of eight distinct 250 × 200 PNGs. Exclude subresources
+such as the visual viewer's requests. Values are bytes.
+
+| Change | Inline HTML / gzip | Plain JSON pair | Pair with private renderer |
+| --- | ---: | ---: | ---: |
+| Label | 39,127 / 7,315 | 38,785 / 7,314 | 39,083 / 7,322 |
+| Image | 39,410 / 7,345 | 3,249,806 / 2,439,068 | 39,227 / 7,339 |
+| Image and label | 40,852 / 7,431 | 3,250,852 / 2,439,145 | 40,538 / 7,411 |
+
+On replacement the plain JSON diff displayed 16 PNG data URIs, including
+both copies of seven unchanged images. Hiding the slot in article output
+does not hide its diff. The private content model used the Layers diff
+renderer, relative image labels, an empty byte-map diff and its own
+cache discriminator. No data URI or digest appeared in that HTML.
+The two comparison canvases retained matching image pixels on a label
+edit and distinct pixels that reversed correctly on replacement and
+reversal. Revision hiding removed both panels. Restoring visibility
+recovered their fingerprints. The experimental graph heading remained.
+
+### Next isolation checks
+
+1. Combine these adapters on a single private build. Repeat native
+   rollback and search on 1.44 and 1.45 with MySQL. Switch permissions
+   during reads and writes. Check stale jobs and same-owner edits.
+2. Compare HTML with API compare, revision slot requests and raw content
+   for authorized and denied users. Test malformed or missing halves
+   and bound memory before decoding. Keep the visual comparison and
+   meaningful changes accessible without exposing internal identifiers.
+   Seek a brief decision before changing any live history presentation.
+3. Require mixed old/new history, downgrade refusal, backup recovery
+   and an explicit owner storage decision. Do not require the experiment
+   for ordinary editor recovery. Preserve the XML import safeguard.
+
 ## December 17 · larger pages and direct media delivery
 
 **PERF-7, DATA-1–5, HIST-2/4, SEC-2, UI-10, OPS-3/4.** Continue

@@ -1,5 +1,35 @@
 # Layers 2.0 engineering handoff
 
+## December 17 · editor recovery and paired storage qualification
+
+**M4 open · DATA-1–5, HIST-2/4/6, SEC-2, UI-10, PERF-7, OPS-3/4.**
+This entry supersedes the recovery decision and next isolated tasks
+below. Keep Cargo and Page Forms optional.
+
+1. **Approved and implemented.** [Editor recovery](CONFLICT_RECOVERY_BEHAVIOUR_BRIEF.md)
+   now distinguishes PDF overlaps from failed checks, lets editors
+   step through their own image and slide history during conflict
+   and translates permission refusals. A paused PDF Save exposed an
+   Undo path around the grouped-command check. The final replay
+   blocked both history directions during Save and Check. Retain the
+   draft, original revision and publication block until verification.
+2. **Qualification.** All 19,410 JavaScript tests in 344 suites passed.
+   The candidate without storage adapters passed 68 focused native
+   tests with 435 assertions. Fifteen Chromium cases plus a second-writer
+   PDF trace passed on a disposable 1.45.3 wiki. A same-base draft was
+   recovered. Test overlapping recovery against a newer revision
+   separately. Do not assume automatic merging.
+3. **Private storage.** The [browser, history and search trials](EMBEDDED_IMAGE_STORAGE_REVIEW.md#december-17--editing-rollback-and-native-comparisons)
+   reproduced a large native diff and demonstrated a bounded HTML
+   alternative on the fixture. Keep the deployed format unchanged.
+   Next combine the separate test adapters, check raw revision and
+   API access, and repeat on both supported MySQL lanes. Protect the
+   XML safeguard, mixed-version history and backup path.
+4. **Release.** Preserve the six assigned acceptance sites. The owner's
+   hands-on verdict and exact release SHA qualification remain pending.
+   No experimental role, content model or indexing code belongs in the
+   live editor recovery build.
+
 ## December 17 · approved late Save repair and storage tests
 
 **M4 open · DATA-1–5, HIST-2/4, SEC-2, UI-10, PERF-7, OPS-3/4.**

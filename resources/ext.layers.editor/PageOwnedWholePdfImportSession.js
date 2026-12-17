@@ -386,9 +386,9 @@
 		if ( !captured ) { throw unavailable(); }
 		const result = captured.descriptor.value.call( shadow, ...args ); record.check(); return result;
 	}
-	function reconciliationSnapshot( record, snapshot ) {
+	function reconciliationSnapshot( record, snapshot, overlap = null ) {
 		const shadow = reconciliationShadow( record, snapshot );
-		reconciliationCall( record, '_pdfReconcile', shadow, record.server, record.revisionId );
+		reconciliationCall( record, '_pdfReconcile', shadow, record.server, record.revisionId, overlap );
 		return copy( record.state, shadow._snapshot );
 	}
 	function reconciliationRecord( instance, token ) {
@@ -950,7 +950,7 @@
 
 		/** Prepare a real-session Save receipt; detached descriptors are never confirmation authority. */
 		/** Stage exact-read reconciliation and every private checkpoint before changing any participant. */
-		async prepareImportReconciliation( tokens, revisionId, assertCurrent ) {
+		async prepareImportReconciliation( tokens, revisionId, assertCurrent, overlap = null ) {
 			try {
 				const state = active( this ), session = state.session;
 				if ( !Array.isArray( tokens ) || new Set( tokens ).size !== tokens.length || typeof assertCurrent !== 'function' ||
@@ -976,8 +976,8 @@
 				};
 				const bundle = copy( state, await invokeAsync( { ...witness, check: record.check }, session._reader, 'read', { owner: scope.owner, revisionId } ) );
 				if ( bundle.revisionId !== revisionId || ( revisionId === scope.baseRevisionId && !equal( bundle.snapshot, witness.base ) ) ) { throw unavailable(); }
-				record.server = copy( state, bundle.snapshot ); const next = reconciliationSnapshot( record, witness.snapshot );
-				const shadow = reconciliationShadow( record, next, record.server, revisionId );
+				record.server = copy( state, bundle.snapshot );
+				const shadow = reconciliationShadow( record, record.server, record.server, revisionId );
 				const readContext = async page => {
 					const raw = copy( state, await invokeAsync( { ...witness, check: record.check }, state.pageReader, 'read', {
 						owner: scope.owner, revisionId, binding: 'v1:' + scope.pageId + ':' + scope.surfaceId, page } ) );
@@ -985,6 +985,9 @@
 				};
 				// A fresh editor read verifies current edit/source access even when no origins need reauthorization.
 				await readContext( session._pdf.page );
+				// Only the verified live comparison can report an overlap, never a failed read or an old checkpoint.
+				const next = reconciliationSnapshot( record, witness.snapshot, overlap );
+				shadow._snapshot = copy( state, next );
 				const origins = new Map(), blanks = new Map();
 				for ( const [ id, origin ] of [ ...witness.maps[ 1 ].data, ...rows.flatMap( row => row.data.admissions ) ] ) {
 					if ( origins.has( id ) && !equal( origins.get( id ), origin ) ) { throw unavailable(); }
@@ -1041,7 +1044,10 @@
 					.map( ( [ key, value ] ) => ( { key, descriptor: { ...writableSlot( session, key ), value } } ) );
 				record.checkpointsNext = checkpointsNext; record.nextClaims = nextClaims( claims ); record.check();
 				const token = Object.freeze( Object.create( null ) ); reconciliations.set( token, record ); return token;
-			} catch ( error ) { throw unavailable(); }
+			} catch ( error ) {
+				if ( overlap && error === overlap ) { throw overlap; }
+				throw unavailable();
+			}
 		}
 
 		inspectImportReconciliation( token ) {

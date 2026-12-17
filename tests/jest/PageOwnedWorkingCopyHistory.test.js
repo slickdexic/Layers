@@ -48,6 +48,38 @@ describe( 'opt-in working-copy history', () => {
 		store.notifyWorkingCopyPatch( prepared ); expect( notify ).toHaveBeenCalled();
 	} );
 
+	test( 'steps only through local history in conflict without granting Save or rebasing', async () => {
+		const { history, bridge, store, session, snapshot } = await fixture();
+		history.enableWorkingCopyHistory( bridge );
+		store.set( 'layers', [ { id: 'note', type: 'text', text: 'Local draft' } ] );
+		history.saveState( 'Edit' );
+		const base = session._savedJson, index = history.historyIndex;
+		session._phase = 'conflict';
+		const drafts = { checking: false, saving: false };
+		history.editor.apiManager = { pageOwnedDrafts: drafts };
+		for ( const [ target, key ] of [ [ drafts, 'checking' ], [ drafts, 'saving' ],
+			[ bridge, 'saving' ], [ bridge, 'reconciling' ],
+			[ session, '_readOnly' ], [ session, '_reconciling' ] ] ) {
+			target[ key ] = true;
+			expect( history.undo() ).toBe( false );
+			expect( history.historyIndex ).toBe( index );
+			target[ key ] = false;
+		}
+		expect( history.undo() ).toBe( true );
+		expect( history.historyIndex ).toBe( index - 1 );
+		expect( store.state.layers ).toEqual( [] );
+		expect( session.getStatus() ).toMatchObject( { phase: 'conflict', dirty: false, revisionId: 12 } );
+		await expect( session.save() ).rejects.toBeInstanceOf( Error );
+		expect( history.redo() ).toBe( true );
+		expect( history.historyIndex ).toBe( index );
+		expect( store.state.layers[ 0 ].text ).toBe( 'Local draft' );
+		expect( session.getStatus() ).toMatchObject( { phase: 'conflict', dirty: true, revisionId: 12 } );
+		expect( session._savedJson ).toBe( base );
+		expect( session._snapshot.surfaces[ 1 ] ).toEqual( snapshot.surfaces[ 1 ] );
+		await expect( session.save() ).rejects.toBeInstanceOf( Error );
+		expect( session._publisher.publish ).not.toHaveBeenCalled();
+	} );
+
 	test( 'retains selection on ordinary recording and captures nested nulls', async () => {
 		const { history, bridge, store, session } = await fixture();
 		history.enableWorkingCopyHistory( bridge );

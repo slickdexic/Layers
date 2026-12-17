@@ -2235,6 +2235,9 @@ class LayersEditor {
 				errorMsg = mw.msg( 'layers-content-not-renderable' );
 			} else if ( error.code === 'layers-edit-conflict' ) {
 				errorMsg = mw.msg( 'layers-edit-conflict' );
+			} else if ( this.config && this.config.pageOwned &&
+				( error.code === 'permissiondenied' || error.code === 'layers-owner-edit-denied' ) ) {
+				errorMsg = mw.msg( 'layers-owner-edit-denied' );
 			}
 		}
 		const draftCode = error && ( error.code || error.message );

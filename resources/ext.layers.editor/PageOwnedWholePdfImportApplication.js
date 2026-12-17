@@ -334,6 +334,12 @@
 	}
 	function routeStep( route, undo, query ) {
 		try {
+			// Normal PDF edits fall through to HistoryManager. Guard them as well as grouped commands.
+			const { mode, instance } = route;
+			if ( !query && ( mode.busy || mode.bridge.saving || mode.bridge.reconciling ||
+				mode.session._phase === 'saving' || reconciliationPending.has( instance ) ) ) {
+				return false;
+			}
 			const history = route.mode.history, index = history.historyIndex, next = index + ( undo ? -1 : 1 );
 			const value = marker( history.history[ undo ? index : next ] );
 			if ( value ) {
@@ -788,9 +794,12 @@
 				const command = commands.get( token ); if ( !command || command.released || command.mode !== mode ) { throw unavailable(); }
 				tokens.push( command.before, command.after );
 			}
+			// Match by identity so an unrelated rejection carrying the same code cannot impersonate a conflict.
+			const overlap = new Error( 'layers-editor-reconciliation-required' );
+			overlap.code = overlap.message;
 			let prepared, staged, result, committed = false; reconciliationPending.add( this );
 			try {
-				prepared = await mode.binding.prepareImportReconciliation( tokens, revisionId, check ); check();
+				prepared = await mode.binding.prepareImportReconciliation( tokens, revisionId, check, overlap ); check();
 				const preview = mode.binding.inspectImportReconciliation( prepared ), history = reconciliationHistory( mode, preview );
 				const ids = new Set( preview.editorState.layers.map( layer => layer.id ) );
 				staged = participants( guard, preview, history.timelines, ( mode.selection.selectedLayerIds || [] ).filter( id => ids.has( id ) ) );
@@ -800,7 +809,9 @@
 				result = { phase: 'ready', revisionId, readOnly: false, dirty: preview.dirty, editorStateValid: true };
 				result.diagnostics = staged.refresh(); return result;
 			} catch ( error ) {
-				if ( committed ) { result.diagnostics = [ 'working-copy-import-refresh-failed' ]; return result; } throw unavailable();
+				if ( committed ) { result.diagnostics = [ 'working-copy-import-refresh-failed' ]; return result; }
+				if ( error === overlap ) { check(); throw overlap; }
+				throw unavailable();
 			} finally {
 				reconciliationPending.delete( this );
 				if ( prepared ) { try { mode.binding.releaseImportReconciliation( prepared ); } catch ( ignored ) {} }

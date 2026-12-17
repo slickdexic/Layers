@@ -848,6 +848,7 @@
 				"layers-editor-title",
 				"layers-content-not-renderable",
 				"layers-edit-conflict",
+				"layers-owner-edit-denied",
 				"layers-toolbar-title",
 				"layers-editor-save",
 				"layers-editor-cancel",

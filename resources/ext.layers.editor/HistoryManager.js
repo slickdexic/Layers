@@ -47,11 +47,12 @@
 		return keys.length === Object.keys( right ).length && keys.every( key => Object.hasOwn( right, key ) && workingHistoryEqual( left[ key ], right[ key ] ) );
 	}
 
-	function workingHistoryAdmission( history, mode, batch = false ) {
+	function workingHistoryAdmission( history, mode, batch = false, localRestore = false ) {
 		const { bridge, editor, session, store } = mode;
 		if ( history.isDestroyed || history.editor !== editor || editor.historyManager !== history || editor.stateManager !== store ||
 			bridge.editor !== editor || bridge.session !== session || !bridge.loaded || bridge.disposed || bridge.saving || bridge.reconciling || bridge.pdfCoordinator ||
-			session._phase !== 'ready' || session._readOnly || session._reconciling || ( session._baseHasDrawings !== true && !session.hasCreationImport() ) ||
+			( session._phase !== 'ready' && !( localRestore && session._phase === 'conflict' ) ) ||
+			session._readOnly || session._reconciling || ( session._baseHasDrawings !== true && !session.hasCreationImport() ) ||
 			session._pdf || session._pdfContext || session._pdfRecovery || store.isLocked || store._isProcessingPending ||
 			!store.isWorkingCopyAlive() || store.pendingOperations.length || store.lockingQueue.length || store.lockTimeout !== null || store.lockAutoRecoveryTimeout !== null ||
 			( !batch && history.batchMode ) ) {
@@ -59,8 +60,8 @@
 		}
 	}
 
-	function workingHistoryGuard( history, mode, batch = false ) {
-		workingHistoryAdmission( history, mode, batch );
+	function workingHistoryGuard( history, mode, batch = false, localRestore = false ) {
+		workingHistoryAdmission( history, mode, batch, localRestore );
 		const { Store, editor, session, bridge, store } = mode, observe = Store.observeWorkingCopyObject;
 		const observations = [ observe( history, false ), observe( history.history ), observe( history.batchChanges ),
 			observe( editor, false ), observe( editor.config || {} ), observe( bridge, false ), observe( session, false ),
@@ -81,11 +82,11 @@
 			...[ 'prepareWorkingCopyPatch', 'preflightWorkingCopyPatch', 'commitWorkingCopyPatch', 'notifyWorkingCopyPatch', 'isWorkingCopyAlive', 'prepareWorkingCopyPatchCommit' ].map( key => [ store, key ] ),
 			...[ 'saveState', 'undo', 'redo', 'restoreState', 'captureTimeline', 'preflightTimeline', 'restoreTimeline', 'updateUndoRedoButtons' ].map( key => [ history, key ] ) ];
 		const methods = entries.map( ( [ object, key ] ) => Store.captureWorkingCopyMethod( object, key ) );
-		return { observations, methods, mode, history, batch };
+		return { observations, methods, mode, history, batch, localRestore };
 	}
 
 	function workingHistoryCheck( guard ) {
-		workingHistoryAdmission( guard.history, guard.mode, guard.batch );
+		workingHistoryAdmission( guard.history, guard.mode, guard.batch, guard.localRestore );
 		guard.observations.forEach( guard.mode.Store.checkWorkingCopyObservation );
 		guard.mode.Store.checkWorkingCopyMethods( guard.methods );
 	}
@@ -499,15 +500,16 @@
 			}
 		}
 
-		_workingCopyRestore( targetIndex, batchCancel = false ) {
+		_workingCopyRestore( targetIndex, batchCancel = false, localRestore = false ) {
 			const mode = workingCopyHistoryModes.get( this );
 			let prepared;
 			try {
-				const guard = workingHistoryGuard( this, mode, batchCancel );
+				// Only Undo and Redo may step through existing checkpoints during a conflict.
+				const guard = workingHistoryGuard( this, mode, batchCancel, localRestore );
 				if ( !batchCancel && ( !Number.isInteger( targetIndex ) || targetIndex < 0 || targetIndex >= this.history.length ) ) { return false; }
 				const association = batchCancel ? mode.batch : mode.entries.get( this.history[ targetIndex ] );
 				if ( !association ) { throw workingHistoryError(); }
-				prepared = workingHistoryCall( guard, mode.session, 'prepareWorkingCopyRestore', association.checkpoint );
+				prepared = workingHistoryCall( guard, mode.session, 'prepareWorkingCopyRestore', association.checkpoint, localRestore );
 				const preview = workingHistoryCall( guard, mode.session, 'inspectPreparedWorkingCopyRestore', prepared );
 				const current = mode.Store.copyWorkingCopyValue( mode.session._snapshot ), selected = current.surfaces.find( member => member.id === preview.workingState.surfaceId );
 				selected.canvas = preview.workingState.canvas; selected.layers = preview.workingState.layers;
@@ -850,15 +852,22 @@
 			}
 		}
 
+		/** @return {boolean} A page draft is being backed up, checked or published. */
+		_isPageHistoryBusy() {
+			const drafts = this.editor && this.editor.apiManager && this.editor.apiManager.pageOwnedDrafts;
+			return Boolean( drafts && ( drafts.saving || drafts.checking ) );
+		}
+
 		/**
 		 * Undo last action
 		 *
 		 * @return {boolean} True if undo was performed
 		 */
 		undo() {
+			if ( this._isPageHistoryBusy() ) { return false; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
 			if ( pdfRoute ) { const result = pdfRoute.route.tryUndo(); if ( result !== null ) { return result; } }
-			if ( workingCopyHistoryModes.has( this ) ) { return this.historyIndex > 0 && this._workingCopyRestore( this.historyIndex - 1 ); }
+			if ( workingCopyHistoryModes.has( this ) ) { return this.historyIndex > 0 && this._workingCopyRestore( this.historyIndex - 1, false, true ); }
 			if ( this.isDestroyed || !this.canUndo() ) {
 				return false;
 			}
@@ -887,9 +896,10 @@
 		 * @return {boolean} True if redo was performed
 		 */
 		redo() {
+			if ( this._isPageHistoryBusy() ) { return false; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
 			if ( pdfRoute ) { const result = pdfRoute.route.tryRedo(); if ( result !== null ) { return result; } }
-			if ( workingCopyHistoryModes.has( this ) ) { return this.historyIndex < this.history.length - 1 && this._workingCopyRestore( this.historyIndex + 1 ); }
+			if ( workingCopyHistoryModes.has( this ) ) { return this.historyIndex < this.history.length - 1 && this._workingCopyRestore( this.historyIndex + 1, false, true ); }
 			if ( this.isDestroyed || !this.canRedo() ) {
 				return false;
 			}

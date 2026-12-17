@@ -1587,6 +1587,18 @@ describe('LayersEditor save error paths', () => {
         expect(editorInstance.apiManager.saveLayers).toHaveBeenCalledTimes(1);
     });
 
+    test.each(['permissiondenied', 'layers-owner-edit-denied'])('localizes page Save refusal %s', code => {
+        window.mw = { notify: jest.fn(), msg: jest.fn().mockReturnValue('Localized permission refusal') };
+        const editor = Object.create(LayersEditor.prototype);
+        editor.config = { pageOwned: true };
+        expect(editor._handleSaveError({ code, message: code, info: 'raw details' })).toBe(false);
+        expect(window.mw.msg).toHaveBeenCalledWith('layers-owner-edit-denied');
+        expect(window.mw.notify).toHaveBeenCalledTimes(1);
+        expect(window.mw.notify).toHaveBeenCalledWith(
+            'Localized permission refusal', { type: 'error', classes: 'layers-save-error' }
+        );
+    });
+
     test('shows the local conflict guidance once without retrying a late Save', async () => {
         window.mw = { notify: jest.fn(), msg: jest.fn().mockReturnValue('Localized conflict guidance') };
         const editor = Object.create(LayersEditor.prototype);

@@ -121,7 +121,24 @@ describe( 'Whole-PDF Import reconciliation through the actual Bridge', () => {
 		const value = await setup( { sparse: false } ); await applyImport( value.work, value.application, value.request );
 		const server = value.getServer(); server.surfaces.find( member => member.id === 'anchor' ).layers[ 0 ].text = 'Conflicting server layers';
 		value.setServer( server ); value.setRevision( 13 ); value.work.session._phase = phase; const before = complete( value );
-		await expect( value.work.bridge.reconcile( 13 ) ).rejects.toBeInstanceOf( Error ); expect( complete( value ) ).toBe( before );
+		await expect( value.work.bridge.reconcile( 13 ) ).rejects.toMatchObject( { code: 'layers-editor-reconciliation-required' } );
+		expect( complete( value ) ).toBe( before );
+		expect( value.api.postWithToken ).not.toHaveBeenCalled();
+	} );
+	it( 'does not report overlap when a fresh PDF access check rejects with the same error code', async () => {
+		const value = await setup( { sparse: false } );
+		await applyImport( value.work, value.application, value.request );
+		const server = value.getServer();
+		server.surfaces.find( member => member.id === 'anchor' ).layers[ 0 ].text = 'Conflicting server layers';
+		value.setServer( server ); value.setRevision( 13 );
+		const original = value.api.get.getMockImplementation();
+		const denial = new Error( 'layers-editor-reconciliation-required' );
+		denial.code = denial.message;
+		value.api.get.mockImplementation( params => params.editorpage ? Promise.reject( denial ) : original( params ) );
+		const before = complete( value );
+		await expect( value.work.bridge.reconcile( 13 ) ).rejects.toMatchObject( { code: 'layers-working-copy-import-unavailable' } );
+		expect( complete( value ) ).toBe( before );
+		expect( value.api.postWithToken ).not.toHaveBeenCalled();
 	} );
 	it.each( [ 'revision mismatch', 'source pin', 'missing anchor', 'denied read' ] )( 'refuses %s before changing complete work', async reason => {
 		const value = await setup( { sparse: false } ); await applyImport( value.work, value.application, value.request ); await unrelatedRevision( value );
@@ -135,6 +152,33 @@ describe( 'Whole-PDF Import reconciliation through the actual Bridge', () => {
 	it.each( [ 0, 11, 2147483648, '13' ] )( 'refuses invalid revision %s without changing work', async revision => {
 		const value = await setup( { sparse: false } ); await applyImport( value.work, value.application, value.request ); const before = complete( value );
 		await expect( value.work.bridge.reconcile( revision ) ).rejects.toBeInstanceOf( Error ); expect( complete( value ) ).toBe( before );
+	} );
+	it.each( [ 'save', 'check' ] )( 'holds ordinary PDF Undo and Redo while %s is pending', async operation => {
+		const value = await setup( { sparse: false } );
+		const { work, api } = value, history = work.editor.historyManager;
+		await editPage( work, 2, 'First local edit' );
+		await editPage( work, 2, 'Second local edit' );
+		expect( history.undo() ).toBe( true );
+		work.bridge.capture();
+		expect( history.canUndo() ).toBe( true );
+		expect( history.canRedo() ).toBe( true );
+		let rejectRequest;
+		const wait = () => new Promise( ( resolve, reject ) => { rejectRequest = reject; } );
+		const save = operation === 'save';
+		( save ? api.postWithToken : api.get ).mockImplementationOnce( wait );
+		const pending = save ? work.bridge.save() : work.bridge.reconcile( 13 );
+		pending.catch( () => {} );
+		for ( let n = 0; n < 50 && !rejectRequest; n++ ) { await Promise.resolve(); }
+		expect( rejectRequest ).toBeDefined();
+		const index = history.historyIndex;
+		expect( history.undo() ).toBe( false );
+		expect( history.redo() ).toBe( false );
+		expect( history.historyIndex ).toBe( index );
+		rejectRequest( { error: { code: 'layers-edit-conflict' } } );
+		await expect( pending ).rejects.toBeInstanceOf( Error );
+		expect( history.redo() ).toBe( true );
+		expect( history.undo() ).toBe( true );
+		expect( history.historyIndex ).toBe( index );
 	} );
 	it( 'preserves edits made during the exact read and leaves the saved base unchanged', async () => {
 		const value = await setup( { sparse: false } ); await applyImport( value.work, value.application, value.request ); const server = await unrelatedRevision( value );

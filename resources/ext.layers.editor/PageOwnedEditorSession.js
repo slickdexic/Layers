@@ -486,9 +486,10 @@
 		return result;
 	}
 
-	function restoreCaptureWork( session ) {
+	function restoreCaptureWork( session, localRestore = false ) {
 		const descriptors = Object.fromEntries( importFields.map( key => [ key, importDescriptor( session, key ) ] ) ), value = key => descriptors[ key ].value;
-		if ( value( '_phase' ) !== 'ready' || value( '_readOnly' ) !== false || value( '_reconciling' ) !== false ||
+		if ( ( value( '_phase' ) !== 'ready' && !( localRestore && value( '_phase' ) === 'conflict' ) ) ||
+			value( '_readOnly' ) !== false || value( '_reconciling' ) !== false ||
 			( value( '_baseHasDrawings' ) !== true && !creationImportActive( session ) ) || value( '_pdfContext' ) !== null || value( '_pdf' ) !== null ||
 			value( '_pdfRecovery' ) !== null || !value( '_snapshot' ) || typeof value( '_savedJson' ) !== 'string' ||
 			typeof value( '_owner' ) !== 'string' || !value( '_owner' ).trim() || typeof value( '_surfaceId' ) !== 'string' || !value( '_surfaceId' ) ||
@@ -1085,10 +1086,14 @@
 			}
 		}
 
-		/** @param {Object} checkpoint Owned checkpoint @return {Object} Guarded opaque restore handle */
-		prepareWorkingCopyRestore( checkpoint ) {
+		/**
+		 * @param {Object} checkpoint Owned checkpoint
+		 * @param {boolean} [localRestore] Step through retained Undo or Redo history during a conflict
+		 * @return {Object} Guarded opaque restore handle
+		 */
+		prepareWorkingCopyRestore( checkpoint, localRestore = false ) {
 			try {
-				const guard = restoreCaptureWork( this ), captured = restoreCheckpoint( this, checkpoint, guard );
+				const guard = restoreCaptureWork( this, localRestore === true ), captured = restoreCheckpoint( this, checkpoint, guard );
 				const expected = restoreExpected( guard.snapshot, captured.state ), state = restoreClone( captured.state );
 				delete state.surfaceId;
 				const candidate = restoreClone( restoreCall( this, guard, guard.apply,
@@ -1934,7 +1939,7 @@
 			}
 		}
 
-		_pdfReconcile( input, revisionId ) {
+		_pdfReconcile( input, revisionId, overlap = null ) {
 			const server = this._pdfCopy( input );
 			this._adapter.toEditorState( server, this._surfaceId );
 			const base = JSON.parse( this._savedJson );
@@ -1959,9 +1964,11 @@
 				if ( !local || ( !remote && ( dirty || member.id === this._pdf.activeSurfaceId ) ) ||
 					( remote && ( remote.kind !== 'pdf' || remote.source.page !== member.source.page ||
 						comparable( this._pdfPin( remote ) ) !== comparable( this._pdf.original ) ||
-						remote.label !== remoteAnchor.label ) ) ||
-					( dirty && comparable( remote ) !== comparable( member ) && comparable( remote ) !== comparable( local ) ) ) {
+						remote.label !== remoteAnchor.label ) ) ) {
 					throw failure( 'layers-editor-reconciliation-required' );
+				}
+				if ( dirty && comparable( remote ) !== comparable( member ) && comparable( remote ) !== comparable( local ) ) {
+					throw overlap || failure( 'layers-editor-reconciliation-required' );
 				}
 				if ( dirty ) {
 					merged.surfaces[ merged.surfaces.findIndex( surface => surface.id === member.id ) ] = this._pdfCopy( local );
@@ -1970,7 +1977,7 @@
 			for ( const local of localGroup.filter( member => !baseById.has( member.id ) ) ) {
 				const remote = remoteById.get( local.id );
 				if ( remote && comparable( remote ) !== comparable( local ) ) {
-					throw failure( 'layers-editor-reconciliation-required' );
+					throw overlap || failure( 'layers-editor-reconciliation-required' );
 				}
 				if ( !remote ) {
 					merged.surfaces.push( this._pdfCopy( local ) );
