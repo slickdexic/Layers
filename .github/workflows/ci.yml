@@ -70,18 +70,18 @@ jobs:
       - name: PHP unit tests (PHPUnit)
         run: npm run test:phpunit
 
-      # Runtime dependencies are what ships to a wiki, so a high/critical
-      # advisory there fails the build. Dev-only advisories are reported into the
-      # job summary instead of being discarded — the previous `|| true` on both
-      # meant a new vulnerability was scanned for and then thrown away.
+      # Keep the shipped-only result separate. Also enforce the charter's
+      # high/critical threshold for the tools that build and test releases.
       - name: npm audit (shipped dependencies)
         run: npm audit --omit=dev --audit-level=high
 
-      - name: npm audit (dev dependencies, advisory)
+      - name: npm audit (including development tools)
         if: always()
+        shell: bash
         run: |
-          echo '### npm audit (dev, advisory)' >> "$GITHUB_STEP_SUMMARY"
-          npm audit --audit-level=moderate >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
+          set -o pipefail
+          echo '### npm audit including development tools' >> "$GITHUB_STEP_SUMMARY"
+          npm audit --include=dev --audit-level=high 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: composer audit (advisory)
         if: always()

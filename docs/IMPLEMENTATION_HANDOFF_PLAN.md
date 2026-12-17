@@ -1,5 +1,24 @@
 # Layers 2.0 engineering handoff
 
+## Development dependency review
+
+**December 16, 2026 · M4 · SEC-6, SEC-7, OPS-3.** The
+[updated lockfile review](SHIPPED_ASSET_AUDIT.md#december-16-2026-development-tooling-review)
+clears the high and critical npm findings on the development machine.
+The shipped subset still reports zero. All remaining findings trace to
+four moderate path-matching advisories. Recheck the parent packages
+before release. Cargo and Page Forms remain optional.
+
+From a clean installation, Grunt passed with five existing warnings,
+all 19,394 Jest tests passed in 344 suites with 94.07% statement coverage,
+and the source and asset checks passed. The full npm audit now reports
+in the job log and summary. Local checks reproduced the report and
+preserved failing exit codes through the log pipeline.
+
+Next, verify both hosted workflows on the exact integration commit.
+Keep the full release security review and M4 owner decisions open.
+The earlier S7 upgrade result applies to the unchanged wiki runtime.
+
 ## Unlinked PDF controls before first Save
 
 **December 16, 2026 · UI-10, HIST-4, TYPES-2, OPS-3/4.** Carry the

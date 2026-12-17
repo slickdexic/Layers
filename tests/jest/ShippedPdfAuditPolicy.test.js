@@ -14,3 +14,13 @@ test( 'the shipped PDF runtime is included in the blocking production audit', ()
 	expect( lock.packages[ 'node_modules/pdfjs-dist' ].dev ).not.toBe( true );
 	expect( workflow ).toMatch( /npm audit --omit=dev --audit-level=high/ );
 } );
+
+test( 'CI reports the full toolchain audit and propagates failures through tee', () => {
+	const workflow = fs.readFileSync( path.join( root, '.github/workflows/ci.yml' ), 'utf8' );
+	const step = workflow.split( '      - name: ' ).find( ( block ) =>
+		block.includes( 'npm audit --include=dev' )
+	);
+	expect( step ).toContain( 'shell: bash' );
+	expect( step ).toMatch( /set -o pipefail\s+[\s\S]*npm audit --include=dev --audit-level=high 2>&1 \| tee -a "\$GITHUB_STEP_SUMMARY"\s*$/ );
+	expect( step ).not.toContain( 'continue-on-error' );
+} );

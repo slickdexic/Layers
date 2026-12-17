@@ -89,3 +89,68 @@ sign-off remain separate release actions. No later milestone feature is added.
 
 Copied license texts normalize trailing spaces and terminal blank lines only;
 all non-whitespace characters are preserved.
+
+## December 16, 2026 development tooling review
+
+**SEC-6, SEC-7 and OPS-3.** On [2136a80f](https://github.com/slickdexic/Layers/commit/2136a80f75e5fa2a37121db6947c83b4d4e2f5d0),
+npm reported 34 affected package entries across the complete lockfile.
+The production subset was clear. We checked the public lockfile against
+[OSV data](https://google.github.io/osv.dev/data/) and repeated both npm
+audits on the candidate. Counts below are npm package entries, including
+packages affected through their dependencies.
+
+| Scope | Critical | High | Moderate |
+| --- | ---: | ---: | ---: |
+| Baseline with development tools | 1 | 1 | 32 |
+| Updated with development tools | 0 | 0 | 30 |
+| Updated production subset | 0 | 0 | 0 |
+
+The critical [Windows process invocation](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)
+finding affected `cross-spawn` 7.0.6 in the development tools.
+The high [WebSocket resource limit](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
+finding affected `ws` 8.22.0 through jsdom. The lock now selects 7.1.2 and
+8.23.3 respectively. It also updates `terser` to 5.51.4 and all three
+`semver` lines to 5.7.3, 6.3.2 and 7.8.6. Only versions, download URLs
+and integrity hashes changed on 18 development entries. The manifest,
+all 13 non-development entries, vendored PDF files and wiki runtime
+remain identical. No change to Cargo or Page Forms is needed.
+
+### Remaining moderate findings
+
+Four advisories account for the remaining 30 entries. The affected
+tools match paths and test files during development. Run them on
+reviewed sources in a controlled checkout. Keep user uploads and
+user-supplied path patterns out of build and test inputs.
+
+- `glob` 7.1.7 and 10.5.0 are used through Grunt, coverage and Jest.
+  Review [absolute ignore paths](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)
+  and [cancellation](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4).
+  Version 14.0.6 includes both fixes.
+- `minimatch` 9.0.9 is used through the TypeScript lint parser and
+  `glob`. Review [pattern expansion](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+  and [literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4).
+  Covering both requires at least 11.0.8.
+
+The installed parents constrain those major versions. Separate trials of Jest
+30.5.2 and the standard `npm audit fix` both left 30 moderate entries
+and introduced another affected `glob` line. npm also suggested forcing
+a downgrade of Grunt to 0.3.17. We kept the targeted updates. Revisit with compatible parent releases or
+backports. Check discovery, lint, coverage and package contents before
+adopting any change. Do not override incompatible major versions to
+reduce the count.
+
+### Recheck at the release cut
+
+1. In a clean source checkout, run `npm ci --ignore-scripts --no-audit`
+   and `npm ls --all`. Run `npm audit --omit=dev --audit-level=high`
+   and `npm audit --include=dev --audit-level=high`. Inspect the full
+   output even on success. The latter now writes to both the build log
+   and job summary. A high or critical finding or a failed audit breaks
+   the job. Investigate registry failures separately.
+2. Compare the production entries to the last reviewed lockfile. Run
+   `npm test` and `node scripts/verify-shipped-assets.js`. This pass
+   checked 238 ResourceLoader references, 106 fonts, 1,385 symbols,
+   2,817 emoji, notices and the vendored PDF library.
+3. Repeat both hosted workflows on the exact candidate. Record any
+   changed findings and the release decision. Dependency checks alone
+   leave the full SEC-6 review and owner acceptance open.
