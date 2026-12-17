@@ -1587,6 +1587,28 @@ describe('LayersEditor save error paths', () => {
         expect(editorInstance.apiManager.saveLayers).toHaveBeenCalledTimes(1);
     });
 
+    test('shows the local conflict guidance once without retrying a late Save', async () => {
+        window.mw = { notify: jest.fn(), msg: jest.fn().mockReturnValue('Localized conflict guidance') };
+        const editor = Object.create(LayersEditor.prototype);
+        editor.config = { pageOwned: true };
+        editor.stateManager = { get: jest.fn().mockReturnValue([]) };
+        editor.uiManager = { showSpinner: jest.fn(), hideSpinner: jest.fn() };
+        editor.apiManager = {
+            saveLayers: jest.fn().mockRejectedValue({
+                code: 'layers-edit-conflict', message: 'Publication failed: layers-edit-conflict', info: 'raw details'
+            })
+        };
+        editor.debugLog = jest.fn();
+
+        await expect(editor.saveCurrentPage()).resolves.toBe(false);
+        expect(editor.apiManager.saveLayers).toHaveBeenCalledTimes(1);
+        expect(window.mw.msg).toHaveBeenCalledWith('layers-edit-conflict');
+        expect(window.mw.notify).toHaveBeenCalledTimes(1);
+        expect(window.mw.notify).toHaveBeenCalledWith(
+            'Localized conflict guidance', { type: 'error', classes: 'layers-save-error' }
+        );
+    });
+
     test('does not repeat a failure the API manager has already shown', async () => {
         window.mw = { notify: jest.fn(), log: { error: jest.fn() } };
         const editorInstance = Object.create(LayersEditor.prototype);

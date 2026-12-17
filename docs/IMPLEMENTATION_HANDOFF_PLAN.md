@@ -1,5 +1,86 @@
 # Layers 2.0 engineering handoff
 
+## December 17 · approved late Save repair and storage tests
+
+**M4 open · DATA-1–5, HIST-2/4, SEC-2, UI-10, PERF-7, OPS-3/4.**
+This entry supersedes the proposed conflict response and the isolated
+test queue below. No new dependencies. Keep the six acceptance sites
+intact and leave the owner's hands-on decisions pending.
+
+1. **Save.** The [approved response](LATE_SAVE_CONFLICT_BEHAVIOUR_BRIEF.md)
+   now covers a confirmed conflict after preparation. The editor uses
+   the existing localized guidance for both early and late conflicts.
+   The winner remains current and no automatic retry occurs. Keep the
+   new writer and notification regressions in qualification.
+2. **Review.** The [recovery follow-up](CONFLICT_RECOVERY_BEHAVIOUR_BRIEF.md)
+   requires a separate owner decision. It covers an overlapping PDF
+   check, local Undo and Redo for unresolved image and slide edits, and
+   a permission code shown to editors. Keep those behaviors unchanged
+   until approved. Avoid losing an unresolved draft by closing its tab.
+3. **Storage.** The [ten-slide and direct media trial](EMBEDDED_IMAGE_STORAGE_REVIEW.md#december-17--larger-pages-and-direct-media-delivery)
+   passed the specified recovery, export and size checks. Only the
+   isolated projection and event changes indexed the new format after
+   a layer edit. Next measure native diff output, exercise paired
+   browser editing and history, then check search and access changes
+   on pinned files. Keep the shipped format and XML safeguards.
+   Cargo and Page Forms stay optional. No storage rollout is authorized.
+
+The combined local candidate passed 778 focused JavaScript tests
+and 1,716 standalone PHP tests. Native 1.45.3 discovery ran 2,063
+tests in six processes with 28,434 assertions and 20 expected skips
+(18 Cargo and two MySQL-only schema tests on SQLite). Local evidence
+does not replace exact-commit hosted checks or owner acceptance.
+
+## December 17 · isolated editing and export review
+
+Historical assignment superseded by the approved late Save repair above.
+
+**M4 open · PERF-7, DATA-1–5, HIST-2/4, SEC-2, UI-10, OPS-3/4.**
+The [editing and export evidence](EMBEDDED_IMAGE_STORAGE_REVIEW.md#december-17--concurrent-saves-history-and-exports)
+covers both core versions on MySQL and the unchanged 1.45.3 viewer.
+The two-editor tests preserved the winning Save and unrelated sets.
+The 11-step comparison agreed with inline storage. The 15 exports
+passed and six revoked actions delivered nothing. The viewer used
+republished reconstructed data. No live storage changes are authorized.
+
+1. **Separate conflict repair.** Review the [late Save brief](LATE_SAVE_CONFLICT_BEHAVIOUR_BRIEF.md)
+   with the owner. The existing writer can report a generic failure
+   when MediaWiki explicitly rejects a late conflict. The isolated
+   correction kept vetoes distinct. Do not change the live response
+   until the brief is approved.
+2. **Next isolated tests.** Start with direct reads from the proposed
+   slots. Use a larger page with distinct images shared across layer
+   sets. Measure replacements and impose limits on stored and expanded
+   data. Repeat history and export checks on image and whole-PDF sets.
+   Include native rollback, page deletion and undelete, restrictions,
+   search and recovery with an unrelated extension slot. Verify both
+   original and restored revisions. Stop on stale bytes, missing
+   siblings, overwritten changes or unauthorized delivery.
+3. **Storage decision.** Preserve original inline reads and the XML
+   refusal. Require a reviewed format, backup and rollback plan before
+   live use. No dependency on Cargo, Page Forms or an upstream fix.
+   Preserve the six assigned sites and pending M4 owner decisions.
+
+## December 17 · embedded image compatibility
+
+**PERF-7, DATA-1/4/5, SEC-2, OPS-2/3, FEAT-3c. M4 remains open.**
+The [MySQL test record](EMBEDDED_IMAGE_STORAGE_REVIEW.md#december-17--mysql-compatibility-follow-up)
+supersedes the initial prototype checklist. The v2 runtime is unchanged
+at `cbf5c389`. No new slot, migration, deployment or dependency.
+
+- On MediaWiki 1.44.6 and 1.45.3, compare decoded image values and
+  inherit the slot on a text edit. Raw JSON comparison failed. The
+  nine-step trial used 1,411,326 content bytes against 3,612,096 inline.
+  Replacing one image rewrote the remaining unique images. Include this
+  cost when testing larger pages. Keep the live PERF-7 miss open.
+- Full MySQL recovery matched 70 test revisions on 11 pages per version.
+  Current Layers still refuses XML import. The [separate MediaWiki report](MEDIAWIKI_XML_RESTORE_UPSTREAM.md)
+  reproduces the same-second loss on ordinary text without Layers.
+  Lead to recheck duplicates and file on Wikimedia Phabricator when
+  authorized and signed in. Draft only. No submission or issue ID.
+- See the isolated editing and export review above for the next
+  engineering tests and the conflict response decision.
+
 ## December 17 · performance follow-up
 
 **M4 remains open. PERF-0–7, UI-10, DATA-1, SEC-2, OPS-3/4.**
@@ -8,7 +89,7 @@ cover the local changes after the published 5d246bbd checkpoint. The
 viewer now downloads less code and defers complex slide paint. Cargo
 and Page Forms remain optional. No storage or user interface change.
 
-1. Reproduce the 300 ms cold target on the local reference setup.
+1. Keep 300 ms as the reference target. Treat 8080 as a regression check.
    Keep the first visible pixel, skin timing, render-blocking status
    and repeat visits separate. First paint still missed on 8080.
 2. Keep PNG, SVG, focus, disposal, Print and both Downloads as regression

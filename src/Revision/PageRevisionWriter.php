@@ -88,6 +88,11 @@ class PageRevisionWriter {
 					throw new \RuntimeException( $code );
 				}
 			}
+			// Core may lose the parent race after preparation. A warning or mixed failure is inconclusive.
+			$errors = $status->getMessages( 'error' );
+			if ( count( $errors ) === 1 && $errors[0]->getKey() === 'edit-conflict' ) {
+				throw new \DomainException( 'layers-edit-conflict' );
+			}
 			throw new \RuntimeException( 'layers-revision-save-failed' );
 		}
 		if ( $revision ) {

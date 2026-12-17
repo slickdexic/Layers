@@ -1,5 +1,302 @@
 # Embedded image storage review
 
+## December 17 · larger pages and direct media delivery
+
+**PERF-7, DATA-1–5, HIST-2/4, SEC-2, UI-10, OPS-3/4.** Continue
+experiments only. Keep inline storage and its existing import policy
+on the main test wiki. No additional role or deployment is approved.
+
+### Ten-slide MySQL trial
+
+Use synthetic MediaWiki 1.44.6 and 1.45.3 databases on MySQL 8.4.6.
+Enable neither optional extension. Compare the ordinary format and a
+private adapter storing the layer descriptions and PNGs separately.
+Each test starts with ten placements of eight distinct deterministic
+250 × 200 RGB PNGs. Reuse images 0 and 1 on the final two slides.
+Add a third-party JSON slot and edit the page text before the first
+label change. Count logical content bytes from the slot records.
+Exclude main text and the unrelated slot.
+
+| Operation | Inline | Separate test roles |
+| --- | ---: | ---: |
+| Change the first label | 2,008,103 | 6,342 |
+| Replace one unique PNG and change its label | 2,008,102 | 1,610,463 |
+
+Both core versions inherited all 1,604,122 bytes of image content on
+the label change, including its content ID and origin. A replacement
+rewrote the whole image collection. The savings depend on the edit mix.
+These figures measure logical content, not database footprint or latency.
+
+1. Refuse 11 distinct placements and 11 copies of one PNG exceeding
+   the 2 MiB document ceiling. Separately feed the reader an oversized
+   stored pair and an expansion beyond that ceiling. Both were rejected.
+   The experimental preflight counts the graph and image map together
+   and budgets each expanded reference before substitution. It assumes
+   canonical PNG data URIs. A production parser must bound work before
+   decoding or copying untrusted input and validate the final document.
+2. Roll back the second editor with MediaWiki rollback. The private
+   admission hook compared both parts against an explicitly nominated
+   earlier public revision of that owner. Automatic target discovery
+   and unrestricted rollback admission remain unproved. Restore the
+   original label using the parent, then restore only slide 5. Reject a
+   stale Restore. Check all siblings, main text and unrelated JSON.
+3. Delete and undelete the synthetic page. During deletion require zero
+   live revisions, seven archive rows and refusal of a public read.
+   Reread all seven restored revisions in each format and core version
+   (28 total). Verify every surface digest, actor, parent, main text,
+   role, content ID, size and origin. Independently check the chains
+   and slots with SQL. A later competing main and third-party slot edit
+   also survived a paused layer Save without an extra revision.
+4. Query the actual MySQL full-text index for the new label. Stock
+   Layers missed the experimental roles. Manually supplying reconstructed
+   text repaired that one index entry. A subsequent page edit lost it.
+   Adding a private public-reader projection alone still left the old
+   term after a label Save. A second test change taught the revision
+   event listener to watch both test roles. Label Save, main edit and
+   replacement then indexed the right terms automatically. Replaying
+   an older task used the latest label. No base64 marker or experimental
+   role name appeared in those checks. A manual reindex with public
+   read denied removed the label, and another after restoration recovered
+   it. Automatic invalidation on permission changes and source-pinned
+   search still need separate proof.
+
+### Direct browser trial
+
+A disposable 1.45.3 SQLite fixture on localhost:8080 used test-only
+adapters for reading, scope, publication, the parser, history and
+visual differences. Chromium opened paired revisions directly.
+The image and PDF shared the name Manual. After both changed, selecting
+PDF page 2 for Restore recovered both PDF pages and retained the changed
+image. A later image Restore recovered the original image. Slide checks
+included the initial state, replacement and restoration.
+
+- Four file states each passed five export actions. Three slide states
+  each passed three. All 29 passed with the expected embedded image.
+  Restored outputs matched their references byte for byte. Each PDF
+  turned 1 → 2 → 1. Print checks examined the frame before system printing.
+- All 16 visual comparison sides painted the expected images. History
+  links named the parent and grouped the PDF. These checks inspected
+  the links. The paired writer and Restore ran through CLI adapters.
+- Hiding the source revision blocked all five retained-tab exports
+  and removed fresh controls. A readable child with the same image
+  bytes stayed readable. Authorized native diffs exposed experimental
+  headings and raw PNG data in visible text. The hidden revision
+  exposed neither to the public reader. Compare against inline native
+  diffs and measure response size before proposing presentation changes.
+
+### Next engineering decision
+
+Keep the XML and backup safeguards. Test the real editor and browser
+history actions directly against isolated pairs, including rollback
+without a supplied target and read changes during publication. Measure
+large native diff sizes. Check source access and search on a pinned
+image and whole PDF, including edits, visibility loss and restoration.
+Require a specific storage decision before any live reader or writer
+uses the proposed roles. The separate [Save response](LATE_SAVE_CONFLICT_BEHAVIOUR_BRIEF.md)
+does not depend on this decision.
+
+## December 17 · concurrent Saves, history and exports
+
+**PERF-7, DATA-1/2/3/4/5, HIST-2/4, SEC-2, UI-10.** Tested in private
+fixtures only. The shipped format, acceptance sites and public branches
+remain unchanged. Keep the proposal isolated. There is no live slot.
+
+### What ran
+
+- Core 1.44.6 and 1.45.3, each with MySQL 8.4.6, on the localhost:8080
+  test installation. The staged `cbf5c389` runtime matched 1,979 files.
+  Separate CLI test classes adapted slot access, publication, writing
+  and the history service to the test roles. The reader reconstructed
+  a canonical Layers document using only slots of the selected revision.
+  The fixtures used native PageUpdater, revision lookups and visibility
+  actions. The test-role hook checked the proposed pair. Ordinary inline
+  controls used the shipped writer and history service.
+- Each database had 49 synthetic revisions on 11 owners with 132 slot
+  references. Independent SQL checks matched every parent and current
+  revision. There were no orphan content or text records. The 11-step
+  inline and paired sequences matched in main text, layer set hashes
+  and actors. Tests used slides with embedded PNGs. Source-pinned files,
+  whole PDFs and actual editor conflict screens remain separate checks.
+- A separate disposable SQLite wiki on 1.45.3 served the unchanged
+  viewer. It republished the five reconstructed single-slide snapshots
+  using the current format and verified the API data before Chromium
+  opened them. This checks compatibility at the snapshot boundary.
+  Direct browser delivery from the experimental slots remains untested.
+  All test sites ran without Cargo or Page Forms.
+
+### Repeatable checks and observations
+
+1. **Concurrent edits.** Start two editors on the same base. Pause
+   the second inside preparation, commit the first, then resume the
+   second. Repeat with different sets and then the same set. In all
+   cases one revision won, the loser wrote nothing and a stale base
+   was rejected. In the different-set case an explicit retry from the
+   new base changed its target alone. No automatic merge or retry.
+   A separate pre-commit exit inside MultiContentSave left the complete
+   prior pair current. An explicit retry after restart succeeded once.
+2. **Late conflict.** The installed inline writer and initial adapter
+   returned `layers-revision-save-failed` when the competing edit landed
+   after preparation. The isolated mapping recognized core's specific
+   `edit-conflict` and returned `layers-edit-conflict` in both orders
+   on both versions. An admission veto retained its distinct error.
+   See the [approved response brief](LATE_SAVE_CONFLICT_BEHAVIOUR_BRIEF.md).
+3. **Independent sets.** Give two owners the same slide IDs and names.
+   Reject a foreign revision for read and Restore. Edit and restore the
+   first slide after a later edit to the second and a normal wikitext
+   edit. Check the restored image and label, sibling hash, main text and
+   second owner. A page-text-only change inherited both slot identities.
+   When two slides shared a PNG, adding a placement, editing a label
+   and undoing that placement all kept the same bytes, origin and
+   content ID. Detaching one placement left the other unchanged.
+4. **Undo and Restore.** Undo an edit using the edited revision's
+   actual parent. Undo a new third slide after an intervening page-text
+   edit. The unique image disappeared from the current payload only.
+   Refuse first-save Undo after a newer change to that slide, and
+   reject a stale Restore base. In both formats the current slide
+   Restore service refuses an absent target after first-save Undo.
+   The old version stays readable. The next test explicitly created
+   the slide again. It was not a successful Restore of a removed slide.
+5. **Access.** A temporary MediaWiki permission hook denied page read,
+   edit or editlayers separately. Losing read blocked snapshot export.
+   Losing either write right left the readable export available. All
+   three stopped Save and Restore. Native revision deletion hid old
+   text after preparation. A fresh history submission was denied, as
+   were reads by an ordinary editor and public reader. The independently
+   readable child still used its own inherited image. Siblings and the
+   current tip were unchanged. Restoring visibility restored the original
+   export. The fixture operator had ordinary revision deletion rights
+   only during the CLI visibility calls.
+6. **Restore in progress.** A test-only final check rebuilt the history
+   plan during publication. Hiding its source in another process after
+   preparation stopped publication. The parent remained current and
+   retrying after unhide reproduced the requested state. This tests a
+   specific ordering. Changes after the final check and broader
+   transaction guarantees remain unproved.
+
+### Viewer evidence
+
+For A, B, a sibling, restored A and a text-edited child, check PNG, the
+rasterized PDF and the JPEG submitted to the full-size Print frame.
+All 15 images measured 800 × 600 with the expected colour and label
+region. A and restored A matched. The child retained its colour but
+had different text. No physical printer was involved.
+
+An actual revision visibility change removed fresh controls and blocked
+all three already-open actions. In three more runs the browser held the
+first allowed response while visibility changed. The final read refused
+delivery every time. There was no file, print call or surviving print
+frame. Visibility restoration re-enabled all three actions. Previously
+delivered bytes cannot be withdrawn.
+
+A separate rapid pilot reached the anonymous information limit on
+request 61 in approximately 20 seconds, counting nine direct test
+reads. The measured run paused before the final repeats. No limits
+changed. This concerned information reads, separate from PDF delivery.
+
+## December 17 · MySQL compatibility follow-up
+
+**PERF-7, DATA-1/4/5, SEC-2, OPS-2/3, FEAT-3c.** Continue the isolated
+design. Keep the live format unchanged. A single inherited image slot
+per page revision is worth pursuing for embedded images. It saves most
+of the repeated content when an author edits a label. It still copies
+other images when the set of unique images changes. There is no need
+to register a role per image or provide a public lookup by hash.
+
+### Scope and measurement
+
+The CLI fixtures on the local 8080 test installation used MediaWiki
+1.44.6 and 1.45.3 with MySQL 8.4.6. The staged runtime matched all 1,979
+files in `cbf5c389`. Cargo and Page Forms were absent. The real control
+used the installed Layers publication and read services with schema-v1
+inline images. The prototype used native PageUpdater, two separate
+test-only JSON roles and reconstruction through LayersDocumentContent.
+It did not exercise a new live Layers writer.
+
+Both versions gave the following results. Count `content_size` once per
+new non-main content ID in the nine-revision sequence. Confirm the origin,
+content address and stored text digest. These are logical content bytes.
+They exclude database indexes, compression, transfer and the main slot.
+
+| Edit | Existing inline bytes added | Prototype bytes added |
+| --- | ---: | ---: |
+| Place X, Y and another copy of X | 601,870 | 402,103 |
+| Edit a label | 601,869 | 1,070 |
+| Replace Y with Z | 601,869 | 402,102 |
+| Edit another label | 601,874 | 1,075 |
+| Remove one placement of X | 401,350 | 863 |
+| Remove the last X | 200,817 | 201,159 |
+| Remove Z | 288 | 425 |
+| Edit text with no images | 289 | 426 |
+| Copy the original state from history | 601,870 | 402,103 |
+| **Total** | **3,612,096** | **1,411,326** |
+
+The **60.93%** reduction applies to this synthetic sequence only. The
+repeated X contributes to the saving. The one-image control independently
+proved reuse after two label edits separated by an image replacement.
+The last removal dropped the image slot. A later restoration wrote a
+new copy. This design has overhead for small edits without any images.
+
+### Defects caught and boundaries
+
+- **Compare values after parsing.** MediaWiki formatted the JSON before
+  storing it. Comparing compact JSON with that stored string allocated
+  two 200,517-byte contents with identical digests on a text edit. The
+  failed comparison used 2,614,422 bytes over the nine steps. The
+  corrected prototype compares the entire decoded map in stable key
+  order and omits the slot update when unchanged. Never sort layer order.
+  The test also confirmed that differently ordered JSON keys can give
+  identical visible content different revision hashes. Define a single
+  canonical representation. Do not vary it to influence imports.
+- **Check both parts on every write.** Current admission can accept
+  unchanged Layers content before examining changes to other slots.
+  That is safe for today's inline images. Adding a referenced slot
+  would require checking the pair before that return. A temporary
+  MultiContentSave callback on the fixture vetoed image-slot removal,
+  substitution, surplus bytes, missing description and mismatched
+  description. All five left the parent unchanged. An ordinary main
+  edit then inherited both exact content IDs and origins. Seven
+  malformed pairs and a wrong-owner read also failed. This proves
+  consistency checks only. It does not authorize otherwise valid
+  replacements or implement complete image validation.
+- **Read the requested revision.** Native user-aware reads denied all
+  five tested raw slots of two hidden versions. Both whole reads
+  failed and both independently readable children succeeded, including
+  an inherited image. Repeated after database restore. Direct fixture
+  flags tested read semantics only. Test real visibility actions, user
+  rights, caches, previews and exports before considering enablement.
+- **Recover the complete database.** The first independent restores
+  matched all 57 synthetic revisions per version. After adding the
+  exact restoration and permission controls, full SQL restores matched
+  70 synthetic revisions across 11 owners and all 179 slot references
+  per version, including parent links, current revision, visibility,
+  hashes, content IDs and origins. With prototype roles disabled, the
+  shipped reader still reproduced eight readable inline versions and
+  refused the hidden ninth. No downgrade of a converted wiki was tested.
+- **XML is a separate boundary.** The real nine-revision inline export
+  included nine Layers records. Import refused with
+  `layers-admission-unauthorized` and created no owner or Layers slot.
+  Preserve this guard. Synthetic roles alone imported all spaced
+  histories. An identical same-second restoration came back as five
+  revisions of six with the image still removed. With Layers disabled,
+  A → B → A became A → B on both versions. A second import left B
+  current. See the [standalone upstream draft](MEDIAWIKI_XML_RESTORE_UPSTREAM.md).
+  Retain full database, upload and configuration backups.
+
+### Next engineering gate
+
+1. The slide controls above cover two owners and shared image bytes.
+   Next, measure single-image replacement on larger pages. Apply
+   aggregate limits to stored and expanded content before publication.
+2. Test direct reads, rendering and exports on the experimental roles,
+   including images and whole PDFs. Recheck native rollback, search,
+   delete and undelete, restricted access and unrelated slots.
+3. Prepare an owner behaviour brief covering existing inline reads,
+   future edits, old-version compatibility, backups, import refusal,
+   operator rollback and exposure through raw revision tools. Require
+   owner approval **before** registering a real role, modifying Save or
+   converting any page. No live migration or global asset cache.
+   Wiki-file insertion and usage tracking remain separate under FEAT-3c.
+
 ## December 17 · prototype only
 
 **PERF-7, DATA-1, SEC-2, FEAT-3c.** The owner authorized an isolated
@@ -57,23 +354,18 @@ alone to qualify recovery. Do not change user timestamps to avoid this.
 
 ## Next isolated checks and stop conditions
 
-1. On empty test databases, repeat the six steps with 1.44 and MySQL.
-   Compare a standard single-slot XML control with the same last Restore
-   and record the actual imported tip. Keep any upstream report separate
-   from the Layers proposal and follow the charter reporting procedure.
-2. Use a real legacy inline snapshot as the control. Read it unchanged.
-   For a synthetic candidate with multiple images, change one image,
-   remove the last reference and repeat a text Save. Check content IDs,
-   inserted bytes, full backups and raw revision tools. A single asset
-   slot could rewrite all images when one changes.
-3. Before requesting a live format decision, specify atomic pair validation
+The original MySQL, standard XML and multiple-image checks are recorded
+[above](#december-17--mysql-compatibility-follow-up). Remaining conditions
+apply alongside the next engineering gate.
+
+1. Before requesting a live format decision, specify atomic pair validation
    for every writer, including import, Undo, Restore, rollback and migration.
    Check the base and the owner. Reject dangling or surplus data, bad
    hashes, invalid media and size-limit bypasses before publication.
    Read only slots of the requested, authorized revision. Never fetch
    arbitrary content by hash, follow an earlier revision for missing
    bytes or expose restricted data in previews, caches or exports.
-4. Include search, history comparison, edit recovery, older software
+2. Include search, history comparison, edit recovery, older software
    compatibility, operator rollback and backup instructions in the
    behaviour brief. Stop before adding any live slot, writer or conversion
    until the owner approves that brief.

@@ -106,13 +106,57 @@ class PageRevisionWriterTest extends \MediaWikiIntegrationTestCase {
 			$writer->save( $waiting, $base, $this->snapshot( 'Must not publish' ),
 				CommentStoreComment::newUnsavedComment( 'Stale writer' ) );
 			$this->fail( 'A write after the captured parent changed must fail.' );
-		} catch ( \RuntimeException $e ) {
-			$this->assertSame( 'layers-revision-save-failed', $e->getMessage() );
+		} catch ( \DomainException $e ) {
+			$this->assertSame( 'layers-edit-conflict', $e->getMessage() );
+			$this->assertFalse( $waiting->wasSuccessful() );
+			$this->assertTrue( $waiting->getStatus()->hasMessage( 'edit-conflict' ) );
 		}
 		$current = $this->getServiceContainer()->getRevisionLookup()->getRevisionByTitle( $page->getTitle() );
 		$this->assertSame( $winner->getId(), $current->getId() );
 		$this->assertSame( json_decode( $this->snapshot( 'Winner' )->getText(), true ),
 			json_decode( $current->getContent( PageRevisionWriter::SLOT )->getText(), true ) );
+	}
+
+	/**
+	 * @dataProvider provideOtherFailures
+	 * @param string[] $errors
+	 * @param string $expected
+	 */
+	public function testOtherFailuresAreNotLateConflicts( array $errors, string $expected ): void {
+		$page = $this->getExistingTestPage();
+		$base = $page->getLatest();
+		$user = $this->getTestUser()->getUser();
+		$attempts = 0;
+		$this->setTemporaryHook( 'MultiContentSave',
+			static function ( $rendered, $actor, $summary, $flags, $status ) use ( $errors, &$attempts ) {
+				$attempts++;
+				$status->warning( 'edit-conflict' );
+				foreach ( $errors as $error ) {
+					$status->fatal( $error );
+				}
+				return false;
+			} );
+		try {
+			( new PageRevisionWriter() )->save( $page->newPageUpdater( $user ), $base,
+				$this->snapshot( 'Refused' ), CommentStoreComment::newUnsavedComment( 'Refused Save' ) );
+			$this->fail( 'A vetoed Save must fail.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( $expected, $e->getMessage() );
+		}
+		$this->assertSame( 1, $attempts );
+		$current = $this->getServiceContainer()->getRevisionLookup()->getRevisionByTitle( $page->getTitle() );
+		$this->assertSame( $base, $current->getId() );
+	}
+
+	public static function provideOtherFailures(): array {
+		return [
+			'warning only with unknown error' => [ [ 'unknownerror' ], 'layers-revision-save-failed' ],
+			'ambiguous failure' => [ [ 'edit-conflict', 'unknownerror' ], 'layers-revision-save-failed' ],
+			'admission veto' => [
+				[ 'edit-conflict', 'layers-admission-unauthorized' ], 'layers-admission-unauthorized'
+			],
+			'removal veto' => [ [ 'edit-conflict', 'layers-slot-removal-denied' ], 'layers-slot-removal-denied' ],
+		];
 	}
 
 	public function testMainAndLayersChangeInOneRevision(): void {

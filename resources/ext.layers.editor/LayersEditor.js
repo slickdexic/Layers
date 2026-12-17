@@ -2230,8 +2230,12 @@ class LayersEditor {
 		if ( error && error.reported ) { return false; }
 		let errorMsg = !synchronous && error && ( error.info || error.message ) ||
 			( window.layersMessages ? window.layersMessages.get( 'layers-save-error', 'Failed to save layers' ) : 'Failed to save layers' );
-		if ( !synchronous && error && error.code === 'layers-content-not-renderable' && typeof mw !== 'undefined' && mw.msg ) {
-			errorMsg = mw.msg( 'layers-content-not-renderable' );
+		if ( !synchronous && error && typeof mw !== 'undefined' && mw.msg ) {
+			if ( error.code === 'layers-content-not-renderable' ) {
+				errorMsg = mw.msg( 'layers-content-not-renderable' );
+			} else if ( error.code === 'layers-edit-conflict' ) {
+				errorMsg = mw.msg( 'layers-edit-conflict' );
+			}
 		}
 		const draftCode = error && ( error.code || error.message );
 		if ( [ 'layers-draft-storage-failed', 'layers-draft-storage-quota' ].includes( draftCode ) ) {
