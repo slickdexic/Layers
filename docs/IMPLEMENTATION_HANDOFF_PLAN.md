@@ -8,6 +8,33 @@ The implementation replaces the earlier prompt for existing page-owned
 sets. First-save and legacy editors retain their previous paths.
 The December 19 record for `d8063076` below describes the baseline.
 
+### December 19 trial results on 551642f0
+
+**M4 open · UI-3/7, OPS-1/3/4, DATA-1/2/3, HIST-2/4/8, SRCH-1/2, CARGO-4.**
+The [published checkpoint](https://github.com/slickdexic/Layers/commit/551642f01ab15c5917f8568ef382411bd1cc8712)
+passed [CI](https://github.com/slickdexic/Layers/actions/runs/50518585672)
+and [native tests](https://github.com/slickdexic/Layers/actions/runs/50518585656).
+
+- Windows Narrator Speech Recap in installed Chrome verified the main
+  localhost:8080 recovery and comparison dialogs with in-memory test
+  data. Check the changed-page warning, layer text, Keep draft and
+  the local deletion explanation. Allow scan mode to switch before
+  pressing an arrow key. Verify the PDF page and layer name, each
+  position, selection state and the saved removal. Apply choices
+  became available only after both decisions. Enter returned focus
+  to the test launcher. Check actual editor Saves separately.
+- The 3,084-file archive matched the hosted SHA-256 and the earlier
+  MySQL upgrade inventory. A clean install from that tar on MediaWiki
+  1.45.3 with SQLite and PdfHandler passed 57 recovery cases, including
+  33 clean reopens and 24 visual comparisons. Cargo and Page Forms
+  were absent. Both native search paths returned exactly 57, six and
+  zero owners for the common, selective and missing layer terms.
+  Repeating maintenance preserved every owner revision and both slots.
+- The archive still contained checkout instructions for an older trial.
+  Use the [corrected trial guide](RELEASE_NOTES_2_0_TRIAL.md). Verify
+  the actual build and checksum at handover. Repeat qualification on
+  any new release commit. Owner acceptance remains separate.
+
 ### Current implementation and review
 
 - Start in `PageOwnedConflictFlow` for Save, confirmation and retry.
@@ -26,7 +53,7 @@ The December 19 record for `d8063076` below describes the baseline.
   all independent and unconfirmed work. Always test one more reopen.
 - Keep ambiguous order, group dependencies and changes of media or
   access blocked. Never substitute a whole layer set to force a merge.
-  Review screens with the owner and perform a manual screen-reader pass.
+  Review screens with the owner and repeat spoken checks on UI changes.
   Keep the six owner sites reserved. Use the exact published SHA for CI.
 
 ### Local verification record

@@ -1,18 +1,28 @@
 # Layers 2.0 trial notes and installation
 
-**December 17, 2026 · M4 · OPS-1/2/3, HIST-4/8, FEAT-9, CARGO-4.**
-The [verified checkpoint](https://github.com/slickdexic/Layers/commit/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2)
+**December 19, 2026 · M4 · OPS-1/2/3, HIST-4/8, FEAT-9, CARGO-4, UI-3.**
+The [verified checkpoint](https://github.com/slickdexic/Layers/commit/551642f01ab15c5917f8568ef382411bd1cc8712)
 is for synthetic testing. A stable 2.0 tag, release archive and owner
 acceptance are pending. The manifest still says **1.8.3**. Check the
 commit hash. The separate owner review sites stay at `97b28f45`.
 
-A [local performance follow-up](PAGE_HISTORY_PERFORMANCE.md#december-17--reader-and-complex-slide-follow-up)
-reduces the reader download and defers offscreen slide paint. The
-hosted links below cover the earlier checkpoint. Saving embedded
-images still uses the existing format.
+The [performance update](PAGE_HISTORY_PERFORMANCE.md#december-17--reader-and-complex-slide-follow-up)
+reduces the reader download and defers offscreen slide paint. Embedded
+images still use the existing format.
+
+**Build check.** The commands below select this dated trial.
+If you already have a complete candidate archive, verify its SHA-256
+against the matching build record and skip the Git checkout. An archive
+may include notes for an earlier trial. Never use those instructions to
+switch a newer installation back to an older commit.
 
 ## What to try
 
+- Reopen a draft on an existing layer set. Check the preview and select
+  **Recover changes**. With two edits to one layer, use **Review changes**
+  and choose a version for each difference. **Apply choices** returns to
+  the editor for inspection. Choose **Save** to publish. With changes to
+  separate layers, verify that one Save preserves both edits.
 - Use **Insert Field** to choose an available page value for a text layer
   on an image, slide or PDF. Format the displayed text in Layers. Edit
   the value in the page or form that supplies it. See the
@@ -61,7 +71,7 @@ For a **new** checkout only, from the MediaWiki root run these commands.
 
 ```sh
 git clone --no-checkout https://github.com/slickdexic/Layers.git extensions/Layers
-git -C extensions/Layers checkout --detach 5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2
+git -C extensions/Layers checkout --detach 551642f01ab15c5917f8568ef382411bd1cc8712
 git -C extensions/Layers rev-parse HEAD
 ```
 
@@ -123,8 +133,8 @@ state agree. Full recovery requires the matching backup.
 
 ## Release status
 
-The [hosted build](https://github.com/slickdexic/Layers/actions/runs/49989637008)
-and [native workflow](https://github.com/slickdexic/Layers/actions/runs/49989636872)
+The [hosted build](https://github.com/slickdexic/Layers/actions/runs/50518585672)
+and [native workflow](https://github.com/slickdexic/Layers/actions/runs/50518585656)
 passed on this checkpoint. Check [known limits](KNOWN_ISSUES.md) and
 [release checks](RELEASE_CHECKS.md) before proposing a release. Repeat
 the gates for the eventual release commit, its archive and its actual
