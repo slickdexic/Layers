@@ -138,10 +138,10 @@
 			wholePdfDraftActions.set( actions, this ); return actions;
 		}
 
-		persistWholePdfDraft() {
+		persistWholePdfDraft( savedAt ) {
 			const mode = wholePdfMode( this ); this.bridge.capture();
 			const scope = this._scope(), draft = mode.application.captureDraftForStorage();
-			const json = JSON.stringify( { version: 1, scope, phase: this.bridge.session.getStatus().phase,
+			const json = JSON.stringify( { version: 1, scope, savedAt, phase: this.bridge.session.getStatus().phase,
 				label: this.bridge.session.getLabel(), editorState: this._copyState( this.bridge.getLiveState() ), wholePdfImportDraft: draft } );
 			wholePdfMode( this ); mode.store.write( scope, json );
 		}
@@ -184,13 +184,13 @@
 			return record.publicationBlocked || comparable( record.draft ) !== comparable( current );
 		}
 
-		async prepareWholePdfDraftRecovery( candidate, assertCurrent ) {
+		async prepareWholePdfDraftRecovery( candidate, assertCurrent, hold = false ) {
 			const record = wholePdfSource( this, candidate );
 			if ( typeof assertCurrent !== 'function' ) { throw this._error(); }
 			const check = () => { wholePdfSource( this, candidate ); if ( assertCurrent() !== undefined ) { throw this._error(); } };
 			check(); const handle = await record.mode.application.prepareDraftRecovery( record.draft, check );
 			try {
-				check(); if ( record.publicationBlocked ) { record.mode.application.holdDraftRecoveryPublication( handle ); }
+				check(); if ( hold || record.publicationBlocked ) { record.mode.application.holdDraftRecoveryPublication( handle ); }
 				wholePdfRecoveries.set( handle, { controller: this, candidate, record, check } ); return handle;
 			}
 			catch ( error ) { record.mode.application.releaseDraftRecovery( handle ); throw error; }
@@ -387,7 +387,9 @@
 		}
 
 		async persistDurably( guard = () => {} ) {
-			const capture = () => { guard(); return this.persist(); };
+			// Recapture for IndexedDB verification must produce identical bytes until the editor changes.
+			const savedAt = Date.now();
+			const capture = () => { guard(); return this.persist( savedAt ); };
 			return typeof this.store.persistDurably === 'function' ? this.store.persistDurably( capture ) : capture();
 		}
 
@@ -400,8 +402,8 @@
 			return typeof this.store.retireOwnedAsync === 'function' ? this.store.retireOwnedAsync( guard ) : this.retireOwned();
 		}
 
-		persist() {
-			if ( wholePdfDraftControllers.has( this ) ) { return this.persistWholePdfDraft(); }
+		persist( savedAt = Date.now() ) {
+			if ( wholePdfDraftControllers.has( this ) ) { return this.persistWholePdfDraft( savedAt ); }
 			const scope = this._scope();
 			let json;
 			try {
@@ -413,7 +415,7 @@
 				const creationOrigin = working && typeof this.bridge.session.hasCreationImport === 'function' &&
 					this.bridge.session.hasCreationImport() ? this.bridge.session.captureCreationImportOrigin() : null;
 				json = JSON.stringify( {
-					version: 1, scope,
+					version: 1, scope, ...( working && !creationOrigin ? { savedAt } : {} ),
 					phase: this.bridge.session.getStatus().phase,
 					label: this.bridge.session.getLabel(),
 					...( pdf ? { pdfDraft: this.bridge.session.getDraft(),

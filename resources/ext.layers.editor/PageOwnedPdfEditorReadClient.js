@@ -45,6 +45,11 @@
 			} catch ( error ) {
 				return Promise.reject( failure( 'layers-invalid-read-request' ) );
 			}
+			const review = window.Layers?.Editor?.PageOwnedEarlierDraftReview?.forPage( this.api, revisionId );
+			if ( review ) {
+				return this.read( { owner, revisionId: review.scope.baseRevisionId, binding, page } )
+					.then( data => review.context( data ) );
+			}
 			return new Promise( resolve => resolve( this.api.get( {
 				action: 'layersread', formatversion: 2, owner, revid: revisionId, binding, editorpage: page
 			} ) ) ).then( response => {

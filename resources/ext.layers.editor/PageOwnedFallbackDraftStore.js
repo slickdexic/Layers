@@ -181,9 +181,9 @@
 			} else if ( selected && await this.database.read( selected.key ) !== selected.raw ) throw fail();
 		}
 
-		listEarlierCreationCandidates( scope, pdf = false ) {
-			const local = super.listEarlierCreationCandidates( scope, pdf );
-			for ( const source of this.fallback.listEarlierCreationCandidates( scope, pdf ) ) {
+		listEarlierCreationCandidates( scope, pdf = false, existing = false ) {
+			const local = super.listEarlierCreationCandidates( scope, pdf, existing );
+			for ( const source of this.fallback.listEarlierCreationCandidates( scope, pdf, existing ) ) {
 				const record = this.fallback.inspectEarlierCreationCandidate( source ), handle = Object.freeze( {} );
 				earlier.set( handle, { store: this, source, record } ); local.push( handle );
 			}

@@ -34,6 +34,7 @@
 		_open( candidates, confirm, onCancel, decisions = false ) {
 			this.dispose();
 			return new Promise( ( resolve ) => {
+				const earlier = Boolean( candidates[ 0 ]?.base );
 				const priorFocus = document.activeElement;
 				const dialog = document.createElement( 'dialog' );
 				dialog.className = 'layers-page-recovery';
@@ -50,6 +51,11 @@
 					option.value = String( index );
 					option.textContent = this.message( candidate.earlierCreation ? 'layers-page-draft-dialog-earlier-number' :
 						'layers-page-draft-dialog-number', candidate.earlierCreation ? candidate.earlierNumber : index + 1 );
+					if ( earlier ) {
+						const time = candidate.savedAt ? new Date( candidate.savedAt ).toLocaleString() : '';
+						option.textContent = this.message( 'layers-page-draft-base', candidate.base ) +
+							( time ? ' · ' + time : ' · ' + option.textContent );
+					}
 					select.appendChild( option );
 				} );
 				label.appendChild( select );
@@ -91,6 +97,13 @@
 				discardText.className = 'layers-page-recovery-content';
 				discardText.textContent = this.message( 'layers-page-draft-dialog-discard-confirm' );
 				let confirmingDiscard = false;
+				if ( earlier ) {
+					intro.textContent = this.message( 'layers-page-draft-changed' );
+					accept.textContent = this.message( 'layers-page-draft-review' );
+					cancel.textContent = this.message( 'layers-page-draft-keep' );
+					warningText.textContent = this.message( 'layers-page-draft-review-hold' );
+					reminder.hidden = cancellation.hidden = true;
+				}
 				const update = () => {
 					const candidate = candidates[ Number( select.value ) ];
 					const layers = candidate && candidate.editorState && candidate.editorState.layers;
@@ -111,6 +124,7 @@
 						} )
 						.filter( Boolean ).join( '\n' ).slice( 0, 2000 ) : '';
 					if ( !preview.textContent && Array.isArray( layers ) ) { preview.textContent = this.message( 'layers-page-draft-dialog-preview-empty' ); }
+					noticeBox.hidden = earlier;
 					notice.textContent = this.message( accept.disabled ? 'layers-page-draft-dialog-unavailable' :
 						candidate.earlierCreation ? 'layers-page-draft-dialog-earlier' :
 							candidate.publicationBlocked ? 'layers-page-draft-blocked' : 'layers-page-draft-dialog-local' );

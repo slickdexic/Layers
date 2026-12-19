@@ -128,3 +128,19 @@ editor uses a compact content digest to identify the reviewed backup across
 navigation and checks its storage locations again after editor initialization.
 The page-owned editor's raw-source allowance increases from 935 KB to 937 KB
 for this change. The picker and keyboard changes fit the existing editor limit.
+
+## December 19 · earlier drafts on existing layer sets
+
+DATA-1/2/3, HIST-2, SEC-2 and UI-10. Reviewed against the previous
+integration checkpoint 5c7b28bf. The existing editor lacked a safe
+way to identify earlier work after the owner page changed. Recovery
+now checks both revisions, the exact target, verified backup and
+explicit publication hold. It shares the draft stores, picker,
+transactional history restoration and revision comparison.
+
+The page-owned editor grows from 931.3 to 942.7 KB of raw source.
+Allow 944 KB, up 7 KB from 937 KB. Handwritten JavaScript grows
+from 116,378 to 116,608 lines. Allow 116,650, up 150 lines. Keep
+every large-file ceiling and the reader, shared and general editor
+budgets intact. The 18 fresh-tab replays exercised native
+ResourceLoader delivery on localhost without Cargo or Page Forms.

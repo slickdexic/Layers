@@ -33,6 +33,7 @@
 			}
 
 			this.check = options.check;
+			this.review = options.editor?.apiManager?.pageOwnedDrafts?.review;
 			this.message = options.message;
 			this.onLayoutChange = typeof options.onLayoutChange === 'function' ? options.onLayoutChange :
 				options.editor ? () => options.editor.canvasManager?.resizeCanvas?.() : null;
@@ -103,6 +104,10 @@
 			this.status.setAttribute( 'role', 'status' );
 			this.status.setAttribute( 'aria-live', 'polite' );
 			this.status.setAttribute( 'tabindex', '0' );
+			if ( this.review ) {
+				this.status.textContent = mw.msg( 'layers-page-draft-base', this.review.base ) + ' · ' +
+					this.message( 'layers-page-draft-review-hold' );
+			}
 
 			this.clickHandler = () => {
 				this._handleClick();

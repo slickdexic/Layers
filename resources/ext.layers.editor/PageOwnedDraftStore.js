@@ -143,7 +143,7 @@
 		}
 
 		/** Inactive discovery: same wiki/user/owner only; keys and payloads grant no native authority. */
-		listEarlierCreationCandidates( scope, pdf = false ) {
+		listEarlierCreationCandidates( scope, pdf = false, existing = false ) {
 			const permitted = JSON.parse( this._validateAndBuildKey( scope ).slice( STORAGE_KEY_PREFIX.length ) );
 			try {
 				const found = [], records = earlierCreationRecords.get( this ) || new WeakMap();
@@ -169,7 +169,10 @@
 						const envelope = typeof raw === 'string' ? JSON.parse( unpackDraft( raw ) ) : null;
 						if ( !envelope || envelope.version !== 1 || !envelope.scope || Object.keys( envelope.scope ).length !== 5 ||
 							Object.keys( candidateScope ).some( name => envelope.scope[ name ] !== candidateScope[ name ] ) ) { continue; }
-						if ( pdf ) {
+						if ( existing ) {
+							if ( values[ 4 ] !== permitted[ 4 ] || envelope.creationOrigin || envelope.pdfCreation ||
+								!( envelope.workingCopyDraft || envelope.wholePdfImportDraft ) ) { continue; }
+						} else if ( pdf ) {
 							const creation = envelope.pdfCreation, target = creation && creation.draft && creation.draft.creation && creation.draft.creation.target;
 							if ( !creation || creation.version !== 4 || !creation.importPublication || !creation.importHistory || !target ||
 								target.owner !== permitted[ 2 ] || target.revisionId !== values[ 3 ] || target.surfaceId !== values[ 4 ] ) { continue; }

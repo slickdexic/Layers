@@ -1,5 +1,81 @@
 # Layers 2.0 engineering handoff
 
+## December 19 · earlier local drafts on existing layer sets
+
+**M4 open · DATA-1/2/3, HIST-2/4, SEC-2, UI-10, OPS-3/4.** The owner
+approved [earlier draft review](EXISTING_SET_DRAFT_REVIEW_BEHAVIOUR_BRIEF.md).
+This supersedes the earlier recommendation to keep the tab open as the
+only way to revisit a conflict. Existing recovery and creation actions
+stay available. The original browser profile and local backup are still
+required. Clearing browser data can remove a draft.
+
+1. **Reproduce.** On an existing synthetic owner, move text from X=140
+   to 139. In a second session move either that text or an independent
+   one to 162 and save. On PDFs use page 2 for the independent change.
+   Close the original tab before Save, after a rejected Save or after
+   Check. Reopen the current editor in the first profile.
+2. **Expect.** An exact current backup still offers Continue draft.
+   Otherwise, for an eligible earlier backup verify the original
+   revision, local time if known, preview and **Review earlier draft**.
+   **Keep editing saved version** must keep the original record intact.
+   Confirm Undo returns to 140 and Redo to 139. Check must preserve 162
+   on the independent target. Only explicit Save adds one child of the
+   current revision. Overlap must block publication through Undo, Redo
+   and a fresh tab. A failed authorization or backup must never publish.
+3. **Evidence.** MediaWiki 1.45.3 with PdfHandler and neither optional
+   extension. All 18 browser cases passed on the same 1,980-file runtime.
+   A readback connection dropped on the first unsaved-overlap attempt.
+   The replacement trial used new synthetic owners and passed on all
+   three media. In three additional cases, revoke access to the original
+   revision while the picker is open. The editor retained the saved
+   content, omitted the draft on reopening and offered the intact draft
+   after restoration. The new 20-test suite also covers IndexedDB, two
+   drafts, account and file changes, a competing Save and write failure.
+   Local captures are in `tmp/dec17-draft-ux-review` in the integration
+   worktree. Use `confirm1`, `repeat-unsaved`, the checked and conflict
+   runs under `suite-*`, and `visibility`.
+4. **Next.** Review the captured screens with the owner and keep the
+   six acceptance sites reserved. Verify both hosted workflows on the
+   actual release commit before sign-off. Keep image data inline.
+   No conversion or optional dependency is part of this change.
+
+## December 17 · recovery published and 8080 updated
+
+**M4 open · DATA-1–5, HIST-2/4/6, SEC-2, UI-10, PERF-7, OPS-1–4.**
+Use [5c7b28bf](https://github.com/slickdexic/Layers/commit/5c7b28bfc512cc7989cce3719bc87c8e4fc4b768)
+on `codex/v2-cargo-optional`. The first push of `a43f29f8` failed
+the code growth check. Shared history, insertion, recovery and PDF
+checks now fit both limits without raising them. [CI](https://github.com/slickdexic/Layers/actions/runs/50095665265)
+passed 19,410 tests in 344 suites. [Native MediaWiki 1.44](https://github.com/slickdexic/Layers/actions/runs/50095665039)
+reported 655 tests, 9,996 assertions and 18 expected skips on the same
+commit. Keep tracking the advisory npm development audit separately.
+
+The 8080 update verified its backup, ran the schema, link, job and
+search maintenance steps and checked Special:Version. All 1,979
+runtime files matched. Counts stayed at 196 pages, 3,036 revisions,
+5,799 slots and 81 uploads. No jobs remained. Chromium opened the
+historical fixture, full-size viewer and both editor modules and
+verified the three recovery messages. Keep the six acceptance sites
+reserved for the owner. No change to production, main or tags.
+
+1. **Editor recovery.** In 18 fresh-tab trials on the original
+   checkpoint, all three independent changes with a successful
+   **Check saved page** offered **Continue draft**. The other 15
+   kept a backup under an earlier revision with no prompt at the
+   latest revision. No silent writes. Six focused replays during
+   the refactor agreed. Until [the proposed earlier draft review](EXISTING_SET_DRAFT_REVIEW_BEHAVIOUR_BRIEF.md)
+   is approved, keep the original tab open during a conflict. Run
+   **Check saved page** before closing. If the changes overlap or
+   the check fails, keep the tab open and resolve the conflict.
+2. **Storage.** See the [isolated compatibility results](EMBEDDED_IMAGE_STORAGE_REVIEW.md).
+   Keep the inline format for release. A code-only downgrade can
+   create competing versions. Test mixed writers, import and
+   revalidation safeguards in isolation. No storage deployment is
+   authorized. Keep Cargo and Page Forms optional.
+3. **Release.** The owner's hands-on verdict and final release commit
+   qualification are still pending. Do not count private test adapters
+   as shipping features or as requirements for a standalone install.
+
 ## December 17 · editor recovery and paired storage qualification
 
 **M4 open · DATA-1–5, HIST-2/4/6, SEC-2, UI-10, PERF-7, OPS-3/4.**

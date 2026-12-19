@@ -1,5 +1,103 @@
 # Embedded image storage review
 
+## December 17 · joint compatibility tests and downgrade decision
+
+**PERF-7, DATA-1–5, HIST-2/4/6, SEC-2, OPS-1–4.** Retain inline
+storage for v2.0. Separate image storage is a private experiment.
+The tests below used synthetic sites on the 8080 test environment
+without Cargo or Page Forms. Base `a43f29f8`. The later `5c7b28bf`
+refactor touched five JavaScript files. These results do not certify
+a deployable combined implementation.
+
+### MySQL and native history
+
+Use MySQL 8.4.6, MediaWiki 1.44.6 and 1.45.3 with separate databases
+and test users. Run search policy and rollback tests before adapting
+Layers. Both controls passed 10 tests and 94 assertions each. Register
+a private content model for both experimental roles, combine the
+writer, admission, read, rollback, search and diff adapters, then
+repeat with the expanded fixtures. Both passed 13 tests and 207
+assertions each. These counts include earlier cases.
+
+- Hide and restore archived pins. Check public search text, suppressed
+  revisions and denied reads. Refuse partial rollbacks and unauthorized
+  changes. Verify the revision count after each refusal.
+- Replace a PNG. Compare the two graphs. The change was visible in
+  under 4 KiB without a digest or image data. Direct map differences
+  were empty for removal, insertion and replacement. Correct pairs
+  reproduced the image. Missing and mismatched halves were refused.
+- Save five versions in one second with a label edit, replacement,
+  removal and re-addition. Restore a consistent SQL dump into a
+  distinct schema. Compare revision IDs, parents, timestamps, slot
+  hashes, origins and content IDs to the original. Both versions
+  retained all five. A sixth text edit on the restored copy reused
+  the image content, changed the graph and preserved all earlier
+  versions. These embedded PNG tests cover database restore.
+  A real recovery still needs matching code, uploads and configuration.
+
+### XML import must stay blocked
+
+Both native full XML exports reproduced all five paired revisions
+and their slot hashes. With the original importer guard, each empty
+test wiki accepted only version one and kept that version current.
+The shipped guard recognizes the inline role and content model.
+It has no knowledge of the experimental roles. This finding is
+specific to the new adapter. XML is unsuitable for backup recovery.
+
+In a disposable copy of the importer, reject either experimental
+role or the experimental content model alongside the existing
+checks. Run importDump with a new title per test. Both versions
+refused the complete pair, graph alone, image map alone and graph
+under a different role with `layers-admission-unauthorized`. None
+created the target page. A plain wikitext control imported on each
+version. Do not install that prototype guard on the shared wiki.
+
+### Direct reads and older software
+
+On isolated 1.45.3 SQLite fixtures, 154 fresh anonymous requests
+covered Compare, raw slots and API access across revision hiding,
+owner denial, wiki read denial and restoration. Readable Compare
+bodies measured 2,004 bytes for text, 1,831 for replacement and
+3,539 for both. No image bytes or digests appeared. Fresh denied
+requests disclosed no fixture content. Verify bodies even on HTTP
+200 because a permission notice can have that status.
+
+Two warm Chromium runs showed an important limit. Previously
+authorized raw main, graph and image responses could be reused with
+zero network transfer after access changed. The image map was
+1,604,122 bytes. The API revalidated and denied access. A permission
+change cannot retrieve bytes already delivered. Do not use raw URLs
+for asset delivery. Require fresh authorization for reuse and check
+every raw route separately before considering the design.
+
+On four owners with 25 revisions, the mixed reader restored inline
+and paired versions with the sibling intact. A stock article text edit
+preserved the pair in one trial. The older Layers editor could not
+display a paired revision but accepted exact-base Saves that added a
+second inline version alongside the pair on two owners. Registering
+the roles alone did not help. The returning reader refused ambiguous
+tips. Maintenance read-only mode and a test-only write check each
+prevented the attempted writes. Neither makes a code-only downgrade
+safe. Restore a consistent pre-conversion backup if reverting a trial.
+
+### Next isolated gates
+
+1. Prove a mixed-version write block across web requests, queued jobs,
+   API edits, undelete, merge and maintenance. Include an already
+   running older writer. Rehearse rollback and compare every tip.
+2. Exercise alternate import paths and existing owners. Keep the
+   shipped inline import protection and the ordinary article control.
+3. Test permission-checked delivery with a warm browser, a changed
+   revision and a denied owner. Include anonymous and signed-in reads,
+   export, history and direct slot URLs. If safe coexistence requires
+   site-specific infrastructure, keep inline storage and defer the
+   experiment. Any shipping format requires a separate owner decision.
+
+Local evidence in the integration worktree lives under
+`tmp/dec17-combined-a43f`, `tmp/dec17-mixed-format`,
+`tmp/dec17-api-diff` and `tmp/dec17-recovery-newbase`.
+The public commit contains no test databases or storage adapters.
+
 ## December 17 · editing, rollback and native comparisons
 
 **PERF-7, HIST-2/4/6, DATA-1–5, SEC-2, UI-10.** Isolated trials on

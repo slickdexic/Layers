@@ -170,6 +170,12 @@
 			}
 			if ( this.disposed || this.finalized ) { return; }
 			if ( openSaved ) { this.start(); return; }
+			const Review = window.Layers?.Editor?.PageOwnedEarlierDraftReview;
+			if ( Review && await Review.offer( this, item => item.wholePdfImportDraft ?
+				this.controller.wholePdfDraftChanged( item ) : workingCopyDraftChanged( this.bridge, item ) ||
+					item.label !== this.bridge.getName() || canonical( item.editorState ) !== canonical( this.bridge.getLiveState() ) ) ) {
+				this.start(); return;
+			}
 			const pdf = earlierPdfCreationClients.has( this ), client = pdf ? earlierPdfCreationClients.get( this ) : earlierCreationClients.get( this );
 			const choice = client ? await this._chooseEarlierCreationRecovery( client, pdf ) : null;
 			if ( this.disposed || this.finalized || ( choice && choice.blocked ) ) { return; }
@@ -410,6 +416,10 @@
 			this.saving = true;
 			let result;
 			try {
+				if ( this.review ) {
+					if ( !this.review.checked ) { throw new Error( 'layers-editor-reconciliation-required' ); }
+					await this.review.verify( previous.baseRevisionId );
+				}
 				result = await this.bridge.save( summary, () => {
 					if ( this.finalized || this.disposed ) {
 						throw new Error( 'layers-editor-session-unavailable' );
@@ -421,6 +431,8 @@
 				const persisted = await this.flushDurably( true );
 				if ( result ) {
 					result.draftPersisted = persisted;
+					this.review?.release();
+					this.review = null;
 					if ( persisted && result.editorStateValid === true && previous &&
 						this.controller.store && typeof this.controller.store.retireConfirmed === 'function' ) {
 						try {
@@ -460,11 +472,19 @@
 				if ( this.disposed ) {
 					throw new Error( 'layers-editor-session-unavailable' );
 				}
+				if ( this.review ) {
+					this.review.checked = false;
+					await this.review.verify( revisionId );
+				}
 				result = await this.bridge.reconcile( revisionId );
 				return result;
 			} finally {
 				const persisted = await this.flushDurably();
 				this.checking = false;
+				if ( result && this.review ) {
+					this.review.checked = persisted && result.editorStateValid;
+					if ( !this.review.checked && !this.disposed ) { this.bridge.session.blockPublication(); }
+				}
 				if ( result ) {
 					result.draftPersisted = persisted;
 				}
@@ -475,6 +495,7 @@
 		dispose() {
 			if ( this.disposed ) { return; }
 			this.flush();
+			this.review?.release();
 			this.disposed = true;
 			if ( this.bridge.pdfCoordinator && this.bridge.pdfCoordinator.recoveryOperation ) {
 				this.bridge.pdfCoordinator.invalidate();
