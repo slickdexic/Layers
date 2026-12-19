@@ -2,6 +2,7 @@
 ( function () {
 	'use strict';
 	const workingCopyDraftControllers = new WeakSet();
+	const reviewedDrafts = new WeakMap();
 	const earlierCreationInspections = new WeakSet();
 	const wholePdfDraftControllers = new WeakMap(), wholePdfCandidates = new WeakMap(), wholePdfRecoveries = new WeakMap();
 	const wholePdfDraftActions = new WeakMap();
@@ -142,6 +143,7 @@
 			const mode = wholePdfMode( this ); this.bridge.capture();
 			const scope = this._scope(), draft = mode.application.captureDraftForStorage();
 			const json = JSON.stringify( { version: 1, scope, savedAt, phase: this.bridge.session.getStatus().phase,
+				confirmed: this.confirmedAt === scope.baseRevisionId,
 				label: this.bridge.session.getLabel(), editorState: this._copyState( this.bridge.getLiveState() ), wholePdfImportDraft: draft } );
 			wholePdfMode( this ); mode.store.write( scope, json );
 		}
@@ -415,7 +417,7 @@
 				const creationOrigin = working && typeof this.bridge.session.hasCreationImport === 'function' &&
 					this.bridge.session.hasCreationImport() ? this.bridge.session.captureCreationImportOrigin() : null;
 				json = JSON.stringify( {
-					version: 1, scope, ...( working && !creationOrigin ? { savedAt } : {} ),
+					version: 1, scope, ...( working && !creationOrigin ? { savedAt, confirmed: this.confirmedAt === scope.baseRevisionId } : {} ),
 					phase: this.bridge.session.getStatus().phase,
 					label: this.bridge.session.getLabel(),
 					...( pdf ? { pdfDraft: this.bridge.session.getDraft(),
@@ -451,7 +453,14 @@
 			}
 			try {
 				const envelope = JSON.parse( raw );
-				if ( Object.hasOwn( envelope, 'wholePdfImportDraft' ) ) { return this.inspectWholePdfDraft( envelope, scope, raw ); }
+				const remember = candidate => {
+					reviewedDrafts.set( candidate, { controller: this, writer: this.store._readWriterId,
+						raw, savedAt: envelope.savedAt, confirmed: envelope.confirmed === true } );
+					return candidate;
+				};
+				if ( Object.hasOwn( envelope, 'wholePdfImportDraft' ) ) {
+					return remember( this.inspectWholePdfDraft( envelope, scope, raw ) );
+				}
 				if ( envelope.version !== 1 || !envelope.scope ||
 					Object.keys( envelope.scope ).length !== Object.keys( scope ).length ||
 					Object.keys( scope ).some( ( key ) => envelope.scope[ key ] !== scope[ key ] ) ||
@@ -491,10 +500,16 @@
 					if ( !candidate.pdfDraft || !this.bridge.pdfCoordinator ) throw this._error();
 					candidate.pdfHistory = this.bridge.pdfCoordinator.copyDraftHistory( envelope.pdfHistory, candidate.pdfDraft );
 				}
-				return candidate;
+				return remember( candidate );
 			} catch ( error ) {
 				throw this._error();
 			}
+		}
+
+		/** Match the selected writer and bytes even if another tab changes a draft during review. */
+		reviewRecord( candidate ) {
+			const record = reviewedDrafts.get( candidate );
+			return record?.controller === this ? record : null;
 		}
 
 		getRecoveryScope() { return this._scope(); }

@@ -20,16 +20,24 @@
 		}
 
 		// Bound reads check the page ID, pin and current edit rights. Only raw snapshots supply layer data.
-		async authorize( base, tip ) {
+		async checkBinding( tip ) {
 			const { owner, user, surfaceId } = this.scope;
 			const binding = this.binding, session = this.session;
 			const assertuser = mw.config.get( 'wgUserName' );
-			requireProof( assertuser && String( mw.config.get( 'wgUserId' ) ) === user && base < tip );
+			requireProof( assertuser && String( mw.config.get( 'wgUserId' ) ) === user );
 			const response = await this.api.get( { action: 'layersread', owner, revid: tip, binding,
 				formatversion: 2, controls: 1, assertuser } );
 			const bound = response.layersread.bindings[ binding ];
 			requireProof( bound.pageId === session._pageId && bound.revisionId === tip &&
 				bound.surface.id === surfaceId && bound.editUrl );
+			return bound;
+		}
+
+		async authorize( base, tip, allowAdditional = false ) {
+			requireProof( base < tip );
+			const { owner, surfaceId } = this.scope;
+			const binding = this.binding, session = this.session;
+			const bound = await this.checkBinding( tip );
 			const old = await session._reader.read( { owner, revisionId: base } );
 			const anchor = old.snapshot.surfaces.find( s => s.id === surfaceId );
 			requireProof( old.revisionId === base && anchor && anchor.kind === bound.surface.kind &&
@@ -39,7 +47,7 @@
 				const current = await this.lifecycle.bridge.pdfCoordinator.reader.read( {
 					owner, revisionId: tip, binding, page: anchor.source.page
 				} );
-				requireProof( current.pageCount === session._pdf.pageCount && current.members.length === members.length &&
+				requireProof( current.pageCount === session._pdf.pageCount && ( allowAdditional || current.members.length === members.length ) &&
 					members.every( s => current.members.some( m => m.surfaceId === s.id && m.page === s.source.page ) ) );
 			}
 			requireProof( !this.lifecycle.disposed && !this.lifecycle.finalized && !this.lifecycle.bridge.disposed );
@@ -117,13 +125,14 @@
 				}
 				if ( !commit ) {
 					// Keep recovery sources intact but do not offer unchanged or already published work.
+					const represented = PageOwnedEarlierDraftReview.represented;
 					const changed = snapshot => pdf ?
 						data.wholePdfImportDraft.session.snapshot.surfaces.some( s =>
-							!same( s, original.surfaces.find( item => item.id === s.id ) ) &&
-							!same( s, snapshot.surfaces.find( item => item.id === s.id ) ) ) :
-						!same( candidate.editorState, controller.adapter.toEditorState( snapshot, anchor.id ) ) ||
-							anchor.label !== candidate.label;
-					requireProof( data.phase !== 'ready' || ( ( pdf || changed( original ) ) && changed( latest ) ) );
+							!represented( original.surfaces.find( item => item.id === s.id ), s,
+								snapshot.surfaces.find( item => item.id === s.id ) ) ) :
+						!represented( controller.adapter.toEditorState( original, anchor.id ), candidate.editorState,
+							controller.adapter.toEditorState( snapshot, anchor.id ) ) || anchor.label !== candidate.label;
+					requireProof( changed( latest ) && ( data.phase !== 'ready' || pdf || changed( original ) ) );
 					return { editorState: candidate.editorState, label: candidate.label,
 						publicationBlocked: true, base, savedAt: data.savedAt, handle };
 				}
@@ -148,9 +157,34 @@
 			}
 		}
 
+		// Compare the edits made by this writer. Another layer changing does not make them unsaved.
+		static represented( before, local, saved ) {
+			if ( !before || !saved ) { return same( local, saved ); }
+			for ( const key of new Set( [ ...Object.keys( before ), ...Object.keys( local ) ] ) ) {
+				if ( key !== 'layers' && !same( before[ key ], local[ key ] ) && !same( local[ key ], saved[ key ] ) ) { return false; }
+			}
+			const index = state => new Map( state.layers.map( layer => [ layer.id, layer ] ) );
+			const a = index( before ), b = index( local ), c = index( saved );
+			if ( a.size !== before.layers.length || b.size !== local.layers.length || c.size !== saved.layers.length ||
+				( !same( [ ...a.keys() ], [ ...b.keys() ] ) && !same( [ ...b.keys() ], [ ...c.keys() ] ) ) ) { return false; }
+			return [ ...new Set( [ ...a.keys(), ...b.keys() ] ) ].every( id =>
+				same( a.get( id ), b.get( id ) ) || same( b.get( id ), c.get( id ) ) );
+		}
+
+		// A confirmed Save may retain Undo history in its backup. History alone is not an unsaved edit.
+		static pending( controller, item ) {
+			if ( item.publicationBlocked || !controller.reviewRecord?.( item )?.confirmed ) { return true; }
+			const session = controller.bridge.session;
+			const saved = JSON.parse( session._savedJson );
+			if ( item.wholePdfImportDraft ) { return !same( item.wholePdfImportDraft.session.snapshot, saved ); }
+			const target = session._selected( saved ), work = item.workingCopyDraft?.workingState;
+			return !work || target.label !== item.label || !same( work.canvas, target.canvas ) ||
+				!same( work.layers, target.layers ) || !same( work.readingOrder, target.readingOrder );
+		}
+
 		static async offer( lifecycle, changed ) {
 			const { controller, bridge } = lifecycle;
-			if ( !controller.store?.listEarlierCreationCandidates || !bridge.session._pageId ||
+			if ( bridge.editor.apiManager?.pageOwnedCreation || !controller.store?.listEarlierCreationCandidates || !bridge.session._pageId ||
 				bridge.session._newSurface || !bridge.session._reader?.api ) { return false; }
 			const handles = controller.store.listEarlierCreationCandidates( controller.getRecoveryScope(), false, true );
 			if ( !handles.length ) { return false; }
@@ -158,7 +192,7 @@
 			review.live = JSON.stringify( bridge.getLiveState() );
 			for ( const id of controller.listCandidates() ) {
 				const [ item ] = controller.describeCandidates( [ id ] );
-				if ( !item.editorState || item.publicationBlocked || changed( item ) ) { return false; }
+				if ( !item.editorState || ( this.pending( controller, item ) && ( item.publicationBlocked || changed( item ) ) ) ) { return false; }
 			}
 			const choices = [];
 			for ( const handle of handles ) {
@@ -167,11 +201,25 @@
 			}
 			if ( !choices.length || lifecycle.disposed ) { return false; }
 			choices.sort( ( a, b ) => b.base - a.base || b.savedAt - a.savedAt );
-			const index = await bridge.editor.apiManager.pageOwnedRecoveryDialog.choose( choices );
-			if ( index !== null && !lifecycle.disposed ) {
-				try { await review.open( choices[ index ].handle, true ); }
-				catch ( error ) { lifecycle.ui.notifyEarlierFailure(); }
-			}
+			const manager = bridge.editor.apiManager, actions = manager.pageOwnedRecoveryActions;
+			const choice = await manager.pageOwnedRecoveryDialog.choose( choices );
+			if ( lifecycle.disposed || lifecycle.finalized ) { return true; }
+			if ( choice === null ) { actions.cancel(); return true; }
+			try {
+				if ( choice === 'saved' ) {
+					await review.checkBinding( review.scope.baseRevisionId );
+				} else if ( Number.isInteger( choice?.discard ) ) {
+					const handle = choices[ choice.discard ].handle;
+					await review.open( handle, false );
+					const plan = controller.prepareRecoveryDiscard( handle );
+					await actions.discardAndOpen( plan, review.scope, () => {
+						requireProof( !lifecycle.disposed && !lifecycle.finalized && !bridge.disposed &&
+							JSON.stringify( bridge.getLiveState() ) === review.live );
+					} );
+				} else {
+					await review.open( choices[ choice ].handle, true );
+				}
+			} catch ( error ) { lifecycle.ui.notifyEarlierFailure(); }
 			return true;
 		}
 	}

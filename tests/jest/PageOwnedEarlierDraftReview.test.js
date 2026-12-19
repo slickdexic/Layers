@@ -1,6 +1,7 @@
 'use strict';
 
 const { context, clone } = require( './fixtures/workingCopyImportContext.js' );
+const Actions = require( '../../resources/ext.layers.editor/PageOwnedDraftRecoveryActions.js' );
 const Controller = require( '../../resources/ext.layers.editor/PageOwnedDraftController.js' );
 const Lifecycle = require( '../../resources/ext.layers.editor/PageOwnedDraftLifecycle.js' );
 const Review = require( '../../resources/ext.layers.editor/PageOwnedEarlierDraftReview.js' );
@@ -9,7 +10,7 @@ const Database = require( '../../resources/ext.layers.editor/PageOwnedIndexedDBD
 const database = require( './helpers/draftIndexedDB.js' );
 
 const scope = { wiki: 'synthetic', user: '1' };
-let records, storage, db, get, lifecycle;
+let records, storage, db, get, lifecycle, notify;
 
 function controller( ctx, writer, identity = scope ) {
 	const store = new Store( storage, writer.repeat( 32 ), false, new Database( db.factory ) );
@@ -23,6 +24,7 @@ beforeEach( () => {
 	db = database();
 	storage = {
 		getItem: key => records.get( key ) ?? null,
+		removeItem: key => records.delete( key ),
 		key: i => Array.from( records.keys() )[ i ],
 		get length() { return records.size; },
 		setItem( key, value ) {
@@ -33,6 +35,8 @@ beforeEach( () => {
 	};
 	window.Layers.Editor.PageOwnedEarlierDraftReview = Review;
 	mw.msg = key => key;
+	notify = mw.notify;
+	mw.notify = jest.fn();
 	get = mw.config.get;
 	mw.config.get = key => ( { wgUserName: 'Editor', wgUserId: 1 } )[ key ];
 } );
@@ -40,6 +44,7 @@ beforeEach( () => {
 afterEach( () => {
 	if ( lifecycle ) { lifecycle.dispose(); lifecycle = null; }
 	mw.config.get = get;
+	mw.notify = notify;
 } );
 
 async function setup( { identity = scope, next = 'independent', fallback = false } = {} ) {
@@ -63,7 +68,11 @@ async function setup( { identity = scope, next = 'independent', fallback = false
 	const target = controller( current, 'b', identity );
 	const ui = { notifyFailure: jest.fn(), notifyEarlierFailure: jest.fn(), notifyBlocked: jest.fn() };
 	lifecycle = new Lifecycle( bridge, target, ui );
-	return { dialog, authority, reader, session, publisher, target, source, ui, tip };
+	const manager = editor.apiManager;
+	Object.assign( manager, { editor, pageOwnedDrafts: lifecycle, pageOwnedBridge: bridge } );
+	const actions = manager.pageOwnedRecoveryActions = new Actions( manager, target, dialog );
+	actions.cancel = jest.fn( () => { actions.departing = true; } );
+	return { dialog, authority, reader, session, publisher, target, source, ui, tip, actions };
 }
 
 test.each( [ false, true ] )( 'recovers independently with verified fallback %s and preserves Undo', async fallback => {
@@ -151,13 +160,14 @@ test( 'a failed replacement backup preserves the source and publication hold', a
 	expect( publisher.publish ).not.toHaveBeenCalled();
 } );
 
-test( 'review choices do not switch ownership, discard or publish', async () => {
-	const { dialog, source, session, publisher } = await setup();
+test.each( [ 'saved', null ] )( 'keeping the earlier draft with %s never publishes', async choice => {
+	const { dialog, source, session, publisher, actions } = await setup();
 	source.store.state.layers[ 0 ].x = 140;
 	controller( source, 'c' ).persist();
 	const original = Array.from( records );
-	dialog.choose.mockResolvedValue( null );
+	dialog.choose.mockResolvedValue( choice );
 	await lifecycle.initialize();
+	expect( actions.cancel ).toHaveBeenCalledTimes( choice === null ? 1 : 0 );
 	expect( dialog.choose.mock.calls[ 0 ][ 0 ].map( item => item.base ) ).toEqual( [ 12, 12 ] );
 	expect( session.getDraft().baseRevisionId ).toBe( 13 );
 	expect( Array.from( records ) ).toEqual( original );
@@ -203,5 +213,93 @@ test( 'a new competing edit before Check is compared against the original base',
 		.mockResolvedValueOnce( { revisionId: 14, snapshot: next } );
 	await expect( lifecycle.reconcile( async () => 14 ) ).rejects.toThrow( 'layers-editor-reconciliation-required' );
 	expect( session.getDraft().baseRevisionId ).toBe( 12 );
+	expect( publisher.publish ).not.toHaveBeenCalled();
+} );
+
+test.each( [ false, true ] )( 'discard only the confirmed earlier draft after destination opens (IndexedDB %s)', async fallback => {
+	const { dialog, target, source, actions, publisher } = await setup( { fallback } );
+	source.store.state.layers[ 0 ].x = 141;
+	await controller( source, 'c' ).persistDurably();
+	const table = fallback ? db.records : records;
+	const original = Array.from( table );
+	dialog.choose.mockResolvedValue( { discard: 1 } );
+	let receipt;
+	actions.discardAndOpen = jest.fn( async plan => {
+		await plan.preflight();
+		receipt = await plan.receipt();
+		actions.departing = true;
+	} );
+	await lifecycle.initialize();
+	expect( actions.discardAndOpen ).toHaveBeenCalledTimes( 1 );
+	expect( Array.from( table ) ).toEqual( original );
+	await target.store.finishRecoveryDiscard( receipt, () => {} );
+	expect( Array.from( table ) ).toEqual( original.filter( ( [ key ] ) => !key.endsWith( receipt.writer ) ) );
+	expect( table.size ).toBe( 1 );
+	expect( publisher.publish ).not.toHaveBeenCalled();
+} );
+
+test.each( [ 'base', 'rights', 'storage' ] )( 'discard rechecks %s after selection', async reason => {
+	const { dialog, actions, reader, authority, ui } = await setup();
+	actions.discardAndOpen = jest.fn();
+	dialog.choose.mockImplementation( () => {
+		if ( reason === 'rights' ) { authority.editUrl = null; }
+		if ( reason === 'base' ) { reader.read.mockRejectedValue( new Error() ); }
+		if ( reason === 'storage' ) { records.set( records.keys().next().value, 'replaced' ); }
+		return { discard: 0 };
+	} );
+	await lifecycle.initialize();
+	expect( actions.discardAndOpen ).not.toHaveBeenCalled();
+	expect( ui.notifyEarlierFailure ).toHaveBeenCalled();
+	expect( records.size ).toBe( 1 );
+} );
+
+test.each( [ 1, 2 ] )( 'a single decision restores the selected current copy from %i draft(s)', async count => {
+	const { actions, tip, dialog, publisher } = await setup();
+	for ( let index = 0; index < count; index++ ) {
+		const current = await context( 'image', true, tip, 13 );
+		current.store.state.layers = [ { ...current.store.state.layers[ 0 ], x: 133 + index } ];
+		current.history.saveState( 'Move' );
+		await controller( current, index ? 'c' : 'd' ).persistDurably();
+	}
+	dialog.choose.mockResolvedValue( count - 1 );
+	lifecycle.ui.confirmRecovery = candidate => actions.confirm( candidate );
+	lifecycle.ui.chooseDraft = candidates => actions.choose( candidates );
+	await lifecycle.initialize();
+	expect( dialog.choose ).toHaveBeenCalledTimes( 1 );
+	const selected = dialog.choose.mock.calls[ 0 ][ 0 ][ count - 1 ];
+	expect( selected.current ).toBe( 13 );
+	expect( selected.savedAt ).toBeGreaterThan( 0 );
+	expect( lifecycle.bridge.getLiveState().layers[ 0 ].x ).toEqual( selected.editorState.layers[ 0 ].x );
+	expect( actions.recovered ).toBe( true );
+	expect( publisher.publish ).not.toHaveBeenCalled();
+} );
+
+test.each( [ 'replace', 'revoke', 'cancel', 'discard' ] )( 'current draft decision rechecks storage and authority during %s', async reason => {
+	const { actions, authority, dialog, tip, publisher, target } = await setup();
+	const current = await context( 'image', true, tip, 13 );
+	current.store.state.layers = [ { ...current.store.state.layers[ 0 ], x: 165 } ];
+	current.history.saveState( 'Move current' );
+	await controller( current, 'd' ).persistDurably();
+	const [ prior, recent ] = Array.from( records );
+	dialog.choose.mockImplementation( () => {
+		if ( reason === 'replace' ) { records.set( recent[ 0 ], 'replacement' ); }
+		if ( reason === 'revoke' ) { authority.editUrl = null; }
+		return reason === 'cancel' ? null : { discard: 0 };
+	} );
+	let receipt;
+	actions.discardAndOpen = jest.fn( async plan => {
+		receipt = await plan.receipt();
+		actions.departing = true;
+	} );
+	lifecycle.ui.confirmRecovery = candidate => actions.confirm( candidate );
+	await lifecycle.initialize();
+	expect( actions.discardAndOpen ).toHaveBeenCalledTimes( reason === 'discard' ? 1 : 0 );
+	expect( mw.notify ).toHaveBeenCalledTimes( [ 'revoke', 'replace' ].includes( reason ) ? 1 : 0 );
+	expect( records.get( prior[ 0 ] ) ).toBe( prior[ 1 ] );
+	expect( records.get( recent[ 0 ] ) ).toBe( reason === 'replace' ? 'replacement' : recent[ 1 ] );
+	if ( receipt ) {
+		await target.store.finishRecoveryDiscard( receipt, () => {} );
+		expect( Array.from( records ) ).toEqual( [ prior ] );
+	}
 	expect( publisher.publish ).not.toHaveBeenCalled();
 } );

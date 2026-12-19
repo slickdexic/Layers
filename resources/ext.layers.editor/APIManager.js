@@ -492,6 +492,7 @@
 					this.pageOwnedSummaryField = new classes.PageOwnedSummaryField( ( key ) => mw.msg( key ) );
 					this.pageOwnedSummaryField.mount( header, header.querySelector( '.layers-header-right' ) );
 				}
+				classes.PageOwnedConflictFlow?.mount( this );
 				return recovery.finishSavedOpen( store );
 			}
 		} ).then( () => state );
@@ -1146,7 +1147,7 @@
 				return Promise.reject( new Error( 'layers-editor-session-unavailable' ) );
 			}
 			const summaryField = this.pageOwnedSummaryField;
-			return this.pageOwnedDrafts.save( summaryField ? summaryField.getValue() : '' ).then( ( result ) => {
+			return ( this.pageOwnedConflictFlow || this.pageOwnedDrafts ).save( summaryField ? summaryField.getValue() : '' ).then( ( result ) => {
 				if ( summaryField ) {
 					summaryField.clear();
 				}
@@ -2005,6 +2006,7 @@
 		if ( this.pageOwnedCreation ) this.pageOwnedCreation.dispose( true );
 		this.pageOwnedDrafts?.dispose();
 		this.pageOwnedImport?.dispose();
+		this.pageOwnedConflictFlow?.dispose();
 		this.pageOwnedRecoveryDialog?.dispose();
 		this.pageOwnedRevisionControl?.dispose();
 		this.pageOwnedNameControl?.dispose();

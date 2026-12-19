@@ -4,6 +4,9 @@
 Applies to existing page-owned images,
 slides and PDFs. Independent of Cargo, Page Forms and storage format.
 
+> [Owner-approved simplified recovery and visual comparison](SIMPLIFIED_DRAFT_RECOVERY_BEHAVIOUR_BRIEF.md)
+> replaces the prompt and manual comparison steps below. This document records the earlier build.
+
 ## Problem reproduced before this change
 
 You move a note. Someone else saves a change on the page. Your browser

@@ -10,7 +10,7 @@
 			this.close = null;
 		}
 
-		/** @param {Array} candidates Preview descriptors @return {Promise<?number>} */
+		/** @param {Array} candidates Preview descriptors @return {Promise<number|Object|string|null>} */
 		choose( candidates ) {
 			return this._open( candidates, false );
 		}
@@ -30,32 +30,33 @@
 		/** Explicit intent only; the caller performs verified storage and navigation. */
 		decide( candidate ) { return this._open( [ candidate ], true, null, true ); }
 
-		/** @param {Array} candidates @param {boolean} confirm @return {Promise<?number>} @private */
+		/** @param {Array} candidates @param {boolean} confirm @return {Promise<number|Object|string|null>} @private */
 		_open( candidates, confirm, onCancel, decisions = false ) {
 			this.dispose();
 			return new Promise( ( resolve ) => {
 				const earlier = Boolean( candidates[ 0 ]?.base );
+				const existing = earlier || Boolean( candidates[ 0 ]?.current );
+				const resume = ( key, ...args ) => this.message( 'layers-draft-resume-' + key, ...args );
+				const savedTime = candidate => Number.isSafeInteger( candidate.savedAt ) && candidate.savedAt > 0 &&
+					candidate.savedAt <= 8640000000000000 ? new Date( candidate.savedAt ).toLocaleString() : '';
 				const priorFocus = document.activeElement;
 				const dialog = document.createElement( 'dialog' );
 				dialog.className = 'layers-page-recovery';
 				dialog.setAttribute( 'aria-modal', 'true' );
 				const title = document.createElement( 'h2' );
 				title.id = 'layers-page-recovery-' + ++sequence;
-				title.textContent = this.message( 'layers-page-draft-dialog-title' );
+				title.textContent = existing ? resume( 'title' ) : this.message( 'layers-page-draft-dialog-title' );
 				dialog.setAttribute( 'aria-labelledby', title.id );
 				const label = document.createElement( 'label' );
-				label.textContent = this.message( 'layers-page-draft-dialog-select' );
+				label.textContent = existing ? resume( 'select' ) : this.message( 'layers-page-draft-dialog-select' );
 				const select = document.createElement( 'select' );
 				candidates.forEach( ( candidate, index ) => {
 					const option = document.createElement( 'option' );
 					option.value = String( index );
 					option.textContent = this.message( candidate.earlierCreation ? 'layers-page-draft-dialog-earlier-number' :
 						'layers-page-draft-dialog-number', candidate.earlierCreation ? candidate.earlierNumber : index + 1 );
-					if ( earlier ) {
-						const time = candidate.savedAt ? new Date( candidate.savedAt ).toLocaleString() : '';
-						option.textContent = this.message( 'layers-page-draft-base', candidate.base ) +
-							( time ? ' · ' + time : ' · ' + option.textContent );
-					}
+					const time = existing && savedTime( candidate );
+					if ( time ) { option.textContent += ' · ' + time; }
 					select.appendChild( option );
 				} );
 				label.appendChild( select );
@@ -65,7 +66,11 @@
 				const badge = document.createElement( 'span' ); badge.className = 'layers-page-recovery-badge';
 				badge.textContent = this.message( 'layers-page-draft-dialog-browser-badge' );
 				const context = document.createElement( 'div' ); context.className = 'layers-page-recovery-context';
-				label.hidden = confirm;
+				label.hidden = confirm || ( existing && candidates.length === 1 );
+				const details = document.createElement( 'details' ), summary = document.createElement( 'summary' );
+				const revision = document.createElement( 'div' );
+				details.append( summary, revision );
+				const saved = document.createElement( 'button' ); saved.type = 'button';
 				const preview = document.createElement( 'pre' );
 				preview.setAttribute( 'aria-live', 'polite' );
 				const notice = document.createElement( 'p' ); notice.className = 'layers-page-recovery-notice';
@@ -97,12 +102,20 @@
 				discardText.className = 'layers-page-recovery-content';
 				discardText.textContent = this.message( 'layers-page-draft-dialog-discard-confirm' );
 				let confirmingDiscard = false;
-				if ( earlier ) {
-					intro.textContent = this.message( 'layers-page-draft-changed' );
-					accept.textContent = this.message( 'layers-page-draft-review' );
-					cancel.textContent = this.message( 'layers-page-draft-keep' );
-					warningText.textContent = this.message( 'layers-page-draft-review-hold' );
-					reminder.hidden = cancellation.hidden = true;
+				if ( existing ) {
+					badge.hidden = reminder.hidden = cancellation.hidden = true;
+					intro.setAttribute( 'aria-live', 'polite' );
+					summary.textContent = resume( 'details' );
+					accept.textContent = resume( 'recover' );
+					cancel.textContent = this.message( 'layers-page-draft-dialog-cancel-opening' );
+					discard.textContent = resume( 'discard' );
+					discardText.textContent = resume( 'confirm' );
+					saved.className = 'layers-page-recovery-saved';
+					saved.textContent = resume( 'saved' );
+					saved.addEventListener( 'click', () => finish( 'saved' ) );
+					reminder.textContent = resume( 'preserved' ); reminder.hidden = !earlier;
+					reminder.id = title.id + '-keep';
+					saved.setAttribute( 'aria-describedby', reminder.id );
 				}
 				const update = () => {
 					const candidate = candidates[ Number( select.value ) ];
@@ -128,6 +141,17 @@
 					notice.textContent = this.message( accept.disabled ? 'layers-page-draft-dialog-unavailable' :
 						candidate.earlierCreation ? 'layers-page-draft-dialog-earlier' :
 							candidate.publicationBlocked ? 'layers-page-draft-blocked' : 'layers-page-draft-dialog-local' );
+					if ( existing ) {
+						const time = savedTime( candidate );
+						intro.textContent = accept.disabled ? notice.textContent : time ?
+							resume( 'with-time', candidate.label, time ) : resume( 'without-time', candidate.label );
+						context.hidden = !earlier;
+						context.textContent = earlier ? resume( 'changed' ) : '';
+						revision.textContent = this.message( 'layers-page-draft-base', candidate.base || candidate.current );
+						details.hidden = discard.disabled = accept.disabled;
+						warning.hidden = true;
+						noticeBox.hidden = earlier || !candidate.publicationBlocked || accept.disabled;
+					}
 				};
 				const revealFocus = () => {
 					const focused = document.activeElement;
@@ -139,7 +163,7 @@
 					if ( result === null && onCancel ) { onCancel( Number( select.value ) ); }
 					this.close = null;
 					window.removeEventListener( 'resize', revealFocus );
-					dialog.close();
+					if ( dialog.open ) { dialog.close(); }
 					dialog.remove();
 					if ( priorFocus && priorFocus.isConnected ) {
 						priorFocus.focus();
@@ -151,7 +175,8 @@
 				const cancelAction = () => {
 					if ( confirmingDiscard ) {
 						confirmingDiscard = false; content.hidden = false; intro.hidden = false; discardText.hidden = true; accept.hidden = false;
-						discard.textContent = this.message( 'layers-page-draft-dialog-discard-open' );
+						discard.textContent = existing ? resume( 'discard' ) : this.message( 'layers-page-draft-dialog-discard-open' );
+						if ( existing ) { cancel.textContent = this.message( 'layers-page-draft-dialog-cancel-opening' ); }
 						cancel.focus();
 						// Restoring the review moves Cancel even when it already has focus.
 						revealFocus();
@@ -159,7 +184,10 @@
 				};
 				cancel.addEventListener( 'click', cancelAction );
 				discard.addEventListener( 'click', () => {
-					if ( confirmingDiscard ) { finish( 'discard' ); return; }
+					if ( confirmingDiscard ) {
+						finish( existing ? { discard: Number( select.value ) } : 'discard' ); return;
+					}
+					if ( existing ) { cancel.textContent = resume( 'keep' ); }
 					confirmingDiscard = true; content.hidden = true; intro.hidden = true; discardText.hidden = false; accept.hidden = true;
 					discard.textContent = this.message( 'layers-page-draft-dialog-discard' ); cancel.focus();
 				} );
@@ -178,18 +206,25 @@
 				} );
 				dialog.addEventListener( 'cancel', ( event ) => { event.preventDefault(); cancelAction(); } );
 				const actions = document.createElement( 'div' ); actions.className = 'layers-page-recovery-actions'; actions.append( accept );
-				if ( decisions ) actions.append( discard ); actions.append( cancel );
+				if ( decisions || existing ) { actions.append( discard ); }
+				actions.append( cancel );
 				accept.className = 'layers-page-recovery-primary';
 				const header = document.createElement( 'div' ); header.className = 'layers-page-recovery-header'; header.append( badge, title, intro );
 				const content = document.createElement( 'div' ); content.className = 'layers-page-recovery-content';
-				content.append( label, context, noticeBox, warning, previewTitle, previewNote, preview, reminder, cancellation );
+				if ( !label.hidden || !existing ) { content.append( label ); }
+				content.append( context );
+				if ( existing ) { content.append( details ); }
+				content.append( noticeBox, warning, previewTitle, previewNote, preview );
+				if ( earlier ) { content.append( saved ); }
+				content.append( reminder, cancellation );
 				dialog.append( header, content, discardText, actions );
 				document.body.appendChild( dialog );
 				this.close = () => finish( decisions ? 'cancel' : null );
 				update();
 				try {
+					dialog.addEventListener( 'close', () => { if ( dialog.isConnected ) { this.close?.(); } } );
 					dialog.showModal();
-					( confirm ? cancel : select ).focus();
+					( label.hidden ? cancel : select ).focus();
 					window.addEventListener( 'resize', revealFocus );
 				} catch ( error ) {
 					this.close = null;

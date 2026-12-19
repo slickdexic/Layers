@@ -1,5 +1,127 @@
 # Layers 2.0 engineering handoff
 
+## December 19 · simplify recovery and resolve conflicts visually
+
+**M4 open · DATA-1/2/3, HIST-2/4, SEC-2, UI-3/7.** The owner approved
+the [revised brief](SIMPLIFIED_DRAFT_RECOVERY_BEHAVIOUR_BRIEF.md).
+The implementation replaces the earlier prompt for existing page-owned
+sets. First-save and legacy editors retain their previous paths.
+The December 19 record for `d8063076` below describes the baseline.
+
+### Current implementation and review
+
+- Start in `PageOwnedConflictFlow` for Save, confirmation and retry.
+  An explicit Save can retry once only after a known conflict with a
+  verified newer parent. Applying a choice ends the attempt. An unknown
+  outcome holds further writes until a read establishes what was saved.
+- `PageOwnedLayerMerge` compares stable layer identities. It carries
+  independent changes through the existing working-copy and PDF history
+  transactions. Review uses `PageOwnedConflictDialog` and the Layers
+  renderer. On an inactive PDF page the preview identifies the page and
+  shows its layers without borrowing the active page’s background.
+- Two concurrent edits can leave several valid backups. Reopening after
+  success initially prompted for already saved content because retained
+  Undo history differed. Compare confirmed content with the loaded
+  revision and skip earlier work already represented there. Preserve
+  all independent and unconfirmed work. Always test one more reopen.
+- Keep ambiguous order, group dependencies and changes of media or
+  access blocked. Never substitute a whole layer set to force a merge.
+  Review screens with the owner and perform a manual screen-reader pass.
+  Keep the six owner sites reserved. Use the exact published SHA for CI.
+
+### Local verification record
+
+Use `tmp/dec19-replay` in the integration checkout for local evidence.
+Each capture records the runtime manifest, media type, request count
+and saved revision checks. The initial 8080 run of the new interface
+caught two false recovery prompts. Retained Undo entries after a clean
+Save triggered one. A different layer updated by the other editor
+triggered the other. Repeat the following on every change to recovery.
+
+1. Change one text layer on a synthetic owner in two sessions. Move it
+   to two distinct positions. Save the second session, then the first.
+   Cancel the comparison and confirm the first edit stays visible, Save
+   remains blocked and Review changes is reachable. Apply either choice.
+   Inspect the canvas before Save and compare the saved layer and main
+   slots. For a whole PDF include a second page that must stay intact.
+2. Repeat with separate text layers on the same surface. Verify both
+   positions, including after Undo and Redo. A separate-set or
+   separate-PDF-page edit is the control. For a second racing Save,
+   require a fresh explicit Save after the automatic retry stops.
+3. Close and reopen after each success. An already preserved edit
+   must not trigger recovery. A different unsaved draft must survive.
+   The browser-local confirmation flag alone must never hide a change
+   or authorize a write. Retire only this writer’s unchanged old record
+   after reading back its replacement.
+4. While the prompt is open, revoke access to the original revision.
+   Verify no preview opens. Repeat between preview and Apply and with
+   a third editor changing the page. Restore synthetic access afterward.
+   Interrupt a response after a confirmed write and prove the one new
+   revision is recognized using a read. Never retry an unknown write.
+
+### Regression instructions
+
+1. **Reproduce the misleading error first.** In the existing earlier-draft
+   replay, try Save before comparison, then complete the check. In both
+   `confirm1/pdf-checked-earlier.png` and `repeat-unsaved/pdf-checked-earlier.png`
+   the red `layers-editor-reconciliation-required` notice outlives the
+   attempt, even when the bottom bar reports success. Start in
+   `PageOwnedDraftLifecycle.save`, the Save error handler and
+   `PageOwnedRevisionControl`. Test the visible notice and accessible
+   status together. Translate every new string, clear obsolete messages
+   and prevent repeated clicks from submitting while a check is pending.
+2. **Recover without writing.** Use the existing stores, recovery dialog
+   and earlier-draft checks. Preserve current-revision priority and
+   eligibility. Recheck wiki, account, page, set, source and both revisions
+   before preview, recovery, comparison and Save. Verify the selected
+   backup again before deletion. Never delete another draft or retire
+   the original until the replacement backup has been verified. Preserve
+   the current manual Check action, expiry, quota and interrupted-Save
+   safeguards. Cancel never
+   discards. Optional Check, Recover, Try again and Apply choices never publish.
+3. **Combine only proven independent changes.** Compare the original,
+   local edits and latest authorized snapshot by stable identities.
+   Begin with separate sets and separate PDF pages, then distinct layers
+   with independent ordering and dependencies. Preserve page text, sibling
+   sets, untouched PDF members, field tokens, sources and Save summary.
+   Identical results need no duplicate revision. For a deliberate Save
+   allow one bounded retry after a confirmed stale refusal if the new
+   comparison is safe. Require an exact latest parent. A second race
+   stops the write and refreshes the comparison. Never replay an uncertain
+   write. Use the existing interrupted-Save check to establish its outcome.
+4. **Resolve genuine overlaps.** Compare the affected items only. Keep
+   all independent edits. Include edit versus delete, movement, formatting
+   and multiple collisions. Treat dependent group or ordering changes
+   as a unit. Never guess at a missing identity, replaced source or
+   unreadable revision. Withhold inaccessible previews. Use the brief’s safe-comparison
+   fallback when identity or dependencies cannot be established.
+   Denied access takes precedence over any preview or link. Revalidate choices against the compared revision and
+   invalidate stale selections on any new edit. Test Undo and Redo without
+   reverting another editor’s work or bypassing a pending conflict.
+
+### M4 evidence required
+
+Use synthetic owners on localhost:8080 with two sessions. Keep the six
+owner sites reserved. Repeat the earlier 18 cases for images, slides and
+PDFs with closes before Save, after refusal and after comparison. Cover
+all three mid-review access changes. Include one and multiple drafts,
+unknown time, no matching draft, cancel, confirmed discard, a changed
+backup, competing creation, lost response, failed storage, late race and another Save during
+review. Check stored content and revision counts on every path.
+One successful changed Save produces one child. A cancelled, blocked
+or purely local step produces none.
+
+For failed reads, verify Try again runs a read only. Confirm the prior
+Save outcome before allowing another submission. Capture disabled Save
+and a working return to review after Cancel.
+
+Run without Cargo and Page Forms first. Keep embedded images inline.
+Check compact and desktop layouts, touch, keyboard, screen reader,
+light and dark themes. Capture recovery, independent Save, both choices,
+cancellation and failed verification with no stray warnings. Update the
+charter register after approval. Show working screens to the owner and
+verify both hosted workflows against the final candidate before sign-off.
+
 ## December 19 · earlier local drafts on existing layer sets
 
 **M4 open · DATA-1/2/3, HIST-2/4, SEC-2, UI-10, OPS-3/4.** The owner

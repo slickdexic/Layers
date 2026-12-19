@@ -104,13 +104,13 @@
 			this.status.setAttribute( 'role', 'status' );
 			this.status.setAttribute( 'aria-live', 'polite' );
 			this.status.setAttribute( 'tabindex', '0' );
-			if ( this.review ) {
+			if ( this.review && !window.Layers?.Editor?.PageOwnedConflictFlow ) {
 				this.status.textContent = mw.msg( 'layers-page-draft-base', this.review.base ) + ' · ' +
 					this.message( 'layers-page-draft-review-hold' );
 			}
 
 			this.clickHandler = () => {
-				this._handleClick();
+				if ( this.flow ) { this.flow.check(); } else { this._handleClick(); }
 			};
 			this.button.addEventListener( 'click', this.clickHandler );
 

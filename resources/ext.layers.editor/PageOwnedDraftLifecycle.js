@@ -174,12 +174,16 @@
 			if ( Review && await Review.offer( this, item => item.wholePdfImportDraft ?
 				this.controller.wholePdfDraftChanged( item ) : workingCopyDraftChanged( this.bridge, item ) ||
 					item.label !== this.bridge.getName() || canonical( item.editorState ) !== canonical( this.bridge.getLiveState() ) ) ) {
-				this.start(); return;
+				if ( !this.bridge.editor.apiManager?.pageOwnedRecoveryActions?.departing ) { this.start(); }
+				return;
 			}
 			const pdf = earlierPdfCreationClients.has( this ), client = pdf ? earlierPdfCreationClients.get( this ) : earlierCreationClients.get( this );
 			const choice = client ? await this._chooseEarlierCreationRecovery( client, pdf ) : null;
 			if ( this.disposed || this.finalized || ( choice && choice.blocked ) ) { return; }
-			const candidates = choice ? choice.current : this.controller.listCandidates();
+			const records = choice ? choice.current : this.controller.listCandidates();
+			const candidates = Review?.pending && this.bridge.editor.apiManager?.pageOwnedRecoveryActions?.existing?.() ?
+				records.filter( id => Review.pending( this.controller, this.controller.describeCandidates( [ id ] )[ 0 ] ) ) : records;
+			if ( records.length && !candidates.length ) { this.start(); return; }
 			if ( candidates.length ) {
 				const selected = candidates.length === 1 ? 0 :
 					await this.ui.chooseDraft( this.controller.describeCandidates( candidates ) );
@@ -428,6 +432,7 @@
 				} );
 			} finally {
 				// Persist the confirmed new base or the conflict/uncertain state plus latest edits.
+				if ( result && !result.dirty && result.editorStateValid && this.flow ) { this.controller.confirmedAt = result.revisionId; }
 				const persisted = await this.flushDurably( true );
 				if ( result ) {
 					result.draftPersisted = persisted;
@@ -463,6 +468,7 @@
 				throw new Error( 'layers-editor-session-unavailable' );
 			}
 			this.checking = true;
+			const previous = this.flow && this.controller.getRecoveryScope();
 			let result;
 			try {
 				if ( !await this.flushDurably() ) {
@@ -476,10 +482,17 @@
 					this.review.checked = false;
 					await this.review.verify( revisionId );
 				}
-				result = await this.bridge.reconcile( revisionId );
+				result = this.flow ? await this.flow.compare( revisionId ) : await this.bridge.reconcile( revisionId );
 				return result;
 			} finally {
+				if ( previous && result?.editorStateValid && !result.dirty ) { this.controller.confirmedAt = result.revisionId; }
 				const persisted = await this.flushDurably();
+				// Retire only our own obsolete writer record after verifying its replacement.
+				if ( previous && persisted && result?.editorStateValid && result.revisionId > previous.baseRevisionId ) {
+					try {
+						await this.controller.store.retireConfirmedAsync( previous, this.controller.getRecoveryScope() );
+					} catch ( ignored ) { /* Leave both copies intact on any uncertainty. */ }
+				}
 				this.checking = false;
 				if ( result && this.review ) {
 					this.review.checked = persisted && result.editorStateValid;

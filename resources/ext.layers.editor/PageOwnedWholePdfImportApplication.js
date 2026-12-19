@@ -482,7 +482,9 @@
 			if ( member( preview.baseSnapshot, mode, page ) && ( !saved || saved.id !== before.id ) ) { throw unavailable(); }
 			if ( saved && ( !before || !equal( before.layers, saved.layers ) ) && ( !live || !equal( live.layers, saved.layers ) ) ) {
 				for ( const entry of timeline.history ) {
-					if ( before && equal( entry.layers, before.layers ) ) { entry.layers = mode.Store.copyWorkingCopyValue( saved.layers ); }
+					const merge = window.Layers?.Editor?.PageOwnedLayerMerge?.current( mode.session );
+					if ( merge?.rows.has( saved.id ) ) { entry.layers = mode.Store.copyWorkingCopyValue( merge.layers( saved.id, entry.layers ) ); }
+					else if ( before && equal( entry.layers, before.layers ) ) { entry.layers = mode.Store.copyWorkingCopyValue( saved.layers ); }
 					else if ( !equal( entry.layers, saved.layers ) ) { throw unavailable(); }
 				}
 			}

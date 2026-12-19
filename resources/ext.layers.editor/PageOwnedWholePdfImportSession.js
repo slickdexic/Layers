@@ -344,7 +344,8 @@
 	}
 	function reconciliationSnapshot( record, snapshot, overlap = null ) {
 		const shadow = reconciliationShadow( record, snapshot );
-		reconciliationCall( record, '_pdfReconcile', shadow, record.server, record.revisionId, overlap );
+		reconciliationCall( record, '_pdfReconcile', shadow, record.server, record.revisionId, overlap,
+			window.Layers?.Editor?.PageOwnedLayerMerge?.current( record.state.session ) );
 		return copy( record.state, shadow._snapshot );
 	}
 	function reconciliationRecord( instance, token ) {

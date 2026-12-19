@@ -144,3 +144,17 @@ from 116,378 to 116,608 lines. Allow 116,650, up 150 lines. Keep
 every large-file ceiling and the reader, shared and general editor
 budgets intact. The 18 fresh-tab replays exercised native
 ResourceLoader delivery on localhost without Cargo or Page Forms.
+
+## December 19 · simplified recovery and visual comparison
+
+DATA-1/2/3, UI-3/7, SEC-2, OPS-3/4. Against d8063076, the approved
+editor adds a comparison dialog, localized recovery choices, a three-way
+comparison of layer identities and guards against stale responses.
+The dialog shares the existing renderer. The merge uses the existing
+history and recovery transactions. Reader delivery, storage format for
+wiki revisions and all individual large-file limits remain unchanged.
+
+The page-owned editor grew from 942.7 KB to 980.1 KB of raw source.
+Allow 981 KB, up 37 KB from 944 KB. Handwritten JavaScript grew from
+116,608 to 117,386 lines. Allow 117,400 lines, up 750 from 116,650.
+Keep viewer, shared, general editor and timing limits unchanged.

@@ -91,7 +91,59 @@
 			this.leave( mw.config.get( 'wgLayersReturnToUrl' ) || mw.util.getUrl( this.controller.getRecoveryScope().owner ) );
 		}
 
+		existing() {
+			const session = this.manager.pageOwnedBridge?.session;
+			return !this.manager.pageOwnedCreation && session?._pageId && !session._newSurface && session._reader?.api && this.manager.pageOwnedDrafts;
+		}
+
+		// Present one decision even when the lifecycle enumerates several writers first.
+		async chooseExisting( candidates ) {
+			const controller = this.controller, scope = controller.getRecoveryScope();
+			const lifecycle = this.manager.pageOwnedDrafts, bridge = lifecycle.bridge;
+			const review = new window.Layers.Editor.PageOwnedEarlierDraftReview( lifecycle );
+			const before = JSON.stringify( bridge.getLiveState() );
+			const guard = () => {
+				if ( this.disposed || this.departing || lifecycle.disposed || lifecycle.finalized || bridge.disposed ||
+					this.editor.isDestroyed || this.editor._closeCompleted || this.manager.editor !== this.editor ||
+					JSON.stringify( bridge.getLiveState() ) !== before ||
+					JSON.stringify( controller.getRecoveryScope() ) !== JSON.stringify( scope ) ) { throw failed(); }
+			};
+			const validate = async () => {
+				await review.checkBinding( scope.baseRevisionId );
+				guard();
+			};
+			await validate();
+			const choice = await this.dialog.choose( candidates.map( item => ( {
+				current: scope.baseRevisionId, savedAt: controller.reviewRecord( item )?.savedAt,
+				editorState: item.editorState, label: item.label ?? bridge.getName(), publicationBlocked: item.publicationBlocked
+			} ) ) );
+			if ( choice === null ) { this.cancel(); return null; }
+			const index = choice?.discard ?? choice;
+			const record = controller.reviewRecord( candidates[ index ] );
+			if ( !record ) { throw failed(); }
+			try {
+				guard();
+				const plan = controller.store.prepareRecoveryDiscard( scope, record.writer, record.raw );
+				await validate();
+				await plan.preflight();
+				guard();
+				if ( choice?.discard !== undefined ) {
+					await this.discardAndOpen( plan, scope, guard );
+					return null;
+				}
+				this.reviewed = record;
+				return index;
+			} catch ( error ) {
+				if ( !this.disposed && !this.departing ) {
+					mw.notify( mw.msg( 'layers-page-draft-earlier-failed' ), { type: 'error' } );
+					this.cancel();
+				}
+				return null;
+			}
+		}
+
 		async choose( candidates, earlier = false ) {
+			if ( !earlier && this.existing() ) { return this.chooseExisting( candidates ); }
 			const choice = earlier ? await this.dialog.chooseEarlierCreation( candidates ) : await this.dialog.choose( candidates );
 			if ( this.disposed || !this.manager.editor || this.editor.isDestroyed ) return choice;
 			if ( earlier ? !choice || choice.selected === null : choice === null ) this.cancel();
@@ -99,6 +151,14 @@
 		}
 
 		async confirm( candidate, source ) {
+			if ( source === undefined && this.existing() ) {
+				if ( !this.reviewed && await this.chooseExisting( [ candidate ] ) !== 0 ) { return false; }
+				const match = this.controller.reviewRecord( candidate );
+				if ( !match || match.writer !== this.reviewed.writer || match.raw !== this.reviewed.raw ) { throw failed(); }
+				this.reviewed = null;
+				this.recovered = true;
+				return true;
+			}
 			const editor = this.editor, config = editor.config, scope = this.controller.getRecoveryScope();
 			const content = () => JSON.stringify( [ editor.stateManager.get( 'layers' ), ...[ 'slideCanvasWidth', 'slideCanvasHeight',
 				'slideBackgroundColor', 'backgroundVisible', 'backgroundOpacity', 'baseWidth', 'baseHeight' ].map( key => editor.stateManager.get( key ) ),

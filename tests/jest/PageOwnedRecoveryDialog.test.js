@@ -127,6 +127,71 @@ describe( 'PageOwnedRecoveryDialog', () => {
 		expect( document.querySelector( 'dialog' ) ).toBeNull();
 	} );
 
+	it.each( [ { base: 89 }, { current: 90 } ] )( 'one existing draft has no selector and a collapsed revision', async identity => {
+		const choice = view.choose( [ { ...identity, editorState: { layers: [ { text: 'Move arrow' } ] }, label: 'Manual' } ] );
+		const dialog = document.querySelector( 'dialog' );
+		expect( dialog.querySelector( 'select' ) ).toBeNull();
+		expect( dialog.querySelector( 'details' ).open ).toBe( false );
+		expect( dialog.querySelector( 'details' ).textContent ).toContain( String( identity.base || identity.current ) );
+		expect( dialog.querySelector( 'h2' ).textContent ).toBe( 'layers-draft-resume-title' );
+		expect( dialog.querySelector( '.layers-page-recovery-intro' ).textContent ).toBe( 'layers-draft-resume-without-timeManual' );
+		expect( dialog.querySelector( '.layers-page-recovery-warning' ).hidden ).toBe( true );
+		const open = dialog.querySelector( '.layers-page-recovery-saved' );
+		expect( Boolean( open ) ).toBe( Boolean( identity.base ) );
+		( open || dialog.querySelector( '.layers-page-recovery-primary' ) ).click();
+		expect( await choice ).toBe( open ? 'saved' : 0 );
+	} );
+
+	it( 'confirms only the selected copy and keeps the choice when backing out of discard', async () => {
+		const choices = [ 'A', 'B' ].map( label => ( {
+			current: 101, savedAt: 12345, label, editorState: { layers: [ { text: label } ] }
+		} ) );
+		const choice = view.choose( choices );
+		const dialog = document.querySelector( 'dialog' ), select = dialog.querySelector( 'select' );
+		select.value = '1';
+		select.dispatchEvent( new Event( 'change' ) );
+		expect( dialog.querySelector( 'pre' ).textContent ).toBe( 'B' );
+		expect( dialog.querySelector( '.layers-page-recovery-intro' ).textContent ).toBe( 'layers-draft-resume-with-timeB' );
+		expect( select.selectedOptions[ 0 ].textContent ).toContain( new Date( 12345 ).toLocaleString() );
+		const [ accept, discard, cancel ] = dialog.querySelectorAll( '.layers-page-recovery-actions button' );
+		discard.click();
+		expect( cancel.textContent ).toBe( 'layers-draft-resume-keep' );
+		expect( document.activeElement ).toBe( cancel );
+		cancel.click();
+		expect( accept.hidden ).toBe( false );
+		expect( select.value ).toBe( '1' );
+		discard.click(); discard.click();
+		expect( await choice ).toEqual( { discard: 1 } );
+	} );
+
+	it( 'closing the existing draft prompt has the same effect as Cancel', async () => {
+		const choice = view.choose( [ { base: 15, editorState: { layers: [] } } ] );
+		document.querySelector( 'dialog' ).dispatchEvent( new Event( 'close' ) );
+		expect( await choice ).toBeNull();
+		expect( document.activeElement ).toBe( opener );
+	} );
+
+	it( 'uses the approved recovery and discard wording for earlier drafts', async () => {
+		const messages = require( '../../i18n/en.json' );
+		const prompt = new Dialog( ( key, ...args ) => messages[ key ].replace( /\$(\d+)/g, ( _, n ) => String( args[ n - 1 ] ) ), true );
+		const pending = prompt.choose( [ { base: 301, publicationBlocked: true, editorState: { layers: [] },
+			label: 'Valve <a>' } ] );
+		const dialog = document.querySelector( 'dialog' );
+		expect( dialog.querySelector( 'h2' ).textContent ).toBe( 'Recover unsaved changes?' );
+		expect( dialog.querySelector( '.layers-page-recovery-intro' ).textContent ).toBe(
+			'You have unsaved changes to “Valve <a>” in this browser.' );
+		expect( dialog.querySelector( 'a' ) ).toBeNull();
+		expect( dialog.querySelector( '.layers-page-recovery-context' ).textContent ).toContain( 'The page has changed.' );
+		expect( dialog.querySelector( '.layers-page-recovery-saved' ).textContent ).toBe( 'Open saved version' );
+		const buttons = Array.from( dialog.querySelectorAll( '.layers-page-recovery-actions button' ) );
+		expect( buttons.map( item => item.textContent ) ).toEqual( [ 'Recover changes', 'Discard changes', 'Cancel' ] );
+		buttons[ 1 ].click();
+		expect( buttons[ 1 ].textContent ).toBe( 'Discard draft' );
+		expect( buttons[ 2 ].textContent ).toBe( 'Keep draft' );
+		buttons[ 1 ].click();
+		expect( await pending ).toEqual( { discard: 0 } );
+	} );
+
 	it( 'fails closed if native modal support is unavailable', async () => {
 		HTMLDialogElement.prototype.showModal = undefined;
 		expect( await view.confirm( { editorState: { layers: [] } } ) ).toBe( false );

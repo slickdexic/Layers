@@ -14,6 +14,7 @@
 	color: var( --layers-text-primary, #202122 );
 }
 
+.layers-conflict-action,
 .layers-page-revision-check-button {
 	box-sizing: border-box;
 	flex: 0 1 auto;
@@ -50,6 +51,7 @@
 	display: none;
 }
 
+.layers-conflict-action:focus-visible,
 .layers-page-revision-check-button:focus-visible,
 .layers-page-revision-check-status:focus-visible {
 	outline: 2px solid var( --layers-accent-hover, #36c );

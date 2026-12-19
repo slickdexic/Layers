@@ -77,6 +77,26 @@
 	color: var( --recovery-muted );
 }
 
+.layers-page-recovery-intro {
+	overflow-wrap: anywhere;
+}
+
+.layers-page-recovery summary {
+	display: list-item;
+	padding-block: 10px;
+	cursor: pointer;
+	color: var( --recovery-accent );
+	font-weight: 600;
+}
+
+.layers-page-recovery button.layers-page-recovery-saved {
+	margin-top: 12px;
+	padding-inline: 0;
+	border-color: transparent;
+	color: var( --recovery-accent );
+	text-align: start;
+}
+
 .layers-page-recovery-badge {
 	display: inline-block;
 	padding: 4px 10px;
@@ -140,6 +160,11 @@
 	margin-top: 20px;
 }
 
+.layers-page-recovery-saved + .layers-page-recovery-reminder {
+	margin-top: 0;
+	color: var( --recovery-muted );
+}
+
 .layers-page-recovery-actions {
 	display: flex;
 	gap: 10px;
@@ -178,6 +203,7 @@
 }
 
 .layers-page-recovery button:focus-visible,
+.layers-page-recovery summary:focus-visible,
 .layers-page-recovery select:focus-visible {
 	outline: 2px solid var( --recovery-accent );
 	outline-offset: 3px;

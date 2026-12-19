@@ -1,6 +1,5 @@
 /**
  * One owner/revision/surface editing session. No legacy storage or automatic retry.
- * The UI owns draft persistence and deliberate conflict reconciliation.
  */
 ( function () {
 	'use strict';
@@ -1954,7 +1953,7 @@
 			}
 		}
 
-		_pdfReconcile( input, revisionId, overlap = null ) {
+		_pdfReconcile( input, revisionId, overlap = null, merge = null ) {
 			const server = this._pdfCopy( input );
 			this._adapter.toEditorState( server, this._surfaceId );
 			const base = JSON.parse( this._savedJson );
@@ -1973,7 +1972,7 @@
 			const remoteById = new Map( server.surfaces.map( member => [ member.id, member ] ) );
 			const merged = this._pdfCopy( server );
 			for ( const member of baseGroup ) {
-				const local = localById.get( member.id );
+				let local = localById.get( member.id );
 				const remote = remoteById.get( member.id );
 				const dirty = comparable( member ) !== comparable( local );
 				if ( !local || ( !remote && ( dirty || member.id === this._pdf.activeSurfaceId ) ) ||
@@ -1983,7 +1982,8 @@
 					throw failure( 'layers-editor-reconciliation-required' );
 				}
 				if ( dirty && comparable( remote ) !== comparable( member ) && comparable( remote ) !== comparable( local ) ) {
-					throw overlap || failure( 'layers-editor-reconciliation-required' );
+					if ( !merge?.rows.has( member.id ) ) { throw overlap || failure( 'layers-editor-reconciliation-required' ); }
+					local = merge.surface( local );
 				}
 				if ( dirty ) {
 					merged.surfaces[ merged.surfaces.findIndex( surface => surface.id === member.id ) ] = this._pdfCopy( local );

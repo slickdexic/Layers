@@ -2197,8 +2197,7 @@ class LayersEditor {
 			this.uiManager.showSpinner( savingMsg );
 		}
 
-		// Resolves false rather than rejecting: callers use it to decide whether
-		// it is safe to leave, and an unhandled rejection is not an answer.
+		// Callers use false to keep the editor open after a refused Save.
 		return this.apiManager.saveLayers()
 			.then( ( result ) => {
 				const newerGradient = this.layerPanel === gradientPanel && this.config === gradientOwner &&
@@ -2232,6 +2231,9 @@ class LayersEditor {
 			}
 		}
 		const draftCode = error && ( error.code || error.message );
+		if ( this.config?.pageOwned && /^layers-[a-z0-9-]+$/.test( errorMsg ) && typeof mw !== 'undefined' && mw.msg ) {
+			errorMsg = mw.msg( 'layers-save-error' );
+		}
 		if ( [ 'layers-draft-storage-failed', 'layers-draft-storage-quota' ].includes( draftCode ) ) {
 			const quota = draftCode === 'layers-draft-storage-quota';
 			const fallback = quota ? 'Your browser has no room for this local draft. Keep this editor open to preserve your changes. If storage becomes available, try Save again. Clearing this site’s data removes its local drafts.' :
