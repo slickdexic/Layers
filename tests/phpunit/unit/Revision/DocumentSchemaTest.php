@@ -447,9 +447,9 @@ class DocumentSchemaTest extends \MediaWikiUnitTestCase {
 			'refused layer' => [ [ 'id' => 'caption', 'type' => 'text', 'x' => 1, 'y' => 1, 'text' => '' ],
 				'caption', null ],
 			'refused layer with invalid link' => [ $box + [ 'name' => 'BadLinkBox', 'link' => 'javascript:alert(1)' ],
-				'BadLinkBox', null ],
+				'BadLinkBox', 'link' ],
 			'refused layer with control chars in link' => [ $box + [ 'name' => 'CtrlBox', 'link' => "a\x00b" ],
-				'CtrlBox', null ],
+				'CtrlBox', 'link' ],
 		];
 	}
 }

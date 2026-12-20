@@ -419,6 +419,9 @@
 				"layers-prop-font-size",
 				"layers-prop-text-color",
 				"layers-prop-opacity",
+				"layers-prop-link",
+				"layers-prop-link-help",
+				"layers-prop-link-invalid",
 				"layers-prop-rotation",
 				"layers-conflict-combined",
 				"layers-conflict-saved-together",
@@ -576,7 +579,7 @@
 		"ext.layers.history": {
 			"localBasePath": "resources",
 			"remoteExtPath": "Layers/resources",
-			"dependencies": [ "ext.layers.history.read", "jquery", "mediawiki.api", "ext.layers.render", "ext.layers.viewer.core", "ext.layers.history.styles" ],
+			"dependencies": [ "ext.layers.history.read", "jquery", "mediawiki.api", "ext.layers.render", "ext.layers.bounds", "ext.layers.viewer.core", "ext.layers.history.styles" ],
 			"scripts": [
 				"ext.layers.editor/PageOwnedSnapshotAdapter.js",
 				"ext.layers/viewer/PageOwnedRevisionView.js",
@@ -584,6 +587,7 @@
 				"ext.layers/viewer/PageOwnedViewerAdapter.js",
 				"ext.layers/viewer/PageOwnedPdfCreationViewerAdapter.js",
 				"ext.layers/viewer/PageOwnedPdfPageBootstrap.js",
+				"ext.layers/viewer/PageOwnedInlineLinks.js",
 				"ext.layers/viewer/PageOwnedRevisionBootstrap.js"
 			],
 			"messages": [ "layers-page-history-caption", "layers-page-history-render-failed" ]
@@ -651,18 +655,23 @@
 				"layers-viewer-view"
 			]
 		},
+		"ext.layers.bounds": {
+			"localBasePath": "resources/ext.layers.shared",
+			"remoteExtPath": "Layers/resources/ext.layers.shared",
+			"targets": [ "desktop", "mobile" ],
+			"scripts": [ "LayerBounds.js" ]
+		},
 		"ext.layers.shared": {
 			"localBasePath": "resources/ext.layers.shared",
 			"remoteExtPath": "Layers/resources/ext.layers.shared",
 			"targets": [ "desktop", "mobile" ],
-			"dependencies": [ "ext.layers.render" ],
+			"dependencies": [ "ext.layers.render", "ext.layers.bounds" ],
 			"scripts": [
 				"FontConfig.js",
 				"IdGenerator.js",
 				"TimeoutTracker.js",
 				"DeepClone.js",
-				"BoundsCalculator.js",
-				"LayerBounds.js"
+				"BoundsCalculator.js"
 			]
 		},
 		"ext.layers.render": {
@@ -856,6 +865,7 @@
 				"ui/ConfirmDialog.js",
 				"ui/PropertyBuilders.js",
 				"ui/GradientEditor.js",
+				"ui/LayerLinkField.js",
 				"ui/PropertiesForm.js",
 				"ui/SlidePropertiesPanel.js",
 				"ui/VirtualLayerList.js",
@@ -899,6 +909,7 @@
 				"layers-content-not-renderable",
 				"layers-edit-conflict",
 				"layers-owner-edit-denied",
+				"layers-edit-filtered",
 				"layers-toolbar-title",
 				"layers-editor-save",
 				"layers-editor-cancel",
@@ -1050,6 +1061,9 @@
 				"layers-prop-corner-radius",
 				"layers-prop-rotation",
 				"layers-prop-opacity",
+				"layers-prop-link",
+				"layers-prop-link-help",
+				"layers-prop-link-invalid",
 				"layers-prop-blend",
 				"layers-color-picker-title",
 				"layers-color-picker-standard",

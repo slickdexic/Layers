@@ -78,6 +78,59 @@ class ApiLayersReadTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->assertSame( 'private', $this->apiMain->getCacheMode() );
 	}
 
+	/** @covers \MediaWiki\Extension\Layers\Revision\InlineLayerLinks */
+	public function testBoundLinkTargetsFollowTheDisplayedRevisionAndWikiPolicy(): void {
+		$this->overrideConfigValues( [
+			'NoFollowLinks' => true, 'NoFollowNsExceptions' => [],
+			'NoFollowDomainExceptions' => [ 'example.net' ], 'ExternalLinkTarget' => '_blank',
+		] );
+		[ $title, $id, $user ] = $this->publish();
+		$registered = TestingAdmissionRegistration::install( $this );
+		$pilot = new PageOwnedPilot( $this->getServiceContainer(), $this->ownerKeys );
+		$this->boundReader = [ $pilot, 'prepareBoundViewers' ];
+		$data = json_decode( file_get_contents( __DIR__ . '/../../fixtures/revisions/slide-document-v1.json' ), true );
+		unset( $data['surfaces'][0]['readingOrder'] );
+		$original = $data['surfaces'][0]['layers'][0];
+		$binding = 'v1:' . $title->getArticleID() . ':presentation';
+		$links = [
+			$title->getPrefixedText() . '#Anchor', '#Here', 'MissingInlineTarget', 'https://example.org/manual',
+			'https://example.net/guide', '123', 'https://example.org/manual', 'HiddenDestination',
+		];
+		foreach ( $links as $i => $link ) {
+			$data['surfaces'][0]['layers'][$i] = [
+				'id' => 'layer' . $i, 'link' => $link, 'visible' => $i !== 7,
+			] + $original;
+		}
+		$revision = $registered['publisher']->publish( $title, $user, $id,
+			json_encode( $data ), 'Add links' );
+		$next = $registered['publisher']->publish( $title, $user, $revision,
+			file_get_contents( __DIR__ . '/../../fixtures/revisions/slide-document-v1.json' ), 'Remove links' );
+		$this->overrideUserPermissions( $user, [ 'read' ] );
+		$read = function ( int $rev ) use ( $title, $user, $binding ) {
+			$result = $this->doApiRequest( [ 'action' => 'layersread', 'owner' => $title->getPrefixedText(),
+				'revid' => $rev, 'binding' => $binding ], null, false, $user )[0]['layersread'];
+			return $result['bindings'][$binding];
+		};
+		$this->assertArrayNotHasKey( 'links', $read( $next ) );
+		$bundle = $read( $revision );
+		$this->assertSame( $links, array_column( $bundle['surface']['layers'], 'link' ) );
+		$byId = array_column( $bundle['links'], null, 'id' );
+		$this->assertCount( 7, $byId );
+		$this->assertArrayNotHasKey( 'layer7', $byId );
+		$this->assertStringEndsWith( '#Anchor', $byId['layer0']['href'] );
+		$this->assertFalse( $byId['layer0']['missing'] );
+		$this->assertSame( '#Here', $byId['layer1']['href'] );
+		$this->assertFalse( $byId['layer1']['missing'] );
+		$this->assertStringContainsString( 'redlink=1', $byId['layer2']['href'] );
+		$this->assertTrue( $byId['layer2']['missing'] );
+		$this->assertSame( 'nofollow noreferrer noopener', $byId['layer3']['rel'] );
+		$this->assertSame( 'noreferrer noopener', $byId['layer4']['rel'] );
+		$this->assertSame( '_blank', $byId['layer4']['target'] );
+		$this->assertStringContainsString( '123', $byId['layer5']['href'] );
+		$this->assertSame( $links[3], $byId['layer6']['href'] );
+		$this->assertSame( 'private', $this->apiMain->getCacheMode() );
+	}
+
 	public function testBindingReadReturnsOnlyAuthorizedSelectedDrawings(): void {
 		[ $title, $id, $user ] = $this->publish();
 		$pilot = new PageOwnedPilot( $this->getServiceContainer(), $this->ownerKeys );

@@ -158,3 +158,21 @@ The page-owned editor grew from 942.7 KB to 980.1 KB of raw source.
 Allow 981 KB, up 37 KB from 944 KB. Handwritten JavaScript grew from
 116,608 to 117,386 lines. Allow 117,400 lines, up 750 from 116,650.
 Keep viewer, shared, general editor and timing limits unchanged.
+
+## December 19 · M5 on-page links
+
+**FEAT-8, UI-3/10, SEC-5, OPS-3/4.** The owner approved the
+[link interaction](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md). The editor now
+needs an undoable property, help text and a specific refusal on PDF
+Save. The article uses native anchors over visible layers with keyboard
+focus, hover and cleanup on replacement. These additions take handwritten
+JavaScript from 117,386 to 117,697 lines. Set the overall limit to
+117,700. Keep every individual file limit unchanged.
+
+The first trial sent the geometry helper to all readers. The composition
+test caught that cost. Split its existing 8 KB out of the 40 KB shared
+allowance. Editors and page-owned readers use the same implementation.
+Keep ordinary viewer and rendering limits unchanged. Budget 2,203 KB
+for the full editor (up 4 KB), 88 KB for history scripts (up 8 KB)
+and 3 KB for history styles (up 1 KB). These are raw module sizes.
+Retain the existing timing and transferred-size checks.

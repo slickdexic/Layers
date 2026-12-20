@@ -849,7 +849,15 @@
 				if ( mode.session._phase !== 'disposed' ) {
 					mode.session._phase = code === 'layers-edit-conflict' ? 'conflict' : code === 'layers-publication-outcome-unknown' ? 'uncertain' : 'ready';
 				}
-				throw publicationFailure( code );
+				const refused = publicationFailure( code );
+				// Only forward the approved localized correction, never arbitrary transport text.
+				if ( dispatched && code === 'layers-invalid-snapshot' && typeof mw !== 'undefined' && mw.msg ) {
+					const message = mw.msg( 'layers-prop-link-invalid' );
+					if ( Object.getOwnPropertyDescriptor( error, 'message' )?.value === message ) {
+						refused.message = message;
+					}
+				}
+				throw refused;
 			} finally {
 				mode.busy = false; mode.bridge.saving = false;
 				if ( proof ) { publicationProofs.delete( proof ); }

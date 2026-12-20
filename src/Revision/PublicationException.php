@@ -17,7 +17,9 @@ class PublicationException extends \RuntimeException {
 	 */
 	public static function refusedLayer( LossyLayerException $e ): self {
 		$exception = new self( 'layers-invalid-snapshot', 0, $e );
-		if ( $e->getLayer() !== null ) {
+		if ( $e->getProperty() === 'link' ) {
+			$exception->userMessage = [ 'layers-prop-link-invalid' ];
+		} elseif ( $e->getLayer() !== null ) {
 			$exception->userMessage = $e->getProperty() !== null ?
 				[ 'layers-invalid-snapshot-property', $e->getLayer(), $e->getProperty() ] :
 				[ 'layers-invalid-snapshot-layer', $e->getLayer() ];

@@ -410,6 +410,24 @@ describe( 'PageOwnedWholePdfImportPublication', () => {
 		} finally { work.close(); }
 	} );
 
+	it.each( [ true, false ] )( 'preserves only the approved link refusal in the PDF draft (%s)', async approved => {
+		const { work, api, request, application } = await setup();
+		const previous = global.mw;
+		const message = 'Check the link. Enter a wiki page, section or web address allowed by this wiki.';
+		try {
+			await applyImport( work, application, request );
+			const before = witness( work );
+			global.mw = { ...previous, msg: key => key === 'layers-prop-link-invalid' ? message : key };
+			const code = 'layers-invalid-snapshot';
+			api.postWithToken.mockRejectedValueOnce( { error: { code, info: approved ? message : 'Other text' } } );
+			await expect( successfulSave( work ) ).rejects.toMatchObject( { code, message: approved ? message : code } );
+			expect( witness( work ) ).toBe( before );
+		} finally {
+			global.mw = previous;
+			work.close();
+		}
+	} );
+
 	it.each( [ 'layers-owner-edit-denied', 'layers-invalid-publication-request', 'layers-invalid-snapshot',
 		'layers-source-unavailable', 'layers-admission-unauthorized', 'layers-slot-removal-denied',
 		'layers-content-not-renderable', 'layers-edit-filtered', 'layers-publication-disabled',

@@ -1,5 +1,88 @@
 # Layers 2.0 engineering handoff
 
+## December 19 · M5 on-page links under review
+
+**FEAT-8, UI-3/10, HIST-2.** Select one editable shape, text or image
+layer in a page-owned set. At the end of Properties, enter a page,
+section or allowed web address in Link. Clear it to remove the target.
+The editor and full-size viewer keep their existing controls. Only
+ordinary inline article views receive active links. The reader uses
+server-resolved targets for the displayed revision and preserves file
+actions outside linked layers. The link field does not require a schema
+change. Rebuild links and search on update.
+
+**SEC-3/5, SRCH-3.** The native fixture reproduced an omitted policy
+check on layer-only Save. New or changed destinations now enter the
+core spam check and a single merged-content check. The latter sees a
+filter-only copy with escaped destinations. No generated markup is
+saved. Refusal cases cover main text, layer-only and combined edits,
+Copy and Restore. The original API error remains editable on PDF,
+image and slide. URL path terms are indexed separately alongside the
+literal target under the existing access checks. Test a unique word
+that occurs only in the path. Verify replacement and removal with
+normal search, backlinks and external link lookup.
+
+**Local results · OPS-3/4, CARGO-4.** On a temporary localhost:8080
+MediaWiki 1.45.3 with SQLite and neither optional extension, Chromium
+verified keyboard and touch navigation on all three media, invalid and
+wiki-blocked Saves, corrected Save and reopen, old revisions, link-only
+diffs, removal, inactive full-size views and plain file controls. The
+PDF example used two separate page embeds. All 15 index transitions
+passed after fixing URL word lookup. Reapplying the saved value in
+that replay was a new Save. Check the Restore action separately.
+Local CI selection ran 659 tests with 10,316 assertions and 18 expected
+Cargo-only skips. All 70 mandatory cases ran. Standalone PHP passed
+1,716 tests with 4,264 assertions. All 19,531 JavaScript tests, 20
+benchmark and source-growth controls and 23 release safety tests passed.
+The [growth review](CODE_GROWTH_POLICY.md) records the added cost.
+
+**Next checks before M5 acceptance.**
+
+1. Collect feedback on the [approved brief](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md)
+   using the three media, keyboard focus, touch, invalid and missing
+   destinations and unchanged plain controls. Check precise hit areas
+   on thin, diagonal and irregular shapes. The current bounds can
+   include transparent areas. Exercise nested visibility and overlap.
+2. Verify first Save, Undo, Redo, Copy and Restore through actual editors
+   and history. Include PDF navigation, field text reflow, inaccessible
+   revisions, source visibility changes and exports. Confirm a real
+   page move changes no unrelated links. Requalify performance on
+   dense pages with links.
+3. Run with actual SpamBlacklist and AbuseFilter on disposable local
+   installations. Neither was installed in the native test. Core rules
+   and a test hook prove only the paths exercised. Verify optional
+   Cargo and Page Forms combinations, 1.44 compatibility and MySQL.
+   Keep the shared-report upgrade hold in place.
+4. Record the owner screen decision. Verify the reviewed push and both
+   hosted workflows on its exact SHA. Repeat release package, security
+   and acceptance checks for the final candidate.
+
+## December 19 · M4 accepted and M5 approved
+
+**M4 closed.** The owner replied “I accept. Please continue to get v2.0 ready for release.”
+This accepts the M4 package as presented. No item-by-item execution log
+was provided. Keep the original practice examples on `97b28f45` separate
+from the later history, migration and recovery screen reviews. Keep the
+upgrade hold for existing shared-report publishers and the 8080 test
+exception. Cargo and Page Forms remain optional.
+
+**OPS-1/3/4, FEAT-9, CARGO-1/4, HIST-1/2/4/8, DATA-1/2/3.** At M4 exit
+the published integration branch, 8080 checkout and runtime matched
+[1c6f9a20](https://github.com/slickdexic/Layers/commit/1c6f9a20852e72b039cf5fdbd067d3269b23a9c3).
+[CI](https://github.com/slickdexic/Layers/actions/runs/50530282514) and
+[native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/50530282813)
+passed on this commit. All 1,984 runtime files matched, maintenance was
+current and the queue was empty. Only two documents changed from the
+tested runtime on `551642f0`.
+
+**M5 open · FEAT-8, SEC-3/5, UI-3/10, HIST-2, SRCH-3.** In a separate
+response the owner selected “Approve the M5 link brief”. Implement the
+[approved interaction](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md). Prove native
+publication checks, authoring, keyboard and touch navigation, exact
+historical targets, link-only changes in diffs and native search updates.
+Require screen review before M5 exit. Keep full-size views, Print and
+Download free of new interactive links. Final release approval is separate.
+
 ## December 19 · simplify recovery and resolve conflicts visually
 
 **M4 open · DATA-1/2/3, HIST-2/4, SEC-2, UI-3/7.** The owner approved

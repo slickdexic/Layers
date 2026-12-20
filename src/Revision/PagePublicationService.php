@@ -11,6 +11,7 @@ use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\HookContainer\HookContainer;
+use MediaWiki\MediaWikiServices;
 use MediaWiki\Page\WikiPage;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Permissions\Authority;
@@ -44,7 +45,7 @@ class PagePublicationService {
 	 * @param SourceVersionResolver $sources
 	 * @param PageRevisionWriter $writer
 	 * @param ?PublicationAdmissionContext $context
-	 * @param ?HookContainer $hooks Runs EditFilterMergedContent on main-text changes; null skips filters
+	 * @param ?HookContainer $hooks Checks main text and new link targets; null skips filters
 	 * @param ?UserFactory $users Required with $hooks
 	 */
 	public function __construct( WikiPageFactory $pages, PageHistoryAccess $access,
@@ -154,9 +155,8 @@ class PagePublicationService {
 			PublicationAdmissionIntent::ACTION_REPLACE;
 
 		$page = $this->pages->newFromTitle( $owner );
-		if ( $main !== null ) {
-			$this->assertPassesEditFilters( $page, $main, $summary, $authority );
-		}
+		$this->assertPassesEditFilters( $page, $main, $summary, $authority, $baseRevisionId,
+			self::addedLinks( $stored, $document->surfaces ) );
 		if ( $expectedPageId !== null ) {
 			// Source preparation can run callbacks or take long enough for a move.
 			$this->assertOwnerIdentity( $owner, $expectedPageId );
@@ -235,17 +235,91 @@ class PagePublicationService {
 	}
 
 	/**
-	 * Apply the same filters EditPage runs (AbuseFilter, SpamBlacklist, ConfirmEdit, ...) to a main-text change.
+	 * Project only new destinations for edit policy. Moving a layer or deleting a
+	 * target must not require permission to re-add its previously saved URL.
+	 *
+	 * @param \stdClass[] $stored
+	 * @param \stdClass[] $proposed
+	 * @return string[]
+	 */
+	private static function addedLinks( array $stored, array $proposed ): array {
+		$old = [];
+		foreach ( $stored as $surface ) {
+			foreach ( $surface->layers as $layer ) {
+				if ( isset( $layer->link ) ) {
+					$old[$surface->id][$layer->id] = $layer->link;
+				}
+			}
+		}
+		$links = [];
+		foreach ( $proposed as $surface ) {
+			foreach ( $surface->layers as $layer ) {
+				if ( isset( $layer->link ) && ( $old[$surface->id][$layer->id] ?? null ) !== $layer->link ) {
+					$links[] = $layer->link;
+				}
+			}
+		}
+		return $links;
+	}
+
+	/**
+	 * EditFilterMergedContent accepts one content object. Represent added links
+	 * in a filter-only copy of the proposed article. Never pass it to the writer.
+	 * Escape markup even inside fragments, and link to files and categories
+	 * without embedding or categorising. Layers does not parse this text.
+	 *
+	 * @param string $link
+	 * @param string $protocols Wiki URL protocol pattern
+	 * @return string
+	 */
+	private static function filterLink( string $link, string $protocols ): string {
+		$text = strtr( $link, [
+			'&' => '&amp;', '<' => '&lt;', '>' => '&gt;', '[' => '&#91;', ']' => '&#93;',
+			'{' => '&#123;', '}' => '&#125;', '|' => '&#124;', "'" => '&#39;', '~' => '&#126;',
+			'__' => '&#95;&#95;'
+		] );
+		if ( preg_match( '/^(?:' . $protocols . ')/i', $link ) ) {
+			return '[' . $text . ']';
+		}
+		$prefix = str_starts_with( $text, '#' ) || str_starts_with( $text, ':' ) ? '' : ':';
+		return '[[' . $prefix . $text . ']]';
+	}
+
+	/**
+	 * Apply native policy once per edit, including layer-only publication.
+	 *
 	 * @param WikiPage $page
-	 * @param WikitextContent $main
+	 * @param WikitextContent|null $main
 	 * @param string $summary
 	 * @param Authority $authority
+	 * @param int $baseRevisionId
+	 * @param string[] $links
 	 */
-	private function assertPassesEditFilters( WikiPage $page, WikitextContent $main, string $summary,
-		Authority $authority
+	private function assertPassesEditFilters( WikiPage $page, ?WikitextContent $main, string $summary,
+		Authority $authority, int $baseRevisionId, array $links
 	): void {
-		if ( !$this->hooks || !$this->users ) {
+		if ( !$this->hooks || !$this->users || ( !$main && !$links ) ) {
 			return;
+		}
+		$services = MediaWikiServices::getInstance();
+		$spam = $services->getSpamChecker();
+		if ( $spam->checkSummary( $summary ) !== false ||
+			( $main && $spam->checkContent( $main->getText() ) !== false )
+		) {
+			throw new PublicationException( 'layers-edit-filtered' );
+		}
+		if ( $links ) {
+			$protocols = $services->getUrlUtils()->validProtocols();
+			$lines = [];
+			foreach ( $links as $link ) {
+				if ( $spam->checkContent( $link ) !== false ) {
+					throw new PublicationException( 'layers-edit-filtered' );
+				}
+				$lines[] = self::filterLink( $link, $protocols );
+			}
+			$text = $main ? $main->getText() :
+				$this->access->getStoredMainText( $page->getTitle(), $baseRevisionId, $authority );
+			$main = new WikitextContent( ( $text ?? '' ) . "\n\n" . implode( "\n", $lines ) );
 		}
 		$context = new DerivativeContext( RequestContext::getMain() );
 		$context->setTitle( $page->getTitle() );

@@ -1972,7 +1972,8 @@ class PageOwnedPilot {
 				}
 			}
 		}
-		return $this->viewerFields( $result, $owner, $revisionId, $authority );
+		$result = $this->viewerFields( $result, $owner, $revisionId, $authority );
+		return ( new InlineLayerLinks( $this->services ) )->attach( $result, $owner );
 	}
 
 	/** Resolve only authorized response copies. Snapshot and editor APIs retain the original runs. */

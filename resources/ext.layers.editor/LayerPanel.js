@@ -1905,7 +1905,7 @@
 				} );
 				this.editor.stateManager.set( 'layers', layers );
 				const selected = this.getSelectedLayerId();
-				if ( selected && window.Layers?.Editor?.PageFields?.bound( this.editor.getLayerById( selected ) ) ) {
+				if ( selected && ( this.editor.config?.pageOwned || window.Layers?.Editor?.PageFields?.bound( this.editor.getLayerById( selected ) ) ) ) {
 					this.updatePropertiesPanel( selected );
 				}
 				this.renderLayerList();

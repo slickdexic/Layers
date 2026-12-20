@@ -11,7 +11,24 @@
 	// {{name}} in drawing text shows the value the page gives through {{#layers_fields:}}.
 	const DrawingFields = () => window.Layers.DrawingFields;
 	/** Prepare async slide assets for printing. Hold paint until shown, focused or printed. */
-	function renderInline( canvas, surface, failure, source, defer ) {
+	function renderInline( canvas, surface, failure, source, defer, links ) {
+		if ( links ) {
+			// Linked slides must participate in tab order even before scrolling them into view.
+			let overlay;
+			const painted = () => {
+				if ( overlay ) {
+					overlay.refresh( canvas );
+				} else {
+					overlay = new window.Layers.Viewer.PageOwnedInlineLinks( canvas, surface, links );
+				}
+			};
+			const release = window.Layers.Viewer.renderPageOwnedRevision(
+				canvas, surface, failure, window.Layers.LayerRenderer, document.fonts, source, false, painted );
+			return () => {
+				overlay?.dispose();
+				release();
+			};
+		}
 		const paint = paused => window.Layers.Viewer.renderPageOwnedRevision(
 			canvas, surface, failure, window.Layers.LayerRenderer, document.fonts, source, paused );
 		if ( !defer || surface.kind !== 'slide' || typeof window.IntersectionObserver !== 'function' ) {
@@ -82,7 +99,7 @@
 				adapter: new window.Layers.Editor.PageOwnedSnapshotAdapter(),
 				message: ( ...args ) => mw.msg( ...args ),
 				render: ( canvas, surface, failure, source ) =>
-					renderInline( canvas, surface, failure, source, options && options.deferUntilVisible )
+					renderInline( canvas, surface, failure, source, options?.deferUntilVisible, options?.links )
 			}, options ) );
 			view.mount( container );
 		} catch ( error ) {
@@ -271,6 +288,7 @@
 				Object.prototype.hasOwnProperty.call( fields, bundle.surface.id ) ) {
 				bundle = withFields( bundle, fields[ bundle.surface.id ] );
 			}
+			const links = window.Layers.Viewer.PageOwnedInlineLinks?.forEmbed( bundle, binding, preview );
 			const isFile = container.tagName === 'IMG' || container.classList.contains( 'layers-bound-file-view' );
 			if ( isFile !== ( bundle.surface.kind === 'image' || bundle.surface.kind === 'pdf' ) ) {
 				unavailable();
@@ -278,7 +296,7 @@
 			}
 			if ( !isFile ) {
 				container.textContent = '';
-				const viewDispose = mount( container, bundle, { caption: false, deferUntilVisible: true } );
+				const viewDispose = mount( container, bundle, { caption: false, deferUntilVisible: true, links } );
 				const controlsDispose = mountControls( container, admitted, binding, fields, api, preview );
 				disposers.push( trackView( container, viewDispose, controlsDispose ) );
 				return;
@@ -305,7 +323,7 @@
 			if ( container !== host ) {
 				container.replaceWith( host );
 			}
-			const viewDispose = mount( host, bundle, { inline: true, label } );
+			const viewDispose = mount( host, bundle, { inline: true, label, links } );
 			const controlsDispose = mountControls( host, admitted, binding, fields, api, preview );
 			disposers.push( trackView( host, viewDispose, controlsDispose ) );
 		} );

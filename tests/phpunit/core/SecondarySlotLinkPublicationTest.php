@@ -5,19 +5,30 @@ declare( strict_types=1 );
 namespace MediaWiki\Extension\Layers\Tests\Core;
 
 use MediaWiki\Api\ApiMain;
+use MediaWiki\Content\WikitextContent;
 use MediaWiki\Deferred\LinksUpdate\LinksUpdate;
 use MediaWiki\Extension\Layers\Api\ApiLayersPublish;
 use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Content\LayersDocumentContentHandler;
+use MediaWiki\Extension\Layers\Revision\DirectEmbeddingRewriter;
+use MediaWiki\Extension\Layers\Revision\PageDrawingCopy;
+use MediaWiki\Extension\Layers\Revision\PageDrawingSearchText;
+use MediaWiki\Extension\Layers\Revision\PageHistoryAccess;
+use MediaWiki\Extension\Layers\Revision\PageOwnedIdentityResolver;
 use MediaWiki\Extension\Layers\Revision\PageOwnedScope;
+use MediaWiki\Extension\Layers\Revision\PagePublicationService;
 use MediaWiki\Extension\Layers\Revision\PageRevisionWriter;
+use MediaWiki\Extension\Layers\Revision\PageSurfaceRestore;
 use MediaWiki\Extension\Layers\Revision\PublicationAdmissionContext;
+use MediaWiki\Extension\Layers\Revision\PublicationException;
+use MediaWiki\Extension\Layers\Revision\SourceVersionResolver;
 use MediaWiki\HookContainer\HookRunner;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutputLinkTypes;
 use MediaWiki\Request\FauxRequest;
 use MediaWiki\Revision\RevisionRecord;
+use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Title\Title;
 use MediaWiki\User\User;
 use Wikimedia\Rdbms\IDBAccessObject;
@@ -75,6 +86,155 @@ class SecondarySlotLinkPublicationTest extends \MediaWiki\Tests\Api\ApiTestCase 
 		$user = $this->getTestUser()->getUser();
 		$this->overrideUserPermissions( $user, [ 'read', 'edit', 'editlayers', 'createpage', 'createtalk' ] );
 		return $user;
+	}
+
+	private function filteredPublisher(): PagePublicationService {
+		$services = $this->getServiceContainer();
+		TestingAdmissionRegistration::install( $this, $this->context );
+		return new PagePublicationService( $services->getWikiPageFactory(),
+			new PageHistoryAccess( $services->getRevisionLookup() ),
+			new SourceVersionResolver( $services->getRepoGroup()->getLocalRepo(), $services->getTitleFactory() ),
+			new PageRevisionWriter(), $this->context, $services->getHookContainer(), $services->getUserFactory() );
+	}
+
+	/** @return array Snapshot of the published owner, both slots, search terms and native link rows. */
+	private function publishedState( Title $owner ): array {
+		$this->runDeferredUpdates();
+		$current = $this->getServiceContainer()->getRevisionLookup()
+			->getRevisionByTitle( $owner, 0, IDBAccessObject::READ_LATEST );
+		$layers = $current->getContent( PageRevisionWriter::SLOT );
+		return [
+			'id' => $current->getId(), 'main' => $current->getContent( SlotRecord::MAIN )->getText(),
+			'layers' => $layers->getText(), 'search' => PageDrawingSearchText::extract( $layers ),
+			'internal' => $this->pageLinks( $current->getPageId() ),
+			'external' => $this->externalLinks( $current->getPageId() )
+		];
+	}
+
+	public function testLayerLinkFiltersOnSaveCopyAndRestore(): void {
+		$actor = $this->actor();
+		$service = $this->filteredPublisher();
+		$s = $this->getServiceContainer();
+		$lookup = $s->getRevisionLookup();
+		$titles = $s->getTitleFactory();
+		$copy = new PageDrawingCopy(
+			new PageOwnedIdentityResolver( $titles, $lookup, new PageHistoryAccess( $lookup ) ),
+			$lookup, $titles, $service, new DirectEmbeddingRewriter(), static fn () => null );
+		$owner = $this->getNonexistingTestPage()->getTitle();
+		$restore = new PageSurfaceRestore( PageOwnedScope::newFromServices( $s, [ $owner->getPrefixedDBkey() ] ),
+			$titles, $lookup, $service );
+		$target = 'https://example.org/M5Review';
+		$links = $this->documentWithLinks( [ 'LayersPolicyTest', $target ] );
+		$original = new WikitextContent( 'Owner article' );
+		$first = $service->publish( $owner, $actor, 0, $links, 'Create', $original );
+		$source = $this->getNonexistingTestPage()->getTitle();
+		$sourceRev = $service->publish( $source, $actor, 0, $links, 'Source', $original );
+		$clean = $this->documentWithLinks( [ 'LayersAllowed', 'https://example.org/allowed' ] );
+		$base = $service->publish( $owner, $actor, $first, $clean, 'Replace links' );
+		$this->runJobs();
+		$before = $this->publishedState( $owner );
+		$this->assertSame( $base, $before['id'] );
+		$this->assertStringContainsString( 'LayersAllowed', $before['search'] );
+		$this->assertSame( [ 'https://example.org/allowed' ], $before['external'] );
+		$seen = [];
+		$this->setTemporaryHook( 'EditFilterMergedContent',
+			static function ( $context, $content, $status ) use ( &$seen, $target ) {
+				$seen[] = $content->getText();
+				if ( str_contains( $content->getText(), $target ) ) {
+					$status->fatal( 'spamprotectiontext' );
+				}
+			} );
+		$rejected = [
+			'main only' => static fn () => $service->publish( $owner, $actor, $base, $clean, 'Edit article',
+				new WikitextContent( 'Owner article ' . $target ) ),
+			'layers only' => static fn () => $service->publish( $owner, $actor, $base, $links, 'Edit link' ),
+			'both slots' => static fn () => $service->publish( $owner, $actor, $base, $links, 'Combined edit',
+				new WikitextContent( 'New article' ) ),
+			'copy' => static fn () => $copy->copyFromList( $owner->getArticleID(), $base, $source->getArticleID(),
+				'presentation', $sourceRev, $actor, '' ),
+			'restore' => static fn () => $restore->restore( $owner->getPrefixedText(), $first, 'presentation', $base,
+				$actor, 'Restore' )
+		];
+		foreach ( $rejected as $name => $attempt ) {
+			$seen = [];
+			try {
+				$attempt();
+				$this->fail( 'Expected edit filter refusal for ' . $name );
+			} catch ( PublicationException $e ) {
+				$this->assertSame( 'layers-edit-filtered', $e->getMessage(), $name );
+			}
+			$this->assertCount( 1, $seen, $name );
+			$this->assertStringContainsString( $name === 'both slots' ? 'New article' : 'Owner article', $seen[0] );
+			$this->assertSame( $before, $this->publishedState( $owner ), $name );
+		}
+
+		$seen = [];
+		$allowed = $this->documentWithLinks( [ 'FreshTarget#Heading', 'https://example.org/next' ] );
+		$next = $service->publish( $owner, $actor, $base, $allowed, 'Corrected', new WikitextContent( 'Updated' ) );
+		$this->assertCount( 1, $seen );
+		$this->assertStringContainsString( 'FreshTarget#Heading', $seen[0] );
+		$this->assertStringContainsString( 'https://example.org/next', $seen[0] );
+		$this->runJobs();
+		$after = $this->publishedState( $owner );
+		$this->assertSame( $next, $after['id'] );
+		$this->assertSame( 'Updated', $after['main'] );
+		$this->assertSame( [ 'https://example.org/next' ], $after['external'] );
+		$this->assertStringContainsString( 'FreshTarget', $after['search'] );
+	}
+
+	public function testFilterSeesSafeLinkMarkupOnlyForNewTargets(): void {
+		$service = $this->filteredPublisher();
+		$actor = $this->actor();
+		$owner = $this->getNonexistingTestPage()->getTitle();
+		$seen = [];
+		$this->setTemporaryHook( 'EditFilterMergedContent',
+			static function ( $context, $content ) use ( &$seen ) {
+				$seen[] = $content;
+			} );
+		$url = 'https://example.org/manual?valve=2&step=1';
+		$targets = [ 'File:Example.png', 'Category:Example', '#Example {{sample}}', $url ];
+		$links = $this->documentWithLinks( $targets );
+		$base = $service->publish( $owner, $actor, 0, $links, 'Create', new WikitextContent( 'Station' ) );
+		$this->assertCount( 1, $seen );
+		$this->assertStringNotContainsString( '{{sample}}', $seen[0]->getText() );
+		$this->assertStringContainsString( '[[:File:Example.png]]', $seen[0]->getText() );
+		$this->assertStringContainsString( '[[:Category:Example]]', $seen[0]->getText() );
+		$output = $this->getServiceContainer()->getContentRenderer()->getParserOutput(
+			$seen[0], $owner, null, ParserOptions::newFromAnon(), [ 'generate-html' => false ] );
+		$this->assertArrayHasKey( $url, $output->getExternalLinks() );
+		$stored = $this->publishedState( $owner );
+		$this->assertSame( 'Station', $stored['main'] );
+		$this->assertStringContainsString( '#Example {{sample}}', $stored['search'] );
+
+		// Editing the position or clearing a link does not introduce its old destination again.
+		$doc = json_decode( $links );
+		$doc->surfaces[0]->layers[0]->x = 25;
+		$moved = $service->publish( $owner, $actor, $base, json_encode( $doc ), 'Move' );
+		unset( $doc->surfaces[0]->layers[3]->link );
+		$removed = $service->publish( $owner, $actor, $moved, json_encode( $doc ), 'Remove' );
+		$this->assertCount( 1, $seen );
+		$this->assertGreaterThan( $moved, $removed );
+		$this->assertGreaterThan( $base, $moved );
+	}
+
+	public function testNewLinksRespectConfiguredCoreSpamRegex(): void {
+		$this->overrideConfigValue( 'SpamRegex', [ '/M5ReservedDestination/' ] );
+		$service = $this->filteredPublisher();
+		$actor = $this->actor();
+		$owner = $this->getNonexistingTestPage()->getTitle();
+		$base = $service->publish( $owner, $actor, 0, $this->documentWithLinks( [ 'Allowed' ] ), 'Create',
+			new WikitextContent( 'Owner text' ) );
+		$this->runJobs();
+		$before = $this->publishedState( $owner );
+		foreach ( [ 'M5ReservedDestination', 'https://example.org/M5ReservedDestination' ] as $link ) {
+			try {
+				$service->publish( $owner, $actor, $base, $this->documentWithLinks( [ $link ] ), 'Link' );
+				$this->fail( 'Expected the configured core content policy to apply to ' . $link );
+			} catch ( PublicationException $e ) {
+				$this->assertSame( 'layers-edit-filtered', $e->getMessage() );
+			}
+			$this->assertSame( $before, $this->publishedState( $owner ) );
+		}
 	}
 
 	/**

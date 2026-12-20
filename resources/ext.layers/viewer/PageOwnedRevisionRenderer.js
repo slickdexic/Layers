@@ -17,9 +17,10 @@
 	 * @param {FontFaceSet} [fonts] Font readiness source; redraw only this exact snapshot
 	 * @param {Object} [source] Rendition { url } for image/PDF surfaces
 	 * @param {boolean} [paused] Inline slide waiting for viewport, keyboard focus or print
+	 * @param {Function} [onPaint] Update inline links only after the source and layers have painted
 	 * @return {Function} Idempotent disposer with activate() when paused
 	 */
-	function render( canvas, surface, onFailure, Renderer, fonts, source, paused = false ) {
+	function render( canvas, surface, onFailure, Renderer, fonts, source, paused = false, onPaint ) {
 		let painter = null;
 		let stopped = false;
 		let image = null;
@@ -110,6 +111,7 @@
 							drawLayer( layer );
 						}
 					}
+					if ( onPaint ) { onPaint(); }
 				} catch ( error ) {
 					fail();
 				}

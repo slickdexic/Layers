@@ -1,0 +1,171 @@
+'use strict';
+
+const { context } = require( './fixtures/workingCopyImportContext.js' );
+require( '../../resources/ext.layers.editor/ui/LayerLinkField.js' );
+const Form = require( '../../resources/ext.layers.editor/ui/PropertiesForm.js' );
+require( '../../resources/ext.layers.editor/ui/PropertyBuilders.js' );
+const ValidationManager = require( '../../resources/ext.layers.editor/ValidationManager.js' );
+const Publish = require( '../../resources/ext.layers.editor/PageOwnedPublishClient.js' );
+require( '../../resources/ext.layers.editor/LayersEditor.js' );
+const Editor = window.Layers.Core.Editor;
+
+describe( 'Link in page-owned Properties', () => {
+	let c, editor;
+	const selected = () => editor.getLayerById( 'old' );
+	const field = ( layer = selected() ) => {
+		const form = Form.create( layer, editor, jest.fn() );
+		editor.layerPanel.propertiesPanel.replaceChildren( form );
+		return form.querySelector( 'input[data-prop="link"]' );
+	};
+	const enter = ( input, text ) => {
+		input.value = text;
+		input.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		jest.advanceTimersByTime( 300 );
+	};
+	const select = () => c.store.set( 'selectedLayerIds', [ 'old' ] );
+
+	beforeEach( async () => {
+		jest.useFakeTimers();
+		c = await context( 'slide', true );
+		editor = c.editor;
+		editor.config.pageOwned = true;
+		editor.apiManager = { pageOwnedBridge: c.bridge };
+		editor.validationManager = new ValidationManager( editor );
+		editor.layerPanel.propertiesPanel = document.createElement( 'div' );
+		for ( const method of [ 'getLayerById', 'isLayerEffectivelyLocked', 'markDirty', 'updateLayer' ] ) {
+			editor[ method ] = Editor.prototype[ method ];
+		}
+		editor.saveState = description => c.history.saveState( description );
+		select();
+	} );
+
+	afterEach( () => {
+		c.bridge.dispose();
+		jest.clearAllTimers();
+		jest.useRealTimers();
+	} );
+
+	test.each( [
+		'text', 'textbox', 'callout', 'image', 'arrow', 'rectangle', 'circle', 'ellipse',
+		'polygon', 'star', 'line', 'path', 'customShape', 'marker', 'dimension', 'angleDimension'
+	] )( '%s has one labelled text field last, with help and no active link', type => {
+		const input = field( { ...selected(), type, link: 'CC:Pump setup#Checks' } );
+		expect( input.type ).toBe( 'text' );
+		expect( input.value ).toBe( 'CC:Pump setup#Checks' );
+		expect( input.form.lastElementChild ).toBe( input.parentElement );
+		expect( input.labels[ 0 ].textContent ).toBe( 'Link' );
+		const help = input.parentElement.querySelector( 'small' );
+		expect( input.getAttribute( 'aria-describedby' ) ).toBe( help.id );
+		expect( help.textContent ).toContain( 'Leave blank' );
+		expect( input.form.querySelector( 'a' ) ).toBeNull();
+	} );
+
+	test( 'legacy, grouped, locked, read-only, unsupported and multiple selections cannot edit a target', () => {
+		const original = selected();
+		for ( const type of [ 'group', 'blur', 'unknown' ] ) {
+			expect( field( { ...original, type } ) ).toBeNull();
+		}
+		expect( field( { ...original, locked: true } ) ).toBeNull();
+		c.store.set( 'layers', [ { ...original, parentGroup: 'g' }, { id: 'g', type: 'group', locked: true } ] );
+		expect( field() ).toBeNull();
+		c.store.set( 'layers', [ original ] );
+		const status = jest.spyOn( c.session, 'getStatus' ).mockReturnValue( { readOnly: true } );
+		expect( field() ).toBeNull();
+		status.mockRestore();
+		c.store.set( 'selectedLayerIds', [ 'other', 'old' ] );
+		expect( field() ).toBeNull();
+		select();
+		editor.config.pageOwned = false;
+		expect( field() ).toBeNull();
+	} );
+
+	test( 'detached controls and stale selections cannot update a different draft', () => {
+		const detached = field(), current = field();
+		enter( detached, 'Old page' );
+		c.store.set( 'selectedLayerIds', [] );
+		enter( current, 'Another selection' );
+		select();
+		editor.config = { ...editor.config };
+		enter( current, 'Another page' );
+		expect( selected() ).not.toHaveProperty( 'link' );
+	} );
+
+	test( 'add, replace, remove and undo or redo without changing the original text', () => {
+		const input = field();
+		enter( input, 'CC:Pump setup#Checks' );
+		expect( selected().link ).toBe( 'CC:Pump setup#Checks' );
+		enter( input, '#Checks' );
+		expect( selected().link ).toBe( '#Checks' );
+		enter( input, '' );
+		expect( selected() ).not.toHaveProperty( 'link' );
+		expect( c.history.undo() ).toBe( true );
+		expect( selected().link ).toBe( '#Checks' );
+		expect( c.history.undo() ).toBe( true );
+		expect( selected().link ).toBe( 'CC:Pump setup#Checks' );
+		expect( c.history.redo() ).toBe( true );
+		expect( c.history.redo() ).toBe( true );
+		expect( selected() ).toEqual( { type: 'text', id: 'old', text: 'old' } );
+	} );
+
+	test( 'PDF creation can hand off the existing field to its saved session only', () => {
+		editor.apiManager.pageOwnedBridge = null;
+		editor.apiManager.pageOwnedCreation = {};
+		const input = field();
+		editor.apiManager.pageOwnedBridge = c.bridge;
+		enter( input, 'Wrong bridge' );
+		expect( selected() ).not.toHaveProperty( 'link' );
+		editor.apiManager.pageOwnedCreation.savedBridge = c.bridge;
+		enter( input, 'After Save' );
+		expect( selected().link ).toBe( 'After Save' );
+	} );
+
+	test( 'leaving the field before the debounce allows an immediate Undo', () => {
+		const input = field();
+		input.value = 'Inlet';
+		input.dispatchEvent( new Event( 'input' ) );
+		input.dispatchEvent( new Event( 'change' ) );
+		expect( c.history.undo() ).toBe( true );
+		expect( selected() ).not.toHaveProperty( 'link' );
+		jest.advanceTimersByTime( 300 );
+		expect( c.history.redo() ).toBe( true );
+		expect( selected().link ).toBe( 'Inlet' );
+	} );
+
+	test( 'Save and reopen preserve a URL literally and clearing omits the key from publication', async () => {
+		const value = 'https://example.org/manual?one=1&label=pump#Checks';
+		enter( field(), value );
+		c.publisher.publish.mockResolvedValue( { revisionId: 13 } );
+		await c.bridge.save();
+		const saved = JSON.parse( c.publisher.publish.mock.calls[ 0 ][ 0 ].snapshotJson );
+		expect( saved.surfaces[ 0 ].layers[ 0 ].link ).toBe( value );
+		expect( saved.surfaces[ 1 ] ).toEqual( c.base.surfaces[ 1 ] );
+		const reopened = await context( 'slide', true, saved, 13 );
+		try {
+			expect( reopened.store.state.layers[ 0 ].link ).toBe( value );
+		} finally {
+			reopened.bridge.dispose();
+		}
+		select();
+		enter( field(), '' );
+		c.publisher.publish.mockResolvedValue( { revisionId: 14 } );
+		await c.bridge.save();
+		const next = JSON.parse( c.publisher.publish.mock.calls[ 1 ][ 0 ].snapshotJson );
+		expect( next.surfaces[ 0 ].layers[ 0 ] ).not.toHaveProperty( 'link' );
+	} );
+
+	test( 'server refusal keeps the exact invalid draft editable and presents the supplied message', async () => {
+		const info = 'Check the link. Enter a wiki page, section or web address allowed by this wiki.';
+		const client = new Publish( { postWithToken: () => Promise.reject( {
+			error: { code: 'layers-invalid-snapshot', info }
+		} ) } );
+		c.publisher.publish.mockImplementation( request => client.publish( request ) );
+		const input = field();
+		enter( input, ' Invalid title ' );
+		expect( selected().link ).toBe( ' Invalid title ' );
+		await expect( c.bridge.save() ).rejects.toMatchObject( { code: 'layers-invalid-snapshot', message: info } );
+		expect( c.session.getStatus().phase ).toBe( 'ready' );
+		expect( input.value ).toBe( ' Invalid title ' );
+		enter( input, 'Inlet' );
+		expect( selected().link ).toBe( 'Inlet' );
+	} );
+} );

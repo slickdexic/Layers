@@ -47,7 +47,12 @@ final class PageDrawingSearchText {
 					continue;
 				}
 				$lines[] = $layer['link'];
-				$normalizedLink = strtr( $layer['link'], [ '_' => ' ', '#' => ' ' ] );
+				// Keep the literal target for exact matches. Some native search backends
+				// otherwise index a complete URL as one term, hiding individual path words.
+				$normalizedLink = strtr( $layer['link'], '_#', '  ' );
+				if ( str_contains( $normalizedLink, '//' ) ) {
+					$normalizedLink = preg_replace( '/[.:\/?&=]+/', ' ', $normalizedLink );
+				}
 				if ( $normalizedLink !== $layer['link'] ) {
 					$lines[] = $normalizedLink;
 				}

@@ -121,3 +121,22 @@
 	max-width: 100%;
 	overflow-x: auto;
 }
+
+.property-field.layers-prop-link {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0.25rem;
+}
+
+.layers-prop-link input {
+	width: 100%;
+	box-sizing: border-box;
+}
+
+.layers-prop-link-help {
+	color: var( --color-subtle, #54595d );
+	font-size: 0.875em;
+	line-height: 1.4;
+	white-space: normal;
+}

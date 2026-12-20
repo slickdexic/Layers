@@ -204,6 +204,11 @@ class DocumentSchema {
 				mb_substr( $layer['name'], 0, 80 ) : $layer['id'];
 			$checked = $validator->validateLayer( $layer );
 			if ( !$checked->isValid() ) {
+				if ( array_key_exists( 'link', $layer ) &&
+					!( $this->links ?? new LayerLinkValidator() )->validate( $layer['link'] )['valid']
+				) {
+					return new LossyLayerException( $label, 'link' );
+				}
 				return new LossyLayerException( $label );
 			}
 			$kept = $checked->getData();

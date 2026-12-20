@@ -1000,6 +1000,7 @@
 			}
 		}
 
+		window.Layers?.UI?.addLinkField?.( ctx, form, t );
 		return form;
 	};
 

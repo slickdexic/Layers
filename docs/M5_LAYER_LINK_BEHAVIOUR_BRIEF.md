@@ -1,7 +1,7 @@
-# M5 proposal for links on layers
+# M5 links on layers
 
-**Owner review requested · December 13, 2026 · FEAT-8, UI-3/10, HIST-2, SRCH-3, SEC-5, CARGO-1/4.**
-This describes the proposed interface. Implementation waits for owner approval and M4 exit.
+**Owner approved · December 19, 2026 · FEAT-8, UI-3/10, HIST-2, SRCH-3, SEC-5, CARGO-1/4.**
+After accepting M4, the owner separately approved the December 13 proposal. Screen review remains open.
 The [October 11 scope](PROJECT_CHARTER.md#31-owner-prioritized-delivery-milestones--october-11-2026)
 takes precedence over the earlier [link design](LINKS_FROM_LAYERS_DESIGN.md).
 
@@ -40,6 +40,5 @@ The full-size viewer keeps its existing pan, navigation, Print and Download acti
 Layer links are inactive there. Exported PDFs gain no clickable annotations.
 Legacy layer sets and unlinked media keep their current behaviour. No Cargo setup is needed.
 
-**Decision requested.** Approve this field and the on-page interaction, or identify the change
-needed before implementation. Review the finished screens separately on all three media,
+**Acceptance pending.** Review the finished screens separately on all three media,
 including keyboard focus, touch, a missing page, an invalid value and an unchanged plain embed.

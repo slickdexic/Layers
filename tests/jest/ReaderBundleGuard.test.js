@@ -62,7 +62,7 @@ describe( 'reader bundle budget guard', () => {
 describe( 'reader module composition', () => {
 	const modules = require( '../../extension.json' ).ResourceModules;
 	const helpers = [ 'FontConfig.js', 'IdGenerator.js', 'TimeoutTracker.js',
-		'DeepClone.js', 'BoundsCalculator.js', 'LayerBounds.js' ];
+		'DeepClone.js', 'BoundsCalculator.js' ];
 	function scriptsFor( root ) {
 		const visited = new Set();
 		function visit( name ) {
@@ -80,6 +80,8 @@ describe( 'reader module composition', () => {
 		'keeps editor helpers out of %s', name => {
 			const scripts = scriptsFor( name );
 			expect( scripts ).toContain( 'LayerRenderer.js' );
+			expect( scripts.filter( file => file === 'LayerBounds.js' ) )
+				.toHaveLength( name === 'ext.layers.history' ? 1 : 0 );
 			for ( const file of helpers ) {
 				expect( scripts ).not.toContain( file );
 			}
@@ -88,7 +90,7 @@ describe( 'reader module composition', () => {
 	it.each( [ 'ext.layers.editor', 'ext.layers.editor.pageOwned' ] )(
 		'preserves shared helpers in %s', name => {
 			const scripts = scriptsFor( name );
-			for ( const file of helpers.concat( 'LayerRenderer.js' ) ) {
+			for ( const file of helpers.concat( 'LayerRenderer.js', 'LayerBounds.js' ) ) {
 				expect( scripts.filter( script => script === file ) ).toHaveLength( 1 );
 			}
 		}

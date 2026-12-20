@@ -987,21 +987,21 @@ class LayersEditor {
 				changes.radius = changes.outerRadius;
 			}
 
+			// Keep targets literal for validation. Text cleanup could silently change the destination.
+			const link = this.config?.pageOwned && Object.hasOwn( changes, 'link' ) ? changes.link : undefined;
 			changes = this.validationManager.sanitizeLayerData( changes );
 
 			const layers = this.stateManager.get( 'layers' ) || [];
 			const layerIndex = layers.findIndex( ( l ) => l.id === layerId );
 			if ( layerIndex !== -1 ) {
-				// Use immutable update pattern - create new layer object and new array
 				const updatedLayer = { ...layers[ layerIndex ], ...changes };
+				if ( link === '' ) { delete updatedLayer.link; }
+				else if ( typeof link === 'string' ) { updatedLayer.link = link; }
 				if ( options.plainText ) {
 					delete updatedLayer.richText;
 				}
-				const updatedLayers = [
-					...layers.slice( 0, layerIndex ),
-					updatedLayer,
-					...layers.slice( layerIndex + 1 )
-				];
+				const updatedLayers = layers.slice();
+				updatedLayers[ layerIndex ] = updatedLayer;
 				this.stateManager.set( 'layers', updatedLayers );
 
 				// Throttle redraw to prevent canvas crashes during rapid property changes
@@ -2221,8 +2221,8 @@ class LayersEditor {
 		let errorMsg = !synchronous && error && ( error.info || error.message ) ||
 			( window.layersMessages ? window.layersMessages.get( 'layers-save-error', 'Failed to save layers' ) : 'Failed to save layers' );
 		if ( !synchronous && error && typeof mw !== 'undefined' && mw.msg ) {
-			if ( error.code === 'layers-content-not-renderable' ) {
-				errorMsg = mw.msg( 'layers-content-not-renderable' );
+			if ( [ 'layers-content-not-renderable', 'layers-edit-filtered' ].includes( error.code ) ) {
+				errorMsg = mw.msg( error.code );
 			} else if ( error.code === 'layers-edit-conflict' ) {
 				errorMsg = mw.msg( 'layers-edit-conflict' );
 			} else if ( this.config && this.config.pageOwned &&

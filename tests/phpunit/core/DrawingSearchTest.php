@@ -220,7 +220,11 @@ class DrawingSearchTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			'x' => 30, 'y' => 40, 'width' => 100, 'height' => 30,
 			'visible' => false, 'text' => 'zebrahiddentext', 'link' => 'Safety_Checklist#Preflight_Alpha'
 		] ];
-		$document['surfaces'][0]['readingOrder'] = [ 'link-only' ];
+		$document['surfaces'][0]['layers'][] = [
+			'id' => 'manual', 'type' => 'rectangle', 'x' => 10, 'y' => 20, 'width' => 100, 'height' => 50,
+			'link' => 'https://example.org/zebraguidelink'
+		];
+		$document['surfaces'][0]['readingOrder'] = [ 'link-only', 'manual' ];
 		TestingAdmissionRegistration::install( $this )['publisher']->publish( $title, $editor, 0,
 			json_encode( $document ), 'Link-only layer set', new WikitextContent( 'Ordinary page content.' ) );
 		$this->runDeferredUpdates();
@@ -229,6 +233,9 @@ class DrawingSearchTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$auxiliaryText = implode( "\n", $this->documentFields( $title )['auxiliary_text'] );
 		$this->assertStringContainsString( 'Safety_Checklist#Preflight_Alpha', $auxiliaryText );
 		$this->assertStringContainsString( 'Safety Checklist Preflight Alpha', $auxiliaryText );
+		$this->assertStringContainsString( 'https://example.org/zebraguidelink', $auxiliaryText );
+		$this->assertContains( $key, $this->search( 'zebraguidelink' ),
+			'The final path component of an external URL must be searchable on its own.' );
 		$this->assertStringNotContainsString( 'zebralayernameonly', $auxiliaryText );
 		$this->assertContains( $key, $this->search( 'Preflight' ),
 			'A link target is searchable even when its layer contains no text.' );

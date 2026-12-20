@@ -406,7 +406,8 @@
 			this.touchGesture = touch ? {
 				id: touch.identifier, x: touch.clientX, y: touch.clientY,
 				reveal: this.overlay && !this.overlay.classList.contains( 'layers-viewer-overlay--visible' ) &&
-					!this.overlay.contains( e.target )
+					!this.overlay.contains( e.target ) &&
+					!e.target?.closest?.( '.layers-inline-link' )
 			} : null;
 			// Show overlay on touch
 			this._showOverlay();
