@@ -5,6 +5,11 @@
  * images with layer overlays.
  */
 
+/* A saved-image warning must be readable above the full-size backdrop. */
+:is( .mw-notification-area-overlay, .mw-notification-area ):has( .layers-wiki-image-notice ) {
+	z-index: 10001;
+}
+
 /* Overlay background */
 .layers-lightbox-overlay {
 	position: fixed;

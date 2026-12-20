@@ -245,7 +245,7 @@
 				} ).then( ( result ) => {
 					if ( current() && result ) {
 						if ( result.incomplete ) {
-							mw.notify( mw.msg( 'layers-wiki-image-incomplete' ), { type: 'warn' } );
+							window.Layers.WikiImages.notify( result.failures );
 						}
 						this._pageOwnedWidth = targetWidth;
 						this.renderViewer( result.imageUrl, result.layerData );
@@ -1272,7 +1272,9 @@
 				for ( let page = 1; page <= viewer.pageCount; page++ ) {
 					requireCurrent();
 					const supplied = await context.loadPage( viewer, page );
-					if ( supplied.incomplete ) { throw new Error( 'layers-wiki-image-export' ); }
+					if ( supplied.incomplete ) {
+						throw Object.assign( new Error( 'layers-wiki-image-export' ), { failures: supplied.failures } );
+					}
 					requireCurrent();
 					const entry = await this.flattenPage( supplied.imageUrl, supplied.layerData,
 						png ? 'image/png' : 'image/jpeg', png ? undefined : 0.92 );
@@ -1295,7 +1297,7 @@
 			this._exporting = work().catch( ( error ) => {
 				if ( current() ) {
 					if ( error?.message === 'layers-wiki-image-export' ) {
-						mw.notify( mw.msg( 'layers-wiki-image-export' ), { type: 'error' } );
+						window.Layers.WikiImages.notify( error.failures, false, true );
 					} else if ( mode === 'png' ) {
 						this.showPngExportError();
 					} else {

@@ -35,7 +35,28 @@ final class ApiLayersWikiImage extends ApiBase {
 		$params = $this->extractRequestParams();
 		$services = MediaWikiServices::getInstance();
 		$reader = $this->getAuthority();
-		if ( !( new RateLimiter() )->checkRateLimit( $this->getUser(), 'info' ) ) {
+		$limiter = new RateLimiter();
+		$user = $this->getUser();
+		// Only full saved-image delivery has its own allowance. Keep selection,
+		// thumbnails and export authorization on the information limit.
+		$delivery = $params['ownerid'] !== null && $params['revid'] !== null &&
+			$params['surface'] !== null && $params['layer'] !== null &&
+			$params['search'] === null && !$params['check'] && !$params['thumb'];
+		if ( $delivery ) {
+			// MediaWiki's 'anon' key is shared wiki-wide. Apply the anonymous
+			// IP limit first, then the combined IP/subnet and account limits.
+			if ( ( !$user->isRegistered() && !$limiter->checkRateLimit( $user, 'image-view-anon' ) ) ||
+				!$limiter->checkRateLimit( $user, 'image-view' )
+			) {
+				// ApiFormatRaw turns dieWithError into HTTP 400. Return the 429 as raw JSON.
+				$response = $this->getRequest()->response();
+				$response->statusHeader( 429 );
+				$response->header( 'X-Content-Type-Options: nosniff' );
+				$this->getResult()->addValue( null, 'mime', 'application/json' );
+				$this->getResult()->addValue( null, 'text', '{"error":{"code":"ratelimited"}}' );
+				return;
+			}
+		} elseif ( !$limiter->checkRateLimit( $user, 'info' ) ) {
 			$this->dieWithError( 'apierror-ratelimited', 'ratelimited' );
 		}
 		try {

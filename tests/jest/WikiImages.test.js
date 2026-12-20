@@ -1,5 +1,13 @@
 'use strict';
 
+test( 'saved image delivery limits anonymous readers by address without a wiki-wide pool', () => {
+	const limits = require( '../../extension.json' ).RateLimits;
+	expect( limits[ 'editlayers-image-view-anon' ] ).toEqual( { ip: [ 120, 60 ] } );
+	expect( limits[ 'editlayers-image-view' ] ).toEqual( {
+		user: [ 240, 60 ], newbie: [ 120, 60 ], ip: [ 240, 60 ], subnet: [ 480, 60 ]
+	} );
+} );
+
 describe( 'private wiki image presentation', () => {
 	const pin = { pageId: 7, timestamp: '20261220000000', sha1: 'a'.repeat( 31 ) };
 	const bundle = { pageId: 12, revisionId: 98 };
@@ -7,7 +15,7 @@ describe( 'private wiki image presentation', () => {
 		{ id: 'picture', type: 'image', wikiImage: { ...pin }, link: 'Valve', hoverText: 'Photo' },
 		{ id: 'note', type: 'text', text: 'Independent' }
 	] } );
-	const original = [ window.fetch, window.Image, URL.createObjectURL, URL.revokeObjectURL, mw.util ];
+	const original = [ window.fetch, window.Image, URL.createObjectURL, URL.revokeObjectURL, mw.util, mw.msg, mw.notify ];
 	let images, img;
 	beforeAll( () => {
 		require( '../../resources/ext.layers.shared/WikiImages.js' );
@@ -18,13 +26,15 @@ describe( 'private wiki image presentation', () => {
 		window.Image = jest.fn( () => img );
 		URL.createObjectURL = jest.fn( () => 'blob:private' );
 		URL.revokeObjectURL = jest.fn();
+		mw.msg = key => key;
+		mw.notify = jest.fn();
 		mw.util = { wikiScript: () => '/api.php' };
 		window.fetch = jest.fn().mockResolvedValue( { ok: true, blob: async () => ( {} ),
 			headers: { get: () => 'image/png; charset=utf-8' } } );
 	} );
 	afterEach( () => {
 		images.clear();
-		[ window.fetch, window.Image, URL.createObjectURL, URL.revokeObjectURL, mw.util ] = original;
+		[ window.fetch, window.Image, URL.createObjectURL, URL.revokeObjectURL, mw.util, mw.msg, mw.notify ] = original;
 	} );
 	test( 'requests the exact owner, revision, set, layer and upload, then frees its temporary URL', async () => {
 		const set = surface();
@@ -163,6 +173,86 @@ describe( 'private wiki image presentation', () => {
 		expect( images.get( pin ) ).toBeUndefined();
 		expect( redraw ).not.toHaveBeenCalled();
 	} );
+	const limited = { ok: false, status: 429 };
+	const names = {
+		reader: 'layers-wiki-image-view-limit',
+		editor: 'layers-wiki-image-editor-limit',
+		missing: 'layers-wiki-image-incomplete'
+	};
+
+	test( 'reports one reader warning for several limits alongside a genuine refusal', async () => {
+		const set = surface(), failures = {};
+		const clone = id => ( { ...set.layers[ 0 ], id, wikiImage: { ...pin } } );
+		set.layers.push( clone( 'two' ), clone( 'three' ), clone( 'four' ) );
+		window.fetch.mockResolvedValueOnce( limited ).mockResolvedValueOnce( limited )
+			.mockResolvedValueOnce( { ok: false, status: 403 } );
+		expect( await images.prepare( bundle, set, undefined, false, failures ) ).toBe( false );
+		expect( images.warning( failures ) ).toBe( mw.msg( names.reader ) + ' ' + mw.msg( names.missing ) );
+		expect( images.get( set.layers[ 4 ].wikiImage ) ).toBe( img );
+		expect( set.layers[ 4 ].link ).toBe( 'Valve' );
+		for ( const index of [ 0, 2, 3 ] ) {
+			const layer = set.layers[ index ];
+			expect( layer.visible ).toBe( false );
+			expect( layer.link ).toBeUndefined();
+			expect( layer.hoverText ).toBeUndefined();
+			expect( images.get( layer.wikiImage ) ).toBeNull();
+		}
+		expect( set.layers[ 1 ].text ).toBe( 'Independent' );
+	} );
+
+	test( 'a limited history render gives the retry message and paints the remaining layers', async () => {
+		const item = document.createElement( 'figure' ), canvas = document.createElement( 'canvas' );
+		item.append( canvas, document.createElement( 'span' ) );
+		const draw = jest.fn(), fail = jest.fn();
+		window.fetch.mockResolvedValueOnce( limited );
+		images.inline( canvas, surface(), bundle, draw, fail );
+		await settled();
+		expect( item.lastChild.textContent ).toBe( mw.msg( names.reader ) );
+		expect( draw ).toHaveBeenCalledTimes( 1 );
+		expect( fail ).not.toHaveBeenCalled();
+	} );
+
+	test( 'the editor keeps references and links and never suggests reloading on a saved image limit', async () => {
+		const previous = window.layersAnnouncer;
+		window.layersAnnouncer = { announceError: jest.fn() };
+		const notify = jest.spyOn( mw, 'notify' ).mockImplementation( () => {} );
+		const { layers } = surface();
+		window.fetch.mockResolvedValueOnce( limited );
+		const { bridge, redraw } = editorFixture( layers );
+		try {
+			await settled();
+			expect( window.layersAnnouncer.announceError ).toHaveBeenCalledWith( mw.msg( names.editor ) );
+			expect( notify ).toHaveBeenCalledTimes( 1 );
+			expect( notify ).toHaveBeenCalledWith( mw.msg( names.editor ), {
+				type: 'warn', tag: 'layers-image-editor', classes: 'layers-wiki-image-notice'
+			} );
+			expect( layers ).toEqual( surface().layers );
+			expect( redraw ).toHaveBeenCalledTimes( 1 );
+			expect( images.get( pin ) ).toBeNull();
+			images.openEditor( bridge, layers );
+			await settled();
+			expect( images.get( pin ) ).toBe( img );
+		} finally {
+			bridge.stopWikiImages();
+			window.layersAnnouncer = previous;
+			notify.mockRestore();
+		}
+	} );
+
+	test.each( [ 400, 403, 500 ] )( 'does not mislabel HTTP %i as an image limit', async status => {
+		const failures = {};
+		window.fetch.mockResolvedValueOnce( { ok: false, status } );
+		await images.prepare( bundle, surface(), undefined, false, failures );
+		expect( images.warning( failures ) ).toBe( mw.msg( names.missing ) );
+	} );
+
+	test( 'an unsaved selection uses the original failure path even when its preview is throttled', async () => {
+		const failures = {};
+		window.fetch.mockResolvedValueOnce( limited );
+		await images.prepare( { ...bundle, saved: [] }, surface(), undefined, true, failures );
+		expect( images.warning( failures, true ) ).toBe( mw.msg( names.missing ) );
+	} );
+
 	test( 'a disposed view never paints a late response', async () => {
 		const draw = jest.fn(), fail = jest.fn();
 		const dispose = images.inline( document.createElement( 'canvas' ), surface(), bundle, draw, fail );

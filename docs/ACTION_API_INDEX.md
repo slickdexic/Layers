@@ -40,6 +40,10 @@ running test installation.
   An ordinary reader must also provide `ownerid`, `revid`, `surface` and
   `layer`. The result is a binary image. Use `thumb=1` for a small preview
   or `check=1` for a JSON permission check. Never cache either result.
+  Full saved-image delivery has a separate allowance. HTTP 429 with
+  `error.code=ratelimited` means to wait a minute before retrying. Keep
+  unsaved edits. Search, previews and permission checks use the information
+  allowance. Neither response identifies a restricted upload.
 - `layersread` checks the exact owner and revision. A normal read returns
   `revisionId`, `snapshot` and source information. Binding, viewer and editor
   requests return different shapes. A saved snapshot can contain tokens.

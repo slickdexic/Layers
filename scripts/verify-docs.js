@@ -100,9 +100,11 @@ if ( quotaRows.length !== Object.keys( manifest.RateLimits ).length ) {
 	errors.push( 'Unexpected number of quota rows' );
 }
 for ( const [ key, limits ] of Object.entries( manifest.RateLimits ) ) {
-	const values = groups.map( ( group ) => limits[ group ]?.[ 0 ] );
-	if ( groups.length !== Object.keys( limits ).length ||
-		groups.some( ( group ) => limits[ group ]?.[ 1 ] !== 60 ) ||
+	// Some actions intentionally have no wiki-wide anonymous pool.
+	const values = groups.map( ( group ) => limits[ group ]?.[ 0 ] ?? '—' );
+	const keys = Object.keys( limits );
+	if ( !keys.length || keys.some( ( group ) => !groups.includes( group ) ||
+		!Number.isInteger( limits[ group ]?.[ 0 ] ) || limits[ group ][ 1 ] !== 60 ) ||
 		!quotaRows.some( ( row ) => row.startsWith( `| \`${ key }\` | ${ values.join( ' | ' ) } | ` ) ) ) {
 		errors.push( `Check quota table for ${ key } against extension.json` );
 	}

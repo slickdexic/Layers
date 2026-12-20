@@ -265,3 +265,8 @@ The PDF follow-up adds 14 handwritten lines for the active member and
 fresh unsaved selection checks. Eight lines in PageOwnedEditorSession
 bring its ceiling to 2,321. The measured total becomes 119,318. The
 page-owned editor fits at 982.8 KB. No module allowance changes.
+
+The approved M6 image delivery notices add 30 handwritten lines for
+grouping failures, keeping access warnings and announcing editor warnings
+and preventing incomplete exports. The total is 119,348. LayersLightbox adds two lines to reach
+2,399. All other file ceilings and module and transfer budgets stand.

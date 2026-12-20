@@ -719,7 +719,12 @@
 				"ViewerIcons.js",
 				"DrawingFields.js"
 			],
-			"messages": [ "layers-wiki-image-incomplete" ]
+			"messages": [
+				"layers-wiki-image-incomplete",
+				"layers-wiki-image-view-limit",
+				"layers-wiki-image-editor-limit",
+				"layers-wiki-image-export"
+			]
 		},
 		"ext.layers": {
 			"localBasePath": "resources/ext.layers",
@@ -1933,6 +1938,15 @@
 			"newbie": [ 15, 60 ],
 			"ip": [ 60, 60 ],
 			"subnet": [ 120, 60 ]
+		},
+		"editlayers-image-view-anon": {
+			"ip": [ 120, 60 ]
+		},
+		"editlayers-image-view": {
+			"user": [ 240, 60 ],
+			"newbie": [ 120, 60 ],
+			"ip": [ 240, 60 ],
+			"subnet": [ 480, 60 ]
 		},
 		"editlayers-pdf-view": {
 			"anon": [ 60, 60 ],

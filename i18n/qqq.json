@@ -650,6 +650,8 @@
 	"layers-wiki-image-insert": "Button to add the selected wiki image as a layer.",
 	"layers-wiki-image-empty": "Search for a readable wiki image returned no matches.",
 	"layers-wiki-image-unavailable": "Generic failure when selecting a wiki image.",
+	"layers-wiki-image-view-limit": "One notice per affected layer set when saved image delivery returns HTTP 429 to a reader.",
+	"layers-wiki-image-editor-limit": "Warning for editors when saved image delivery returns HTTP 429. Do not suggest reloading and losing edits.",
 	"layers-wiki-image-incomplete": "A referenced image could not be shown.",
 	"layers-wiki-image-export": "Export blocked because a referenced image could not be read.",
 	"layers-import-image": "Button text for importing an image as a layer",

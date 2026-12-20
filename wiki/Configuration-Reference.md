@@ -134,12 +134,28 @@ effective policy. Examples identify the operation using each budget.
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | `editlayers-info` | 60 | 120 | 240 | 60 | 240 | `layersread`, `layersinfo`, `layerspdfcreationview` |
 | `editlayers-list` | 30 | 60 | 120 | 30 | 120 | `layerslist`, `layersdrawings`, PDF Import catalogue |
+| `editlayers-image-view-anon` | — | 120 | — | — | — | Anonymous saved wiki images per address |
+| `editlayers-image-view` | — | 240 | 480 | 120 | 240 | Full saved wiki images |
 | `editlayers-pdf-view` | 60 | 30 | 60 | 15 | 30 | Saved PDF file delivery |
 | `editlayers-render` | 5 | 15 | 30 | 5 | 15 | `layerspdfcreationread`, creation file delivery, PDF Import preparation and legacy export |
 | `editlayers-save` | 20 | 60 | 120 | 15 | 60 | Save and Restore of an earlier shared version |
 | `editlayers-create` | 10 | 40 | 80 | 10 | 40 | Creation checks |
 | `editlayers-delete` | 5 | 20 | 40 | 5 | 20 | Legacy delete |
 | `editlayers-rename` | 5 | 20 | 40 | 5 | 20 | Legacy rename |
+
+### Saved wiki images
+
+Each full image request for a saved layer counts, including repeated uses of
+the same upload. Anonymous readers at one address share the first allowance.
+MediaWiki also applies the second action's address and subnet limits to
+anonymous and unconfirmed readers. Established accounts have their own limit.
+Neither action sets a wiki-wide anonymous pool. Concurrent requests can
+cross a threshold together. These limits count requests, not bytes.
+
+Search, picker previews and permission checks still use `editlayers-info`.
+After a private HTTP 429, wait a minute before retrying. Keep unsaved edits.
+Restricting delivery does not disable reading the layer set. Ordinary file
+embeds, imported image data and saved PDF limits are unchanged.
 
 ### Saved PDF views
 

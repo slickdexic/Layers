@@ -68,11 +68,13 @@ class RateLimiter {
 	 * - create: editlayers-create
 	 * - render: editlayers-render
 	 * - pdf-view: editlayers-pdf-view (saved PDF delivery, GET and HEAD)
+	 * - image-view: editlayers-image-view (saved wiki image delivery)
+	 * - image-view-anon: editlayers-image-view-anon (anonymous address only)
 	 * - info: editlayers-info
 	 * - list: editlayers-list
 	 *
 	 * @param User $user The user performing the action
-	 * @param string $action Type of action: 'save', 'delete', 'rename', 'create', 'render', 'pdf-view', 'info', 'list'
+	 * @param string $action Action suffix from the list above
 	 * @return bool True if allowed, false if rate limited
 	 */
 	public function checkRateLimit( User $user, string $action ): bool {

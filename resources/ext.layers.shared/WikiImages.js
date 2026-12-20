@@ -20,8 +20,12 @@
 			{ mode: 'same-origin', redirect: 'error', cache: 'no-store', signal } );
 	}
 
-	async function load( bundle, surface, layer, signal ) {
+	async function load( bundle, surface, layer, signal, failures ) {
 		const response = await request( bundle, surface, layer, signal );
+		if ( bundle && response.status === 429 ) {
+			failures.limited = true;
+			return null;
+		}
 		if ( !response.ok || !/^image\/(png|jpeg)$/.test( response.headers.get( 'content-type' )?.split( ';' )[ 0 ].trim().toLowerCase() ) ) {
 			throw new Error( 'layers-wiki-image-incomplete' );
 		}
@@ -37,18 +41,19 @@
 	}
 
 	// Mutate only a private display copy. A missing image must not leave an invisible link target.
-	async function prepare( bundle, surface, signal, editing = false ) {
+	async function prepare( bundle, surface, signal, editing = false, failures = {} ) {
 		const pending = surface.layers.filter( layer => layer.wikiImage );
-		let complete = true;
 		const worker = async () => {
 			while ( pending.length && !signal?.aborted ) {
 				const layer = pending.shift(), pin = layer.wikiImage;
 				// Only an editor's new selection can lack a stored layer. Never retry a denied read as a preview.
 				const unsaved = editing && bundle.saved && !bundle.saved.some( saved =>
 					saved.id === layer.id && saved.wikiImage && key( saved.wikiImage ) === key( pin ) );
-				const image = await load( unsaved ? null : bundle, surface, layer, signal ).catch( () => null );
+				const image = await load( unsaved ? null : bundle, surface, layer, signal, failures ).catch( () => {
+					failures.unavailable = true;
+					return null;
+				} );
 				if ( signal?.aborted ) { return; }
-				if ( !image ) { complete = false; }
 				if ( editing ) {
 					prime( pin, image );
 				} else {
@@ -62,7 +67,7 @@
 			}
 		};
 		await Promise.all( Array.from( { length: Math.min( pending.length, 4 ) }, worker ) );
-		return complete && !signal?.aborted;
+		return !failures.limited && !failures.unavailable && !signal?.aborted;
 	}
 
 	// Check again immediately before releasing an export. New, unsaved selections use editor access.
@@ -82,13 +87,35 @@
 		}
 	}
 
+	// Aggregate across workers. A limit must not mask a separate missing or restricted upload.
+	function warning( failures, editing = false ) {
+		const messages = [];
+		if ( failures.limited ) {
+			messages.push( editing ? mw.msg( 'layers-wiki-image-editor-limit' ) : mw.msg( 'layers-wiki-image-view-limit' ) );
+		}
+		if ( failures.unavailable ) { messages.push( mw.msg( 'layers-wiki-image-incomplete' ) ); }
+		return messages.join( ' ' );
+	}
+
+	function notify( failures, editing = false, exporting = false ) {
+		const message = exporting && !failures?.limited ? mw.msg( 'layers-wiki-image-export' ) :
+			warning( failures, editing );
+		// The full-screen editor makes MediaWiki's notification area inert.
+		if ( editing ) { window.layersAnnouncer?.announceError( message ); }
+		mw.notify( message, {
+			type: exporting ? 'error' : 'warn',
+			tag: editing ? 'layers-image-editor' : 'layers-image-viewer',
+			classes: 'layers-wiki-image-notice'
+		} );
+	}
+
 	function inline( canvas, surface, bundle, draw, failure ) {
-		const controller = new AbortController();
+		const controller = new AbortController(), failures = {};
 		let dispose;
-		prepare( bundle, surface, controller.signal ).then( complete => {
+		prepare( bundle, surface, controller.signal, false, failures ).then( complete => {
 			if ( controller.signal.aborted ) { return; }
 			if ( !complete ) {
-				canvas.nextElementSibling.textContent = mw.msg( 'layers-wiki-image-incomplete' );
+				canvas.nextElementSibling.textContent = warning( failures );
 			}
 			dispose = draw();
 		} ).catch( failure );
@@ -132,12 +159,13 @@
 
 	async function loadEditor( bridge, layers, signal ) {
 		const { editor: instance } = bridge, bundle = bridge.session.getWikiImageContext();
-		const complete = await prepare( bundle, { id: bundle.id, layers }, signal, true );
+		const failures = {};
+		const complete = await prepare( bundle, { id: bundle.id, layers }, signal, true, failures );
 		if ( signal.aborted || instance.isDestroyed ) { return; }
-		if ( !complete ) { mw.notify( mw.msg( 'layers-wiki-image-incomplete' ), { type: 'warn' } ); }
+		if ( !complete ) { notify( failures, true ); }
 		instance.canvasManager?.redraw();
 	}
 
 	window.Layers = window.Layers || {};
-	window.Layers.WikiImages = { has, prepare, prime, get, inline, verify, openEditor, clear: () => editor.clear() };
+	window.Layers.WikiImages = { has, prepare, prime, get, inline, verify, warning, notify, openEditor, clear: () => editor.clear() };
 }() );

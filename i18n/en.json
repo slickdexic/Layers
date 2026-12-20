@@ -756,6 +756,8 @@
 	"layers-wiki-image-insert": "Insert",
 	"layers-wiki-image-empty": "No matching images.",
 	"layers-wiki-image-unavailable": "This image is unavailable. Choose another image or try again.",
+	"layers-wiki-image-view-limit": "Some images couldn’t load because too many were requested. Wait a minute, then reload the page.",
+	"layers-wiki-image-editor-limit": "Some images couldn’t load because too many were requested. Keep your edits and try again in a minute.",
 	"layers-wiki-image-incomplete": "An image is unavailable. This layer set may be incomplete.",
 	"layers-wiki-image-export": "An image is unavailable. Try again before printing or downloading.",
 	"layers-import-image": "Import Image",
