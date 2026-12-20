@@ -658,7 +658,7 @@ Reviewed by the lead against section 10, with fresh evidence: 204 Jest suites (1
 | 3. Migration and upgrade guide | Done on the test wiki (HIST-8, OPS-1). Left: the owner's wiki (S7) |
 | 4. History checks | Done and browser-accepted (J101). Not covered: notifications (Echo is not installed) and the account with `edit` but without `editlayers` (none exists): recent changes, contributions and watchlist verified, and undo of a drawing edit fixed (September 30, after this review) |
 | 5. Links from layers | Designed in one piece (September 30, [LINKS_FROM_LAYERS_DESIGN.md](LINKS_FROM_LAYERS_DESIGN.md)); partially implemented October 1 (J108: native link tracking and searchable targets). Viewer/editor link behavior, export clickability and Cargo link rows remain open (FEAT-8, CARGO-1); SEC-5 is partial and SRCH-3 is partial. |
-| 6. Images and clipboard | Not started (FEAT-3a to FEAT-3c, FEAT-5, PERF-7) |
+| 6. Images and clipboard | In progress. [Wiki image trials](WIKI_IMAGE_REFERENCE_PLAN.md) cover FEAT-3c and part of PERF-7. Check FEAT-3a/b and FEAT-5 separately. |
 | 7. Design pass | Not started (D4, UI-1, UI-2, UI-4 to UI-9) |
 | 8. Performance fixes | Not started. PERF-2, PERF-5 and PERF-7 are not met |
 | 9. Conflict comparison, exports, revision deletion | Not started (DATA-2, DATA-4, DATA-5, FEAT-3d, TYPES-2) |

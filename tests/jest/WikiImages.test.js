@@ -74,6 +74,24 @@ describe( 'private wiki image presentation', () => {
 		window.fetch.mockRejectedValueOnce( new Error() );
 		await expect( images.verify( viewer ) ).rejects.toThrow( 'layers-wiki-image-export' );
 	} );
+	test( 'a turn uses the active member and separately rechecks only the unsaved selection', async () => {
+		const saved = surface().layers, added = { ...saved[ 0 ], id: 'new', wikiImage: { ...pin, pageId: 9 } };
+		const request = { ...bundle, id: 'page2', saved };
+		await images.prepare( request, { id: request.id, layers: [ ...saved, added ] }, undefined, true );
+		const calls = window.fetch.mock.calls.map( args => new URL( args[ 0 ], 'https://test.invalid' ).searchParams );
+		expect( calls[ 0 ].get( 'surface' ) ).toBe( 'page2' );
+		expect( calls[ 0 ].get( 'revid' ) ).toBe( '98' );
+		expect( calls[ 1 ].has( 'ownerid' ) ).toBe( false );
+		expect( calls[ 1 ].get( 'pageid' ) ).toBe( '9' );
+		expect( images.get( added.wikiImage ) ).toBe( img );
+	} );
+	test( 'never downgrades an unavailable saved member to an editor preview', async () => {
+		const set = surface();
+		window.fetch.mockResolvedValueOnce( { ok: false } );
+		expect( await images.prepare( { ...bundle, saved: set.layers }, set, undefined, true ) ).toBe( false );
+		expect( window.fetch ).toHaveBeenCalledTimes( 1 );
+		expect( window.fetch.mock.calls[ 0 ][ 0 ] ).toContain( 'ownerid=12' );
+	} );
 	test( 'a disposed view never paints a late response', async () => {
 		const draw = jest.fn(), fail = jest.fn();
 		const dispose = images.inline( document.createElement( 'canvas' ), surface(), bundle, draw, fail );

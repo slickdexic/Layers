@@ -1654,6 +1654,14 @@
 			return window.Layers.MarkerRenderer.getOtherPageValue( members, this._pdf.page );
 		}
 
+		/** Identify saved image layers on the active page, including after a successful Save. */
+		getWikiImageContext() {
+			this._requireLoaded();
+			const id = this._pdf?.activeSurfaceId || this._surfaceId;
+			const saved = JSON.parse( this._savedJson ).surfaces.find( surface => surface.id === id );
+			return { id, pageId: this._pageId, revisionId: this._revisionId, saved: saved?.layers || [] };
+		}
+
 		getPdfStatus() {
 			return this._pdf ? { page: this._pdf.page, pageCount: this._pdf.pageCount,
 				initialPage: this._pdf.initialPage, anchorSurfaceId: this._surfaceId,

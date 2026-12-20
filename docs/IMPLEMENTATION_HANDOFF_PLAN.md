@@ -1,5 +1,41 @@
 # Layers 2.0 engineering handoff
 
+## December 20 · Image and PDF follow-up
+
+**FEAT-3c, HIST-4/6, PERF-7, SEC-2/3.** After the first local checkpoint
+`ba0cd1eb`, a PDF navigation replay caught a missing unsaved image. The
+editor sent the original PDF page ID for both pages and asked the saved
+revision for an insertion that was still in the draft. The fix uses the
+active page and current saved snapshot. Only new selections use the
+editor's unsaved image request. A failed saved read has no fallback.
+
+**Retest on the restored 8080 copy.** In `tmp/wiki-image-k80/turn1` the
+unsaved picture lost its pixels on the return to page 1. In `turn2` the
+reader requested page 2's actual member. Page 1 showed both images
+after returning. Save 23 retained both references without inline bytes.
+The image set and PDF page 2 remained byte-equivalent as JSON objects.
+The focused suite passed 160 tests. The trial remains off by default.
+
+**Earlier exact build evidence.** The [test plan](WIKI_IMAGE_REFERENCE_PLAN.md)
+records the initial separate trials. On `ba0cd1eb` all 19,621 JavaScript
+tests and 1,747 standalone PHP tests passed, along with 23 package and 20
+offline controls. The verified package had 3,116 files. In a separate
+SQLite and uploads restore on that exact runtime, both slots of revisions
+15 and 16 matched. Each returned the same 150,313 bytes. A replacement
+left the original visible. Hiding the archived original blocked Print
+and Download on the open viewer, and a reload omitted its pixels.
+Restoring access brought them back. A JPEG appeared on the image and
+both PDF pages. Evidence in `tmp/wiki-image-k80` includes `restore.json`,
+`native1`, `restore1` and `media1/result.json`.
+
+**Remaining.** Verify editing, resizing and rotation on a photo, draft
+recovery after reload, actual Compare and Restore actions, copying to
+another owner, links, multi-page PDF exports and access changes during
+delivery. Repeat native file use after move and restore on both parser
+paths and supported MediaWiki versions. Check shared provider regressions,
+rate limits and consistent rollback with archived uploads. Keep new writes
+disabled on the shared site during these checks.
+
 ## December 20 · Wiki images and comparison checkpoint
 
 **HIST-2/6, UI-7, OPS-3/4.** The owner approved the comparison screens.

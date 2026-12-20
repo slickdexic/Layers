@@ -11,8 +11,9 @@
 	async function load( bundle, surface, layer, signal ) {
 		const pin = layer.wikiImage;
 		const query = new URLSearchParams( {
-			action: 'layerswikiimage', format: 'json', ownerid: bundle.pageId,
-			revid: bundle.revisionId, surface: surface.id, layer: layer.id,
+			action: 'layerswikiimage', format: 'json',
+			...( bundle ? { ownerid: bundle.pageId, revid: bundle.revisionId,
+				surface: surface.id, layer: layer.id } : {} ),
 			pageid: pin.pageId, timestamp: pin.timestamp, sha1: pin.sha1
 		} );
 		const response = await fetch( mw.util.wikiScript( 'api' ) + '?' + query,
@@ -39,7 +40,10 @@
 			while ( pending.length && !signal?.aborted ) {
 				const layer = pending.shift(), pin = layer.wikiImage;
 				try {
-					const image = await load( bundle, surface, layer, signal );
+					// Only an editor's new selection can lack a stored layer. Never retry a denied read as a preview.
+					const unsaved = editing && bundle.saved && !bundle.saved.some( saved =>
+						saved.id === layer.id && saved.wikiImage && key( saved.wikiImage ) === key( pin ) );
+					const image = await load( unsaved ? null : bundle, surface, layer, signal );
 					if ( signal?.aborted ) { return; }
 					if ( editing ) {
 						prime( pin, image );
@@ -109,9 +113,11 @@
 		if ( !has( layers ) ) { return; }
 		const controller = new AbortController();
 		bridge.wikiImageRequest = controller;
-		const { editor: instance } = bridge, draft = bridge.session.getDraft();
-		const bundle = { pageId: instance.config.pageOwned.pageId, revisionId: draft.baseRevisionId };
-		prepare( bundle, { id: draft.surfaceId, layers }, controller.signal, true )
+		const { editor: instance } = bridge, bundle = bridge.session.getWikiImageContext();
+		for ( const layer of layers ) {
+			if ( layer.wikiImage ) { editor.delete( key( layer.wikiImage ) ); }
+		}
+		prepare( bundle, { id: bundle.id, layers }, controller.signal, true )
 			.then( complete => {
 				if ( !controller.signal.aborted && !instance.isDestroyed ) {
 					if ( !complete ) {

@@ -260,3 +260,8 @@ to 2,397 for the incomplete warning and Print and Download checks.
 The editor measures 2,241.3 KB raw and history 99.3 KB. Allow 2,242 KB
 and 100 KB respectively. Keep the remaining raw module budgets,
 transfer budgets and timing targets unchanged.
+
+The PDF follow-up adds 14 handwritten lines for the active member and
+fresh unsaved selection checks. Eight lines in PageOwnedEditorSession
+bring its ceiling to 2,321. The measured total becomes 119,318. The
+page-owned editor fits at 982.8 KB. No module allowance changes.
