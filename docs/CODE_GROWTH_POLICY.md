@@ -176,3 +176,17 @@ Keep ordinary viewer and rendering limits unchanged. Budget 2,203 KB
 for the full editor (up 4 KB), 88 KB for history scripts (up 8 KB)
 and 3 KB for history styles (up 1 KB). These are raw module sizes.
 Retain the existing timing and transferred-size checks.
+
+## December 19 · M5 interactive areas and text
+
+FEAT-1/2/4/6/8/9, UI-3/10 and OPS-3/4. The approved
+[shape and text interactions](M5_SHAPE_AND_TEXT_LINKS_BRIEF.md) add the
+freeform tool, shared edge geometry, reader contours, selected-word controls
+and a paint-time fragment index. The combined review measured 118,735
+handwritten lines. Allow 118,750. ResizeCalculator adds ten lines for
+rotated vertices, CanvasRenderer four for editor outlines, LayersEditor
+sixteen for literal property changes and unfinished points, and
+TextBoxRenderer four to report painted fragments. Keep new code in
+separate modules. Reuse measured layout and existing shape paths.
+Do not load editor controls on reader pages. The raw module allowances
+are recorded separately. Timing and delivered payload targets still apply.

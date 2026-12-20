@@ -131,6 +131,50 @@ class ApiLayersReadTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->assertSame( 'private', $this->apiMain->getCacheMode() );
 	}
 
+	/** @covers \MediaWiki\Extension\Layers\Revision\InlineLayerLinks */
+	public function testVisiblePhrasesAndHoverTextAreScopedToTheAuthorizedBinding(): void {
+		[ $title, $id, $user ] = $this->publish();
+		$registered = TestingAdmissionRegistration::install( $this );
+		$pilot = new PageOwnedPilot( $this->getServiceContainer(), $this->ownerKeys );
+		$this->boundReader = [ $pilot, 'prepareBoundViewers' ];
+		$data = json_decode( file_get_contents( __DIR__ . '/../../fixtures/revisions/slide-document-v1.json' ), true );
+		unset( $data['surfaces'][0]['readingOrder'] );
+		$rect = [ 'type' => 'rectangle', 'width' => 82, 'height' => 36, 'x' => 20, 'y' => 30,
+			'hoverText' => 'Check inlet', 'hoverOnly' => true ];
+		$url = 'https://example.org/manual';
+		$box = [ 'type' => 'textbox', 'x' => 40, 'y' => 55, 'width' => 155, 'height' => 63,
+			'text' => 'Open manual', 'link' => '#Fallback', 'richText' => [
+				[ 'text' => 'Open', 'style' => [ 'link' => '123' ] ],
+				[ 'text' => ' man', 'style' => [ 'link' => $url ] ],
+				[ 'text' => 'ual', 'style' => [ 'fontWeight' => 'bold', 'link' => $url ] ]
+			] ];
+		$data['surfaces'][0]['layers'] = [
+			[ 'id' => 'words' ] + $box,
+			[ 'id' => 'plain' ] + $rect,
+			[ 'id' => 'invisible', 'opacity' => 0 ] + $rect,
+			[ 'id' => 'suppressed', 'parentGroup' => 'group' ] + $box,
+			[ 'id' => 'group', 'type' => 'group', 'visible' => false, 'children' => [ 'suppressed' ] ],
+		];
+		$revision = $registered['publisher']->publish( $title, $user, $id, json_encode( $data ), 'Add phrases' );
+		$this->overrideUserPermissions( $user, [ 'read' ] );
+		$binding = 'v1:' . $title->getArticleID() . ':presentation';
+		$request = [ 'action' => 'layersread', 'owner' => $title->getPrefixedText(), 'revid' => $revision,
+			'binding' => $binding ];
+		$read = function ( array $params ) use ( $user ) {
+			return $this->doApiRequest( $params, null, false, $user )[0]['layersread']['bindings'];
+		};
+		$links = $read( $request )[$binding]['links'];
+		$this->assertCount( 4, $links );
+		$this->assertContains( [ 'id' => 'plain', 'hover' => true ], $links );
+		$phrases = array_column( $links, 'href', 'phrase' );
+		$this->assertSame( $url, $phrases[$url] );
+		$this->assertStringContainsString( '123', $phrases[123] );
+		$this->assertContains( '#Fallback', array_column( $links, 'href' ) );
+		$this->assertArrayNotHasKey( 'links', $read( [ 'revid' => $id ] + $request )[$binding] );
+		$this->assertSame( [], $read( [ 'binding' => 'v1:2147483647:presentation' ] + $request ) );
+		$this->assertSame( 'private', $this->apiMain->getCacheMode() );
+	}
+
 	public function testBindingReadReturnsOnlyAuthorizedSelectedDrawings(): void {
 		[ $title, $id, $user ] = $this->publish();
 		$pilot = new PageOwnedPilot( $this->getServiceContainer(), $this->ownerKeys );

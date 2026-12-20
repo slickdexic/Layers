@@ -87,6 +87,7 @@
 
 .layers-inline-destination {
 	position: absolute;
+	z-index: 2;
 	right: 0;
 	bottom: 0;
 	left: 0;
@@ -117,8 +118,87 @@
 	display: none;
 }
 
+/* Keep each HTML link native while the SVG interior alone receives clicks. */
+.layers-inline-links a.layers-inline-area,
+.layers-inline-links .layers-inline-note {
+	position: absolute;
+	pointer-events: none;
+}
+
+.layers-inline-links a.layers-inline-area:is( :hover, :focus-visible, .new ),
+.layers-inline-links .layers-inline-note:focus-visible {
+	outline: 2px solid transparent;
+	box-shadow: none;
+}
+
+.layers-inline-area > svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.layers-inline-area .layers-inline-hit,
+.layers-inline-area .layers-inline-halo {
+	fill: transparent;
+	stroke: none;
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.layers-inline-area .layers-inline-halo {
+	stroke-width: 6px;
+}
+
+.layers-inline-area .layers-inline-hit {
+	stroke-width: 2px;
+}
+
+a.layers-inline-area .layers-inline-hit {
+	pointer-events: fill;
+}
+
+.layers-inline-area {
+	--layers-highlight: #36c;
+}
+
+.layers-inline-area.new {
+	--layers-highlight: #b32424;
+}
+
+.layers-inline-area:is( :hover, :focus-visible, .layers-inline-note--active ) .layers-inline-halo {
+	stroke: #fff;
+}
+
+.layers-inline-area:is( :hover, :focus-visible, .layers-inline-note--active ) .layers-inline-hit {
+	stroke: var( --layers-highlight );
+}
+
+.layers-inline-area.new:not( .layers-inline-hover-only, :hover, :focus-visible ) .layers-inline-hit {
+	stroke: var( --layers-highlight );
+	stroke-dasharray: 5 3;
+}
+
+.layers-inline-area line {
+	stroke: var( --layers-highlight );
+	stroke-width: 1.5px;
+	vector-effect: non-scaling-stroke;
+}
+
+.layers-inline-destination--outside {
+	bottom: auto;
+	top: 100%;
+}
+
+.layers-inline-destination--outside.layers-inline-destination--top {
+	top: auto;
+	bottom: 100%;
+}
+
 @media print {
-	.layers-inline-links {
+	.layers-inline-links,
+	.layers-inline-destination {
 		display: none;
 	}
 }

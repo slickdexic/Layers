@@ -12,6 +12,7 @@ use MediaWiki\Extension\Layers\Api\Traits\ForeignFileHelperTrait;
 use MediaWiki\Extension\Layers\Api\Traits\LayersApiHelperTrait;
 use MediaWiki\Extension\Layers\Api\Traits\LayerSaveGuardsTrait;
 use MediaWiki\Extension\Layers\LayersConstants;
+use MediaWiki\Extension\Layers\Revision\LayerLinkTargets;
 use MediaWiki\Extension\Layers\Security\RateLimiter;
 use MediaWiki\Extension\Layers\Utility\SetNameResolver;
 use MediaWiki\Extension\Layers\Validation\ColorValidator;
@@ -187,7 +188,9 @@ class ApiLayersSave extends ApiBase {
 
 		// Legacy layer sets must refuse any layer carrying link (links are for page-owned drawings only)
 		foreach ( $layersData as $layer ) {
-			if ( is_array( $layer ) && array_key_exists( 'link', $layer ) ) {
+			if ( is_array( $layer ) &&
+				( array_key_exists( 'link', $layer ) || LayerLinkTargets::rawPhrases( $layer )->valid() )
+			) {
 				$this->dieWithError( 'layers-link-page-drawings-only', 'link-page-drawings-only' );
 			}
 		}

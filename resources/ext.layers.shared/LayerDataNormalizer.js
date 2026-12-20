@@ -24,6 +24,8 @@
 	 * @type {string[]}
 	 */
 	const BOOLEAN_PROPERTIES = [
+		'freeform',
+		'hoverOnly',
 		'shadow',
 		'textShadow',
 		'glow',

@@ -60,6 +60,38 @@ describe( 'Link in page-owned Properties', () => {
 		expect( input.form.querySelector( 'a' ) ).toBeNull();
 	} );
 
+	test( 'closed shape can keep a plain note, restore paint on last removal and save literal destinations', () => {
+		c.store.set( 'layers', [ { ...selected(), type: 'polygon' } ] );
+		const link = field();
+		const note = link.form.querySelector( '[data-prop="hoverText"]' );
+		const highlight = link.form.querySelector( '[data-prop="hoverOnly"]' );
+		expect( highlight.disabled ).toBe( true );
+		enter( note, '<pin> & filter' );
+		highlight.checked = true;
+		highlight.dispatchEvent( new Event( 'input' ) );
+		expect( selected() ).toMatchObject( { hoverOnly: true, hoverText: '<pin> & filter' } );
+		enter( link, 'Help:Valve' );
+		enter( note, '' );
+		expect( selected().hoverOnly ).toBe( true );
+		enter( link, '' );
+		expect( selected() ).not.toHaveProperty( 'hoverOnly' );
+		expect( highlight.checked ).toBe( false );
+		expect( field( { ...selected(), type: 'path' } ).form.querySelector( '[data-prop="hoverText"]' ) ).toBeNull();
+		expect( field( { ...selected(), type: 'path', freeform: true } ).form.querySelector( '[data-prop="hoverText"]' ) ).toBeTruthy();
+	} );
+
+	test( 'Save and PDF navigation leave unfinished corners under the author control', async () => {
+		const tool = { prepareSave: jest.fn( () => false ) };
+		const instance = { canvasManager: { freeformTool: tool }, page: 1, pageCount: 2, performPageNavigation: jest.fn() };
+		expect( await Editor.prototype.saveCurrentPage.call( instance ) ).toBe( false );
+		expect( await Editor.prototype.navigateToPage.call( instance, 2 ) ).toBe( false );
+		expect( tool.prepareSave ).toHaveBeenCalledTimes( 2 );
+		expect( instance.performPageNavigation ).not.toHaveBeenCalled();
+		tool.prepareSave.mockReturnValue( true );
+		Editor.prototype.navigateToPage.call( instance, 2 );
+		expect( instance.performPageNavigation ).toHaveBeenCalledWith( 2 );
+	} );
+
 	test( 'legacy, grouped, locked, read-only, unsupported and multiple selections cannot edit a target', () => {
 		const original = selected();
 		for ( const type of [ 'group', 'blur', 'unknown' ] ) {

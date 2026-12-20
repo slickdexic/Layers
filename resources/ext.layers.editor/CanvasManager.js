@@ -626,6 +626,7 @@ class CanvasManager {
 
 	commitStagedBackground ( stage ) {
 		this.preflightStagedBackground( stage );
+		this.freeformTool?.cancel();
 		if ( this.imageLoader ) {
 			this.imageLoader.destroy();
 			this.imageLoader = null;
@@ -1948,7 +1949,11 @@ class CanvasManager {
 			tool !== 'angleDimension' ) {
 			this.drawingController.cancelAngleDimension();
 		}
+		this.freeformTool?.destroy();
 		this.currentTool = tool;
+		if ( tool === 'freeform' ) {
+			window.Layers.FreeformPolygonTool.start( this );
+		}
 		this.canvas.style.cursor = this.getToolCursor( tool );
 		if ( this.editor && typeof this.editor.updateStatus === 'function' ) {
 			this.editor.updateStatus( { tool: tool } );
@@ -1998,12 +2003,13 @@ class CanvasManager {
 			// Fix: Do not pass zoom/pan to renderer to avoid double-transformation (CSS + Context)
 			this.renderer.setTransform( 1, 0, 0 );
 			this.renderer.setBackgroundImage( this.backgroundImage );
-			this.renderer.setSelection( this.getSelectedLayerIds() );
+			this.renderer.setSelection( this.freeformTool ? [] : this.getSelectedLayerIds() );
 			this.renderer.setMarquee( this.isMarqueeSelecting, this.getMarqueeRect() );
 
 			// Perform redraw
 			const layersToDraw = layers || ( ( this.editor && this.editor.layers ) ? this.editor.layers : [] );
-			this.renderer.redraw( layersToDraw );
+			this.renderer.redraw( this.freeformTool ? this.freeformTool.previewLayers( layersToDraw ) : layersToDraw );
+			this.freeformTool?.paint( this.ctx );
 
 		} catch ( error ) {
 			if ( this.editor && this.editor.errorLog ) {
@@ -2111,6 +2117,7 @@ class CanvasManager {
 	}
 
 	destroy () {
+		this.freeformTool?.destroy();
 		// Set destroyed flag first to prevent async callbacks from running
 		this.isDestroyed = true;
 		if ( this.exactStages ) {

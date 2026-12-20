@@ -42,19 +42,17 @@ final class PageDrawingSearchText {
 			$lines[] = is_string( $surface['label'] ?? null ) ? $surface['label'] : '';
 			$lines[] = self::layerText( $surface );
 			foreach ( is_array( $surface['layers'] ?? null ) ? $surface['layers'] : [] as $layer ) {
-				if ( !is_array( $layer ) || !is_string( $layer['link'] ?? null )
-				) {
-					continue;
-				}
-				$lines[] = $layer['link'];
-				// Keep the literal target for exact matches. Some native search backends
-				// otherwise index a complete URL as one term, hiding individual path words.
-				$normalizedLink = strtr( $layer['link'], '_#', '  ' );
-				if ( str_contains( $normalizedLink, '//' ) ) {
-					$normalizedLink = preg_replace( '/[.:\/?&=]+/', ' ', $normalizedLink );
-				}
-				if ( $normalizedLink !== $layer['link'] ) {
-					$lines[] = $normalizedLink;
+				foreach ( LayerLinkTargets::all( (array)$layer ) as $link ) {
+					$lines[] = $link;
+					// Keep the literal target for exact matches. Some native search backends
+					// otherwise index a complete URL as one term, hiding individual path words.
+					$normalizedLink = strtr( $link, '_#', '  ' );
+					if ( str_contains( $normalizedLink, '//' ) ) {
+						$normalizedLink = preg_replace( '/[.:\/?&=]+/', ' ', $normalizedLink );
+					}
+					if ( $normalizedLink !== $link ) {
+						$lines[] = $normalizedLink;
+					}
 				}
 			}
 		}

@@ -209,6 +209,11 @@ class DocumentSchema {
 				) {
 					return new LossyLayerException( $label, 'link' );
 				}
+				foreach ( LayerLinkTargets::rawPhrases( $layer ) as $target ) {
+					if ( !( $this->links ?? new LayerLinkValidator() )->validate( $target )['valid'] ) {
+						return new LossyLayerException( $label, 'link' );
+					}
+				}
 				return new LossyLayerException( $label );
 			}
 			$kept = $checked->getData();

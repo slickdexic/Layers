@@ -334,9 +334,20 @@ class ApiLayersPublishTest extends \MediaWiki\Tests\Api\ApiTestCase {
 	/**
 	 * @dataProvider provideBadLinksForPublication
 	 */
-	public function testPublishWithBadLinkFailsWithInvalidOrLossyLayerData( string $badLink ): void {
+	public function testPublishWithBadLinkFailsWithInvalidOrLossyLayerData(
+		string $badLink, bool $phrase = false
+	): void {
 		$params = $this->request();
 		$actor = $this->actor();
+		$layer = [ 'id' => 'bad-link-box', 'name' => 'Bad link box', 'x' => 10, 'y' => 10,
+			'width' => 100, 'height' => 50 ];
+		if ( $phrase ) {
+			$layer += [ 'type' => 'textbox', 'text' => 'Go', 'richText' => [
+				[ 'text' => 'Go', 'style' => [ 'link' => $badLink ] ],
+			] ];
+		} else {
+			$layer += [ 'type' => 'rectangle', 'link' => $badLink ];
+		}
 		$params['data'] = json_encode( [
 			'schemaVersion' => 1,
 			'surfaces' => [ [
@@ -350,18 +361,7 @@ class ApiLayersPublishTest extends \MediaWiki\Tests\Api\ApiTestCase {
 					'backgroundVisible' => true,
 					'backgroundOpacity' => 1
 				],
-				'layers' => [
-					[
-						'id' => 'bad-link-box',
-						'type' => 'rectangle',
-						'name' => 'Bad link box',
-						'x' => 10,
-						'y' => 10,
-						'width' => 100,
-						'height' => 50,
-						'link' => $badLink
-					]
-				]
+				'layers' => [ $layer ]
 			] ]
 		] );
 
@@ -371,8 +371,8 @@ class ApiLayersPublishTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		} catch ( ApiUsageException $e ) {
 			$this->assertTrue( self::apiExceptionHasCode( $e, 'layers-invalid-snapshot' ) );
 			$message = $e->getStatusValue()->getMessages()[0];
-			$this->assertSame( 'layers-invalid-snapshot-layer', $message->getKey() );
-			$this->assertSame( [ 'Bad link box' ], $message->getParams() );
+			$this->assertSame( 'layers-prop-link-invalid', $message->getKey() );
+			$this->assertSame( [], $message->getParams() );
 		}
 	}
 
@@ -381,6 +381,7 @@ class ApiLayersPublishTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			'forbidden protocol javascript' => [ 'javascript:alert(1)' ],
 			'control character' => [ "page\x00title" ],
 			'empty link' => [ '' ],
+			'empty phrase link' => [ '', true ],
 		];
 	}
 

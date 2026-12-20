@@ -863,6 +863,32 @@
 		} );
 	};
 
+	/** Edit authored vertices independently of the regular Polygon tool. */
+	PropertyBuilders.addFreeformProperties = function ( ctx, container ) {
+		const { editor, layer } = ctx;
+		const editable = item => {
+			const ids = editor.stateManager.get( 'selectedLayerIds' );
+			return item?.freeform && ids?.length === 1 && ids[ 0 ] === layer.id &&
+				!item.locked && !editor.isLayerEffectivelyLocked?.( item );
+		};
+		if ( !editor.config?.pageOwned || editor.config.pageOwned.readOnly || !editable( layer ) ) {
+			return;
+		}
+		const button = document.createElement( 'button' );
+		button.type = 'button';
+		button.className = 'layers-freeform-edit';
+		button.textContent = msg( 'layers-freeform-edit', 'Edit points' );
+		button.addEventListener( 'click', () => {
+			const live = editor.getLayerById( layer.id );
+			if ( editable( live ) ) {
+				window.Layers.FreeformPolygonTool.start( editor.canvasManager, live );
+			}
+		} );
+		container.append( button );
+		addRoundedInput( ctx, 'rotation', msg( 'layers-prop-rotation', 'Rotation' ) );
+		addCornerInput( ctx, 'cornerRadius', msg( 'layers-prop-corner-radius', 'Corner Radius' ) );
+	};
+
 	/**
 	 * Add polygon properties (sides, radius, corner radius)
 	 * @param {Object} ctx - Context with addInput, layer, editor

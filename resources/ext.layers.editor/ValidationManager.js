@@ -37,7 +37,8 @@ class ValidationManager {
 		for ( const key in layerData ) {
 			if ( Object.prototype.hasOwnProperty.call( layerData, key ) ) {
 				if ( typeof layerData[ key ] === 'string' ) {
-					if ( key === 'text' && literalText ) {
+					if ( ( key === 'text' && literalText ) || ( this.editor?.config?.pageOwned &&
+						( key === 'link' || key === 'hoverText' ) ) ) {
 						sanitized[ key ] = layerData[ key ];
 					} else if ( key === 'svg' ) {
 						sanitized[ key ] = this.sanitizeSvgString( layerData[ key ] );

@@ -102,6 +102,10 @@
 				if ( text === '\uFFFC' && typeof run.fieldRef === 'string' && FIELD_REF.test( run.fieldRef ) ) {
 					dataAttrs.push( `data-layers-field="${ run.fieldRef }" contenteditable="false"` );
 				}
+				if ( style.link ) {
+					const target = RichTextConverter.escapeHtml( style.link ).replace( /"/g, '&quot;' );
+					dataAttrs.push( 'data-layers-link="' + target + '"' );
+				}
 				const esc = RichTextConverter.escapeCSSValue;
 
 				if ( style.fontWeight && style.fontWeight !== 'normal' ) {
@@ -209,6 +213,14 @@
 
 					// Build style from this element
 					const currentStyle = { ...inheritedStyle };
+					if ( node.hasAttribute( 'data-layers-link' ) ) {
+						const target = node.getAttribute( 'data-layers-link' );
+						if ( target ) {
+							currentStyle.link = target;
+						} else {
+							delete currentStyle.link;
+						}
+					}
 
 					// Check for data attribute (unscaled font size)
 					if ( node.dataset && node.dataset.fontSize ) {

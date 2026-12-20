@@ -56,23 +56,63 @@
 			const live = editor.getLayerById( layer.id );
 			return editable( live ) && live.type === layer.type ? live : null;
 		};
-		input.addEventListener( 'input', () => {
-			const live = current();
-			if ( live && input.value !== ( live.link || '' ) ) {
-				editor.updateLayer( layer.id, { link: input.value } );
+		row.append( label, input, help );
+		form.append( row );
+		let note, toggle;
+		const refresh = () => {
+			if ( toggle ) {
+				toggle.disabled = !input.value.trim() && !note.value.trim();
+				if ( toggle.disabled ) {
+					toggle.checked = false;
+				}
 			}
-		} );
+		};
+		if ( [ 'rectangle', 'circle', 'ellipse', 'polygon', 'star' ].includes( layer.type ) ||
+			( layer.type === 'path' && layer.freeform ) ) {
+			note = document.createElement( 'input' );
+			note.type = 'text';
+			note.dataset.prop = 'hoverText';
+			note.id = input.id + '-note';
+			note.value = layer.hoverText || '';
+			const caption = document.createElement( 'label' );
+			caption.htmlFor = note.id;
+			caption.textContent = msg( 'layers-prop-hover-text', 'Hover text' );
+			toggle = document.createElement( 'input' );
+			toggle.type = 'checkbox';
+			toggle.dataset.prop = 'hoverOnly';
+			toggle.checked = !!layer.hoverOnly;
+			const option = document.createElement( 'label' );
+			option.append( toggle, ' ', msg( 'layers-prop-hover-only', 'Highlight only on hover or focus' ) );
+			const hint = document.createElement( 'small' );
+			hint.className = help.className;
+			hint.id = note.id + '-help';
+			hint.textContent = msg( 'layers-prop-hover-help', 'Hide this shape on the page until someone points to it or focuses it.' );
+			toggle.setAttribute( 'aria-describedby', hint.id );
+			row.append( caption, note, option, hint );
+			refresh();
+		}
+		row.addEventListener( 'input', ( event ) => {
+			const target = event.target;
+			const live = current();
+			if ( !live || ![ input, toggle, note ].includes( target ) ) {
+				return;
+			}
+			refresh();
+			const prop = target.dataset.prop;
+			const value = target === toggle ? target.checked : target.value;
+			if ( value !== ( live[ prop ] || '' ) ) {
+				editor.updateLayer( layer.id, { [ prop ]: value } );
+			}
+		}, true );
 		// A click on Undo can follow immediately, before the property debounce expires.
-		input.addEventListener( 'change', () => {
+		row.addEventListener( 'change', () => {
 			if ( editor._updateLayerSaveTimer && !editor._savePromise && current() &&
 				( !manager?.pageOwnedBridge || manager.pageOwnedBridge.session.getStatus().phase === 'ready' ) ) {
 				clearTimeout( editor._updateLayerSaveTimer );
 				editor._updateLayerSaveTimer = null;
 				editor.saveState( 'Update layer' );
 			}
-		} );
-		row.append( label, input, help );
-		form.append( row );
+		}, true );
 	}
 
 	window.Layers = window.Layers || {};

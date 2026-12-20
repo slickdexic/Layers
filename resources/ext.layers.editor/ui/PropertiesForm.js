@@ -729,7 +729,9 @@
 		// Transform - Position should be integers (no decimals)
 		// Note: arrows and lines use x1/y1/x2/y2 instead of x/y
 		addSection( t( 'layers-section-transform', 'Transform' ), 'transform' );
-		if ( layer.type !== 'arrow' && layer.type !== 'line' ) {
+		if ( layer.type === 'path' && layer.freeform ) {
+			Builders.addFreeformProperties( ctx, currentSectionBody );
+		} else if ( layer.type !== 'arrow' && layer.type !== 'line' ) {
 			Builders.addPosition( ctx );
 		}
 

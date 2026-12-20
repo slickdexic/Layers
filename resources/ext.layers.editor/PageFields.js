@@ -296,11 +296,25 @@
 			if ( !sel.rangeCount || sel.isCollapsed || !el.contains( sel.anchorNode ) || !el.contains( sel.focusNode ) ) {
 				return;
 			}
-			const copy = sel.getRangeAt( 0 ).cloneContents();
-			if ( copy.querySelector( '[data-layers-field]' ) ) {
+			const range = sel.getRangeAt( 0 );
+			const copy = range.cloneContents();
+			// cloneContents omits shared ancestors, including the link on a partial word.
+			let node = range.commonAncestorContainer;
+			if ( node.nodeType === Node.TEXT_NODE ) {
+				node = node.parentElement;
+			}
+			while ( node && node !== el && node.tagName === 'SPAN' ) {
+				const span = node.cloneNode( false );
+				span.append( ...copy.childNodes );
+				copy.append( span );
+				node = node.parentElement;
+			}
+			const linked = !!copy.querySelector( '[data-layers-link]' );
+			const boundCopy = !!copy.querySelector( '[data-layers-field]' );
+			if ( linked || boundCopy ) {
 				e.preventDefault();
 				const key = Array.from( crypto.getRandomValues( new Uint32Array( 4 ) ) ).join( '-' );
-				editor._fieldCopy = { key, copy, fields: catalog() };
+				editor._fieldCopy = { key, copy, linked, boundCopy, fields: catalog() };
 				e.clipboardData.setData( mime, key );
 				e.clipboardData.setData( 'text/plain', sel.toString() );
 			}
@@ -309,13 +323,20 @@
 			const data = e.clipboardData;
 			const copied = editor._fieldCopy;
 			const key = data?.getData( mime );
-			if ( key || /data-layers-field/i.test( data?.getData( 'text/html' ) ) ) {
+			if ( key || /data-layers-(?:field|link)/i.test( data?.getData( 'text/html' ) ) ) {
 				e.preventDefault();
-				if ( key && copied?.key === key && copied.fields && copied.fields === catalog() && el.isContentEditable ) {
+				const trusted = key && copied?.key === key &&
+					( !copied.boundCopy || ( copied.fields && copied.fields === catalog() ) ) &&
+					( !copied.linked || editing.editingLayer?.type === 'textbox' );
+				const plain = data?.getData( 'text/plain' );
+				if ( el.isContentEditable && ( trusted || plain ) ) {
 					const selection = window.getSelection();
 					if ( el.contains( selection.anchorNode ) && el.contains( selection.focusNode ) ) {
 						const range = selection.getRangeAt( 0 );
-						const fragment = copied.copy.cloneNode( true );
+						const fragment = trusted ? copied.copy.cloneNode( true ) : document.createDocumentFragment();
+						if ( !trusted ) {
+							fragment.append( document.createTextNode( plain ) );
+						}
 						const end = fragment.lastChild;
 						range.deleteContents();
 						range.insertNode( fragment );
@@ -367,6 +388,7 @@
 		} );
 		action.onmousedown = ( e ) => e.preventDefault();
 		editing.toolbarElement.append( action );
+		window.Layers.Editor.phraseControl?.( editing, el, () => ready( editor ) );
 		editing.toolbarElement.classList.add( 'layers-field-toolbar' );
 		editing._toolbar?.position();
 	}

@@ -246,16 +246,25 @@ class PagePublicationService {
 		$old = [];
 		foreach ( $stored as $surface ) {
 			foreach ( $surface->layers as $layer ) {
-				if ( isset( $layer->link ) ) {
-					$old[$surface->id][$layer->id] = $layer->link;
+				if ( isset( $layer->link ) || isset( $layer->richText ) ) {
+					$old[$surface->id][$layer->id] = $layer;
 				}
 			}
 		}
 		$links = [];
 		foreach ( $proposed as $surface ) {
 			foreach ( $surface->layers as $layer ) {
-				if ( isset( $layer->link ) && ( $old[$surface->id][$layer->id] ?? null ) !== $layer->link ) {
+				$previous = $old[$surface->id][$layer->id] ?? null;
+				if ( isset( $layer->link ) && ( $previous->link ?? null ) !== $layer->link ) {
 					$links[] = $layer->link;
+				}
+				if ( isset( $layer->richText ) ) {
+					$added = array_diff(
+						LayerLinkTargets::phrases( (array)$layer ), LayerLinkTargets::phrases( (array)$previous )
+					);
+					foreach ( $added as $target ) {
+						$links[] = $target;
+					}
 				}
 			}
 		}

@@ -1013,6 +1013,7 @@ class DrawingController {
 			case 'circle':
 			case 'ellipse':
 			case 'polygon':
+			case 'freeform':
 			case 'star':
 			case 'line':
 			case 'arrow':

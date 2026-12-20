@@ -431,7 +431,7 @@
 				this.ctx.shadowBlur = 0;
 				this.ctx.fillStyle = 'rgba(128, 128, 128, 0.3)';
 				drawPathFn( this.ctx );
-				this.ctx.fill();
+				if ( layer.freeform ) { this.ctx.fill( 'evenodd' ); } else { this.ctx.fill(); }
 				this.ctx.restore();
 				return;
 			}
@@ -456,7 +456,7 @@
 			// matrix and stored in device coordinates. This means we CAN reset the
 			// transform afterward and the clip will still work correctly.
 			drawPathFn( this.ctx );
-			this.ctx.clip();
+			if ( layer.freeform ) { this.ctx.clip( 'evenodd' ); } else { this.ctx.clip(); }
 
 			// Reset transform to draw at screen coordinates
 			// The clip path is already stored in device coords, so this works correctly

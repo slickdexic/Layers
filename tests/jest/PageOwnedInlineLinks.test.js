@@ -1,6 +1,8 @@
 'use strict';
 
 require( '../../resources/ext.layers.shared/LayerBounds.js' );
+require( '../../resources/ext.layers.shared/PolygonGeometry.js' );
+require( '../../resources/ext.layers.shared/FreeformGeometry.js' );
 require( '../../resources/ext.layers.shared/TextRenderer.js' );
 require( '../../resources/ext.layers.shared/DrawingFields.js' );
 require( '../../resources/ext.layers.editor/PageOwnedSnapshotAdapter.js' );
@@ -227,6 +229,97 @@ describe( 'Page-owned layer links in articles', () => {
 		source.onerror();
 		expect( links() ).toHaveLength( 0 );
 		expect( root.querySelector( 'canvas' ) ).toBeNull();
+	} );
+
+
+	it.each( [
+		[ 'polygon', { sides: 5, radius: 85, cornerRadius: 8 }, 'path', 'A8 8' ],
+		[ 'star', { points: 5, outerRadius: 85, pointRadius: 6, valleyRadius: 2 }, 'path', 'A6 6' ],
+		[ 'path', { freeform: true, cornerRadius: 7, points: [
+			{ x: 0, y: 0 }, { x: 80, y: 90 }, { x: 80, y: 0 }, { x: 0, y: 90 }
+		] }, 'path', 'A7 7' ],
+		[ 'rectangle', { cornerRadius: 75 }, 'rect', null ],
+		[ 'ellipse', { radiusX: 50, radiusY: 35 }, 'ellipse', null ]
+	] )( 'uses a responsive %s outline for focus and hit testing', ( type, shape, tag, arc ) => {
+		bundle.surface.layers = [ layer( 'title', { ...shape, type, rotation: 25, hoverOnly: true,
+			hoverText: 'Inlet <b>valve</b>', name: 'Diagram' } ) ];
+		show();
+		const anchor = links()[ 0 ];
+		const path = anchor.querySelector( '.layers-inline-hit' );
+		expect( anchor.title ).toBe( 'Pump#Section' );
+		expect( anchor.getAttribute( 'aria-label' ) ).toBe( 'Diagram — Inlet <b>valve</b> — Pump#Section' );
+		expect( anchor.classList.contains( 'layers-inline-hover-only' ) ).toBe( true );
+		expect( path.tagName ).toBe( tag );
+		expect( anchor.style.transform ).toBe( 'rotate(25deg)' );
+		if ( arc ) {
+			const d = path.getAttribute( 'd' );
+			expect( d ).toContain( arc );
+			expect( d ).not.toMatch( /NaN|Infinity/ );
+			expect( path.getAttribute( 'fill-rule' ) ).toBe( type === 'path' ? 'evenodd' : 'nonzero' );
+		} else if ( tag === 'rect' ) {
+			expect( path.getAttribute( 'rx' ) ).toBe( '30' );
+		}
+		anchor.focus();
+		const destination = root.querySelector( '.layers-inline-destination' );
+		expect( destination.textContent ).toBe( 'Inlet <b>valve</b> — Pump#Section' );
+		expect( destination.querySelector( 'b' ) ).toBeNull();
+	} );
+
+	it( 'exposes a hover note without a link as focusable information, keeping the native file action', () => {
+		const file = document.createElement( 'a' );
+		file.href = '#file';
+		host.replaceWith( file );
+		file.appendChild( host );
+		bundle.surface.layers = [ layer( 'title', { link: undefined, hoverText: 'Hot surface' } ) ];
+		bundle.links = [ { id: 'title', hover: true } ];
+		show();
+		const note = root.querySelector( '.layers-inline-note' );
+		expect( links() ).toHaveLength( 0 );
+		expect( note.tabIndex ).toBe( 0 );
+		expect( note.getAttribute( 'role' ) ).toBe( 'img' );
+		expect( root.querySelector( 'a' ) ).toBe( file );
+		expect( canvas.closest( 'a' ) ).toBe( file );
+		note.focus();
+		expect( root.querySelector( '.layers-inline-destination' ).textContent ).toBe( 'Hot surface' );
+		dispose();
+		expect( root.querySelector( '.layers-inline-destination' ) ).toBeNull();
+	} );
+
+	it( 'keeps one keyboard stop per wrapped phrase above the box and reflows it in place', () => {
+		bundle.surface.layers = [ layer( 'title', { type: 'textbox', text: 'Pressure and flow' } ) ];
+		bundle.links.push( entry( 'title', { phrase: 'Manual', href: '/wiki/Manual' } ) );
+		const rects = [ { x: 150, y: 120, width: 50, height: 18 }, { x: 80, y: 140, width: 35, height: 18 } ];
+		window.Layers.Viewer.phraseLinks = () => [ { link: 'Manual', rects } ];
+		const overlay = show();
+		const [ phrase, box ] = links();
+		expect( links() ).toHaveLength( 2 );
+		expect( +phrase.style.zIndex ).toBeGreaterThan( +box.style.zIndex );
+		expect( phrase.getAttribute( 'href' ) ).toBe( '/wiki/Manual' );
+		expect( phrase.querySelectorAll( '.layers-inline-hit' ) ).toHaveLength( 2 );
+		expect( phrase.querySelectorAll( 'line' ) ).toHaveLength( 2 );
+		expect( box.querySelector( 'a' ) ).toBeNull();
+		phrase.focus();
+		rects.pop();
+		overlay.refresh( canvas );
+		expect( document.activeElement ).toBe( phrase );
+		expect( phrase.querySelectorAll( '.layers-inline-hit' ) ).toHaveLength( 1 );
+		window.Layers.Viewer.phraseLinks = () => [];
+		overlay.refresh( canvas );
+		expect( phrase.hidden ).toBe( true );
+		delete window.Layers.Viewer.phraseLinks;
+	} );
+
+	it( 'activates a clipped phrase only after reflow makes it visible', () => {
+		bundle.surface.layers = [ layer( 'title', { type: 'textbox', text: 'Valve', link: undefined } ) ];
+		bundle.links = [ entry( 'title', { phrase: 'Manual', href: '/wiki/Manual' } ) ];
+		window.Layers.Viewer.phraseLinks = () => [];
+		const overlay = show();
+		expect( links()[ 0 ].hidden ).toBe( true );
+		window.Layers.Viewer.phraseLinks = () => [ { link: 'Manual', rects: [ { x: 80, y: 120, width: 40, height: 16 } ] } ];
+		overlay.refresh( canvas );
+		expect( links()[ 0 ].hidden ).toBe( false );
+		expect( links()[ 0 ].querySelectorAll( '.layers-inline-hit' ) ).toHaveLength( 1 );
+		delete window.Layers.Viewer.phraseLinks;
 	} );
 
 	it( 'keeps the file anchor outside layer links and restores it unchanged on teardown', () => {

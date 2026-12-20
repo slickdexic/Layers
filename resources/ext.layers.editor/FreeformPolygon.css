@@ -1,0 +1,42 @@
+.layers-canvas.layers-freeform-active {
+	touch-action: none;
+	cursor: crosshair;
+}
+
+.layers-freeform-actions {
+	position: absolute;
+	inset-inline: 8px;
+	bottom: 8px;
+	z-index: 5;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
+	gap: 6px;
+	width: fit-content;
+	max-width: calc( 100% - 16px );
+	margin: auto;
+	padding: 6px;
+	background: var( --background-color-base, #fff );
+	color: var( --color-base, #202122 );
+	border: 1px solid var( --border-color-base, #a2a9b1 );
+	border-radius: 4px;
+	font-size: 0.875rem;
+	line-height: 1.25;
+	box-shadow: 0 2px 6px rgba( 0, 0, 0, 0.2 );
+}
+
+.layers-freeform-actions span {
+	max-width: 32em;
+}
+
+.layers-freeform-actions button,
+.layers-freeform-edit {
+	min-height: 36px;
+	padding: 4px 8px;
+	cursor: pointer;
+}
+
+.layers-freeform-actions button:disabled {
+	cursor: default;
+}

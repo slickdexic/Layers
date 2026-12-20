@@ -167,7 +167,8 @@
 				}
 
 				case 'path':
-					return this.isPointInPath( point, layer );
+					return layer.freeform === true && layer.points?.length >= 3 ?
+						window.Layers.FreeformGeometry.contains( point, layer ) : this.isPointInPath( point, layer );
 
 				case 'polygon':
 				case 'star':

@@ -757,7 +757,7 @@ class ToolbarStyleControls {
 		this.currentToolContext = toolId;
 
 		// Define tool categories for context-aware visibility
-		const drawingTools = [ 'rectangle', 'circle', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'blur' ];
+		const drawingTools = [ 'rectangle', 'circle', 'ellipse', 'polygon', 'freeform', 'star', 'line', 'arrow', 'blur' ];
 		// Arrows now support fill, so they're in drawingTools
 		const strokeOnlyTools = [ 'pen' ];
 

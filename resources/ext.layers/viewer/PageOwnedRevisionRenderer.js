@@ -85,6 +85,7 @@
 					return;
 				}
 				try {
+					window.Layers?.Viewer?.phraseLinks?.begin( canvas );
 					context.clearRect( 0, 0, canvas.width, canvas.height );
 					const background = surface.canvas;
 					const visible = background.backgroundVisible !== false && background.backgroundVisible !== 0;
@@ -107,7 +108,7 @@
 					}
 					for ( let index = surface.layers.length - 1; index >= 0; index-- ) {
 						const layer = surface.layers[ index ];
-						if ( layer.visible !== false && layer.visible !== 0 && layer.type !== 'group' ) {
+						if ( !layer.hoverOnly && layer.visible !== false && layer.visible !== 0 && layer.type !== 'group' ) {
 							drawLayer( layer );
 						}
 					}
@@ -127,7 +128,7 @@
 			} else if ( paused ) {
 				dispose.activate = () => { paused = false; draw(); };
 				for ( const layer of surface.layers ) {
-					if ( layer.visible !== false && layer.visible !== 0 ) {
+					if ( !layer.hoverOnly && layer.visible !== false && layer.visible !== 0 ) {
 						painter.prepareLayer( layer );
 					}
 				}

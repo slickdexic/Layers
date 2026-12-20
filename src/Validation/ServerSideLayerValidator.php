@@ -53,6 +53,9 @@ class ServerSideLayerValidator {
 		'rotation' => 'numeric',
 		'text' => 'string',
 		'link' => 'string',
+		'hoverText' => 'string',
+		'hoverOnly' => 'boolean',
+		'freeform' => 'boolean',
 		'fontSize' => 'numeric',
 		'fontFamily' => 'string',
 		'color' => 'string',
@@ -441,7 +444,9 @@ class ServerSideLayerValidator {
 		// Validate each property
 		foreach ( self::ALLOWED_PROPERTIES as $property => $expectedType ) {
 			if ( !isset( $layer[$property] ) ) {
-				if ( in_array( $property, [ 'link', 'gradient' ], true ) && array_key_exists( $property, $layer ) ) {
+				if ( in_array( $property, [ 'link', 'gradient', 'freeform', 'hoverOnly', 'hoverText' ], true ) &&
+					array_key_exists( $property, $layer )
+				) {
 					$value = null;
 				} else {
 					continue;
@@ -499,6 +504,19 @@ class ServerSideLayerValidator {
 	 * @return array Validation result with 'valid', 'value', and optionally 'error'
 	 */
 	private function validateProperty( string $property, $value, string $expectedType ): array {
+		if ( $property === 'hoverText' ) {
+			if ( !$this->pageFields || !is_string( $value ) || mb_strlen( $value, 'UTF-8' ) > 500 ||
+				!$this->textSanitizer->isSafeLiteralLayerText( $value ) ||
+				!preg_match( '/\S/u', $value ) || preg_match( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value )
+			) {
+				return [ 'valid' => false, 'error' => 'Invalid hover text' ];
+			}
+			return [ 'valid' => true, 'value' => $value ];
+		}
+		if ( $property === 'freeform' || $property === 'hoverOnly' ) {
+			return $this->pageFields && $value === true ?
+				[ 'valid' => true, 'value' => true ] : [ 'valid' => false, 'error' => 'Invalid shape option' ];
+		}
 		if ( $property === 'link' ) {
 			return $this->linkValidator->validate( $value );
 		}
@@ -962,6 +980,7 @@ class ServerSideLayerValidator {
 	 * while the API still reports `success: 1`.
 	 */
 	private const STRICT_PROPERTIES = [
+		'freeform', 'hoverOnly', 'hoverText',
 		'link',
 		'text',
 		'richText',
@@ -1238,6 +1257,15 @@ class ServerSideLayerValidator {
 				$validStyle = [];
 
 				foreach ( $run['style'] as $styleProp => $styleValue ) {
+					if ( $styleProp === 'link' ) {
+						if ( !$this->pageFields || $text === '' ||
+							!$this->linkValidator->validate( $styleValue )['valid']
+						) {
+							return [ 'valid' => false, 'error' => 'Invalid textbox link' ];
+						}
+						$validStyle['link'] = $styleValue;
+						continue;
+					}
 					if ( !isset( $allowedStyles[$styleProp] ) ) {
 						// Skip unknown style properties
 						continue;
@@ -1302,6 +1330,31 @@ class ServerSideLayerValidator {
 	}
 
 	/**
+	 * A crossed polygon can have zero signed area. Test for a non-collinear
+	 * triple instead of summing edge areas. Repeated points remain intact.
+	 * @param array $points Validated finite coordinates
+	 * @return bool
+	 */
+	private function hasNonCollinearPoints( array $points ): bool {
+		if ( count( $points ) < 3 ) {
+			return false;
+		}
+		$first = $points[0];
+		$dx = $dy = 0.0;
+		foreach ( $points as $point ) {
+			$x = $point['x'] - $first['x'];
+			$y = $point['y'] - $first['y'];
+			if ( $dx === 0.0 && $dy === 0.0 ) {
+				$dx = $x;
+				$dy = $y;
+			} elseif ( $x * $dy !== $y * $dx ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Perform layer-specific validation
 	 *
 	 * @param array $layer Validated layer data
@@ -1309,6 +1362,31 @@ class ServerSideLayerValidator {
 	 */
 	private function validateLayerSpecific( array $layer ): array {
 		$type = $layer['type'];
+
+		if ( isset( $layer['freeform'] ) &&
+			( $type !== 'path' || !$this->hasNonCollinearPoints( $layer['points'] ?? [] ) )
+		) {
+			return [ 'valid' => false, 'error' => 'Freeform polygons need three non-collinear points' ];
+		}
+		if ( isset( $layer['hoverText'] ) || isset( $layer['hoverOnly'] ) ) {
+			if ( !isset( $layer['freeform'] ) && !in_array(
+				$type, [ 'rectangle', 'circle', 'ellipse', 'polygon', 'star' ], true
+			) ) {
+				return [ 'valid' => false, 'error' => 'Hover options require a closed shape' ];
+			}
+			if ( !isset( $layer['link'] ) && !isset( $layer['hoverText'] ) ) {
+				return [ 'valid' => false, 'error' => 'A highlight needs a link or hover text' ];
+			}
+		}
+		foreach ( $layer['richText'] ?? [] as $run ) {
+			if ( isset( $run['style']['link'] ) ) {
+				$text = implode( '', array_column( $layer['richText'], 'text' ) );
+				if ( $type !== 'textbox' || ( $layer['text'] ?? null ) !== $text ) {
+					return [ 'valid' => false, 'error' => 'Linked words require a textbox with matching runs' ];
+				}
+				break;
+			}
+		}
 
 		if ( isset( $layer['richText'] ) && array_column( $layer['richText'], 'fieldRef' ) ) {
 			if ( !in_array( $type, [ 'text', 'textbox', 'callout' ], true ) ||

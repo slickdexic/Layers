@@ -1,5 +1,76 @@
 # Layers 2.0 engineering handoff
 
+## December 19 · M5 shape and text interactions in review
+
+**Owner-approved scope · FEAT-1/2/4/5/6/8/9, UI-3/10, HIST-2, SRCH-3, SEC-3/5.**
+All three parts of the [behaviour brief](M5_SHAPE_AND_TEXT_LINKS_BRIEF.md)
+are implemented for page-owned layer sets. The owner explicitly requested
+the destination alongside any hover text. M4 remains accepted. M5 stays open
+for screen review and remaining qualification.
+
+### Try the build on localhost:8080
+
+1. Edit a page-owned image, PDF or slide. Place a rectangle over a detail.
+   In Properties enter **Hover text** and **Link**. For example, use
+   “Check this valve” and “Pump manual#Inlet”. Check **Highlight only on
+   hover or focus**. Save. The picture should be visible through the area.
+   Point to it or Tab to it to see the outline, note and destination together.
+   Clear just the link to keep a note with the normal file action. Removing
+   both fields restores the shape. The editor outline leaves saved styles intact.
+2. Open Shape Tools and choose **Freeform polygon**. Click or tap corners.
+   Select the first point, double-click, press Enter or use **Finish**.
+   Choose **Edit points**, drag a corner, select an edge and choose
+   **Add point**. Use **Delete point**, **Done**, Undo and Redo. A star
+   traced with crossing edges has a hollow middle. The ordinary Polygon
+   and its side count remain available.
+3. Double-click inside a textbox. Select a few words and use **Link** on
+   the text formatting bar. Apply a different destination from the one
+   on the entire box. On the article, check just those words are underlined,
+   Tab visits the wrapped phrase once and unlinked words use the box target.
+   **Remove link** affects the selection. Fields stay bound as a unit.
+
+### Verified and still open
+
+The previous candidate used a rectangle for a pentagon. The reader now uses
+the shape path. In isolated Chromium, 20,252 reader samples away from
+edges agreed with canvas paint. Another 89,435 samples covered editor
+hit tests. On a disposable MediaWiki 1.45.3 wiki on localhost:8080 with
+neither Cargo nor Page Forms, the image, slide and PDF each preserved
+the underlying pixels, showed the note with its target, excluded the
+pentagon corner, and kept both lines of the selected words clickable.
+A note alone was keyboard focusable. The slide used touch placement.
+Image and PDF covered point drag, keyboard nudge, Undo and Redo.
+A one-point Save sent no publication request and preserved the point.
+All three reopened with their points, field settings and links, showed
+the new details in the diff and kept them out of the prior article.
+The PDF replay used MediaWiki's reported page dimensions after the
+first test assumed the wrong scale.
+
+**Local qualification · OPS-3/4, CARGO-4.** All 19,564 Jest tests,
+1,726 standalone PHP tests, 20 benchmark and source-growth controls and
+23 release tests passed. The local MediaWiki 1.45.3 discovery covered
+2,070 tests and 28,553 assertions with 18 Cargo and two MySQL skips.
+The first batch was repeated after updating three obsolete invalid-link
+message expectations and adding an invalid phrase case. The remaining
+five batches matched the inventory. The 1.44.6 CI selection covered
+694 tests and 10,380 assertions with 18 skips. Both included all 73
+required Cargo-free cases. The final API boolean list adjustment was
+checked separately. See the local screen packet under
+`tmp/m5-areas-32b5/Review.html` and native results under
+`tmp/m5-shapes-01ac/verified.json`. The test runner's first PDF probe
+and pre-correction assertion failures remain in local evidence.
+The package and exact-commit hosted checks remain separate.
+
+Before M5 exit, review the screens with the owner. Repeat with a real
+bound field whose displayed length changes, an archived upload, a change
+to owner access, page moves, Copy, revision Restore, PDF page turns,
+full-size, Print and Download. Include narrow touch screens, dense pages
+and the remaining compatibility matrix below. On restore compare actual
+targets, corner coordinates and style runs against the selected revision.
+Check an untouched plain embed each time. Keep the shared-report hold,
+Cargo and Page Forms optional, and production wikis outside testing.
+No new MediaWiki table, worker or external service is required.
+
 ## December 19 · M5 on-page links under review
 
 **FEAT-8, UI-3/10, HIST-2.** Select one editable shape, text or image
@@ -41,8 +112,7 @@ The [growth review](CODE_GROWTH_POLICY.md) records the added cost.
 1. Collect feedback on the [approved brief](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md)
    using the three media, keyboard focus, touch, invalid and missing
    destinations and unchanged plain controls. Check precise hit areas
-   on thin, diagonal and irregular shapes. The current bounds can
-   include transparent areas. Exercise nested visibility and overlap.
+   on thin, diagonal and irregular shapes. Confirm the remaining line and open-path bounds on high zoom. Exercise nested visibility and overlap.
 2. Verify first Save, Undo, Redo, Copy and Restore through actual editors
    and history. Include PDF navigation, field text reflow, inaccessible
    revisions, source visibility changes and exports. Confirm a real

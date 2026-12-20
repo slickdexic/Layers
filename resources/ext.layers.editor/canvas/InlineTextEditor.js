@@ -456,7 +456,7 @@
 				const contentEl = this._getContentElement();
 				const html = contentEl ? contentEl.innerHTML : '';
 				newRichText = RichTextConverter.htmlToRichText( html, this._displayScale );
-				newText = newRichText.some( ( run ) => run.fieldRef ) ?
+				newText = newRichText.some( ( run ) => run.fieldRef || run.style?.link ) ?
 					newRichText.map( ( run ) => run.text ).join( '' ) : this._getPlainTextFromEditor();
 			} else {
 				newText = this.editorElement.value || '';
@@ -1042,6 +1042,11 @@
 
 			// Check if selection is within our editor
 			const selection = window.getSelection();
+			const action = this.toolbarElement.querySelector( '.layers-phrase-link' );
+			if ( action ) {
+				action.disabled = selection.isCollapsed || !this.editorElement?.contains( selection.anchorNode ) ||
+					!this.editorElement?.contains( selection.focusNode );
+			}
 			if ( !selection.rangeCount || !this.editorElement ) {
 				return;
 			}

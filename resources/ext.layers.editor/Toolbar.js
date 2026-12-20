@@ -684,6 +684,13 @@
 				{ id: 'star', icon: icons.star, title: t( 'layers-tool-star', 'Star Tool' ), key: 'S', isSvg: true }
 			];
 
+			if ( this.editor.config?.pageOwned && !this.editor.config.pageOwned.readOnly ) {
+				shapeTools.splice( 4, 0, {
+					id: 'freeform', title: t( 'layers-tool-freeform', 'Freeform polygon' ), isSvg: true,
+					icon: toolbarIcon( '<polygon points="3 4 21 3 16 11 21 20 9 16 3 21"/>' )
+				} );
+			}
+
 			// Line tools group
 			const lineTools = [
 				{ id: 'arrow', icon: icons.arrow, title: t( 'layers-tool-arrow', 'Arrow Tool' ), key: 'A', isSvg: true },

@@ -10,6 +10,7 @@ use MediaWiki\Content\Renderer\ContentParseParams;
 use MediaWiki\Content\Transform\PreSaveTransformParams;
 use MediaWiki\Content\ValidationParams;
 use MediaWiki\Context\IContextSource;
+use MediaWiki\Extension\Layers\Revision\LayerLinkTargets;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Title\Title;
@@ -84,19 +85,16 @@ class LayersDocumentContentHandler extends JsonContentHandler {
 					continue;
 				}
 				foreach ( $surface['layers'] as $layer ) {
-					$link = is_array( $layer ) && is_string( $layer['link'] ?? null ) ? $layer['link'] : '';
-					if ( $link === '' ) {
-						continue;
-					}
+					foreach ( LayerLinkTargets::all( (array)$layer ) as $link ) {
+						if ( preg_match( $externalProtocol, $link ) ) {
+							$parserOutput->addExternalLink( $link );
+							continue;
+						}
 
-					if ( preg_match( $externalProtocol, $link ) ) {
-						$parserOutput->addExternalLink( $link );
-						continue;
-					}
-
-					$target = Title::newFromText( $link );
-					if ( $target && $target->getDBkey() !== '' ) {
-						$parserOutput->addLink( $target );
+						$target = Title::newFromText( $link );
+						if ( $target && $target->getDBkey() !== '' ) {
+							$parserOutput->addLink( $target );
+						}
 					}
 				}
 			}

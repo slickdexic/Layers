@@ -890,6 +890,42 @@
 			const baseOpacity = typeof layer.opacity === 'number' ? layer.opacity : 1;
 			const spread = this.getShadowSpread( layer, shadowScale );
 
+			if ( layer.freeform === true && layer.points.length >= 3 ) {
+				const geometry = window.Layers.FreeformGeometry;
+				const trace = ctx => geometry.trace( ctx, layer );
+				const area = geometry.bounds( layer.points );
+				const fill = layer.fill && layer.fill !== 'none' && layer.fill !== 'transparent';
+				const gradient = this._getGradientRendererClass()?.hasGradient( layer );
+				const stroke = strokeW > 0 && layer.stroke !== 'none' && layer.stroke !== 'transparent';
+				if ( this.hasShadowEnabled( layer ) ) {
+					if ( spread > 0 ) {
+						this.drawSpreadShadowStroke( layer, shadowScale, spread * 2 + ( stroke ? strokeW : 0 ), trace, baseOpacity );
+					}
+					this.applyShadow( layer, shadowScale );
+				}
+				if ( fill || gradient ) {
+					this.ctx.globalAlpha = baseOpacity * clampOpacity( layer.fillOpacity );
+					if ( layer.fill === 'blur' && this.effectsRenderer ) {
+						this.effectsRenderer.drawBlurFill( layer, trace, area, opts );
+					} else {
+						this.applyFillStyle( layer, area, opts );
+						trace( this.ctx );
+						this.ctx.fill( 'evenodd' );
+					}
+					this.clearShadow();
+				}
+				if ( stroke ) {
+					this.ctx.globalAlpha = baseOpacity * clampOpacity( layer.strokeOpacity );
+					this.ctx.strokeStyle = layer.stroke || '#000000';
+					this.ctx.lineWidth = strokeW;
+					this.ctx.lineJoin = 'round';
+					trace( this.ctx );
+					this.ctx.stroke();
+				}
+				this.ctx.restore();
+				return;
+			}
+
 			// Shadow handling with spread
 			if ( spread > 0 && this.hasShadowEnabled( layer ) ) {
 				const expandedWidth = strokeW + spread * 2;

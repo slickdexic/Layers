@@ -988,15 +988,25 @@ class LayersEditor {
 			}
 
 			// Keep targets literal for validation. Text cleanup could silently change the destination.
-			const link = this.config?.pageOwned && Object.hasOwn( changes, 'link' ) ? changes.link : undefined;
+			const literal = this.config?.pageOwned ? changes : {};
 			changes = this.validationManager.sanitizeLayerData( changes );
 
 			const layers = this.stateManager.get( 'layers' ) || [];
 			const layerIndex = layers.findIndex( ( l ) => l.id === layerId );
 			if ( layerIndex !== -1 ) {
 				const updatedLayer = { ...layers[ layerIndex ], ...changes };
-				if ( link === '' ) { delete updatedLayer.link; }
-				else if ( typeof link === 'string' ) { updatedLayer.link = link; }
+				for ( const key of [ 'link', 'hoverText' ] ) {
+					if ( Object.hasOwn( literal, key ) && typeof literal[ key ] === 'string' ) {
+						if ( literal[ key ].trim() ) {
+							updatedLayer[ key ] = literal[ key ];
+						} else {
+							delete updatedLayer[ key ];
+						}
+					}
+				}
+				if ( !updatedLayer.hoverOnly || !( updatedLayer.link || updatedLayer.hoverText ) ) {
+					delete updatedLayer.hoverOnly;
+				}
 				if ( options.plainText ) {
 					delete updatedLayer.richText;
 				}
@@ -1603,6 +1613,9 @@ class LayersEditor {
 		if ( page === this.page && !this.pendingPdfPage ) {
 			return Promise.resolve( false );
 		}
+		if ( this.canvasManager?.freeformTool && !this.canvasManager.freeformTool.prepareSave() ) {
+			return Promise.resolve( false );
+		}
 		return this.performPageNavigation( page );
 	}
 
@@ -2123,6 +2136,9 @@ class LayersEditor {
 	 */
 	saveCurrentPage () {
 		try {
+			if ( this.canvasManager?.freeformTool && !this.canvasManager.freeformTool.prepareSave() ) {
+				return Promise.resolve( false );
+			}
 			return LayersEditor.prototype._saveCurrentPage.call( this );
 		} catch ( error ) {
 			return Promise.resolve( LayersEditor.prototype._handleSaveError.call( this, error, true ) );

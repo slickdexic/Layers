@@ -146,14 +146,17 @@
 
 					// Draw all visible layers
 					const layers = this.editor.stateManager.get( 'layers' ) || [];
-					const visibleLayers = layers.filter( ( layer ) => layer.visible !== false && layer.visible !== 0 );
+					const visibleLayers = layers.filter( ( layer ) => !layer.hoverOnly && layer.visible !== false && layer.visible !== 0 );
 
 					// Use the canvas renderer to draw layers
 					if ( canvasManager.renderer &&
 						typeof canvasManager.renderer.renderLayersToContext === 'function' ) {
 						canvasManager.renderer.renderLayersToContext( ctx, visibleLayers, scale );
 					} else {
-						// Fallback: draw the current canvas content
+						// An editor outline must never be baked into a reader export.
+						if ( layers.some( layer => layer.hoverOnly ) ) {
+							throw new Error( 'Export renderer unavailable' );
+						}
 						ctx.drawImage( canvasManager.canvas, 0, 0, exportWidth, exportHeight );
 					}
 

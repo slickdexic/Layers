@@ -350,7 +350,7 @@
 				const layers = payload.layers;
 				for ( let i = layers.length - 1; i >= 0; i-- ) {
 					const layer = layers[ i ];
-					if ( layer.visible !== false && layer.visible !== 0 ) {
+					if ( !layer.hoverOnly && layer.visible !== false && layer.visible !== 0 ) {
 						renderer.drawLayer( layer );
 					}
 				}
@@ -511,7 +511,7 @@
 						const layers = payload.layers;
 						for ( let i = layers.length - 1; i >= 0; i-- ) {
 							const layer = layers[ i ];
-							if ( layer.visible !== false && layer.visible !== 0 ) {
+							if ( !layer.hoverOnly && layer.visible !== false && layer.visible !== 0 ) {
 								renderer.drawLayer( layer );
 							}
 						}

@@ -752,6 +752,16 @@
 				} );
 			}
 
+			if ( originalLayer.freeform && originalLayer.rotation ) {
+				// Preserve the opposite anchor in world coordinates when the bounds centre moves.
+				const g = window.Layers.FreeformGeometry;
+				const mid = g.center( updatedPoints );
+				const target = g.rotate( mid, g.center( originalLayer.points ), originalLayer.rotation );
+				for ( const p of updatedPoints ) {
+					p.x += target.x - mid.x;
+					p.y += target.y - mid.y;
+				}
+			}
 			return { points: updatedPoints };
 		}
 

@@ -99,6 +99,7 @@
 	text-shadow: 0 1px 2px #000;
 }
 
+.layers-phrase-link,
 .toolbar-button.layers-insert-field {
 	width: auto;
 	padding-inline: 0.5em;
@@ -129,7 +130,12 @@
 	gap: 0.25rem;
 }
 
-.layers-prop-link input {
+.layers-prop-link label {
+	white-space: normal;
+	height: auto;
+}
+
+.layers-prop-link input[ type='text' ] {
 	width: 100%;
 	box-sizing: border-box;
 }

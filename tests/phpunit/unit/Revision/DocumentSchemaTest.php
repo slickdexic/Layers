@@ -407,6 +407,51 @@ class DocumentSchemaTest extends \MediaWikiUnitTestCase {
 		}
 	}
 
+	public function testFreeformAndFieldPhrasesRoundTripWithoutLoss(): void {
+		$schema = new DocumentSchema( new LayerLinkValidator( 'https?:\/\/',
+			static fn ( string $text ) => LayerLinkValidator::fallbackTitleCheck( $text ) ) );
+		$doc = self::fixture();
+		$shape = [ 'type' => 'path', 'id' => 'crossed', 'freeform' => true,
+			'hoverText' => str_repeat( '😀', 500 ), 'hoverOnly' => true, 'cornerRadius' => 4,
+			'points' => [ [ 'x' => 0, 'y' => 0 ], [ 'x' => 12, 'y' => 12 ],
+				[ 'x' => 0, 'y' => 12 ], [ 'x' => 12, 'y' => 0 ] ] ];
+		$box = [ 'type' => 'textbox', 'id' => 'label', 'x' => 10, 'y' => 42, 'width' => 50, 'height' => 22,
+			'text' => "Use \u{FFFC}", 'link' => 'Instructions',
+			'richText' => [ [ 'text' => 'Use ' ], [ 'text' => "\u{FFFC}", 'fieldRef' => 'v1:' . str_repeat( 'a', 64 ),
+				'style' => [ 'link' => 'https://example.org/guide', 'fontWeight' => 'bold' ] ] ] ];
+		$doc->surfaces[0]->layers[] = $shape;
+		$doc->surfaces[0]->layers[] = $box;
+		$canonical = $schema->canonicalize( json_encode( $doc ) );
+		$layers = json_decode( $canonical, true )['surfaces'][0]['layers'];
+		$this->assertEquals( [ $shape, $box ], array_slice( $layers, -2 ) );
+		$this->assertSame( $canonical, $schema->canonicalize( $canonical ) );
+	}
+
+	/** @dataProvider provideInvalidShapeOptions */
+	public function testInvalidShapeOptionsAreRefused( array $layer ): void {
+		$doc = self::fixture();
+		$doc->surfaces[0]->layers[] = $layer;
+		$this->expectException( LossyLayerException::class );
+		( new DocumentSchema() )->canonicalize( json_encode( $doc ) );
+	}
+
+	public static function provideInvalidShapeOptions(): array {
+		$box = [ 'type' => 'rectangle', 'id' => 'shape', 'x' => 4, 'y' => 3, 'width' => 24, 'height' => 50 ];
+		$path = [ 'type' => 'path', 'id' => 'shape',
+			'points' => [ [ 'x' => 0, 'y' => 0 ], [ 'x' => 3, 'y' => 3 ], [ 'x' => 8, 'y' => 8 ] ] ];
+		return [
+			'open path' => [ $path + [ 'hoverText' => 'Open' ] ],
+			'collinear' => [ $path + [ 'freeform' => true ] ],
+			'overlong' => [ $box + [ 'hoverText' => str_repeat( 'A', 501 ) ] ],
+			'no target' => [ $box + [ 'hoverOnly' => true ] ],
+			'empty' => [ $box + [ 'hoverOnly' => true, 'hoverText' => '  ' ] ],
+			'unsupported' => [ $box + [ 'freeform' => true ] ],
+			'phrase outside textbox' => [ $box + [ 'text' => 'Go', 'richText' => [
+				[ 'text' => 'Go', 'style' => [ 'link' => 'Station' ] ]
+			] ] ],
+		];
+	}
+
 	public function testDocumentWithGoodLinksCanonicalizesUnchanged(): void {
 		$schema = new DocumentSchema( new LayerLinkValidator( 'https?:\/\/|ftp:\/\/|mailto:|\/\/',
 			static fn ( string $text ) => LayerLinkValidator::fallbackTitleCheck( $text ) ) );
@@ -446,6 +491,9 @@ class DocumentSchemaTest extends \MediaWikiUnitTestCase {
 			'rewritten value, unnamed layer' => [ $box + [ 'fill' => 'rgba(0,0,0,0.5)' ], 'box', 'fill' ],
 			'refused layer' => [ [ 'id' => 'caption', 'type' => 'text', 'x' => 1, 'y' => 1, 'text' => '' ],
 				'caption', null ],
+			'invalid phrase link' => [ [ 'id' => 'words', 'type' => 'textbox', 'text' => 'Go', 'richText' => [
+				[ 'text' => 'Go', 'style' => [ 'link' => '' ] ]
+			] ], 'words', 'link' ],
 			'refused layer with invalid link' => [ $box + [ 'name' => 'BadLinkBox', 'link' => 'javascript:alert(1)' ],
 				'BadLinkBox', 'link' ],
 			'refused layer with control chars in link' => [ $box + [ 'name' => 'CtrlBox', 'link' => "a\x00b" ],

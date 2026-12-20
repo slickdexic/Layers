@@ -625,7 +625,7 @@
 		 */
 		renderLayer( layer ) {
 			// Skip invisible layers
-			if ( layer.visible === false || layer.visible === 'false' || layer.visible === '0' || layer.visible === 0 ) {
+			if ( layer.hoverOnly || layer.visible === false || layer.visible === 'false' || layer.visible === '0' || layer.visible === 0 ) {
 				return;
 			}
 

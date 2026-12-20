@@ -895,6 +895,9 @@
 
 				// Measure and advance x position
 				const textWidth = this.ctx.measureText( textSlice ).width;
+				if ( style.link && textStyle.fragment ) {
+					textStyle.fragment( style.link, currentX, lineY, textWidth, fontSize, textSlice );
+				}
 				currentX += textWidth;
 
 				// Clear shadow after drawing
@@ -958,6 +961,7 @@
 				{ hasTextShadow: layer.textShadow === true, textShadowColor: layer.textShadowColor || 'rgba(0,0,0,0.5)', textShadowBlur: 4 * shadowScale.avg, textShadowOffsetX: 2 * shadowScale.avg, textShadowOffsetY: 2 * shadowScale.avg, hasTextStroke: ( layer.textStrokeWidth || 0 ) > 0, textStrokeColor: layer.textStrokeColor || '#000000', textStrokeWidth: ( layer.textStrokeWidth || 0 ) * scale.avg };
 
 			// Draw each line
+			textStyle.fragment = window.Layers?.Viewer?.phraseLinks?.collect( this.ctx.canvas, layer, x, y );
 			let currentY = textY;
 			for ( const lm of lineMetrics ) {
 				const baselineY = currentY + lm.maxFontSize;

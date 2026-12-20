@@ -88,6 +88,54 @@ class SecondarySlotLinkPublicationTest extends \MediaWiki\Tests\Api\ApiTestCase 
 		return $user;
 	}
 
+	private function documentWithPhrases( string $internal, string $external ): string {
+		$doc = json_decode( $this->documentWithLinks( [] ), true );
+		$doc['surfaces'][0]['layers'][] = [
+			'id' => 'text', 'type' => 'textbox', 'x' => 40, 'y' => 100, 'width' => 340, 'height' => 64,
+			'text' => 'Open manual', 'richText' => [
+				[ 'text' => 'Open', 'style' => [ 'link' => $internal ] ],
+				[ 'text' => ' manual', 'style' => [ 'link' => $external ] ]
+			]
+		];
+		return json_encode( $doc, JSON_THROW_ON_ERROR );
+	}
+
+	public function testPhrasePolicySearchAndLinkRows(): void {
+		$this->overrideConfigValue( 'SpamRegex', [ '/M5ReservedPhrase/' ] );
+		$service = $this->filteredPublisher();
+		$actor = $this->actor();
+		$owner = $this->getNonexistingTestPage()->getTitle();
+		$target = Title::newFromText( 'Phrase_Target' );
+		$base = $service->publish( $owner, $actor, 0,
+			$this->documentWithPhrases( 'Phrase_Target#Section', 'https://example.org/guide' ), 'Add phrases',
+			new WikitextContent( 'Owner' ) );
+		$this->runJobs();
+		$before = $this->publishedState( $owner );
+		$this->assertStringContainsString( 'Phrase Target Section', $before['search'] );
+		$this->assertStringContainsString( 'Open manual', $before['search'] );
+		$this->assertSame( [ 'https://example.org/guide' ], $before['external'] );
+		$this->assertCurrentPageLinks( $owner->getArticleID(), [ $target ] );
+		$this->setTemporaryHook( 'EditFilterMergedContent', static function ( $context, $content ) {
+			return !str_contains( $content->getText(), 'M5ReviewPhrase' );
+		} );
+		foreach ( [ 'M5ReservedPhrase', 'M5ReviewPhrase' ] as $name ) {
+			try {
+				$service->publish( $owner, $actor, $base,
+					$this->documentWithPhrases( 'NewDestination', 'https://example.org/' . $name ), 'Edit phrases' );
+				$this->fail( 'Expected a policy refusal on a phrase' );
+			} catch ( PublicationException $e ) {
+				$this->assertSame( 'layers-edit-filtered', $e->getMessage() );
+			}
+			$this->assertSame( $before, $this->publishedState( $owner ) );
+		}
+		$service->publish( $owner, $actor, $base, $this->documentWithLinks( [] ), 'Clear' );
+		$this->runJobs();
+		$after = $this->publishedState( $owner );
+		$this->assertSame( [], $after['internal'] );
+		$this->assertSame( [], $after['external'] );
+		$this->assertStringNotContainsString( 'Phrase_Target', $after['search'] );
+	}
+
 	private function filteredPublisher(): PagePublicationService {
 		$services = $this->getServiceContainer();
 		TestingAdmissionRegistration::install( $this, $this->context );
@@ -315,7 +363,7 @@ class SecondarySlotLinkPublicationTest extends \MediaWiki\Tests\Api\ApiTestCase 
 		$this->assertTrue( $target->exists() );
 		$actor = $this->actor();
 		$revisionId = $this->publish( $owner, $owner->getLatestRevID( IDBAccessObject::READ_LATEST ),
-			$this->documentWithLinks( [ $target->getPrefixedText(), 'https://example.org/parsoid' ] ), $actor );
+			$this->documentWithPhrases( $target->getPrefixedText(), 'https://example.org/parsoid' ), $actor );
 		$this->refreshLinkState();
 		$revision = $this->getServiceContainer()->getRevisionLookup()->getRevisionById( $revisionId );
 		$this->assertNotNull( $revision );

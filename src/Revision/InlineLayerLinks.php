@@ -18,12 +18,21 @@ final class InlineLayerLinks {
 	public function attach( array $bundles, Title $owner ): array {
 		$targets = [];
 		foreach ( $bundles as $key => $bundle ) {
-			foreach ( $bundle['surface']['layers'] as $layer ) {
+			$layers = $bundle['surface']['layers'];
+			$byId = array_column( $layers, null, 'id' );
+			foreach ( $layers as $layer ) {
+				if ( in_array( $layer['type'], [ 'group', 'blur' ], true ) || !self::visible( $layer, $byId ) ) {
+					continue;
+				}
+				$id = $layer['id'];
 				$link = $layer['link'] ?? null;
-				if ( is_string( $link ) && $link !== '' && ( $layer['visible'] ?? true ) &&
-					!in_array( $layer['type'], [ 'group', 'blur' ], true )
-				) {
-					$targets[$link][] = [ $key, $layer['id'] ];
+				if ( is_string( $link ) && $link !== '' ) {
+					$targets[$link][] = [ $key, [ 'id' => $id ] ];
+				} elseif ( is_string( $layer['hoverText'] ?? null ) && $layer['hoverText'] !== '' ) {
+					$bundles[$key]['links'][] = [ 'id' => $id, 'hover' => true ];
+				}
+				foreach ( LayerLinkTargets::phrases( $layer ) as $target ) {
+					$targets[$target][] = [ $key, [ 'id' => $id, 'phrase' => $target ] ];
 				}
 			}
 		}
@@ -81,11 +90,22 @@ final class InlineLayerLinks {
 			}
 		}
 		foreach ( $resolved as $key => $attributes ) {
-			foreach ( $targets[$key] as [ $binding, $id ] ) {
-				$bundles[$binding]['links'][] = [ 'id' => $id ] + $attributes;
+			foreach ( $targets[$key] as [ $binding, $metadata ] ) {
+				$bundles[$binding]['links'][] = $metadata + $attributes;
 			}
 		}
 		return $bundles;
+	}
+
+	/** The owner snapshot has already passed the acyclic group and parent checks. */
+	private static function visible( array $layer, array $byId ): bool {
+		while ( ( $layer['visible'] ?? true ) && ( $layer['opacity'] ?? 1 ) > 0 ) {
+			if ( !isset( $layer['parentGroup'] ) ) {
+				return true;
+			}
+			$layer = $byId[$layer['parentGroup']] ?? [ 'visible' => false ];
+		}
+		return false;
 	}
 
 	/** Match the wiki's external link policy without parsing any layer text as wikitext. */

@@ -240,6 +240,8 @@
 			this.triggerButton.setAttribute( 'aria-label', tool.title );
 			if ( tool.key ) {
 				this.triggerButton.setAttribute( 'aria-keyshortcuts', tool.key );
+			} else {
+				this.triggerButton.removeAttribute( 'aria-keyshortcuts' );
 			}
 		}
 

@@ -995,7 +995,11 @@
 		drawLayer( layer ) {
 			if ( this.layerRenderer ) {
 				// Pass editor transform info for blur fill support
-				this.layerRenderer.drawLayer( window.Layers?.Editor?.PageFields?.preview( layer ) || layer, {
+				const preview = layer.hoverOnly ? {
+					...layer, fill: 'transparent', fillOpacity: 0, shadow: false, gradient: null,
+					stroke: '#36c', strokeWidth: 2, strokeOpacity: 1, strokeStyle: 'dashed'
+				} : window.Layers?.Editor?.PageFields?.preview( layer ) || layer;
+				this.layerRenderer.drawLayer( preview, {
 					zoom: this.zoom,
 					panX: this.panX,
 					panY: this.panY

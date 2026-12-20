@@ -105,7 +105,17 @@ class ApiLayersSavePayloadTest extends \MediaWikiUnitTestCase {
 		return $cases;
 	}
 
-	public function testRefusesLayersCarryingLinkWithoutSaving(): void {
+	public static function providePageOwnedLinks(): array {
+		return [
+			'layer' => [ [ 'type' => 'rectangle', 'link' => 'https://example.org' ] ],
+			'words' => [ [ 'type' => 'textbox', 'text' => 'Go', 'richText' => [
+				[ 'text' => 'Go', 'style' => [ 'link' => 'Station' ] ]
+			] ] ],
+		];
+	}
+
+	/** @dataProvider providePageOwnedLinks */
+	public function testRefusesLayersCarryingLinkWithoutSaving( array $linked ): void {
 		$db = $this->createMock( \MediaWiki\Extension\Layers\Database\LayersDatabase::class );
 		$db->method( 'isSchemaReady' )->willReturn( true );
 		$db->expects( $this->never() )->method( 'saveLayerSet' );
@@ -120,15 +130,7 @@ class ApiLayersSavePayloadTest extends \MediaWikiUnitTestCase {
 			'slidename' => null,
 			'setname' => 'notes',
 			'data' => json_encode( [
-				[
-					'id' => 'box1',
-					'type' => 'rectangle',
-					'x' => 10,
-					'y' => 10,
-					'width' => 100,
-					'height' => 50,
-					'link' => 'https://example.org'
-				]
+				$linked + [ 'id' => 'box1', 'x' => 10, 'y' => 10, 'width' => 100, 'height' => 50 ]
 			] ),
 			'page' => 1
 		] );
