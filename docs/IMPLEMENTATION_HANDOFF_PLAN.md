@@ -115,13 +115,29 @@ again without saving and reload. Recover the changed draft, check its
 position and Save. Revision 28 reopened in that tab and in a fresh
 browser. See `tmp/m5-touch-94cfa54f-k64/diag2` and `repeat2`.
 
-**Open · draft choices.** A clean reload wrote an unchanged backup.
-After one unsaved movement, two choices were offered. At 360 pixels
-the second choice had the change. At 412 the second choice reopened
-the saved position (62 instead of 63). See `repeat3/result.json`.
-The two previews contained the same text. Do not select by order.
-Review the [proposal for filtering unchanged copies](M5_PDF_DRAFT_CHOICES_BRIEF.md)
-before changing the chooser. No drafts were deleted by this repair.
+**Draft choices · DATA-1–3, UI-3/7, HIST-2.** The owner approved
+[filtering unchanged PDF copies](M5_PDF_DRAFT_CHOICES_BRIEF.md).
+Previously the unchanged backup came first in one replay and last in
+another. Choosing it reopened the saved position. Before offering an
+unconfirmed current draft, use the complete PDF comparison, including
+other pages and history. Keep uncertain or blocked copies. Leave
+storage, the existing confirmation and earlier revisions intact.
+
+On the disposable 8080 wiki at 360 and 412 pixels, Save and reload,
+move a layer on page 2, return to page 1 and reload without saving.
+The clean copy came first at 360 and last at 412. Both runs offered
+only the real change. Cancel kept both backup records byte for byte.
+Recovery, Undo and Redo on page 2, Save and reopen passed. Two real
+tabs kept both choices. A history-only copy kept its Redo. An interrupted
+Save remained available. The initial test expected a hidden selector
+for one draft. The corrected check verifies its absence. Evidence is
+in `tmp/m5-pdf-drafts-ac4e-k65/{single2,multi2,history,uncertain}`.
+
+**OPS-3/4.** All 19,568 JavaScript tests, 20 offline controls, lint and
+module checks passed. The release suite hit a 45-second timeout in its
+local npm fixture during parallel testing. All 23 passed separately.
+The [growth record](CODE_GROWTH_POLICY.md) covers both PDF changes.
+These follow-ups require revised screen review and separate hosted CI.
 
 ### Next checks before M5 acceptance
 
@@ -129,6 +145,7 @@ before changing the chooser. No drafts were deleted by this repair.
    Start at 360 CSS pixels. Put points against all four corners and drag
    both lower ones. Confirm the list scrolls, the actions stay reachable
    with the panel collapsed, and Done or Cancel releases the space.
+   Check the PDF recovery screen for one real change and two real drafts.
 2. **FEAT-8, HIST-2.** Use the actual first Save and Undo on a new linked
    set. Check thin diagonal and open paths at high zoom, overlap order,
    group visibility and keyboard focus. Check PDF navigation separately

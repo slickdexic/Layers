@@ -171,9 +171,11 @@
 				same( a.get( id ), b.get( id ) ) || same( b.get( id ), c.get( id ) ) );
 		}
 
-		// A confirmed Save may retain Undo history in its backup. History alone is not an unsaved edit.
+		// Compare complete PDF backups. Confirmed Saves may retain Undo history.
 		static pending( controller, item ) {
-			if ( item.publicationBlocked || !controller.reviewRecord?.( item )?.confirmed ) { return true; }
+			const record = controller.reviewRecord?.( item );
+			if ( item.publicationBlocked || !record ) { return true; }
+			if ( !record.confirmed ) { return !item.wholePdfImportDraft || controller.wholePdfDraftChanged( item ); }
 			const session = controller.bridge.session;
 			const saved = JSON.parse( session._savedJson );
 			if ( item.wholePdfImportDraft ) { return !same( item.wholePdfImportDraft.session.snapshot, saved ); }

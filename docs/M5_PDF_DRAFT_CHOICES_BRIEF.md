@@ -1,6 +1,6 @@
 # Only offer PDF drafts that contain changes
 
-**Proposed · December 19, 2026 · DATA-1–3, UI-3/7, HIST-2.**
+**Owner approved · December 19, 2026 · DATA-1–3, UI-3/7, HIST-2.**
 
 ## What went wrong
 
@@ -11,7 +11,7 @@ changes?** offered two choices. Only one had the new position. The
 unchanged copy came first in one replay and second in another.
 The text preview could not distinguish a one-pixel movement.
 
-## Proposed experience
+## Approved experience
 
 Keep the [approved recovery dialog](SIMPLIFIED_DRAFT_RECOVERY_BEHAVIOUR_BRIEF.md)
 and all its wording. For an existing PDF layer set, skip a choice only

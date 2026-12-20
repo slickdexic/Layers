@@ -44,6 +44,49 @@ module.exports = { copy, setup, applyImport, successfulSave, witness, nativeCall
 
 if ( expect.getState().testPath.endsWith( 'PageOwnedWholePdfImportDraftStorage.test.js' ) ) {
 describe( 'PageOwnedWholePdfImportDraftStorage', () => {
+	it( 'omits an unchanged reload before or after a real draft without deleting either', async () => {
+		const Review = require( '../../resources/ext.layers.editor/PageOwnedEarlierDraftReview.js' );
+		const clean = await setup(), edited = await importedContext(), storage = mapStorage();
+		try {
+			const { controller } = controllerFor( clean.work, clean.application, storage, writerA );
+			controller.persist();
+			controllerFor( edited.work, edited.application, storage, writerB ).controller.persist();
+			const before = Array.from( storage.rows );
+			for ( const order of [ [ writerA, writerB ], [ writerB, writerA ] ] ) {
+				const pending = order.filter( id => Review.pending( controller, controller.describeCandidates( [ id ] )[ 0 ] ) );
+				expect( pending ).toEqual( [ writerB ] );
+			}
+			expect( Array.from( storage.rows ) ).toEqual( before );
+			expect( storage.removeItem ).not.toHaveBeenCalled();
+		} finally { clean.work.close(); edited.work.close(); }
+	} );
+
+	it( 'keeps distinct undo history and uncertain backups even with identical visible PDF layers', async () => {
+		const Review = require( '../../resources/ext.layers.editor/PageOwnedEarlierDraftReview.js' );
+		const clean = await setup(), storage = mapStorage();
+		try {
+			const { controller } = controllerFor( clean.work, clean.application, storage );
+			controller.persist();
+			const [ key, raw ] = Array.from( storage.rows )[ 0 ];
+			const backup = JSON.parse( raw );
+			const pending = () => Review.pending( controller, controller.describeCandidates( [ writerA ] )[ 0 ] );
+			expect( pending() ).toBe( false );
+			for ( const phase of [ 'saving', 'uncertain', 'conflict' ] ) {
+				storage.rows.set( key, JSON.stringify( { ...backup, phase } ) );
+				expect( pending() ).toBe( true );
+			}
+			const timeline = backup.wholePdfImportDraft.history.timelines[ 0 ].timeline;
+			const prior = copy( timeline.history[ 0 ] );
+			prior.layers = [];
+			timeline.history.unshift( prior );
+			timeline.historyIndex++;
+			timeline.lastSaveHistoryIndex++;
+			storage.rows.set( key, JSON.stringify( backup ) );
+			controller.selectRecovery( writerA );
+			expect( Review.pending( controller, controller.inspectRecovery() ) ).toBe( true );
+		} finally { clean.work.close(); }
+	} );
+
 	it( 'captures a detached complete whole-PDF Import draft through controller.persist', async () => {
 		const context = await importedContext(), storage = mapStorage();
 		try {

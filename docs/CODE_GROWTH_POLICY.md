@@ -205,3 +205,10 @@ DATA-1–3, SEC-2 and OPS-3/4. Allow six more lines for checking the
 contents of the saved base when a PDF reopens with reordered JSON keys.
 The measured ceiling is 118,772. The page-owned editor measures 980.8 KB
 of 981 KB. No reader, per-file or bundle limit changed.
+
+## December 19 · Filter unchanged PDF backups
+
+DATA-1–3, UI-7 and OPS-3/4. Reuse the validator for complete PDF
+drafts before displaying a choice. The extra two lines bring the
+measured ceiling to 118,774. The page-owned editor is 980.9 KB
+of 981 KB. No module budget or per-file limit changed.
