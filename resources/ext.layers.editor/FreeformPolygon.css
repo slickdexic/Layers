@@ -4,18 +4,16 @@
 }
 
 .layers-freeform-actions {
-	position: absolute;
-	inset-inline: 8px;
-	bottom: 8px;
-	z-index: 5;
+	box-sizing: border-box;
+	flex: none;
+	max-height: 30%;
+	overflow: auto;
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: center;
 	align-items: center;
 	gap: 6px;
-	width: fit-content;
-	max-width: calc( 100% - 16px );
-	margin: auto;
+	width: 100%;
 	padding: 6px;
 	background: var( --background-color-base, #fff );
 	color: var( --color-base, #202122 );
@@ -24,6 +22,14 @@
 	font-size: 0.875rem;
 	line-height: 1.25;
 	box-shadow: 0 2px 6px rgba( 0, 0, 0, 0.2 );
+}
+
+/* The panel scrolls independently. Keep instructions and actions reachable. */
+.layers-panel > .layers-freeform-actions {
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	max-height: max( 92px, 30% );
 }
 
 .layers-freeform-actions span {

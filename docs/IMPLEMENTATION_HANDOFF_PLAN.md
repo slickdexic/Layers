@@ -1,12 +1,119 @@
 # Layers 2.0 engineering handoff
 
-## December 19 · M5 shape and text interactions in review
+## December 19 · M5 verified push and remaining checks
+
+**M4 accepted. M5 open.** The owner accepted the link, hover and polygon
+changes in [94cfa54f](https://github.com/slickdexic/Layers/commit/94cfa54f6f487e9c5faf38b249e9a6d2d3a4b1a5).
+Published on `codex/v2-cargo-optional`. Both workflows checked out that SHA.
+[General CI](https://github.com/slickdexic/Layers/actions/runs/50571182362)
+passed 19,564 JavaScript tests and 1,726 standalone PHP tests with
+4,279 assertions. The package contained 3,098 files.
+[Native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/50571182329)
+reported 694 tests, 10,188 assertions, 18 expected Cargo skips and all 73
+required cases passing without Cargo. This is an integration branch.
+Keep the upgrade hold for shared-report publishers. No change to public
+main or release tags.
+
+### Local evidence on the published build
+
+Run synthetic cases on localhost:8080 only. The paths below are local to
+the integration checkout. No optional extension is required by Layers.
+
+- **FEAT-8, HIST-2, SRCH-3.** Move without a redirect preserved the owner
+  and both slots. Use the layer list to copy the image, slide and one
+  annotated PDF page to another owner. Check 12 links and three notes.
+  Remove targets in the copy. The source and the old copy still work.
+  After each job drain compare backlinks, external usage and native search.
+  All four checkpoints passed without Cargo or Page Forms. See
+  `tmp/m5-move-copy-d4e7/README.md`. This exercises single-page PDF Copy.
+- **SEC-2/3, FEAT-8.** Warm a page with linked media, a sibling slide
+  and a plain backup. Archive the pinned upload by uploading a replacement.
+  Hide the old file, restore it, deny owner access and restore access.
+  On current and historical requests check article anchors, notes, canvases
+  and anonymous API results. Four image and five PDF links disappeared on
+  fresh reads and returned on restore. The sibling survived source hiding
+  and disappeared on owner denial. The plain control stayed plain.
+  All 40 observations passed across the standalone and optional runs in
+  `tmp/m5-access-b184/{initial,both}`. A tab that had already received
+  four links kept them until reload. Do not promise remote erasure or use
+  a hover note or URL to hold secrets. Destinations must check access.
+- **SEC-3/5.** With real SpamBlacklist on 1.45.3 and a local rule,
+  a user without override could not publish blocked destinations by
+  ordinary edit, layer Save, combined edit, Copy or Restore. Check both
+  whole layers and selected words. Two tests passed with 73 assertions
+  (`tmp/m5-mysql-94cf/spam.xml`). Separately, real AbuseFilter rules
+  on added text and links each logged three refusals. Both slots held
+  their prior values. Corrected destinations published and carried the
+  expected external link attributes (`tmp/m5-access-b184/policy2`).
+- **CARGO-4, FEAT-8.** With Cargo 3.8.5 and Page Forms 6.0.3 present,
+  a native Pressure field linked to #Gauge changed from 12 bar to
+  137 kilopascals. The two visible lines still had one accessible
+  link. The earlier article retained 12 bar. See
+  `tmp/m5-access-b184/bothfield`. This checks coexistence with a
+  native template. It does not exercise a Cargo query as the field source.
+- **OPS-3/4, HIST-2.** MySQL 8.4.6 passed both varchar and varbinary
+  upgrades on MediaWiki 1.44.6 and 1.45.3 with binary and utf8mb4
+  defaults. Each run had seven tests and 25 assertions. The broader
+  1.45.3 selection passed 133 tests with 1,324 assertions. On 1.44.6
+  the first runner omitted PdfHandler. Retain its 12 affected cases
+  and require a complete repeat with the handler loaded.
+  Evidence is in `tmp/m5-mysql-94cf`.
+
+### Follow-up on localhost:8080
+
+**FEAT-1/4/6/8, UI-3/10.** At 360 pixels the old strip covered 88 of
+176 visible slide pixels. The owner approved the [placement repair](M5_FREEFORM_CONTROL_PLACEMENT_BRIEF.md).
+Dock the buttons in the layer panel or reserve space outside the picture
+when that panel is too short. Preserve keyboard focus, shortcuts and the
+scrollable list. The updated screen still needs review.
+
+At 360, 412 and 1,366 CSS pixels on image, slide and PDF, 240 corner
+checks reached the canvas. The strip intercepted none of 24,000 sampled
+points. All nine edits reopened with the saved geometry, including fresh PDF
+sessions. A separate PDF check reopened the newest revision in the same
+tab after a successful Save. The points appeared, but draft readiness
+stayed false even after waiting for a clean editor before navigation.
+Investigate the recovery state and verify another Save in that tab
+before closing this case. See `settled/result.json` in the folder below.
+Compare `editor1/slide360-placing.png` with `dock1/slide360-placing.png`
+and `dock1/slide360-editing.png` under `tmp/m5-touch-94cfa54f-k64`.
+All 75 reader checks passed. In the separate 100-link grid the existing
+View control won at the center of #Area9 at each width, as required by
+the [reader priority rule](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md). Check
+keyboard access and uncovered points separately. Avoid placing small
+targets directly under viewer controls.
+
+**OPS-3/4.** The repair passed 19,565 JavaScript tests across 352 suites,
+20 source and fixture checks, 23 release tests, lint and the module checks.
+See the [source budget review](CODE_GROWTH_POLICY.md). The above hosted
+results apply to the accepted build before this placement change.
+
+### Next checks before M5 acceptance
+
+1. **UI-3/10, FEAT-6/8.** Review the revised placement on a phone.
+   Start at 360 CSS pixels. Put points against all four corners and drag
+   both lower ones. Confirm the list scrolls, the actions stay reachable
+   with the panel collapsed, and Done or Cancel releases the space.
+2. **FEAT-8, HIST-2.** Use the actual first Save and Undo on a new linked
+   set. Check thin diagonal and open paths at high zoom, overlap order,
+   group visibility and keyboard focus. Check PDF navigation separately
+   from two individual page embeds. Verify that full-size, Print and
+   Download keep links inactive. Include an unlinked control throughout.
+3. **CARGO-1/4, SRCH-3.** Run the query-backed field and gallery cases
+   with a linked layer. Change the value, inspect current and historical
+   results, disable optional providers and compare native fields. Keep
+   expanded reporting out of scope.
+4. **OPS-3/4, SEC-5.** Recheck the package and both workflows on the
+   exact candidate containing the repair before promotion. Retain the
+   performance, accessibility and security checks on the final build.
+
+## December 19 · Accepted M5 shape and text interactions
 
 **Owner-approved scope · FEAT-1/2/4/5/6/8/9, UI-3/10, HIST-2, SRCH-3, SEC-3/5.**
 All three parts of the [behaviour brief](M5_SHAPE_AND_TEXT_LINKS_BRIEF.md)
 are implemented for page-owned layer sets. The owner explicitly requested
-the destination alongside any hover text. M4 remains accepted. M5 stays open
-for screen review and remaining qualification.
+the destination alongside any hover text. The owner accepted this
+checkpoint. The current qualification queue is above.
 
 ### Try the build on localhost:8080
 
@@ -59,14 +166,8 @@ checked separately. See the local screen packet under
 `tmp/m5-areas-32b5/Review.html` and native results under
 `tmp/m5-shapes-01ac/verified.json`. The test runner's first PDF probe
 and pre-correction assertion failures remain in local evidence.
-The package and exact-commit hosted checks remain separate.
+Package and hosted results are recorded above.
 
-Before M5 exit, review the screens with the owner. Repeat with a real
-bound field whose displayed length changes, an archived upload, a change
-to owner access, page moves, Copy, revision Restore, PDF page turns,
-full-size, Print and Download. Include narrow touch screens, dense pages
-and the remaining compatibility matrix below. On restore compare actual
-targets, corner coordinates and style runs against the selected revision.
 Check an untouched plain embed each time. Keep the shared-report hold,
 Cargo and Page Forms optional, and production wikis outside testing.
 No new MediaWiki table, worker or external service is required.
@@ -107,25 +208,7 @@ Cargo-only skips. All 70 mandatory cases ran. Standalone PHP passed
 benchmark and source-growth controls and 23 release safety tests passed.
 The [growth review](CODE_GROWTH_POLICY.md) records the added cost.
 
-**Next checks before M5 acceptance.**
-
-1. Collect feedback on the [approved brief](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md)
-   using the three media, keyboard focus, touch, invalid and missing
-   destinations and unchanged plain controls. Check precise hit areas
-   on thin, diagonal and irregular shapes. Confirm the remaining line and open-path bounds on high zoom. Exercise nested visibility and overlap.
-2. Verify first Save, Undo, Redo, Copy and Restore through actual editors
-   and history. Include PDF navigation, field text reflow, inaccessible
-   revisions, source visibility changes and exports. Confirm a real
-   page move changes no unrelated links. Requalify performance on
-   dense pages with links.
-3. Run with actual SpamBlacklist and AbuseFilter on disposable local
-   installations. Neither was installed in the native test. Core rules
-   and a test hook prove only the paths exercised. Verify optional
-   Cargo and Page Forms combinations, 1.44 compatibility and MySQL.
-   Keep the shared-report upgrade hold in place.
-4. Record the owner screen decision. Verify the reviewed push and both
-   hosted workflows on its exact SHA. Repeat release package, security
-   and acceptance checks for the final candidate.
+See the current M5 checks at the top of this handoff.
 
 ## December 19 · M4 accepted and M5 approved
 

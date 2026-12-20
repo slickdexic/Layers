@@ -190,3 +190,11 @@ TextBoxRenderer four to report painted fragments. Keep new code in
 separate modules. Reuse measured layout and existing shape paths.
 Do not load editor controls on reader pages. The raw module allowances
 are recorded separately. Timing and delivered payload targets still apply.
+
+## December 19 · M5 polygon controls on small screens
+
+FEAT-6/8, UI-3/10 and OPS-3/4. The [approved placement repair](M5_FREEFORM_CONTROL_PLACEMENT_BRIEF.md)
+adds 31 editor lines to preserve focus while moving the strip, observe
+panel height and release listeners. Allow the measured 118,766 lines,
+16 above the previous ceiling. No file limit or transfer budget changes.
+The editor measures 2,228.9 KB against 2,229 KB. The reader is unchanged.

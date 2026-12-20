@@ -70,7 +70,9 @@ words on the article and show the destination on hover or focus.
 Formatting, reflow and changing a field must not move the link onto
 unrelated words. Keep the existing wiki validation and refusal text.
 
-**Acceptance.** Review image, slide and PDF examples on localhost:8080.
+**Acceptance.** The owner accepted `94cfa54f`. Review the subsequent
+[polygon control placement](M5_FREEFORM_CONTROL_PLACEMENT_BRIEF.md) separately.
+Keep image, slide and PDF examples on localhost:8080 for regression checks.
 Check keyboard and touch, access changes, Save, reopen, history, Restore,
 link tracking and search, plus a plain embed. No Cargo or Page Forms required.
 No existing tool, button, property, link or shortcut is removed.

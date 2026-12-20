@@ -40,6 +40,45 @@ describe( 'Freeform polygon', () => {
 		manager.container.remove();
 	} );
 
+	test( 'reserve space outside the canvas and keep the focused action across panel resizes', () => {
+		const content = document.createElement( 'div' );
+		const main = document.createElement( 'div' );
+		const panel = document.createElement( 'div' );
+		main.className = 'layers-main';
+		panel.className = 'layers-panel';
+		document.body.append( content );
+		content.append( main );
+		main.append( panel, manager.container );
+		let height = 160, resize;
+		Object.defineProperty( panel, 'clientHeight', { get: () => height } );
+		const previous = window.ResizeObserver;
+		const disconnect = jest.fn();
+		window.ResizeObserver = jest.fn( callback => {
+			resize = callback;
+			return { observe: jest.fn(), disconnect };
+		} );
+		try {
+			const tool = start();
+			expect( panel.firstChild ).toBe( tool.bar );
+			down( a );
+			tool.undo.focus();
+			height = 48;
+			resize();
+			expect( content.firstChild ).toBe( tool.bar );
+			expect( document.activeElement ).toBe( tool.undo );
+			height = 160;
+			resize();
+			expect( panel.firstChild ).toBe( tool.bar );
+			expect( tool.points ).toEqual( [ a ] );
+			tool.cancel();
+			expect( disconnect ).toHaveBeenCalledTimes( 1 );
+			expect( tool.bar.isConnected ).toBe( false );
+		} finally {
+			window.ResizeObserver = previous;
+			content.remove();
+		}
+	} );
+
 	test.each( [ 'first', 'Enter', 'dblclick', 'button' ] )( 'a bow tie closes once with %s', method => {
 		const tool = start();
 		down( a ); down( b ); down( c ); down( d );

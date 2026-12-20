@@ -95,11 +95,41 @@
 			for ( const type of [ 'click', 'mousedown', 'touchstart', 'touchmove', 'touchend' ] ) {
 				bar.addEventListener( type, e => e.stopPropagation() );
 			}
-			this.cm.container.append( bar );
+			this.dockControls();
 			this.canvas.classList.add( 'layers-freeform-active' );
 			this.tabIndex = this.canvas.getAttribute( 'tabindex' );
 			this.canvas.tabIndex = 0;
 			this.canvas.focus( { preventScroll: true } );
+		}
+
+		// Keep the canvas container clear, including at zoom. Its existing
+		// resize observer refits the canvas when the panel collapses.
+		dockControls() {
+			const main = this.cm.container.closest( '.layers-main' );
+			const panel = main?.querySelector( '.layers-panel' );
+			if ( !panel || !main.parentElement ) {
+				this.cm.container.before( this.bar );
+				return;
+			}
+			const place = () => {
+				// Leave room for the panel header and a scrollable list.
+				const host = panel.clientHeight >= 150 ? panel : main.parentElement;
+				if ( this.bar.parentNode !== host ) {
+					const focused = document.activeElement;
+					host.prepend( this.bar );
+					if ( this.bar.contains( focused ) ) {
+						focused.focus( { preventScroll: true } );
+					}
+				}
+			};
+			place();
+			if ( typeof ResizeObserver === 'function' ) {
+				this.dockObserver = new ResizeObserver( place );
+				this.dockObserver.observe( panel, { box: 'border-box' } );
+			} else {
+				window.addEventListener( 'resize', place, { signal: this.events.signal } );
+				panel.addEventListener( 'click', place, { signal: this.events.signal } );
+			}
 		}
 
 		bind() {
@@ -398,6 +428,7 @@
 
 		destroy() {
 			this.events.abort();
+			this.dockObserver?.disconnect();
 			this.bar.remove();
 			this.canvas.classList.remove( 'layers-freeform-active' );
 			if ( this.tabIndex === null ) {
