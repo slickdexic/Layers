@@ -75,6 +75,23 @@ async function captureImported( value ) {
 function prepare( draft, expected ) { return Plan.prepare( draft, expected ); }
 
 describe( 'PageOwnedWholePdfImportDraftPlan', () => {
+	it( 'reopens a PDF when MediaWiki reorders saved object keys without changing the base', async () => {
+		const value = await setup();
+		try {
+			const expected = value.binding.captureImportDraft(), draft = value.application.captureDraft();
+			const original = draft.session.scope.savedJson;
+			const saved = JSON.parse( original );
+			saved.surfaces[ 0 ] = Object.fromEntries( Object.entries( saved.surfaces[ 0 ] ).reverse() );
+			expected.scope.savedJson = JSON.stringify( saved );
+			expect( expected.scope.savedJson ).not.toBe( original );
+			expect( prepare( draft, expected ).session.scope.savedJson ).toBe( expected.scope.savedJson );
+			expect( draft.session.scope.savedJson ).toBe( original );
+			saved.surfaces[ 0 ].label += ' changed';
+			expected.scope.savedJson = JSON.stringify( saved );
+			expect( () => prepare( draft, expected ) ).toThrow();
+		} finally { value.work.close(); }
+	} );
+
 	it( 'returns a detached validated initial record', async () => {
 		const value = await setup();
 		try {

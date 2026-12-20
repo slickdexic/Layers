@@ -286,6 +286,12 @@
 		static prepare( input, expected ) {
 			try {
 				const data = clone( input ), current = clone( expected );
+				// MediaWiki can reorder object keys on read. Keep the trusted spelling for later scope checks.
+				const saved = data.session.scope.savedJson;
+				if ( typeof saved === 'string' && saved !== current.scope.savedJson &&
+					same( JSON.parse( saved ), JSON.parse( current.scope.savedJson ) ) ) {
+					data.session.scope.savedJson = current.scope.savedJson;
+				}
 				if ( !exact( data, [ 'format', 'version', 'session', 'history' ] ) || data.format !== 'layers-whole-pdf-import-draft' || data.version !== 1 ||
 					!exact( data.session, [ 'version', 'scope', 'snapshot', 'pdf', 'context', 'temporary', 'admissions', 'sources', 'admissionRevisions' ] ) ||
 					data.session.version !== 1 || !exact( current, [ 'version', 'scope', 'snapshot', 'pdf', 'context', 'temporary', 'admissions', 'sources', 'admissionRevisions' ] ) ||

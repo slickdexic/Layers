@@ -54,9 +54,10 @@ the integration checkout. No optional extension is required by Layers.
 - **OPS-3/4, HIST-2.** MySQL 8.4.6 passed both varchar and varbinary
   upgrades on MediaWiki 1.44.6 and 1.45.3 with binary and utf8mb4
   defaults. Each run had seven tests and 25 assertions. The broader
-  1.45.3 selection passed 133 tests with 1,324 assertions. On 1.44.6
-  the first runner omitted PdfHandler. Retain its 12 affected cases
-  and require a complete repeat with the handler loaded.
+  1.45.3 selection passed 133 tests with 1,324 assertions. The first
+  1.44.6 runner omitted PdfHandler and 12 tests failed. With the handler
+  loaded the same 133 cases passed with 1,279 assertions. Neither
+  corrected run skipped any case.
   Evidence is in `tmp/m5-mysql-94cf`.
 
 ### Follow-up on localhost:8080
@@ -73,20 +74,54 @@ points. All nine edits reopened with the saved geometry, including fresh PDF
 sessions. A separate PDF check reopened the newest revision in the same
 tab after a successful Save. The points appeared, but draft readiness
 stayed false even after waiting for a clean editor before navigation.
-Investigate the recovery state and verify another Save in that tab
-before closing this case. See `settled/result.json` in the folder below.
+The PDF repair below addresses this failure. Keep `settled/result.json`
+as the earlier reproduction.
 Compare `editor1/slide360-placing.png` with `dock1/slide360-placing.png`
 and `dock1/slide360-editing.png` under `tmp/m5-touch-94cfa54f-k64`.
 All 75 reader checks passed. In the separate 100-link grid the existing
 View control won at the center of #Area9 at each width, as required by
-the [reader priority rule](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md). Check
-keyboard access and uncovered points separately. Avoid placing small
-targets directly under viewer controls.
+the [reader priority rule](M5_LAYER_LINK_BEHAVIOUR_BRIEF.md). Tab,
+Enter and a tap on the uncovered left edge reached #Area9 on all three
+layouts. Only 48 to 170 of 400 points reached that link with View
+present. Keep small targets away from the viewer buttons.
 
 **OPS-3/4.** The repair passed 19,565 JavaScript tests across 352 suites,
 20 source and fixture checks, 23 release tests, lint and the module checks.
 See the [source budget review](CODE_GROWTH_POLICY.md). The above hosted
 results apply to the accepted build before this placement change.
+
+### Same-tab PDF recovery · DATA-1–3, SEC-2, HIST-2
+
+The first repair (`5a55d5fe`) changed only control placement and its
+tests and documentation. The follow-up addresses an independent defect.
+After Save, the browser had a PDF backup with `type` before `cornerRadius`.
+MediaWiki served the same keys in the opposite order. The draft validator
+compared strings and treated the backup as invalid. The page showed the
+correct points but local draft handling never became ready.
+
+The validator now compares parsed content when saved strings differ.
+It uses the server representation only for equivalent data. It keeps
+array order, scope and all later validation checks. No stored revision,
+browser record, recovery button or error wording is rewritten.
+The new regression failed before the repair and passed after it.
+The captured revision 23 passed. Seven altered scope controls refused
+recovery. The full run passed 19,566 JavaScript tests in 352 suites,
+20 offline controls, 23 release tests, lint and module checks.
+
+To reproduce, use a two-page PDF, edit a polygon, Save and open the
+newest revision again in the same tab. Move a second layer and Save.
+Both revisions (26 and 27) reopened without a prompt. Reload, move
+again without saving and reload. Recover the changed draft, check its
+position and Save. Revision 28 reopened in that tab and in a fresh
+browser. See `tmp/m5-touch-94cfa54f-k64/diag2` and `repeat2`.
+
+**Open · draft choices.** A clean reload wrote an unchanged backup.
+After one unsaved movement, two choices were offered. At 360 pixels
+the second choice had the change. At 412 the second choice reopened
+the saved position (62 instead of 63). See `repeat3/result.json`.
+The two previews contained the same text. Do not select by order.
+Review the [proposal for filtering unchanged copies](M5_PDF_DRAFT_CHOICES_BRIEF.md)
+before changing the chooser. No drafts were deleted by this repair.
 
 ### Next checks before M5 acceptance
 

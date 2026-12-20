@@ -198,3 +198,10 @@ adds 31 editor lines to preserve focus while moving the strip, observe
 panel height and release listeners. Allow the measured 118,766 lines,
 16 above the previous ceiling. No file limit or transfer budget changes.
 The editor measures 2,228.9 KB against 2,229 KB. The reader is unchanged.
+
+## December 19 · PDF draft validation after Save
+
+DATA-1–3, SEC-2 and OPS-3/4. Allow six more lines for checking the
+contents of the saved base when a PDF reopens with reordered JSON keys.
+The measured ceiling is 118,772. The page-owned editor measures 980.8 KB
+of 981 KB. No reader, per-file or bundle limit changed.
