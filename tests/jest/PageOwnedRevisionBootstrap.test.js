@@ -372,17 +372,96 @@ describe( 'Historical viewer bootstrap', () => {
 			el.className = 'layers-drawing-diff-view';
 			el.dataset.layersBinding = binding;
 			el.dataset.layersRevision = revision;
-			el.textContent = 'Unavailable';
+			el.innerHTML = '<span class="layers-drawing-diff__loading">Loading layers...</span><span>Unavailable</span>';
 			container.append( el );
 			return el;
 		}
 
+		function reply( revision, bindings ) {
+			return { layersread: { bindings: Object.fromEntries( bindings.map( key => [ key, {
+				...bundle, pageId: 10, revisionId: revision, surface: { ...bundle.surface, id: key.split( ':' )[ 2 ] }
+			} ] ) ) } };
+		}
+
+		it.each( [ 1, 50, 51, 100 ] )( 'fetches all %i changes on each side in bounded batches', async count => {
+			const keys = Array.from( { length: count }, ( _, i ) => 'v1:10:cell' + i );
+			for ( const key of keys ) { side( key, '41' ); side( key, '42' ); }
+			side( keys[ 0 ], '42' );
+			const get = jest.fn( ( { binding, revid } ) => reply( revid, binding ) );
+			const dispose = await mount.loadComparison( container, { get }, 'Owner' );
+			expect( get ).toHaveBeenCalledTimes( Math.ceil( count / 50 ) * 2 );
+			for ( const id of [ 41, 42 ] ) {
+				const calls = get.mock.calls.map( ( [ arg ] ) => arg ).filter( arg => arg.revid === id );
+				expect( calls.every( arg => arg.binding.length <= 50 && !arg.controls ) ).toBe( true );
+				expect( calls.flatMap( arg => arg.binding ) ).toEqual( keys );
+			}
+			expect( container.querySelectorAll( 'canvas' ) ).toHaveLength( 2 * count + 1 );
+			dispose();
+			expect( cleanup ).toHaveBeenCalledTimes( 2 * count + 1 );
+		} );
+
+		it( 'keeps the successful batch while a later comparison waits and fails', async () => {
+			const hosts = Array.from( { length: 51 }, ( _, i ) => side( 'v1:10:cell' + i, '41' ) );
+			let refuse;
+			const pending = new Promise( ( resolve, reject ) => { refuse = reject; } );
+			const get = jest.fn( ( { binding } ) => binding.length === 50 ? reply( 41, binding ) : pending );
+			const loading = mount.loadComparison( container, { get }, 'Owner' );
+			await new Promise( resolve => setTimeout( resolve, 0 ) );
+			expect( container.querySelectorAll( 'canvas' ) ).toHaveLength( 50 );
+			expect( hosts[ 50 ].querySelector( '.layers-drawing-diff__loading' ) ).not.toBeNull();
+			expect( get ).toHaveBeenCalledTimes( 2 );
+			refuse( new Error( 'private' ) );
+			const dispose = await loading;
+			expect( hosts[ 50 ].textContent ).toBe( 'Unavailable' );
+			expect( container.querySelectorAll( 'canvas' ) ).toHaveLength( 50 );
+			dispose();
+		} );
+
+		it( 'disposes completed sides on pagehide and ignores a later response', async () => {
+			side( 'v1:10:old', '41' );
+			side( 'v1:10:new', '42' );
+			let finish;
+			const later = new Promise( resolve => { finish = resolve; } );
+			const get = ( { binding, revid } ) => revid === 41 ? reply( 41, binding ) : later;
+			const loading = mount.loadComparison( container, { get }, 'Owner' );
+			await new Promise( resolve => setTimeout( resolve, 0 ) );
+			expect( container.querySelectorAll( 'canvas' ) ).toHaveLength( 1 );
+			window.dispatchEvent( new Event( 'pagehide' ) );
+			expect( cleanup ).toHaveBeenCalledTimes( 1 );
+			finish( reply( 42, [ 'v1:10:new' ] ) );
+			const dispose = await loading;
+			expect( container.querySelector( 'canvas' ) ).toBeNull();
+			dispose();
+			expect( cleanup ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'removes pending text for invalid owners and synchronous request errors', async () => {
+			side( 'v1:10:a', '41' );
+			const get = jest.fn( () => { throw new Error( 'private' ); } );
+			( await mount.loadComparison( container, { get }, '' ) )();
+			expect( get ).not.toHaveBeenCalled();
+			expect( container.textContent ).toBe( 'Unavailable' );
+			container.replaceChildren();
+			side( 'v1:10:b', '42' );
+			( await mount.loadComparison( container, { get }, 'Owner' ) )();
+			expect( container.textContent ).toBe( 'Unavailable' );
+		} );
+
+		it( 'isolates missing and mismatched bindings without mounting a different layer set', async () => {
+			const hosts = [ 'a', 'b', 'c', 'd' ].map( id => side( 'v1:10:' + id, '41' ) );
+			const result = reply( 41, [ 'v1:10:a', 'v1:10:b', 'v1:10:d' ] );
+			result.layersread.bindings[ 'v1:10:a' ].pageId = 999;
+			result.layersread.bindings[ 'v1:10:b' ].surface.id = 'wrong';
+			const dispose = await mount.loadComparison( container, { get: () => result }, 'Owner' );
+			expect( hosts.slice( 0, 3 ).map( host => host.textContent ) ).toEqual( Array( 3 ).fill( 'Unavailable' ) );
+			expect( hosts[ 3 ].querySelector( 'canvas' ) ).not.toBeNull();
+			dispose();
+		} );
+
 		it( 'reads each side at its own revision and mounts only matching replies', async () => {
 			const before = side( 'v1:10:a', '41' );
 			const after = side( 'v1:10:a', '42' );
-			const reply = ( revision ) => ( { layersread: { bindings: {
-				'v1:10:a': Object.assign( {}, bundle, { revisionId: revision } ) } } } );
-			const api = { get: jest.fn( ( params ) => Promise.resolve( reply( params.revid === 41 ? 41 : 99 ) ) ) };
+			const api = { get: jest.fn( ( params ) => Promise.resolve( reply( params.revid === 41 ? 41 : 99, params.binding ) ) ) };
 			const dispose = await mount.loadComparison( container, api, 'Owner' );
 			expect( api.get.mock.calls.map( ( call ) => [ call[ 0 ].revid, call[ 0 ].binding ] ) )
 				.toEqual( [ [ 41, [ 'v1:10:a' ] ], [ 42, [ 'v1:10:a' ] ] ] );

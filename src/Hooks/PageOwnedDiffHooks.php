@@ -49,9 +49,11 @@ class PageOwnedDiffHooks implements DifferenceEngineShowDiffHook {
 			$sides = '';
 			foreach ( [ 'old' => $old, 'new' => $new ] as $side => $revision ) {
 				$sides .= Html::rawElement( 'div', [ 'class' => 'layers-drawing-diff__side' ], $change[$side] ?
-					Html::element( 'div', [ 'class' => 'layers-drawing-diff-view', 'data-layers-binding' => $binding,
+					Html::rawElement( 'div', [ 'class' => 'layers-drawing-diff-view', 'data-layers-binding' => $binding,
 						'data-layers-revision' => $revision->getId() ],
-						$differenceEngine->msg( 'layers-revision-unavailable' )->text() ) :
+						Html::element( 'span', [ 'class' => 'layers-drawing-diff__loading' ],
+							$differenceEngine->msg( 'layers-lightbox-loading' )->text() ) .
+						Html::element( 'span', [], $differenceEngine->msg( 'layers-revision-unavailable' )->text() ) ) :
 					Html::element( 'p', [ 'class' => 'layers-drawing-diff__absent' ], $differenceEngine->msg(
 						$side === 'old' ? 'layers-page-diff-added' : 'layers-page-diff-removed', $change['label']
 					)->text() ) );

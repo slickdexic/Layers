@@ -1,0 +1,225 @@
+# Layers 2.0 release evidence matrix
+
+**December 19, 2026 · OPS-4.** This working index covers all 67 rows of
+[charter §5](PROJECT_CHARTER.md#5-pillars-and-exit-criteria). Use it with
+the [engineering queue](IMPLEMENTATION_HANDOFF_PLAN.md).
+It separates evidence we can reuse from the work still needed.
+The owner accepted the M5 screen review. Release approval remains separate.
+
+## How to use this index
+
+1. Find the criterion. The baseline key identifies the evidence to consult.
+   The file is a starting point on the published integration commit. Check
+   what it actually asserts before relying on it. An adjacent test may
+   cover only part of the row. No row passes just because its file exists.
+2. Use synthetic data on localhost:8080, with disposable tables for writes.
+   Record the exact commit, wiki build, installed providers, test case,
+   observed result and local evidence path. For a user action keep a browser
+   capture. For a refusal compare both slots and the unaffected control.
+3. Retest changed behaviour and close missing cases. Require approved
+   behaviour briefs before changing what readers or editors see. Preserve
+   the earlier evidence under its original build. Do not copy a passing
+   result to the release build without checking which code changed.
+
+**Carry** means a specific earlier check can be reused within its scope.
+**Partial** means more coverage or implementation is required.
+**Gap** identifies a missing capability or direct proof. **Release** needs
+the assembled candidate or owner decision. The counts are a work inventory,
+not a completion percentage.
+
+| Key | Evidence and environment |
+| --- | --- |
+| 1 | [Published 1.8 baseline](RELEASE_1_8_ACCEPTANCE.md) at `0c2c6b0e`, MediaWiki 1.44.6. Use for compatibility, never as proof of new code. |
+| 2 | [Native search](BUILT_IN_SEARCH_ACCEPTANCE.md), baseline `7e35dda4`, 1.44.6 and 1.45.3. |
+| 3 | M3 contract at `65b6beee`. [Optional integration](OPTIONAL_CARGO_ACCEPTANCE.md) supersedes older reporting proposals. |
+| 4 | M4 acceptance at `1c6f9a20`. Follow the [browser ledger](M4_BROWSER_QUALIFICATION.md), [upgrade rehearsal](UPGRADE_PATH_ACCEPTANCE.md) and [security review](PAGE_HISTORY_SECURITY_REVIEW.md) to each original test build. |
+| 5 | M5 controls on `94cfa54f` and `f27ddfbf`. See the three-media record below. |
+| 6 | [Published repair](https://github.com/slickdexic/Layers/commit/2e7dc274625ecfa3e62a20ae15356ca084cd0cae) at `2e7dc274`, local 1.45.3, hosted native 1.44 and both workflow records in the handoff. |
+| P | [Performance evidence](PAGE_HISTORY_PERFORMANCE.md), including the December 17 local comparison. Reference timing remains a separate check. |
+| A | [Image storage review](EMBEDDED_IMAGE_STORAGE_REVIEW.md). Private trials do not certify production storage. Compare current code on `2e7dc274`. |
+
+Start each release comparison from key 1 and apply the most recent relevant
+record below. File links point to immutable sources on the GitHub repair
+commit. No private captures are uploaded.
+
+## SEC
+
+| Criterion | State | Key | Starting point | Next check |
+| --- | --- | --- | --- | --- |
+| SEC-1 | Carry | 4 | [PageRevisionWriterTest.php](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/phpunit/core/PageRevisionWriterTest.php) | Run every publication route with an expired token, a reader, a blocked editor and a protected owner. Compare both slots. |
+| SEC-2 | Partial | 5 | [SourceVersionResolverTest.php](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/phpunit/core/SourceVersionResolverTest.php) | Recheck anonymous access on warm and fresh views after source, revision and owner changes. Include new image references. |
+| SEC-3 | Partial | 5 | [LayerLinkPolicyFailureTest.php](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/phpunit/core/LayerLinkPolicyFailureTest.php) | Retain invalid whole and phrase link refusals. Extend validation to every new image input. Never persist a client URL as proof. |
+| SEC-4 | Carry | 4 | [check-rate-limits.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/scripts/check-rate-limits.js) | Verify configured defaults in registration and exercise the PDF 429 and cooldown on 8080 with synthetic counters. |
+| SEC-5 | Carry | 5 | [SecondarySlotLinkPublicationTest.php](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/phpunit/core/SecondarySlotLinkPublicationTest.php) | Repeat protocol, nofollow, SpamBlacklist and AbuseFilter checks on Save, Copy and Restore after any write-path change. |
+| SEC-6 | Release | 4 | [PAGE_HISTORY_SECURITY_REVIEW.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/PAGE_HISTORY_SECURITY_REVIEW.md) | Review the full candidate including storage, permissions and newly shipped assets. Record the candidate hash and unresolved findings. |
+| SEC-7 | Release | 4 | [verify-shipped-assets.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/scripts/verify-shipped-assets.js) | Check package contents, notices, locked dependencies and PDF.js advisories on the release build. Separate shipped risks from development tooling. |
+
+## DATA
+
+| Criterion | State | Key | Starting point | Next check |
+| --- | --- | --- | --- | --- |
+| DATA-1 | Partial | 4 | [PageRevisionWriterTest.php](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/phpunit/core/PageRevisionWriterTest.php) | Compare text, layer data and parent on success, refusal, late conflict and lost response. No duplicate revision. |
+| DATA-2 | Partial | 5 | [PageOwnedConflictFlow.test.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/jest/PageOwnedConflictFlow.test.js) | Use two editors on the same layer and on siblings. Check Compare, keep mine, keep saved, Cancel and structural refusal. |
+| DATA-3 | Carry | 5 | [DocumentSafety.test.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/jest/DocumentSafety.test.js) | Reopen an interrupted draft, fail the version check and retry. Retain all genuine choices. Do not publish until requested. |
+| DATA-4 | Partial | 5 | [PageOwnedPilotLifecycleTest.php](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/phpunit/core/PageOwnedPilotLifecycleTest.php) | Move, protect, delete, undelete and hide revisions. Compare owner, sibling, usage and search after jobs settle. |
+| DATA-5 | Partial | 4 | [UPGRADE_PATH_ACCEPTANCE.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/UPGRADE_PATH_ACCEPTANCE.md) | Restore SQL plus uploads into an isolated wiki. Compare revisions and file bytes. Verify XML export and explicit import refusal. |
+
+## PERF
+
+| Criterion | State | Key | Starting point | Next check |
+| --- | --- | --- | --- | --- |
+| PERF-0 | Carry | P | [benchmark.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/perf/benchmark.spec.js) | Run the repository benchmark on a disposable local fixture. Save raw runs and label local timings separately from reference results. |
+| PERF-1 | Carry | 6 | [benchmark.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/perf/benchmark.spec.js) | Nine modules used 107,621 bytes gzip on the historical control. Check non-blocking loading and zero on Main Page again after viewer changes. |
+| PERF-2 | Partial | P | [PAGE_HISTORY_PERFORMANCE.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/PAGE_HISTORY_PERFORMANCE.md) | Measure first paint from image load on repeated cold and warm runs. Record 300 ms target independently of USB-backed development timings. |
+| PERF-3 | Partial | P | [benchmark.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/perf/benchmark.spec.js) | Measure warm editor readiness within 3 s of Edit. Confirm the right set rendered. |
+| PERF-4 | Partial | P | [benchmark.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/perf/benchmark.spec.js) | For 100 layers require 50 fps during drag, resize and pan and at most 50 ms to show a typed character. |
+| PERF-5 | Partial | P | [benchmark.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/perf/benchmark.spec.js) | Separate server time for Save and earlier revision display. Record the one-second limit for each. |
+| PERF-6 | Partial | P | [benchmark.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/perf/benchmark.spec.js) | On 20 sets verify deferred offscreen work, all eventual paints and no Layers task over 200 ms. |
+| PERF-7 | Gap | A | [EMBEDDED_IMAGE_STORAGE_REVIEW.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/EMBEDDED_IMAGE_STORAGE_REVIEW.md) | Measure actual persisted bytes before and after a text edit. Test a wiki reference and an embedded image separately. Inline bytes still repeat. |
+
+## UI
+
+| Criterion | State | Key | Starting point | Next check |
+| --- | --- | --- | --- | --- |
+| UI-1 | Partial | 4 | [UX_STANDARDS_AUDIT.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/UX_STANDARDS_AUDIT.md) | Inventory dialogs, overlays, viewer and editor. Compare typography, spacing and actions across screens before any approved layout changes. |
+| UI-2 | Partial | 4 | [editor-viewport-touch.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/editor-viewport-touch.spec.js) | Exercise Vector 2022 light and dark, legacy Vector and mobile skins. Keep focus and actions readable in every state. |
+| UI-3 | Partial | 6 | [editor-accessibility.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/editor-accessibility.spec.js) | Keep keyboard, target names, contrast and focus tests. Complete the manual screen-reader pass including both new stroke targets. |
+| UI-4 | Gap | 4 | [VisibleSearchTextTest.php](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/phpunit/core/VisibleSearchTextTest.php) | Search extraction alone cannot prove a reader can obtain text. Define the accessible reading-order view and verify it with hidden content. |
+| UI-5 | Gap | 4 | [accessibility.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/accessibility.spec.js) | Add dedicated RTL journeys with mixed-direction text, focus order, toolbar and PDF navigation. General accessibility tests are a starting point only. |
+| UI-6 | Partial | 5 | [editor-viewport-touch.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/editor-viewport-touch.spec.js) | Recheck selection, zoom, pan, tool shortcuts and freeform point editing on large and small screens. |
+| UI-7 | Partial | 5 | [page-owned-refusal-message.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-refusal-message.spec.js) | Check failed Save, read denial, draft retry, 429 and invalid target messages. Confirm clear recovery actions and no raw keys. |
+| UI-8 | Partial | 5 | [editor-viewport-touch.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/editor-viewport-touch.spec.js) | Repeat select, move, resize, place points and type on a touch device. Keep emulation evidence separate. |
+| UI-9 | Release | 6 | [PROJECT_CHARTER.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/PROJECT_CHARTER.md) | M5 screen approval covers the 15 captures. Assemble the complete light and dark release gallery for owner sign-off. |
+| UI-10 | Carry | 5 | [page-owned-rendering.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-rendering.spec.js) | Verify Edit only for authorized users, full-size entry and navigation, Print and Download. Overlay controls must win over links. |
+
+## FEAT
+
+| Criterion | State | Key | Starting point | Next check |
+| --- | --- | --- | --- | --- |
+| FEAT-1 | Partial | 5 | [page-owned-journey-drawing-tools.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-journey-drawing-tools.spec.js) | Reopen one example per tool. Include ordinary and freeform polygons, shape library and emoji. |
+| FEAT-2 | Partial | 5 | [page-owned-journey-properties.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-journey-properties.spec.js) | Compare strokes, gradients, blur, shadows, blend, opacity, fonts and rotation between editor and final output. |
+| FEAT-3a | Partial | 4 | [ImportExportManager.test.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/jest/ImportExportManager.test.js) | Round-trip whole-set and selected-layer JSON. Preserve groups, styles, link targets and editable fields. |
+| FEAT-3b | Partial | A | [Toolbar.test.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/jest/Toolbar.test.js) | Test local picker, file drop and clipboard image on each medium, with rejection and Undo controls. |
+| FEAT-3c | Gap | A | [SourceVersionResolverTest.php](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/phpunit/core/SourceVersionResolverTest.php) | Start with a slide with no ordinary file embed. Prove an exact wiki upload reference, native usage and reuse without inline bytes. |
+| FEAT-3d | Partial | 5 | [page-owned-media-fields.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-media-fields.spec.js) | Compare annotated PNG, JPEG, Print and PDF against each rendered page. Preserve original file and page order. No extra active links. |
+| FEAT-4 | Partial | 5 | [HistoryManager.test.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/jest/HistoryManager.test.js) | Undo and redo 50 actions including entry edits, grouping and PDF page changes. Check history after recovery. |
+| FEAT-5 | Partial | 4 | [ClipboardController.test.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/jest/ClipboardController.test.js) | Exercise cut, paste, duplicate and copy across owners, editors and PDF pages with original and destination independent. |
+| FEAT-6 | Partial | 5 | [layer-groups.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/layer-groups.spec.js) | Test nested visibility, ordering, alignment, locks and non-drag alternatives. Check hidden or zero-opacity groups have no active link. |
+| FEAT-7 | Carry | 4 | [page-owned-scoped-identity.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-scoped-identity.spec.js) | Reuse a name on different files on the same owner and on a second owner. Check exact destinations. |
+| FEAT-8 | Carry | 6 | [PageOwnedInlineLinks.test.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/jest/PageOwnedInlineLinks.test.js) | Use the M5 matrix below. Keep the editor, full-size and exported views inactive and follow links on the embedded media only. |
+| FEAT-9 | Carry | 4 | [page-owned-fields.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-fields.spec.js) | Insert and format fields alone and in mixed content, including repeated templates. Verify old values or saved tokens and no source write-back. |
+
+## TYPES
+
+| Criterion | State | Key | Starting point | Next check |
+| --- | --- | --- | --- | --- |
+| TYPES-1 | Partial | 4 | [page-owned-file-binding.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-file-binding.spec.js) | Check JPEG, PNG, GIF, WebP, SVG and TIFF with an available handler. Retain a missing-handler control. |
+| TYPES-2 | Partial | 5 | [pdf-history-restore.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/pdf-history-restore.spec.js) | Test two named sets, mixed page dimensions, page 2 after replacement, whole-set Undo and old source recovery. |
+| TYPES-3 | Partial | 4 | [page-owned-copy-from-list.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-copy-from-list.spec.js) | Use three independently searchable slides with different sizes, backgrounds and a copied layer set. Add the referenced image once implemented. |
+| TYPES-4 | Release | 5 | [page-owned-journey-acceptance.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-journey-acceptance.spec.js) | On the release SHA run create, Save, history, diff, Restore, search, export and Copy for each medium with neither optional extension. |
+
+## HIST
+
+| Criterion | State | Key | Starting point | Next check |
+| --- | --- | --- | --- | --- |
+| HIST-1 | Carry | 5 | [PageRevisionWriterTest.php](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/phpunit/core/PageRevisionWriterTest.php) | Verify exactly one new page revision per deliberate Save including multi-page PDFs. |
+| HIST-2 | Partial | 5 | [page-owned-history-tools.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-history-tools.spec.js) | Repeat the repaired 51-item comparison and delayed-error checks. Check labelled history, watchlist, recent changes, first Undo and Restore with unrelated edits intact. |
+| HIST-3 | Carry | 4 | [page-owned-default-on.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-default-on.spec.js) | Fresh install and upgraded wiki use page ownership without a pilot list. |
+| HIST-4 | Carry | 4 | [page-owned-named-embeds.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-named-embeds.spec.js) | Confirm identity by owning page, parent media and name. PDF pages remain one set. |
+| HIST-5 | Carry | 5 | [page-owned-copy.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-copy.spec.js) | Compare copy provenance and both histories before and after editing both branches. |
+| HIST-6 | Carry | 5 | [page-owned-optional-fields.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-optional-fields.spec.js) | Reopen the earlier article and compare its own links, fields and tokens after a later edit. No current query substitution. |
+| HIST-7 | Carry | 4 | [page-owned-rename.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-rename.spec.js) | Verify a rename rewrites matching embeds in one revision and leaves similarly named siblings alone. |
+| HIST-8 | Carry | 4 | [migration-fixtures.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/migration-fixtures.spec.js) | Run dry run, resume, repeat, earlier shared history and Restore. Preserve existing owner data and retained pins. |
+| HIST-9 | Carry | 4 | [bare-names-after-migration.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/bare-names-after-migration.spec.js) | Inspect author-facing source after creation, migration, Copy and rename for bare names without numeric owner IDs. |
+
+## SRCH
+
+| Criterion | State | Key | Starting point | Next check |
+| --- | --- | --- | --- | --- |
+| SRCH-1 | Carry | 2 | [shown-set-search.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/shown-set-search.spec.js) | Find the owner by a saved layer-only word in a slide, file page and PDF, with no Cargo installed. |
+| SRCH-2 | Partial | 2 | [SearchProjectionVisibilityTest.php](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/phpunit/core/SearchProjectionVisibilityTest.php) | Verify stale results disappear on removal, hide, suppression and deletion. Restore, reindex and verify exact owners. |
+| SRCH-3 | Carry | 5 | [SecondarySlotLinkTrackingTest.php](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/phpunit/core/SecondarySlotLinkTrackingTest.php) | Trace link-only changes, external path terms, replacement, removal and history Restore. Keep the unrelated target. |
+
+## CARGO
+
+| Criterion | State | Key | Starting point | Next check |
+| --- | --- | --- | --- | --- |
+| CARGO-0 | Carry | 3 | [OPTIONAL_CARGO_ACCEPTANCE.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/OPTIONAL_CARGO_ACCEPTANCE.md) | Retain the documented native contract. No required Cargo dependency or standalone setup calls. |
+| CARGO-1 | Partial | 4 | [SHARED_REPORT_UPGRADE.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/SHARED_REPORT_UPGRADE.md) | Retain declaration recognition and upgrade hold for report publishers. The 8080 exception is local only. Do not reopen deferred reporting work. |
+| CARGO-2 | Carry | 5 | [page-owned-optional-fields.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-optional-fields.spec.js) | Verify live query updates, gallery ordering, current editor destinations and ordinary template inputs. |
+| CARGO-3 | Carry | 5 | [page-owned-archive-fields.spec.js](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/tests/e2e/page-owned-archive-fields.spec.js) | Check old revisions and provider removal without a purge. Fresh reads must not leak restricted or stale source values. |
+| CARGO-4 | Carry | 4 | [OPTIONAL_CARGO_ACCEPTANCE.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/OPTIONAL_CARGO_ACCEPTANCE.md) | Repeat standalone install and upgrade, then optional providers singly and together. Disable and re-enable without damaging native fields. |
+
+## OPS
+
+| Criterion | State | Key | Starting point | Next check |
+| --- | --- | --- | --- | --- |
+| OPS-1 | Carry | 4 | [UPGRADE_PATH_ACCEPTANCE.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/UPGRADE_PATH_ACCEPTANCE.md) | Repeat the synthetic 1.5.95 upgrade and verified restore on the candidate with no optional extensions. |
+| OPS-2 | Partial | 4 | [RELEASE_CHECKS.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/RELEASE_CHECKS.md) | Run the settings, API, maintenance and example inventory. Reconcile install, upgrade, known limitations and downgrade instructions. |
+| OPS-3 | Release | 6 | [RELEASE_CHECKS.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/RELEASE_CHECKS.md) | Require fresh JS, PHP, native and full browser runs, package match and at least 90% statement coverage on the release candidate. |
+| OPS-4 | Partial | 6 | [PROJECT_CHARTER.md](https://github.com/slickdexic/Layers/blob/2e7dc274625ecfa3e62a20ae15356ca084cd0cae/docs/PROJECT_CHARTER.md) | Replace missing journeys with repeatable checks. A mapped file alone is not a passing test or a browser spec. |
+
+## M5 link evidence across media
+
+**Owner decision.** The owner approved the 15-screen review for
+`2e7dc274`. This covers stroke targeting, polygon placement, PDF draft
+choices, page controls and Save. It does not replace final S1–S7.
+Use the integration worktree's `tmp/` folders below for original
+captures. All new wiki checks used disposable synthetic fixtures on
+localhost:8080. The archived 1.8 and M2 rows retain their original
+environments.
+
+| Article medium | First Save → Undo, f27ddfbf | Link A → B → clear → Restore A, 2e7dc274 | Additional controls |
+| --- | --- | --- | --- |
+| Slide | 10 → 11 → 12 | 3 → 4 → 5 → 6 | Tab reaches overlapping targets. Earlier revisions keep their own links. |
+| Image | 18 → 19 → 20 | 9 → 10 → 11 → 12 | On the repair, image 4 → 5 saved a linked rectangle, line and open Pen stroke together. Gaps reached the rectangle. |
+| PDF | 23 → 24 → 25 | 15 → 16 → 17 → 18 | A single Undo removed both linked pages. The PDF downstream case follows a page in a set. Separate page and export coverage is below. |
+
+Revision numbers are local to the named test installations.
+`m5-linked-history-f27d-k69` used real editor and history controls.
+`m5-links-index-2e7d-k73` checked the current and historical article,
+the actual Restore action, visible target changes in the settled diff,
+What links here, LinkSearch, native text search and independent controls
+without manual refresh or job runs. Verify that old A and B remain readable while the
+current page and index agree. Compare the restored slots with A.
+`m5-linked-strokes-2e7d-k72` confirms mouse, touch and keyboard on the
+repaired image, with unchanged main text and sibling.
+
+- **S1 engineering example.** `m5-s1-photo-2e7d-k74` on `2e7dc274`
+  used a synthetic JPEG with arrows and a callout. The API created
+  the changes. Chromium followed the callout to the correct section,
+  read both old versions, compared the text and targets and used
+  Restore. Native search and backlinks matched each step. Two passes.
+- **Reader and output.** `m5-pdf-links-f27d-k71` tested five and two
+  targets on separate pages, the focusable note, viewer 1 → 2 → 1,
+  Print images and both downloaded pages. Links were inactive outside
+  the page embeds. `m5-open-links-f27d` contains before and after
+  captures from the deployed repair, hidden group checks and the
+  browser accessibility tree. Keep manual screen-reader work separate.
+- **Optional integration.** `m5-optional-f27d-k70` ran with Cargo
+  3.8.5 and no Page Forms. Both gallery orders, eight editor targets,
+  live field updates, history, removal and restoration of the optional
+  provider passed. Other named link fixtures used neither extension.
+  No shared reporting writer or new mandatory service is needed.
+- **Refusal evidence.** On `94cfa54f` the SpamBlacklist tests in
+  `m5-mysql-94cf/spam.xml` and AbuseFilter runs in
+  `m5-access-b184/policy2` checked blocked destinations and allowed
+  corrections. Preserve refusal tests for whole layers and linked
+  words, including Copy and Restore. The runtime diff from that
+  checkpoint through `2e7dc274` contains editor and viewer JavaScript
+  and CSS only. These older results are carried forward within that
+  scope. Rerun after a validation or writer change.
+
+## Release review sequence
+
+1. Check the repaired comparison against the approved brief and retain
+   its own screen review and hosted evidence after the M5 checkpoint.
+2. Review wiki file references independently of inline image storage.
+   Keep the earlier separate-slot experiment isolated. Use the
+   [storage evidence](EMBEDDED_IMAGE_STORAGE_REVIEW.md) to assess
+   mixed versions, downgrade, backup and source access.
+3. Follow the remaining engineering packets in the [engineering queue](IMPLEMENTATION_HANDOFF_PLAN.md).
+   Collect missing browser and automated coverage before release.
+4. On the selected release SHA run complete discovery and compare the
+   inventory including skips. Repeat package, upgrade, security,
+   dependency and performance reviews. Only then record owner S1–S7.

@@ -240,3 +240,13 @@ of its rendered width and the minimum pointer target. The measured
 ceiling becomes 118,838. The history module measures 98.5 KB raw.
 Allow 99 KB, up 1 KB. Keep the stylesheet limit at 5 KB and all
 transferred-size, timing and editor budgets unchanged.
+
+## December 19 · Complete revision comparisons
+
+HIST-2/6, UI-7, SEC-2 and OPS-3/4. The [comparison repair](HISTORY_COMPARISON_LOADING_BRIEF.md)
+shares the existing 50-binding batch logic with inline views. The 18 net
+handwritten lines cover per-revision grouping, matching replies to the
+requested layer set, clearing a failed loading state and releasing earlier
+views if the reader leaves. Set the measured total to 118,856. The history
+module fits the existing 99 KB raw limit at 98.9 KB. No module or transfer
+budget changes.

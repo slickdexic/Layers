@@ -329,6 +329,18 @@
 		} );
 		return () => disposers.forEach( ( dispose ) => dispose() );
 	}
+	// The API limit applies to each request, not to the number of changed surfaces.
+	function readBatches( api, owner, revid, bindings, controls ) {
+		const batches = [];
+		for ( let i = 0; i < bindings.length; i += 50 ) {
+			const selected = bindings.slice( i, i + 50 );
+			const pending = Promise.resolve().then( () => api.get( { action: 'layersread', formatversion: 2,
+				owner, revid, binding: selected, ...( controls ? { controls: 1 } : {} ) } ) )
+				.then( response => response?.layersread?.bindings || {} ).catch( () => ( {} ) );
+			batches.push( { bindings: selected, pending } );
+		}
+		return batches;
+	}
 	/** Load layer sets for the exact displayed revision. @return {Promise<Function>} Disposer */
 	function loadInline( root, api, owner, revisionId, fields, preview = false ) {
 		const creationDispose = preview ? () => {} : mountCreation( root, revisionId, api );
@@ -346,17 +358,11 @@
 		}
 		const reader = window.Layers && window.Layers.InlineRead;
 		const early = !preview && reader && typeof reader.take === 'function' ? reader.take( root, owner, revisionId, bindings ) : null;
-		const batches = early && !early.batches ?
-			[ { pending: Promise.resolve( early ).catch( () => ( {} ) ) } ] :
-			( early ? early.batches : [] );
-		if ( !early ) {
-			for ( let i = 0; i < bindings.length; i += 50 ) {
-				const selected = bindings.slice( i, i + 50 );
-				const pending = Promise.resolve().then( () => api.get( { action: 'layersread', formatversion: 2, owner,
-					revid: revisionId, binding: selected, ...( preview ? {} : { controls: 1 } ) } ) ).then( response =>
-					( response && response.layersread && response.layersread.bindings ) || {} ).catch( () => ( {} ) );
-				batches.push( { bindings: selected, pending } );
-			}
+		let batches;
+		if ( early ) {
+			batches = early.batches || [ { pending: Promise.resolve( early ).catch( () => ( {} ) ) } ];
+		} else {
+			batches = readBatches( api, owner, revisionId, bindings, !preview );
 		}
 		if ( batches.length === 1 ) {
 			return batches[ 0 ].pending.then( bundles => {
@@ -386,7 +392,7 @@
 			} );
 	}
 	/**
-	 * Fetch and mount each comparison host's drawing at its own revision.
+	 * Fetch and mount each comparison host's layer set at its own revision.
 	 * @param {Document|Element} root
 	 * @param {Object} api mw.Api-compatible client
 	 * @param {string} owner Displayed page name
@@ -394,40 +400,52 @@
 	 */
 	function loadComparison( root, api, owner, fieldsByRevision = {} ) {
 		const byRevision = new Map();
-		root.querySelectorAll( COMPARISON_HOSTS ).forEach( ( host ) => {
-			const revision = Number( host.getAttribute( 'data-layers-revision' ) );
-			if ( host.getAttribute( 'data-layers-binding' ) && Number.isInteger( revision ) && revision > 0 ) {
-				byRevision.set( revision, ( byRevision.get( revision ) || [] ).concat( [ host ] ) );
+		const unavailable = host => host.querySelector( '.layers-drawing-diff__loading' )?.remove();
+		root.querySelectorAll( COMPARISON_HOSTS ).forEach( host => {
+			const revision = Number( host.dataset.layersRevision );
+			const binding = host.dataset.layersBinding;
+			if ( !binding || !Number.isInteger( revision ) || revision <= 0 || typeof owner !== 'string' || !owner ) {
+				unavailable( host );
+				return;
+			}
+			if ( !byRevision.has( revision ) ) { byRevision.set( revision, new Map() ); }
+			const groups = byRevision.get( revision );
+			if ( !groups.has( binding ) ) { groups.set( binding, [] ); }
+			groups.get( binding ).push( host );
+		} );
+		const requests = [], disposers = [];
+		let stopped = false;
+		const dispose = () => {
+			if ( stopped ) { return; }
+			stopped = true;
+			window.removeEventListener( 'pagehide', dispose );
+			disposers.forEach( release => release() );
+		};
+		if ( byRevision.size ) { window.addEventListener( 'pagehide', dispose, { once: true } ); }
+		byRevision.forEach( ( groups, revision ) => {
+			const fields = fieldsByRevision[ revision ] || {};
+			for ( const batch of readBatches( api, owner, revision, Array.from( groups.keys() ), false ) ) {
+				requests.push( batch.pending.then( bundles => {
+					if ( stopped ) { return; }
+					for ( const binding of batch.bindings ) {
+						const bundle = Object.prototype.hasOwnProperty.call( bundles, binding ) ? bundles[ binding ] : null;
+						for ( const host of groups.get( binding ) ) {
+							if ( mounted.has( host ) ) { continue; }
+							if ( bundle?.revisionId !== revision || !bundle.surface ||
+								binding !== 'v1:' + bundle.pageId + ':' + bundle.surface.id ) {
+								unavailable( host );
+								continue;
+							}
+							host.textContent = '';
+							const release = mount( host, withFields( bundle, fields[ bundle.surface.id ] ) );
+							const controls = mountControls( host, bundle, binding, fields, api, true );
+							disposers.push( trackView( host, release, controls ) );
+						}
+					}
+				} ) );
 			}
 		} );
-		if ( !byRevision.size || typeof owner !== 'string' || !owner ) {
-			return Promise.resolve( () => {} );
-		}
-		const requests = [];
-		byRevision.forEach( ( hosts, revision ) => {
-			const bindings = Array.from( new Set( hosts.map( ( host ) => host.getAttribute( 'data-layers-binding' ) ) ) );
-			requests.push( Promise.resolve( api.get( { action: 'layersread', formatversion: 2, owner,
-				revid: revision, binding: bindings.slice( 0, 50 ) } ) ).then( ( response ) => {
-				const bundles = ( response && response.layersread && response.layersread.bindings ) || {};
-				const disposers = [];
-				hosts.forEach( ( host ) => {
-					const binding = host.getAttribute( 'data-layers-binding' );
-					const bundle = Object.prototype.hasOwnProperty.call( bundles, binding ) ? bundles[ binding ] : null;
-					if ( bundle && bundle.surface && bundle.revisionId === revision ) {
-						if ( mounted.has( host ) ) {
-							return;
-						}
-						host.textContent = '';
-						const fields = fieldsByRevision[ revision ] || {};
-						const viewDispose = mount( host, withFields( bundle, fields[ bundle.surface.id ] ) );
-						const controlsDispose = mountControls( host, bundle, binding, fields, api, true );
-						disposers.push( trackView( host, viewDispose, controlsDispose ) );
-					}
-				} );
-				return () => disposers.forEach( ( dispose ) => dispose() );
-			} ).catch( () => () => {} ) );
-		} );
-		return Promise.all( requests ).then( ( disposers ) => () => disposers.forEach( ( dispose ) => dispose() ) );
+		return Promise.all( requests ).then( () => dispose );
 	}
 	function watchHistory( dispose ) {
 		window.addEventListener( 'pagehide', dispose, { once: true } );

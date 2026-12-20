@@ -57,3 +57,14 @@
 		font-style: italic;
 	}
 }
+
+/* Only announce a pending read on script-enabled pages. Removing the
+ * loading span reveals the existing fallback if a read is refused. */
+.layers-drawing-diff__loading,
+.client-js .layers-drawing-diff__loading + span {
+	display: none;
+}
+
+.client-js .layers-drawing-diff__loading {
+	display: inline;
+}

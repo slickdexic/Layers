@@ -1,5 +1,80 @@
 # Layers 2.0 engineering handoff
 
+## December 19 · Complete history comparisons
+
+**HIST-2/6, UI-7, SEC-2.** The owner approved
+[loading and complete comparisons](HISTORY_COMPARISON_LOADING_BRIEF.md).
+The original server response used the unavailable fallback for pending
+reads. On `2e7dc274` it was visible for 126–150 ms even on successful
+image, slide and PDF comparisons. A 51-slide comparison stopped at 50
+per side while both direct reads of slide 51 succeeded. The original
+cap and fallback predate M5. The saved revisions were intact.
+
+**Maintenance guidance.** PageOwnedDiffHooks keeps the existing fallback
+and emits a translated pending label. PageDrawingControls.less displays
+the pending label for script-enabled pages until the read resolves.
+PageOwnedRevisionBootstrap groups exact bindings by revision. Its shared
+read helper sends at most 50 distinct targets per request. Comparison
+requests omit edit controls. Match page, layer set and revision before
+mounting. A rejection reveals the fallback for its targets only. On
+page exit, release completed views and ignore late reads. Keep the API
+limit unchanged.
+
+**Reproduce on localhost:8080.** Use disposable MediaWiki 1.45.3 fixtures
+with neither Cargo nor Page Forms. Evidence under the integration
+checkout's `tmp/` includes the breaking case in `m5-diff-2e7d-k75` and
+the repaired candidate in `m5-diff-testing-k76`. The latter used the
+three runtime changes over `2e7dc274`. For every run, verify the
+installed hashes, inspect the actual canvas text and both revision
+captions, save the screenshots and confirm fixture cleanup.
+
+1. Compare two revisions of 1, 50, 51 and 100 slides with a unique
+   witness on each side. All 404 sides painted the matching text.
+   The last sides at 51 and 100 matched their individual history views.
+2. Hold the last request for an earlier revision and return HTTP 403.
+   The other 101 sides stayed available. A missing entry left 199 of
+   200 sides available. Three mismatched answers left exactly five
+   of eight. No private error detail or active link appeared.
+3. Inspect the accessible text before completion, on success and with
+   JavaScript disabled. Confirm the loading state is absent without
+   JavaScript. Check added and removed sides, one image and two PDF
+   pages. All six media sides matched. Keep the general inline reader
+   and comparison tests together because both share request batching.
+
+**Next.** Review the comparison screens with the owner. Verify hosted CI
+on the exact follow-up commit before promotion. Continue the release
+matrix with wiki-file image references, without changing how existing
+embedded images are stored. Keep Cargo and Page Forms optional.
+
+## December 19 · M5 links qualified on 2e7dc274
+
+**M5 link checkpoint complete · FEAT-8, SEC-3/5, SRCH-3, HIST-2, UI-3/10,
+CARGO-1/4, OPS-3/4.** The owner approved the 15-screen review including
+the line and Pen repair, polygon controls, PDF draft selection, navigation
+and Save. The [published integration commit](https://github.com/slickdexic/Layers/commit/2e7dc274625ecfa3e62a20ae15356ca084cd0cae)
+matches the verified tip of `codex/v2-cargo-optional`.
+[General CI](https://github.com/slickdexic/Layers/actions/runs/50581850771)
+passed 19,580 JavaScript tests in 352 suites, 20 offline controls and
+1,726 standalone PHP tests with 4,279 assertions. The 3,103-file
+package matched the local SHA-256 digest. [Native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/50581850737)
+reported 694 tests, 10,187 assertions and 18 skips. Both checkout logs
+identify the exact commit. The root 8080 verifier found zero mismatches
+among 1,993 files, completed maintenance, migration active and zero jobs.
+No main branch promotion, release tag or final owner release acceptance.
+
+**M5.3 · follow the change.** On this commit with neither optional
+extension installed, publish a new internal and external link on each
+medium, replace them, clear both and use the real history Restore action.
+All 12 stages, 27 article views, 21 Special:Search checks and nine settled
+diffs passed. What links here and LinkSearch matched the current version
+even after reading old revisions. No manual purges or reindexing. The
+verifier rejected 18 altered captures. A synthetic photo also passed
+two linked callout, comparison, Restore and native search runs. See
+`tmp/m5-links-index-2e7d-k73` and `tmp/m5-s1-photo-2e7d-k74` in the
+integration checkout. The fixtures were removed.
+
+**Release work.** See the [release evidence matrix](V2_RELEASE_EVIDENCE_MATRIX.md) for all 67 criteria and the next checks.
+
 ## December 19 · Linked layers and open strokes
 
 **Published checkpoint · OPS-3/4.** The push to `codex/v2-cargo-optional`
@@ -62,12 +137,6 @@ nested hidden groups and zero opacity. The hit area takes the larger of
 the painted stroke and a 12 CSS pixel strip, or 24 on touch-first screens.
 Keep the same focus stop and destination. Review the screenshots before
 M5 acceptance.
-
-**Remaining M5 work.** Verify the package and both hosted workflows on
-the repair commit before promotion. Keep screen review for the stroke,
-polygon controls and PDF draft choices, navigation and Save. Retain
-the final accessibility, security and performance checks. M4 remains
-accepted. Keep the tag and main branch unchanged during qualification.
 
 ## December 19 · Save during PDF recovery
 
@@ -350,7 +419,7 @@ local npm fixture during parallel testing. All 23 passed separately.
 The [growth record](CODE_GROWTH_POLICY.md) covers both PDF changes.
 These follow-ups require revised screen review and separate hosted CI.
 
-### Next checks before M5 acceptance
+### Earlier M5 checklist · see Linked layers and open strokes for results
 
 1. **UI-3/10, FEAT-6/8.** Review the revised placement on a phone.
    Start at 360 CSS pixels. Put points against all four corners and drag
