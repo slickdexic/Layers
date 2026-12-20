@@ -2046,6 +2046,7 @@ class LayersEditor {
 	 * write retains that page's work; the current page uses its normal Save path.
 	 */
 	save () {
+		if ( this.apiManager?.pageOwnedRecoveryActions?.pdfSaveBlocked ) { return Promise.resolve( false ); }
 		// Toolbar, keyboard and Close share one publication through final backup cleanup.
 		if ( this._savePromise ) { return this._savePromise; }
 		const buffered = this.pageBuffer ? this.pageBuffer.dirtyPages() : [];
@@ -2136,6 +2137,7 @@ class LayersEditor {
 	 * @private
 	 */
 	saveCurrentPage () {
+		if ( this.apiManager?.pageOwnedRecoveryActions?.pdfSaveBlocked ) { return Promise.resolve( false ); }
 		try {
 			if ( this.canvasManager?.freeformTool && !this.canvasManager.freeformTool.prepareSave() ) {
 				return Promise.resolve( false );

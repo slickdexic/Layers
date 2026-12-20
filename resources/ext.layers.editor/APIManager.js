@@ -1146,7 +1146,7 @@
 			return this.pageOwnedCreation.save().finally( () => { if ( this.editor ) this.hideSpinner(); } );
 		}
 		if ( this.pageOwnedBridge ) {
-			if ( !this.pageOwnedDrafts ) {
+			if ( !this.pageOwnedDrafts || this.pageOwnedRecoveryActions?.pdfSaveBlocked ) {
 				return Promise.reject( new Error( 'layers-editor-session-unavailable' ) );
 			}
 			const summaryField = this.pageOwnedSummaryField;

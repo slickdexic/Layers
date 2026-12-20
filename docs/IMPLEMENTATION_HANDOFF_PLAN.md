@@ -1,5 +1,76 @@
 # Layers 2.0 engineering handoff
 
+## December 19 · Save during PDF recovery
+
+**DATA-1–3, UI-3/7, SEC-2.** The owner approved the [Save repair](M5_PDF_RECOVERY_SAVE_BRIEF.md).
+When an author chooses **Recover changes** on an existing PDF, Save
+is disabled immediately. Clicking it or using Ctrl+S or Command+S during
+restore or the version check does nothing. A successful check makes
+Save available again. The author must still choose Save. No edit is
+queued. The original backup is retained on failure.
+
+**Maintenance notes.** In `resources/ext.layers.editor`,
+`PageOwnedDraftRecoveryActions` uses the existing PDF navigation hold.
+`LayersEditor.save` and `saveCurrentPage` return before touching the
+page buffer, freeform tool, text or Save state. `APIManager.saveLayers`
+rejects direct requests before calling the publisher or clearing the
+summary. `PageOwnedConflictFlow` controls Save after recovery. A failed
+restore may release navigation without making the draft ready. Do not
+use a timer or enable Save just because page navigation is available.
+Keep other media, first Save, legacy editing and Close unchanged.
+
+**Reproduce on localhost:8080.** Use synthetic fixtures with neither
+Cargo nor Page Forms. In the integration checkout the evidence folder
+is `tmp/m5-pdf-save-6bad-k68`. Keep the shared wiki and existing owner
+examples intact. Use fresh disposable titles for concurrent edits.
+
+1. On `6badddc1`, the `repeatpress` control reproduced the premature
+   error. The original backup survived. Reopening recovered the edit.
+2. On the repair, move a layer on page 2 of a saved PDF. Return to page
+   1, reload without saving and recover. Delay a successful response
+   during restoration and again during the version check. At 360 and
+   1,366 pixels, try the button, both shortcuts and all three methods
+   above. Confirm zero publication requests, no false error, unchanged
+   URL, page, pixels, history and draft. Release both reads. Verify
+   no delayed Save. Both `holds` cases passed.
+3. Turn to page 2 and check Undo and Redo. Save once, read back the
+   revision and reopen it. Revisions 12 and 13 contained the edits.
+   Page 1 and the sibling slide were unchanged. The ordinary no-delay
+   case passed at revision 19.
+4. Interrupt the restore read. Confirm that navigation recovers and Save
+   stays unavailable. Reopen the protected draft, recover it and Save.
+   This passed at revision 15. Close and Cancel kept the original
+   backup without publication.
+5. Fail the version read. Navigation can resume but Save must remain
+   unavailable. Choose **Try again**. Hold that read, repeat the Save
+   probes, then release it. The first run timed out on the subsequent
+   page turn after a successful retry. Its cause was not established.
+   The isolated `retry` replay on another owner passed using the
+   keyboard. Revision 25 followed 24 with one deliberate Save.
+6. Have a second editor change the sibling while the prompt is open.
+   Treat the stale prompt separately from reopening on the new revision.
+   The original probes expected to continue through an outdated prompt.
+   Use `advanced` and `advancedconflict` to check the supported
+   reopen path. A draft reopened against revision 17 preserved the
+   newer slide in 18. When both editors changed the same layer,
+   Save stayed disabled through **Review changes**. Choosing **Use mine**
+   and **Apply choices** preserved the sibling. The deliberate Save
+   created revision 22. Inspect the current owner and earlier revisions.
+
+**OPS-3/4.** All 19,576 JavaScript tests in 352 suites, 20 offline
+controls, lint, shipped assets and module checks passed. All 23 release
+checks passed on the unchanged rerun. The initial local npm fixture
+exceeded its 45-second timeout. Keep both logs. The
+[growth review](CODE_GROWTH_POLICY.md) covers the page-owned editor.
+
+**Owner review.** Open `tmp/m5-save-6badddc1-lead/Review.html` for six
+phone captures. Check that Save stays visible in place but unavailable
+during the two reads, then becomes available after verification. Review
+Close, recovery and conflict decisions separately. Prior navigation,
+draft choice and polygon screens are still listed below. Keep M5 open
+for screen review, the remaining regression cases and exact-commit CI.
+M4 remains accepted. Neither Cargo nor Page Forms is required.
+
 ## December 19 · PDF navigation during recovery
 
 **DATA-1–3, UI-3/7, HIST-2, SEC-2.** The owner approved the
@@ -67,14 +138,9 @@ M4 is accepted. M5 remains open for screen review and residual checks.
 The published integration tip is `94cfa54f`. Its hosted results do not
 qualify this later navigation change.
 
-**Remaining issue.** During the initial restore, Save looks available.
-Tapping it produced an error and no publication. The backup digest
-was unchanged, but the restoration did not finish. Reopen the editor,
-recover the draft and wait for the version check to finish before
-using Save. In `repeatpress`, recovery restored position 148, Undo
-returned it to 140 and Redo restored 148. Only the subsequent Save
-published revision 20. The separate Save behaviour change needs owner approval
-under Rule 1. Keep the publication checks intact.
+**Earlier finding.** In the navigation-only build, an early Save
+interrupted the restore. See the approved repair and new test results
+above. The original trace is in `tmp/m5-pdf-nav-a6e2-k67/repeatpress`.
 
 ## December 19 · M5 verified push and remaining checks
 

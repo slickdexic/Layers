@@ -53,6 +53,45 @@ test( 'automatic PDF verification holds navigation only through the read and ret
 	expect( save ).not.toHaveBeenCalled();
 } );
 
+test( 'PDF recovery keeps Save disabled until a successful retry, then requires an explicit Save', async () => {
+	const Actions = require( '../../resources/ext.layers.editor/PageOwnedDraftRecoveryActions.js' );
+	const button = document.createElement( 'button' );
+	manager.editor = { refreshPageControls: jest.fn() };
+	manager.pageOwnedBridge.pdfCoordinator = {};
+	manager.pageOwnedDrafts.ready = true;
+	manager.pageOwnedConflictFlow = flow;
+	manager.disableSaveButton = () => { button.disabled = true; };
+	manager.enableSaveButton = () => { button.disabled = false; };
+	const actions = manager.pageOwnedRecoveryActions = new Actions( manager );
+	actions.setPdfBusy( true );
+	expect( button.disabled ).toBe( true );
+	check.mockRejectedValueOnce( new Error( 'read failed' ) );
+	await flow.check( 'recover' );
+	expect( actions.pdfBusy ).toBe( false );
+	expect( actions.pdfSaveBlocked ).toBe( true );
+	expect( button.disabled ).toBe( true );
+	const retry = flow.check();
+	expect( button.disabled ).toBe( true );
+	expect( actions.pdfSaveBlocked ).toBe( true );
+	await retry;
+	expect( actions.pdfSaveBlocked ).toBe( false );
+	expect( button.disabled ).toBe( false );
+	expect( save ).not.toHaveBeenCalled();
+	save.mockResolvedValueOnce( ready );
+	await flow.save( 'Now' );
+	expect( save ).toHaveBeenCalledTimes( 1 );
+} );
+
+test.each( [ false, true ] )( 'an earlier PDF draft refused before application respects session readiness %s', isReady => {
+	Object.assign( session, { _pageId: 9, _reader: { api: {} } } );
+	manager.pageOwnedDrafts.ready = isReady;
+	manager.pageOwnedRecoveryActions = { pdfBusy: true };
+	Flow.mount( manager );
+	expect( manager.enableSaveButton ).toHaveBeenCalledTimes( isReady ? 1 : 0 );
+	expect( save ).not.toHaveBeenCalled();
+	expect( check ).not.toHaveBeenCalled();
+} );
+
 test( 'one deliberate retry retains the summary', async () => {
 	save.mockImplementationOnce( refused ).mockResolvedValueOnce( { ...ready, dirty: false } );
 	await flow.save( 'valve' );

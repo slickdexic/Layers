@@ -222,3 +222,12 @@ refusing a turn before a tool can finish. Existing toolbar and API
 manager limits still fit. The editor and page-owned editor now measure
 2,229.4 and 981.8 KB raw. Increase each ceiling by 1 KB to 2,230 and
 982 KB. Reader budgets and transferred-size limits stay unchanged.
+
+## December 19 · Save during PDF recovery
+
+DATA-1–3, UI-3/7, SEC-2 and OPS-3/4. The [approved Save guard](M5_PDF_RECOVERY_SAVE_BRIEF.md)
+adds 12 lines to block early Save before editor side effects and keep
+the version check in charge of publication. Set the measured total to
+118,812 and LayersEditor to 2,646 for both entry points. The page-owned
+editor is 982.3 KB raw, so allow 983 KB. The full editor remains within
+2,230 KB at 2,229.6 KB. Reader and transferred-size limits stay unchanged.

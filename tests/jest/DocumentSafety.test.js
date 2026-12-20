@@ -54,6 +54,38 @@ function attachLoader( inst ) {
 	return requests;
 }
 
+test( 'early PDF Save cannot finish a tool, start a write, clear a summary or run later', async () => {
+	const Actions = require( '../../resources/ext.layers.editor/PageOwnedDraftRecoveryActions.js' );
+	const inst = editor(), manager = inst.apiManager = Object.create( APIManager.prototype );
+	const save = jest.fn().mockResolvedValue( { revisionId: 42 } );
+	inst.toolbar = { saveButton: document.createElement( 'button' ) };
+	inst.canvasManager.freeformTool = { prepareSave: jest.fn() };
+	const summary = { getValue: () => 'Keep this', clear: jest.fn() };
+	Object.assign( manager, {
+		editor: inst, pageOwnedBridge: { pdfCoordinator: {} }, pageOwnedSummaryField: summary,
+		pageOwnedDrafts: { ready: false, save }, hideSpinner: jest.fn()
+	} );
+	const recovery = manager.pageOwnedRecoveryActions = new Actions( manager );
+	const buffered = jest.spyOn( inst.pageBuffer, 'dirtyPages' );
+	recovery.setPdfBusy( true );
+	expect( inst.toolbar.saveButton.disabled ).toBe( true );
+	await expect( inst.save() ).resolves.toBe( false );
+	await expect( Editor.prototype.saveCurrentPage.call( inst ) ).resolves.toBe( false );
+	await expect( manager.saveLayers() ).rejects.toThrow( 'layers-editor-session-unavailable' );
+	expect( inst._savePromise ).toBeUndefined();
+	expect( buffered ).not.toHaveBeenCalled();
+	expect( inst.saveCurrentPage ).not.toHaveBeenCalled();
+	expect( inst.canvasManager.freeformTool.prepareSave ).not.toHaveBeenCalled();
+	expect( inst.notifyUser ).not.toHaveBeenCalled();
+	expect( manager.hideSpinner ).not.toHaveBeenCalled();
+	recovery.setPdfBusy( false );
+	expect( inst.toolbar.saveButton.disabled ).toBe( true );
+	await expect( inst.save() ).resolves.toBe( false );
+	await expect( manager.saveLayers() ).rejects.toThrow( 'layers-editor-session-unavailable' );
+	expect( summary.clear ).not.toHaveBeenCalled();
+	expect( save ).not.toHaveBeenCalled();
+} );
+
 test( 'PDF recovery rejects direct and editor turns before staging, committing a tool or invalidating work', async () => {
 	const Coordinator = require( '../../resources/ext.layers.editor/PageOwnedPdfEditorCoordinator.js' );
 	const inst = editor(), prepareSave = jest.fn();

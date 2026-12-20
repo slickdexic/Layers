@@ -24,6 +24,9 @@
 			const flow = manager.pageOwnedConflictFlow = new PageOwnedConflictFlow( manager );
 			if ( flow.drafts.review || manager.pageOwnedRecoveryActions?.recovered ) {
 				flow.check( 'recover' );
+			} else if ( manager.pageOwnedRecoveryActions?.pdfBusy && flow.drafts.ready ) {
+				// An ineligible earlier draft left the original saved session ready.
+				flow.lock( false );
 			}
 		}
 

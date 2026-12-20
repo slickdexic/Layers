@@ -34,7 +34,14 @@
 			if ( this.disposed || this.manager.pageOwnedCreation || !this.manager.pageOwnedBridge?.pdfCoordinator ||
 				Boolean( this.pdfBusy ) === busy ) { return; }
 			this.pdfBusy = busy;
+			if ( busy ) { this.manager.disableSaveButton(); }
 			this.editor.refreshPageControls();
+		}
+
+		// A failed restore releases navigation but cannot make the draft publishable.
+		get pdfSaveBlocked() {
+			return this.pdfBusy === true || ( this.pdfBusy === false &&
+				( !this.manager.pageOwnedDrafts?.ready || !!this.manager.pageOwnedConflictFlow?.blocked ) );
 		}
 
 		/** Only an exact native destination can consume this tab's pending confirmation. */
