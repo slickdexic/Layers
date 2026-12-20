@@ -42,6 +42,8 @@ async function openMediaCreation( page, { pageId, revid, file, label, pdfPage } 
 			await expect( nav.locator( '.page-prev-button' ) ).toBeEnabled();
 		}
 	} else {
+		// A visible canvas can precede the owner session and its layer set label.
+		await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready === true );
 		await expect( page.locator( '.layers-page-drawing-name-text' ) ).toHaveText( 'Layer set: ' + label );
 	}
 }

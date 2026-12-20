@@ -233,6 +233,37 @@ describe( 'Page-owned layer links in articles', () => {
 
 
 	it.each( [
+		[ { type: 'line', x1: 70, y1: 20, x2: 400, y2: 90 }, '70,20 400,90', '68 18 334 74' ],
+		[ { type: 'path', points: [ { x: 50, y: 10 }, { x: 50, y: 50 } ] }, '50,10 50,50', '48 8 4 44' ],
+		[ { type: 'path', points: [ { x: 60, y: 80 }, { x: 120, y: 80 }, { x: 150, y: 80 } ] },
+			'60,80 120,80 150,80', '58 78 94 4' ]
+	] )( 'keeps one link on an open stroke with round caps and no closing edge %#', ( data, points, box ) => {
+		bundle.surface.layers = [ layer( 'title', { ...data, strokeWidth: 4, rotation: 30 } ) ];
+		show();
+		expect( links() ).toHaveLength( 1 );
+		const anchor = links()[ 0 ];
+		expect( anchor.style.transform ).toBe( 'rotate(30deg)' );
+		expect( anchor.querySelector( 'svg' ).getAttribute( 'viewBox' ) ).toBe( box );
+		const ink = anchor.querySelector( 'polyline.layers-inline-ink' );
+		expect( ink.getAttribute( 'stroke-width' ) ).toBe( '4' );
+		for ( const node of anchor.querySelectorAll( 'polyline' ) ) {
+			expect( node.getAttribute( 'points' ) ).toBe( points );
+		}
+		expect( anchor.querySelector( '.layers-inline-strip' ) ).not.toBeNull();
+		anchor.focus();
+		expect( root.querySelector( '.layers-inline-destination' ).textContent ).toBe( 'Pump#Section' );
+	} );
+
+	it( 'omits incomplete or invalid strokes without sacrificing the next link', () => {
+		bundle.surface.layers = [ layer( 'short', { type: 'path', points: [ { x: 1, y: 1 } ] } ),
+			layer( 'bad', { type: 'line', x1: 4, y1: 0, x2: NaN, y2: 2 } ), layer( 'title' ) ];
+		bundle.links.push( entry( 'short' ), entry( 'bad' ) );
+		show();
+		expect( links() ).toHaveLength( 1 );
+		expect( links()[ 0 ].querySelector( 'rect' ) ).not.toBeNull();
+	} );
+
+	it.each( [
 		[ 'polygon', { sides: 5, radius: 85, cornerRadius: 8 }, 'path', 'A8 8' ],
 		[ 'star', { points: 5, outerRadius: 85, pointRadius: 6, valleyRadius: 2 }, 'path', 'A6 6' ],
 		[ 'path', { freeform: true, cornerRadius: 7, points: [

@@ -91,6 +91,7 @@
 	}
 
 	function shape( layer, box ) {
+		if ( box.points ) { return svgElement( 'polyline', { points: box.points } ); }
 		const { x, y, width, height } = box;
 		const geometry = window.Layers.Utils.PolygonGeometry;
 		const outline = new Outline();
@@ -121,8 +122,20 @@
 		return svgElement( 'path', { d: outline.d, 'fill-rule': layer.freeform ? 'evenodd' : 'nonzero' } );
 	}
 
-	// The HTML anchor is a single keyboard stop. Only the transparent SVG interiors
-	// receive pointer events, preserving the underlying file link in gaps and holes.
+	// Keep a non-zero viewport centred on the same rotation point as ShapeRenderer,
+	// even for two-point, horizontal or vertical Pen strokes.
+	function strokeBox( layer ) {
+		const line = layer.type === 'line';
+		const points = line ? [ { x: layer.x1, y: layer.y1 }, { x: layer.x2, y: layer.y2 } ] : layer.points;
+		if ( !Array.isArray( points ) || points.length < 2 ||
+			!points.every( p => Number.isFinite( p?.x ) && Number.isFinite( p.y ) ) ) { return null; }
+		const box = window.Layers.Utils.LayerBounds.getPointsBounds( points );
+		const ink = layer.strokeWidth > 0 ? layer.strokeWidth : ( line ? 1 : 2 );
+		return { x: box.x - ink / 2, y: box.y - ink / 2, width: box.width + ink, height: box.height + ink,
+			ink, points: points.map( p => p.x + ',' + p.y ).join( ' ' ) };
+	}
+
+	// Only the SVG targets receive pointer events. The anchor is one keyboard stop.
 	function contour( anchor, layer, box, fragments ) {
 		const { x, y, width, height } = box;
 		const svg = svgElement( 'svg', { viewBox: [ x, y, width, height ].join( ' ' ),
@@ -132,6 +145,14 @@
 		} ) ) : [ shape( layer, box ) ];
 		if ( !paths[ 0 ] ) { return; }
 		anchor.classList.add( 'layers-inline-area' );
+		if ( box.points ) {
+			// The ink scales with the picture. The minimum target stays in CSS pixels.
+			const ink = paths[ 0 ].cloneNode(), strip = paths[ 0 ].cloneNode();
+			ink.setAttribute( 'stroke-width', box.ink );
+			ink.classList.add( 'layers-inline-ink' );
+			strip.classList.add( 'layers-inline-strip' );
+			svg.append( ink, strip );
+		}
 		for ( const path of paths ) {
 			const contrast = path.cloneNode();
 			contrast.classList.add( 'layers-inline-halo' );
@@ -149,8 +170,13 @@
 
 	function place( anchor, canvas, layer, fragments ) {
 		const bounds = window.Layers.Utils.LayerBounds;
-		const box = layer.type === 'text' ? textBox( canvas.getContext( '2d' ), layer ) :
-			bounds.getBounds( layer, { includeRotation: false } );
+		let box;
+		if ( layer.type === 'line' || ( layer.type === 'path' && !layer.freeform ) ) {
+			box = strokeBox( layer );
+		} else {
+			box = layer.type === 'text' ? textBox( canvas.getContext( '2d' ), layer ) :
+				bounds.getBounds( layer, { includeRotation: false } );
+		}
 		if ( !box || ![ box.x, box.y, box.width, box.height ].every( Number.isFinite ) ||
 			box.width <= 0 || box.height <= 0 ) {
 			return false;

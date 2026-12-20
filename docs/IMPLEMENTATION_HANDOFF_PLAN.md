@@ -1,5 +1,74 @@
 # Layers 2.0 engineering handoff
 
+## December 19 · Linked layers and open strokes
+
+**Published checkpoint · OPS-3/4.** The push to `codex/v2-cargo-optional`
+was verified at [f27ddfbf](https://github.com/slickdexic/Layers/commit/f27ddfbf111de35746a5044bc28881e74bd396d3).
+Both checkout logs show the full commit.
+[CI](https://github.com/slickdexic/Layers/actions/runs/50579967053)
+passed 19,576 JavaScript tests in 352 suites, 20 offline controls,
+1,726 standalone PHP tests and the 3,102-file package.
+[Native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/50579967109)
+reported 694 tests, 10,187 assertions and 18 skips.
+Those runs precede the open stroke repair. No release tag was created.
+
+### M5 evidence for f27ddfbf on localhost:8080
+
+Each disposable MediaWiki 1.45.3 fixture matched all 1,993 files.
+See the README in each local integration evidence folder under `tmp/`.
+All three test sites were removed. Keep the shared wiki intact.
+
+1. **FEAT-8, HIST-2.** `m5-linked-history-f27d-k69` used neither
+   optional extension. Create a linked rectangle through Properties.
+   First Save and the parent-labelled history Undo passed on a slide
+   (10 → 11 → 12), image (18 → 19 → 20) and PDF (23 → 24 → 25).
+   One Undo removed both PDF links. The historical article kept them.
+   Anonymous reads confirmed the original main and layer slots and
+   unlinked sibling. After one five-second image label timeout, waiting
+   for draft readiness passed at 28 → 29 → 30. The shared browser helper
+   now waits for readiness before asserting the exact label.
+2. **FEAT-3d/8, UI-10.** `m5-pdf-links-f27d-k71` used neither optional
+   extension. Page 1 and page 2 had five and two links respectively.
+   The same coordinates led to #Outlet and #Panel2. Tab and Enter
+   covered all seven links and the intervening focusable note, which
+   did not navigate. Full-size 1 → 2 → 1 and a separate start at 2
+   had the correct pixels and no active links. The Print frame had
+   both images and no links. The downloaded pages had no annotations.
+   The test inspected Print before the system dialog.
+3. **CARGO-1/4, FEAT-8/9, HIST-6.** `m5-optional-f27d-k70` used Cargo
+   3.8.5 without Page Forms. Both gallery orders and eight editor
+   destinations passed. A changed query showed 51 psi in place of 17.
+   The old revision retained its order and saved token. Disabling
+   Cargo without a purge left native fields and three direct links
+   intact with `{{reading}}` and no stale query values. Restoring Cargo
+   returned all four cards. Eight downloaded PDFs across 13 pages had
+   zero annotations. Cargo and Page Forms remain optional.
+
+### Open stroke repair · FEAT-8, UI-3/10, SEC-5
+
+The owner approved [line and Pen targeting](M5_OPEN_STROKE_LINK_BRIEF.md).
+A linked diagonal or L-shaped stroke intercepted clicks in empty space.
+A two-point path misplaced its target. Horizontal and vertical paths
+could lose the link and Tab stop. All four new tests failed before the
+change. Keep the closed polygon fill rule separate from open strokes.
+
+Use `m5-open-links-f27d` under `tmp/` in the integration checkout.
+`probe.cjs` captured the previous behaviour. `verify.cjs` without
+arguments exercises the deployed modules on the main 8080 historical
+control in a temporary browser fixture, without saving wiki content.
+Test current geometry and an underlying target with mouse and touch.
+Check 0.9×, 1× and 3×, rotation, round ends, keyboard order and activation,
+nested hidden groups and zero opacity. The hit area takes the larger of
+the painted stroke and a 12 CSS pixel strip, or 24 on touch-first screens.
+Keep the same focus stop and destination. Review the screenshots before
+M5 acceptance.
+
+**Remaining M5 work.** Verify the package and both hosted workflows on
+the repair commit before promotion. Keep screen review for the stroke,
+polygon controls and PDF draft choices, navigation and Save. Retain
+the final accessibility, security and performance checks. M4 remains
+accepted. Keep the tag and main branch unchanged during qualification.
+
 ## December 19 · Save during PDF recovery
 
 **DATA-1–3, UI-3/7, SEC-2.** The owner approved the [Save repair](M5_PDF_RECOVERY_SAVE_BRIEF.md).

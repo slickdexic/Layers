@@ -180,6 +180,34 @@ a.layers-inline-area .layers-inline-hit {
 	stroke-dasharray: 5 3;
 }
 
+/* Open lines never claim the empty area between their endpoints. */
+.layers-inline-area polyline {
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+a.layers-inline-area polyline.layers-inline-hit {
+	pointer-events: none;
+}
+
+.layers-inline-area .layers-inline-ink,
+.layers-inline-area .layers-inline-strip {
+	fill: none;
+	stroke: transparent;
+	pointer-events: stroke;
+}
+
+.layers-inline-area .layers-inline-strip {
+	vector-effect: non-scaling-stroke;
+	stroke-width: 12px;
+}
+
+@media ( pointer: coarse ) {
+	.layers-inline-area .layers-inline-strip {
+		stroke-width: 24px;
+	}
+}
+
 .layers-inline-area line {
 	stroke: var( --layers-highlight );
 	stroke-width: 1.5px;

@@ -231,3 +231,12 @@ the version check in charge of publication. Set the measured total to
 118,812 and LayersEditor to 2,646 for both entry points. The page-owned
 editor is 982.3 KB raw, so allow 983 KB. The full editor remains within
 2,230 KB at 2,229.6 KB. Reader and transferred-size limits stay unchanged.
+
+## December 19 · Line and Pen links
+
+FEAT-8, UI-3/10, OPS-3/4. The [stroke repair](M5_OPEN_STROKE_LINK_BRIEF.md)
+adds 26 handwritten lines to position the open path and use the larger
+of its rendered width and the minimum pointer target. The measured
+ceiling becomes 118,838. The history module measures 98.5 KB raw.
+Allow 99 KB, up 1 KB. Keep the stylesheet limit at 5 KB and all
+transferred-size, timing and editor budgets unchanged.

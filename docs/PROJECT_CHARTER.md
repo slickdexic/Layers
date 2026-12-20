@@ -95,6 +95,7 @@ Changes the owner has approved (the only removals allowed):
 
 | Date | Change | Where decided |
 | --- | --- | --- |
+| December 19, 2026 | Follow lines and Pen strokes with the clickable area and keyboard highlight. | Owner approved the [stroke repair](M5_OPEN_STROKE_LINK_BRIEF.md). Preserve open gaps and use at least 12 CSS pixels across, or 24 on touch-first screens. FEAT-8, UI-3/10, SEC-5. |
 | December 19, 2026 | Disable Save and ignore Save shortcuts while restoring a draft on an existing PDF. | Owner approved the [PDF recovery Save brief](M5_PDF_RECOVERY_SAVE_BRIEF.md). Preserve Close, publication checks, conflict handling and retry. DATA-1–3, UI-3/7, SEC-2. |
 | December 19, 2026 | Keep the active PDF page steady during draft recovery and version checking. | Owner approved the [PDF recovery navigation brief](M5_PDF_RECOVERY_NAVIGATION_BRIEF.md). Preserve Close, normal navigation, Save and access checks. DATA-1–3, UI-3/7, HIST-2, SEC-2. |
 | December 19, 2026 | Hide only unchanged PDF copies in draft choices, preserving every stored backup. | Owner approved the [PDF draft choice filter](M5_PDF_DRAFT_CHOICES_BRIEF.md). DATA-1–3, UI-3/7, HIST-2. |
