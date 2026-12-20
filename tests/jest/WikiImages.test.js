@@ -92,6 +92,77 @@ describe( 'private wiki image presentation', () => {
 		expect( window.fetch ).toHaveBeenCalledTimes( 1 );
 		expect( window.fetch.mock.calls[ 0 ][ 0 ] ).toContain( 'ownerid=12' );
 	} );
+	function editorFixture( saved = [] ) {
+		let update;
+		const unsubscribe = jest.fn(), redraw = jest.fn();
+		const bridge = {
+			editor: {
+				stateManager: { subscribe: ( name, fn ) => {
+					expect( name ).toBe( 'layers' );
+					update = fn;
+					return unsubscribe;
+				} },
+				canvasManager: { redraw }
+			},
+			session: { getWikiImageContext: () => ( { ...bundle, id: 'card', saved } ) }
+		};
+		images.openEditor( bridge, saved );
+		return { bridge, update, unsubscribe, redraw };
+	}
+	const settled = () => new Promise( resolve => setTimeout( resolve, 0 ) );
+
+	test( 'recovers an unsaved image, skips geometry edits and checks again on Redo', async () => {
+		const { bridge, update, unsubscribe } = editorFixture();
+		const layers = surface().layers;
+		update( layers );
+		await settled();
+		expect( images.get( pin ) ).toBe( img );
+		expect( window.fetch.mock.calls[ 0 ][ 0 ] ).not.toContain( 'ownerid=' );
+		update( [ layers[ 1 ], { ...layers[ 0 ], rotation: 90 } ] );
+		expect( window.fetch ).toHaveBeenCalledTimes( 1 );
+		update( [] );
+		expect( images.get( pin ) ).toBeUndefined();
+		update( layers );
+		await settled();
+		expect( window.fetch ).toHaveBeenCalledTimes( 2 );
+		bridge.stopWikiImages();
+		expect( unsubscribe ).toHaveBeenCalledTimes( 1 );
+		expect( images.get( pin ) ).toBeUndefined();
+	} );
+
+	test( 'an already decoded picker selection needs no second request', () => {
+		const { bridge, update } = editorFixture();
+		images.prime( pin, img );
+		update( surface().layers );
+		expect( window.fetch ).not.toHaveBeenCalled();
+		bridge.stopWikiImages();
+	} );
+
+	test( 'a cross-page import with the same layer ID resolves its own upload and Undo checks the saved owner', async () => {
+		const layers = surface().layers, { bridge, update } = editorFixture( layers );
+		await settled();
+		const other = { ...pin, pageId: 8 };
+		update( [ { ...layers[ 0 ], wikiImage: other } ] );
+		await settled();
+		expect( images.get( other ) ).toBe( img );
+		expect( images.get( pin ) ).toBeUndefined();
+		update( layers );
+		await settled();
+		const urls = window.fetch.mock.calls.map( args => new URL( args[ 0 ], 'https://example.invalid' ).searchParams );
+		expect( urls.map( query => query.get( 'pageid' ) ) ).toEqual( [ '7', '8', '7' ] );
+		expect( urls.map( query => query.get( 'ownerid' ) ) ).toEqual( [ '12', null, '12' ] );
+		bridge.stopWikiImages();
+	} );
+
+	test.each( [ 'undo', 'close' ] )( 'ignores a pending recovery after %s', async action => {
+		const { bridge, update, redraw } = editorFixture();
+		update( surface().layers );
+		if ( action === 'undo' ) { update( [] ); } else { bridge.stopWikiImages(); }
+		await settled();
+		expect( window.fetch.mock.calls[ 0 ][ 1 ].signal.aborted ).toBe( true );
+		expect( images.get( pin ) ).toBeUndefined();
+		expect( redraw ).not.toHaveBeenCalled();
+	} );
 	test( 'a disposed view never paints a late response', async () => {
 		const draw = jest.fn(), fail = jest.fn();
 		const dispose = images.inline( document.createElement( 'canvas' ), surface(), bundle, draw, fail );

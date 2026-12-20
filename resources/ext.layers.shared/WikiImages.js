@@ -8,16 +8,20 @@
 	const prime = ( pin, image ) => editor.set( key( pin ), image );
 	const get = pin => rendered.has( pin ) ? rendered.get( pin ) : editor.get( key( pin ) );
 
-	async function load( bundle, surface, layer, signal ) {
+	function request( bundle, surface, layer, signal, check = false ) {
 		const pin = layer.wikiImage;
 		const query = new URLSearchParams( {
-			action: 'layerswikiimage', format: 'json',
+			action: 'layerswikiimage', format: 'json', ...( check ? { check: 1, formatversion: 2 } : {} ),
 			...( bundle ? { ownerid: bundle.pageId, revid: bundle.revisionId,
 				surface: surface.id, layer: layer.id } : {} ),
 			pageid: pin.pageId, timestamp: pin.timestamp, sha1: pin.sha1
 		} );
-		const response = await fetch( mw.util.wikiScript( 'api' ) + '?' + query,
+		return fetch( mw.util.wikiScript( 'api' ) + '?' + query,
 			{ mode: 'same-origin', redirect: 'error', cache: 'no-store', signal } );
+	}
+
+	async function load( bundle, surface, layer, signal ) {
+		const response = await request( bundle, surface, layer, signal );
 		if ( !response.ok || !/^image\/(png|jpeg)$/.test( response.headers.get( 'content-type' )?.split( ';' )[ 0 ].trim().toLowerCase() ) ) {
 			throw new Error( 'layers-wiki-image-incomplete' );
 		}
@@ -39,24 +43,17 @@
 		const worker = async () => {
 			while ( pending.length && !signal?.aborted ) {
 				const layer = pending.shift(), pin = layer.wikiImage;
-				try {
-					// Only an editor's new selection can lack a stored layer. Never retry a denied read as a preview.
-					const unsaved = editing && bundle.saved && !bundle.saved.some( saved =>
-						saved.id === layer.id && saved.wikiImage && key( saved.wikiImage ) === key( pin ) );
-					const image = await load( unsaved ? null : bundle, surface, layer, signal );
-					if ( signal?.aborted ) { return; }
-					if ( editing ) {
-						prime( pin, image );
-					} else {
-						rendered.set( pin, image );
-					}
-				} catch ( error ) {
-					if ( signal?.aborted ) { return; }
-					complete = false;
-					if ( editing ) {
-						editor.delete( key( pin ) );
-					} else {
-						rendered.set( pin, null );
+				// Only an editor's new selection can lack a stored layer. Never retry a denied read as a preview.
+				const unsaved = editing && bundle.saved && !bundle.saved.some( saved =>
+					saved.id === layer.id && saved.wikiImage && key( saved.wikiImage ) === key( pin ) );
+				const image = await load( unsaved ? null : bundle, surface, layer, signal ).catch( () => null );
+				if ( signal?.aborted ) { return; }
+				if ( !image ) { complete = false; }
+				if ( editing ) {
+					prime( pin, image );
+				} else {
+					rendered.set( pin, image );
+					if ( !image ) {
 						layer.visible = false;
 						delete layer.link;
 						delete layer.hoverText;
@@ -75,17 +72,10 @@
 			for ( const layer of surface?.layers || [] ) {
 				const pin = layer.wikiImage;
 				if ( !pin ) { continue; }
-				const target = viewer ? { ownerid: viewer.pageId, revid: viewer.revisionId,
-					surface: surface.id, layer: layer.id } : {};
 				try {
-					const query = new URLSearchParams( { action: 'layerswikiimage', format: 'json', formatversion: 2, check: 1,
-						...target, pageid: pin.pageId, timestamp: pin.timestamp, sha1: pin.sha1 } );
-					const response = await fetch( mw.util.wikiScript( 'api' ) + '?' + query,
-						{ mode: 'same-origin', redirect: 'error', cache: 'no-store' } );
-					if ( response.ok && ( await response.json() ).layerswikiimage?.allowed === true &&
-						( viewer || get( pin ) ) ) {
-						continue;
-					}
+					const response = await request( viewer, surface, layer, undefined, true );
+					const allowed = response.ok && ( await response.json() ).layerswikiimage?.allowed === true;
+					if ( allowed && ( viewer || get( pin ) ) ) { continue; }
 				} catch ( error ) { /* Fail closed on an unavailable permission check. */ }
 				throw new Error( 'layers-wiki-image-export' );
 			}
@@ -108,24 +98,44 @@
 		};
 	}
 
+	// Draft recovery, Import and history can replace layers without reopening the editor.
+	// Track membership only. Moving, formatting and reordering must not fetch the file again.
 	function openEditor( bridge, layers ) {
-		bridge.wikiImageRequest?.abort();
-		if ( !has( layers ) ) { return; }
-		const controller = new AbortController();
-		bridge.wikiImageRequest = controller;
+		bridge.stopWikiImages?.();
+		let active = new Map(), controller;
+		const refresh = next => {
+			if ( !active.size && !has( next ) ) { return; }
+			const refs = ( next || [] ).filter( layer => layer.wikiImage );
+			const pins = new Map( refs.map( layer => [ layer.id, key( layer.wikiImage ) ] ) );
+			if ( pins.size === active.size && refs.every( layer => active.get( layer.id ) === pins.get( layer.id ) ) ) { return; }
+			controller?.abort();
+			const retained = new Set( pins.values() );
+			for ( const value of active.values() ) {
+				if ( !retained.has( value ) ) { editor.delete( value ); }
+			}
+			active = pins;
+			const missing = refs.filter( layer => !get( layer.wikiImage ) );
+			if ( !missing.length ) { return; }
+			controller = new AbortController();
+			loadEditor( bridge, missing, controller.signal );
+		};
+		// An explicit page turn always checks the new member, even for an identical upload.
+		editor.clear();
+		refresh( layers );
+		const unsubscribe = bridge.editor.stateManager.subscribe( 'layers', refresh );
+		bridge.stopWikiImages = () => {
+			unsubscribe();
+			controller?.abort();
+			editor.clear();
+		};
+	}
+
+	async function loadEditor( bridge, layers, signal ) {
 		const { editor: instance } = bridge, bundle = bridge.session.getWikiImageContext();
-		for ( const layer of layers ) {
-			if ( layer.wikiImage ) { editor.delete( key( layer.wikiImage ) ); }
-		}
-		prepare( bundle, { id: bundle.id, layers }, controller.signal, true )
-			.then( complete => {
-				if ( !controller.signal.aborted && !instance.isDestroyed ) {
-					if ( !complete ) {
-						mw.notify( mw.msg( 'layers-wiki-image-incomplete' ), { type: 'warn' } );
-					}
-					instance.canvasManager?.redraw();
-				}
-			} );
+		const complete = await prepare( bundle, { id: bundle.id, layers }, signal, true );
+		if ( signal.aborted || instance.isDestroyed ) { return; }
+		if ( !complete ) { mw.notify( mw.msg( 'layers-wiki-image-incomplete' ), { type: 'warn' } ); }
+		instance.canvasManager?.redraw();
 	}
 
 	window.Layers = window.Layers || {};

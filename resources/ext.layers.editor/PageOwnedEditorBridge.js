@@ -130,6 +130,23 @@
 		record.guard.check(); return record;
 	}
 
+	function refreshRecoveredDraft( record, result ) {
+		const diagnostics = [], attempt = callback => {
+			try { const notes = callback(); if ( Array.isArray( notes ) ) { diagnostics.push( ...notes ); } }
+			catch ( error ) { diagnostics.push( 'working-copy-refresh-failed' ); }
+		};
+		attempt( record.display.notify ); attempt( record.selection.refresh );
+		attempt( () => {
+			if ( record.editor.stateManager.isWorkingCopyAlive() ) {
+				attempt( () => record.editor.canvasManager.setBaseDimensions( result.editorState.canvas.width, result.editorState.canvas.height ) );
+				attempt( () => record.editor.canvasManager.renderLayers( record.editor.stateManager.state.layers ) );
+				attempt( () => record.editor.layerPanel.updateLayers( record.editor.stateManager.state.layers ) );
+				attempt( record.selection.refresh ); attempt( () => record.manager.updateUndoRedoButtons() );
+			}
+		} );
+		result.diagnostics = diagnostics; return result;
+	}
+
 	class PageOwnedEditorBridge {
 		static isEarlierCreationDraftRecovery( handle ) { return earlierCreationDraftRecoveries.has( handle ); }
 
@@ -218,20 +235,7 @@
 				const result = record.session.commitWorkingCopyDraftRestore( record.prepared, check );
 				record.prepared = null;
 				record.display.commit(); record.selection.commit(); record.history.commit(); record.committed = true; plan.committed = true;
-				const diagnostics = [], attempt = callback => {
-					try { const notes = callback(); if ( Array.isArray( notes ) ) { diagnostics.push( ...notes ); } }
-					catch ( error ) { diagnostics.push( 'working-copy-refresh-failed' ); }
-				};
-				attempt( record.display.notify ); attempt( record.selection.refresh );
-				attempt( () => {
-					if ( record.editor.stateManager.isWorkingCopyAlive() ) {
-						attempt( () => record.editor.canvasManager.setBaseDimensions( result.editorState.canvas.width, result.editorState.canvas.height ) );
-						attempt( () => record.editor.canvasManager.renderLayers( record.editor.stateManager.state.layers ) );
-						attempt( () => record.editor.layerPanel.updateLayers( record.editor.stateManager.state.layers ) );
-						attempt( record.selection.refresh ); attempt( () => record.manager.updateUndoRedoButtons() );
-					}
-				} );
-				result.diagnostics = diagnostics; return result;
+				return refreshRecoveredDraft( record, result );
 			} catch ( error ) { throw workingCopyDisplayError(); }
 			finally { plan.applying = false; plan.record.applying = false; this.releaseEarlierCreationDraftRecovery( handle ); }
 		}
@@ -331,20 +335,7 @@
 				const result = record.session.commitWorkingCopyDraftRestore( record.prepared, record.preflight );
 				record.prepared = null;
 				record.display.commit(); record.selection.commit(); record.history.commit(); record.committed = true;
-				const diagnostics = [], attempt = callback => {
-					try { const notes = callback(); if ( Array.isArray( notes ) ) { diagnostics.push( ...notes ); } }
-					catch ( error ) { diagnostics.push( 'working-copy-refresh-failed' ); }
-				};
-				attempt( record.display.notify ); attempt( record.selection.refresh );
-				attempt( () => {
-					if ( record.editor.stateManager.isWorkingCopyAlive() ) {
-						attempt( () => record.editor.canvasManager.setBaseDimensions( result.editorState.canvas.width, result.editorState.canvas.height ) );
-						attempt( () => record.editor.canvasManager.renderLayers( record.editor.stateManager.state.layers ) );
-						attempt( () => record.editor.layerPanel.updateLayers( record.editor.stateManager.state.layers ) );
-						attempt( record.selection.refresh ); attempt( () => record.manager.updateUndoRedoButtons() );
-					}
-				} );
-				result.diagnostics = diagnostics; return result;
+				return refreshRecoveredDraft( record, result );
 			} catch ( error ) { throw workingCopyDisplayError(); }
 			finally { record.applying = false; this.releaseWorkingCopyDraftRecovery( handle ); }
 		}
@@ -882,8 +873,7 @@
 
 		/** Call only after the owning UI has preserved any draft it needs. */
 		dispose() {
-			this.wikiImageRequest?.abort();
-			window.Layers.WikiImages?.clear();
+			this.stopWikiImages?.();
 			if ( this.pdfCoordinator ) {
 				this.pdfCoordinator.dispose();
 			}
