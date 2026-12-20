@@ -30,6 +30,21 @@ function setup( decisions ) {
 }
 afterEach( () => jest.restoreAllMocks() );
 
+test( 'only existing PDFs can hold navigation, and disposal cannot refresh the toolbar', () => {
+	const { actions, editor } = setup( [] );
+	editor.refreshPageControls = jest.fn();
+	actions.manager.pageOwnedBridge = {};
+	actions.setPdfBusy( true );
+	actions.manager.pageOwnedBridge.pdfCoordinator = {};
+	actions.manager.pageOwnedCreation = {};
+	actions.setPdfBusy( true );
+	delete actions.manager.pageOwnedCreation;
+	actions.disposed = true;
+	actions.setPdfBusy( true );
+	expect( actions.pdfBusy ).toBeFalsy();
+	expect( editor.refreshPageControls ).not.toHaveBeenCalled();
+} );
+
 test( 'Continue keeps the exact source and does not load or publish a saved replacement', async () => {
 	const ctx = setup( [ 'continue' ] );
 	expect( await ctx.actions.confirm( {} ) ).toBe( true );

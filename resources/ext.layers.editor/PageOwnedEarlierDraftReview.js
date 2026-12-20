@@ -219,6 +219,7 @@
 							JSON.stringify( bridge.getLiveState() ) === review.live );
 					} );
 				} else {
+					actions.setPdfBusy( true );
 					await review.open( choices[ choice ].handle, true );
 				}
 			} catch ( error ) { lifecycle.ui.notifyEarlierFailure(); }

@@ -164,6 +164,7 @@
 		}
 
 		async turn( page ) {
+			if ( this.bridge.disposed || this.bridge.editor?.apiManager?.pageOwnedRecoveryActions?.pdfBusy ) { return false; }
 			let generation = this.generation;
 			let stage;
 			try {

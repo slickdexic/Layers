@@ -212,3 +212,13 @@ DATA-1–3, UI-7 and OPS-3/4. Reuse the validator for complete PDF
 drafts before displaying a choice. The extra two lines bring the
 measured ceiling to 118,774. The page-owned editor is 980.9 KB
 of 981 KB. No module budget or per-file limit changed.
+
+## December 19 · Keep PDF navigation stable during recovery
+
+DATA-1–3, UI-3/7, HIST-2, SEC-2 and OPS-3/4. The [approved navigation
+repair](M5_PDF_RECOVERY_NAVIGATION_BRIEF.md) adds 26 handwritten lines.
+Allow 118,800 total and one extra line in LayersEditor (2,644) for
+refusing a turn before a tool can finish. Existing toolbar and API
+manager limits still fit. The editor and page-owned editor now measure
+2,229.4 and 981.8 KB raw. Increase each ceiling by 1 KB to 2,230 and
+982 KB. Reader budgets and transferred-size limits stay unchanged.

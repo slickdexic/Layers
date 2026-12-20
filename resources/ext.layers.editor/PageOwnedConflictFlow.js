@@ -141,9 +141,17 @@
 
 		async check( reason = 'manual' ) {
 			if ( this.busy || this.disposed ) { return; }
+			if ( reason === 'recover' ) { this.checkingRecovery = true; }
+			const recovery = this.checkingRecovery && this.manager.pageOwnedRecoveryActions;
 			this.lock( true );
-			try { await this.runCheck( reason ); }
-			finally { this.lock( false ); }
+			try {
+				if ( recovery ) { recovery.setPdfBusy( true ); }
+				await this.runCheck( reason );
+			} finally {
+				this.lock( false );
+				if ( !this.blocked ) { this.checkingRecovery = false; }
+				if ( recovery ) { recovery.setPdfBusy( false ); }
+			}
 		}
 
 		// Do not include keystrokes made while the stale Save was being checked in its retry.

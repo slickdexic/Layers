@@ -95,6 +95,7 @@ Changes the owner has approved (the only removals allowed):
 
 | Date | Change | Where decided |
 | --- | --- | --- |
+| December 19, 2026 | Keep the active PDF page steady during draft recovery and version checking. | Owner approved the [PDF recovery navigation brief](M5_PDF_RECOVERY_NAVIGATION_BRIEF.md). Preserve Close, normal navigation, Save and access checks. DATA-1–3, UI-3/7, HIST-2, SEC-2. |
 | December 19, 2026 | Hide only unchanged PDF copies in draft choices, preserving every stored backup. | Owner approved the [PDF draft choice filter](M5_PDF_DRAFT_CHOICES_BRIEF.md). DATA-1–3, UI-3/7, HIST-2. |
 | December 19, 2026 | Accept the M5 interactions at `94cfa54f` and approve docking the polygon buttons clear of the picture. | [Control placement](M5_FREEFORM_CONTROL_PLACEMENT_BRIEF.md) needs a separate screen check. FEAT-6/8, UI-3/10. |
 | December 19, 2026 | Add Hover text alongside Link, optional highlight on hover or focus, Freeform polygon with editable corners and links on selected textbox words. Retain the ordinary Polygon. | Owner approved [all three improvements](M5_SHAPE_AND_TEXT_LINKS_BRIEF.md) and required the destination with the note. FEAT-1/2/4/6/8/9, UI-3/10. |

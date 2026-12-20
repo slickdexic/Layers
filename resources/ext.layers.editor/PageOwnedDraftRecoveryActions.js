@@ -29,6 +29,14 @@
 			this.departing = false;
 		}
 
+		// The dialog closes before the restore reads and the automatic version check finish.
+		setPdfBusy( busy ) {
+			if ( this.disposed || this.manager.pageOwnedCreation || !this.manager.pageOwnedBridge?.pdfCoordinator ||
+				Boolean( this.pdfBusy ) === busy ) { return; }
+			this.pdfBusy = busy;
+			this.editor.refreshPageControls();
+		}
+
 		/** Only an exact native destination can consume this tab's pending confirmation. */
 		consumeSavedOpen() {
 			try {
@@ -118,6 +126,7 @@
 				editorState: item.editorState, label: item.label ?? bridge.getName(), publicationBlocked: item.publicationBlocked
 			} ) ) );
 			if ( choice === null ) { this.cancel(); return null; }
+			if ( Number.isInteger( choice ) ) { this.setPdfBusy( true ); }
 			const index = choice?.discard ?? choice;
 			const record = controller.reviewRecord( candidates[ index ] );
 			if ( !record ) { throw failed(); }

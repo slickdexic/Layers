@@ -4205,6 +4205,31 @@ describe( 'Toolbar', function () {
 			return { tb, editor, el };
 		}
 
+		test( 'recovery holds both PDF buttons across refreshes and restores normal page bounds', () => {
+			const { tb, editor, el } = pagedToolbar();
+			const { group, prev, next, label } = tb.pageNavEls;
+			editor.navigateToPage = jest.fn();
+			editor.apiManager = { pageOwnedRecoveryActions: { pdfBusy: true } };
+			const text = label.textContent;
+			try {
+				next.focus();
+				tb.updatePageNavState();
+				tb.updatePageNavState();
+				expect( group.getAttribute( 'aria-busy' ) ).toBe( 'true' );
+				expect( label.textContent ).toBe( text );
+				expect( prev.disabled && next.disabled ).toBe( true );
+				next.click();
+				editor.apiManager.pageOwnedRecoveryActions.pdfBusy = false;
+				tb.updatePageNavState();
+				expect( group.hasAttribute( 'aria-busy' ) ).toBe( false );
+				expect( prev.disabled ).toBe( true );
+				expect( next.disabled ).toBe( false );
+				expect( editor.navigateToPage ).not.toHaveBeenCalled();
+				next.click();
+				expect( editor.navigateToPage ).toHaveBeenCalledWith( 2 );
+			} finally { el.remove(); }
+		} );
+
 		// Regression: prev/next used to close over the page number the toolbar was
 		// built on. That was invisible while every page turn reloaded the document
 		// and rebuilt the toolbar, but once turns happen in place the toolbar

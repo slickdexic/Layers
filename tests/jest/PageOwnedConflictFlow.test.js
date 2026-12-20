@@ -28,6 +28,31 @@ beforeEach( () => {
 	flow = new Flow( manager );
 } );
 
+test( 'automatic PDF verification holds navigation only through the read and retry', async () => {
+	const Actions = require( '../../resources/ext.layers.editor/PageOwnedDraftRecoveryActions.js' );
+	manager.editor = { refreshPageControls: jest.fn() };
+	manager.pageOwnedBridge.pdfCoordinator = {};
+	const actions = manager.pageOwnedRecoveryActions = new Actions( manager );
+	actions.setPdfBusy( true );
+	let fail;
+	check.mockImplementationOnce( () => new Promise( ( resolve, reject ) => { fail = reject; } ) );
+	const pending = flow.check( 'recover' );
+	expect( actions.pdfBusy ).toBe( true );
+	expect( manager.editor.refreshPageControls ).toHaveBeenCalledTimes( 1 );
+	fail( new Error( 'read failed' ) );
+	await pending;
+	expect( actions.pdfBusy ).toBe( false );
+	expect( flow.blocked ).toBe( true );
+	const retry = flow.check();
+	expect( actions.pdfBusy ).toBe( true );
+	await retry;
+	expect( actions.pdfBusy ).toBe( false );
+	expect( flow.blocked ).toBe( false );
+	await flow.check();
+	expect( manager.editor.refreshPageControls ).toHaveBeenCalledTimes( 4 );
+	expect( save ).not.toHaveBeenCalled();
+} );
+
 test( 'one deliberate retry retains the summary', async () => {
 	save.mockImplementationOnce( refused ).mockResolvedValueOnce( { ...ready, dirty: false } );
 	await flow.save( 'valve' );

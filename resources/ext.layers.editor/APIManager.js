@@ -495,6 +495,9 @@
 				classes.PageOwnedConflictFlow?.mount( this );
 				return recovery.finishSavedOpen( store );
 			}
+		} ).finally( () => {
+			// The asynchronous recovery check takes over the hold before initialization returns.
+			if ( !this.pageOwnedConflictFlow?.busy ) { recovery.setPdfBusy( false ); }
 		} ).then( () => state );
 	}
 

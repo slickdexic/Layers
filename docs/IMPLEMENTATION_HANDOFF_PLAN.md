@@ -1,5 +1,81 @@
 # Layers 2.0 engineering handoff
 
+## December 19 · PDF navigation during recovery
+
+**DATA-1–3, UI-3/7, HIST-2, SEC-2.** The owner approved the
+[recovery navigation repair](M5_PDF_RECOVERY_NAVIGATION_BRIEF.md).
+On an existing page-owned PDF, choosing **Recover changes** now keeps
+the active page in place while the draft is restored and the saved
+version is checked. Both buttons use their existing disabled appearance
+and the group reports its busy state to assistive technology. A retry
+protects the same interval. No attempt is queued. Close stays available.
+
+**Where to maintain it.** In `resources/ext.layers.editor`,
+`PageOwnedDraftRecoveryActions` starts the hold after the actual choice
+for a single draft or one of several. `PageOwnedEarlierDraftReview`
+does the same for an earlier revision. `APIManager` releases on failed
+setup or hands off to `PageOwnedConflictFlow` for the automatic check.
+The toolbar reads the hold on every refresh. `LayersEditor` rejects a
+page request before finishing a tool. `PageOwnedPdfEditorCoordinator`
+refuses direct turns before invalidating work, including late requests
+after Close. No change to creation, legacy PDFs, other media or readers.
+Cargo and Page Forms remain optional.
+
+**Reproduce on localhost:8080 with no optional extensions.** In the
+integration checkout see `tmp/m5-pdf-nav-a6e2-k67`. Keep the main
+site intact and use new synthetic owners on the disposable site.
+
+1. Place a layer on page 2, return to page 1 and reload with the edit
+   unsaved. Choose Recover changes. Hold a successful response first
+   during restoration, then during the automatic saved-version check.
+2. At 360 and 1,366 CSS pixels, attempt mouse, touch, Enter and Space,
+   then call `navigateToPage(2)` and `performPageNavigation(2)`.
+   The editor has no dedicated PageDown binding or page-number input.
+   Check buttons, page, address, pixels, draft and history before and
+   after release. Both waits passed. Neither replayed a page turn.
+3. Turn to page 2 deliberately. Verify Undo, Redo, a single explicit
+   Save and fresh readback of both pages and the unrelated slide.
+   The final navigation runs passed at revisions 14 and 15.
+4. Repeat without a delay, with a failed restore read, and with an
+   interrupted version read followed by **Try again**. Confirm that
+   controls release, the backup survives failure and a new explicit
+   request can succeed. Close during restore must retain the draft.
+   Close while checking must still offer the normal unsaved-work choice.
+   No Close probe should publish an edit.
+
+**Fault checks.** Close during restore preserved the backup. Close
+during the check showed the existing unsaved-work prompt. Cancel kept
+navigation on hold until the check finished. A failed version check
+released navigation while keeping Save unavailable. Try again held
+both buttons during its own delayed read. Undo and Redo restored the
+expected page 2 position. One explicit Save produced revision 19.
+The fresh editor showed the same position. An initial retry setup
+timed out before reaching the prompt. The separate serial replay
+passed. See `finalholds`, `finalclose`, `finalcancel`, `restoreerror`
+and `repeatretry` in the local evidence folder.
+
+**OPS-3/4.** The local navigation build passed 19,572 JavaScript tests
+in 352 suites, 20 offline controls and 23 release checks. Lint, source
+checks, shipped assets and module budgets passed. See the
+[growth review](CODE_GROWTH_POLICY.md) for the two editor modules.
+
+**Owner review.** Open `tmp/m5-nav-a6e2-lead/Review.html` from the
+integration checkout. The six captures are self-contained. Check the
+disabled controls, active page and availability of Next after recovery.
+The previous M5 link, placement and draft choice checks still apply.
+M4 is accepted. M5 remains open for screen review and residual checks.
+The published integration tip is `94cfa54f`. Its hosted results do not
+qualify this later navigation change.
+
+**Remaining issue.** During the initial restore, Save looks available.
+Tapping it produced an error and no publication. The backup digest
+was unchanged, but the restoration did not finish. Reopen the editor,
+recover the draft and wait for the version check to finish before
+using Save. In `repeatpress`, recovery restored position 148, Undo
+returned it to 140 and Redo restored 148. Only the subsequent Save
+published revision 20. The separate Save behaviour change needs owner approval
+under Rule 1. Keep the publication checks intact.
+
 ## December 19 · M5 verified push and remaining checks
 
 **M4 accepted. M5 open.** The owner accepted the link, hover and polygon

@@ -1581,7 +1581,10 @@
 			}
 			els.label.title = title;
 
-			const atStart = currentPage <= 1, atEnd = currentPage >= pageCount;
+			const busy = editor?.apiManager?.pageOwnedRecoveryActions?.pdfBusy;
+			if ( busy ) { els.group.setAttribute( 'aria-busy', 'true' ); }
+			else { els.group.removeAttribute( 'aria-busy' ); }
+			const atStart = busy || currentPage <= 1, atEnd = busy || currentPage >= pageCount;
 			const active = document.activeElement;
 			const available = atStart && !atEnd && active === els.prev ? els.next :
 				atEnd && !atStart && active === els.next ? els.prev : null;

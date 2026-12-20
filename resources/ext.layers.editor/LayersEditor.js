@@ -1608,6 +1608,7 @@ class LayersEditor {
 	 * @return {Promise<boolean>} Resolves true when navigation was started
 	 */
 	navigateToPage ( targetPage ) {
+		if ( this.apiManager?.pageOwnedRecoveryActions?.pdfBusy ) { return Promise.resolve( false ); }
 		const pageCount = this.pageCount || 1;
 		const page = Math.max( 1, Math.min( parseInt( targetPage, 10 ) || 1, pageCount ) );
 		if ( page === this.page && !this.pendingPdfPage ) {

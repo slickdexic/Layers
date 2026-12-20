@@ -54,6 +54,25 @@ function attachLoader( inst ) {
 	return requests;
 }
 
+test( 'PDF recovery rejects direct and editor turns before staging, committing a tool or invalidating work', async () => {
+	const Coordinator = require( '../../resources/ext.layers.editor/PageOwnedPdfEditorCoordinator.js' );
+	const inst = editor(), prepareSave = jest.fn();
+	inst.canvasManager.freeformTool = { prepareSave };
+	const turn = Object.create( Coordinator.prototype );
+	turn.bridge = inst.apiManager.pageOwnedBridge = { editor: inst, pdfCoordinator: turn };
+	turn.invalidate = jest.fn();
+	inst.apiManager.pageOwnedRecoveryActions = { pdfBusy: true };
+	await expect( inst.navigateToPage( 2 ) ).resolves.toBe( false );
+	await expect( inst.performPageNavigation( 2 ) ).resolves.toBe( false );
+	turn.bridge.disposed = true;
+	turn.bridge.editor = null;
+	await expect( turn.turn( 2 ) ).resolves.toBe( false );
+	expect( prepareSave ).not.toHaveBeenCalled();
+	expect( turn.invalidate ).not.toHaveBeenCalled();
+	expect( inst.syncPageInUrl ).not.toHaveBeenCalled();
+	expect( inst.page ).toBe( 1 );
+} );
+
 describe( 'Legacy PDF turns', () => {
 	function pdf() {
 		const inst = editor(), images = [], requests = attachLoader( inst );
