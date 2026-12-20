@@ -146,6 +146,7 @@ class PagePublicationService {
 		}
 		try {
 			$this->sources->resolve( $content, $authority, $changed );
+			$this->sources->checkWikiImages( $document, $authority, $changed );
 		} catch ( \DomainException $e ) {
 			throw new PublicationException( 'layers-source-unavailable', 0, $e );
 		}
@@ -172,7 +173,7 @@ class PagePublicationService {
 				$content, CommentStoreComment::newUnsavedComment( $summary, $commentData ), $main,
 				function ( PreparedUpdate $prepared, callable $commit ) use (
 					$owner, $authority, $baseRevisionId, $action, $content, $main, $expectedPageId,
-					$verifySources, $changed
+					$verifySources, $changed, $document
 				) {
 					if ( $expectedPageId !== null ) {
 						$this->assertOwnerIdentity( $owner, $expectedPageId );
@@ -195,6 +196,7 @@ class PagePublicationService {
 					// Revalidate only changed surfaces; unavailable inherited sources remain preservable.
 					try {
 						$this->sources->resolve( $content, $authority, $changed );
+						$this->sources->checkWikiImages( $document, $authority, $changed );
 					} catch ( \DomainException $e ) {
 						throw new PublicationException( 'layers-source-unavailable', 0, $e );
 					}

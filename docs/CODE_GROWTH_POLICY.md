@@ -250,3 +250,13 @@ requested layer set, clearing a failed loading state and releasing earlier
 views if the reader leaves. Set the measured total to 118,856. The history
 module fits the existing 99 KB raw limit at 98.9 KB. No module or transfer
 budget changes.
+
+## December 20 · Insert wiki image
+
+FEAT-3c, HIST-4/6, UI-3/7, SEC-2/3 and PERF-7. Allow 448 net handwritten
+lines for the approved picker, insertion and private image reads. The
+measured total becomes 119,304. Eight lines in LayersLightbox bring it
+to 2,397 for the incomplete warning and Print and Download checks.
+The editor measures 2,241.3 KB raw and history 99.3 KB. Allow 2,242 KB
+and 100 KB respectively. Keep the remaining raw module budgets,
+transfer budgets and timing targets unchanged.

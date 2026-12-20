@@ -199,6 +199,10 @@
 			"description": "Default width for slides when not specified",
 			"value": 800
 		},
+		"LayersWikiImages": {
+			"description": "Enable insertion of pinned, local PNG and JPEG uploads in page-owned layer sets.",
+			"value": false
+		},
 		"LayersSlideDefaultHeight": {
 			"description": "Default height for slides when not specified",
 			"value": 600
@@ -286,6 +290,7 @@
 		"ParserMakeImageParams": "LayersWikitextHooks",
 		"SearchDataForIndex2": "LayersSearchHooks",
 		"ShowSearchHit": "LayersSearchHooks",
+		"RevisionDataUpdates": "MediaWiki\\Extension\\Layers\\Revision\\PageOwnedLinksUpdateHook::onRevisionDataUpdates",
 		"LinksUpdate": "MediaWiki\\Extension\\Layers\\Revision\\PageOwnedLinksUpdateHook::onLinksUpdate",
 		"LinksUpdateComplete": "LayersSearchHooks",
 		"SkinTemplateNavigation::Universal": "LayersUIHooks",
@@ -591,7 +596,7 @@
 				"ext.layers/viewer/PageOwnedInlineLinks.js",
 				"ext.layers/viewer/PageOwnedRevisionBootstrap.js"
 			],
-			"messages": [ "layers-page-history-caption", "layers-page-history-render-failed" ]
+			"messages": [ "layers-page-history-caption", "layers-page-history-render-failed", "layers-wiki-image-incomplete", "layers-wiki-image-export" ]
 		},
 		"ext.layers.viewer.core.styles": {
 			"localBasePath": "resources/ext.layers",
@@ -640,6 +645,8 @@
 				"layers-lightbox-pan-right-tooltip",
 				"layers-lightbox-export-generating",
 				"layers-export-incomplete",
+				"layers-wiki-image-incomplete",
+				"layers-wiki-image-export",
 				"layers-page-history-render-failed",
 				"layers-pdf-view-rate-limited",
 				"layers-link-viewer-title",
@@ -705,12 +712,14 @@
 				"FreeformGeometry.js",
 				"ShapeRenderer.js",
 				"EffectsRenderer.js",
+				"WikiImages.js",
 				"ImageLayerRenderer.js",
 				"LayerRenderer.js",
 				"CustomShapeRenderer.js",
 				"ViewerIcons.js",
 				"DrawingFields.js"
-			]
+			],
+			"messages": [ "layers-wiki-image-incomplete" ]
 		},
 		"ext.layers": {
 			"localBasePath": "resources/ext.layers",
@@ -890,6 +899,8 @@
 				"ui/ToolDropdown.js",
 				"ImportExportManager.js",
 				"ToolbarStyleControls.js",
+				"ui/WikiImagePicker.js",
+				"ui/WikiImageInsert.js",
 				"Toolbar.js",
 				"GroupHierarchyHelper.js",
 				"GroupManager.js",
@@ -1412,6 +1423,14 @@
 				"layers-export-image-tooltip",
 				"layers-export-success",
 				"layers-export-failed",
+				"layers-wiki-image-title",
+				"layers-wiki-image-find",
+				"layers-wiki-image-version",
+				"layers-wiki-image-insert",
+				"layers-wiki-image-empty",
+				"layers-wiki-image-unavailable",
+				"layers-wiki-image-incomplete",
+				"layers-wiki-image-export",
 				"layers-import-image",
 				"layers-import-image-tooltip",
 				"layers-import-image-too-large",

@@ -85,6 +85,14 @@ class LayersDocumentContentHandler extends JsonContentHandler {
 					continue;
 				}
 				foreach ( $surface['layers'] as $layer ) {
+					if ( isset( $layer['wikiImage'] ) ) {
+						$file = MediaWikiServices::getInstance()->getTitleFactory()
+							->newFromID( $layer['wikiImage']['pageId'] );
+						if ( $file && $file->getNamespace() === NS_FILE ) {
+							// Track usage only. Never change the rendition of a normal embed of the same file.
+							$parserOutput->addImage( $file->getDBkey() );
+						}
+					}
 					foreach ( LayerLinkTargets::all( (array)$layer ) as $link ) {
 						if ( preg_match( $externalProtocol, $link ) ) {
 							$parserOutput->addExternalLink( $link );

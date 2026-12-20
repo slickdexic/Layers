@@ -1,7 +1,7 @@
 # Action API and PDF delivery
 
 **M4 candidate · OPS-2/4.** This index covers the seven manifest actions
-and sixteen registrations from [the PHP callback](../src/Hooks/PageOwnedPilotRegistration.php).
+and seventeen registrations from [the PHP callback](../src/Hooks/PageOwnedPilotRegistration.php).
 The callback includes MediaWiki’s `mergehistory` adapter. Cargo and Page Forms
 are optional. Use [native reads and publication](PAGE_OWNED_API_GUIDE.md)
 for page-owned layer sets and the [legacy reference](../wiki/API-Reference.md)
@@ -31,8 +31,15 @@ running test installation.
 | `layerspdfcreationview` | POST | `baserevid`, `embedstart`, `embedtext`, `pageid` | — |
 | `layerspublish` | POST | `baserevid`, `data`, `owner`, `token` | `importsources`, `maintext`, `pageid`, `summary`, `templateselection` |
 | `layersread` | GET | `owner`, `revid` | `binding`, `controls`, `editorpage`, `viewer`, `viewpage` |
+| `layerswikiimage` | GET | — | `check`, `layer`, `ownerid`, `pageid`, `revid`, `search`, `sha1`, `surface`, `thumb`, `timestamp` |
 | `mergehistory` | POST | `token` | `from`, `fromid`, `reason`, `starttimestamp` (1.45+), `timestamp`, `to`, `toid` |
 
+- `layerswikiimage` supports private PNG and JPEG access. Editor-only
+  `search` returns up to ten readable local matches while `LayersWikiImages`
+  is enabled. Use `pageid`, `timestamp` and `sha1` for an exact upload.
+  An ordinary reader must also provide `ownerid`, `revid`, `surface` and
+  `layer`. The result is a binary image. Use `thumb=1` for a small preview
+  or `check=1` for a JSON permission check. Never cache either result.
 - `layersread` checks the exact owner and revision. A normal read returns
   `revisionId`, `snapshot` and source information. Binding, viewer and editor
   requests return different shapes. A saved snapshot can contain tokens.

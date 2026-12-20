@@ -60,6 +60,7 @@ remove unrelated members or bypass validation to make a Save fit.
 | `$wgLayersEnable` | `true` | Enables the hooks/UI paths that consult it. It does not unregister stored native content or replace API permissions. |
 | `$wgLayersDebug` | `false` | Additional Layers logging. Keep diagnostic logs private and bound their collection. |
 | `$wgLayersDefaultFonts` | `36 font names, listed below` | Server renderer font allowlist. A PHP override alone does not change the browser’s bundled font menu or install fonts. |
+| `$wgLayersWikiImages` | `false` | Trial insertion of existing local PNG and JPEG versions into page-owned layer sets. Native File usage can expose filenames. Keep disabled pending compatibility checks. |
 | `$wgLayersMaxImageBytes` | `1048576` | Imported-image validation/client paths using this setting. Native strict validation still has its own 1 MiB bound. |
 | `$wgLayersMaxImportSide` | `2048` | Client image-import downscaling on the longest side. It does not change saved native canvas bounds. |
 | `$wgLayersImportJpegQuality` | `0.8` | JPEG quality used by client import re-encoding, when that result is smaller. This is not the full-size viewer's PNG Download setting. |

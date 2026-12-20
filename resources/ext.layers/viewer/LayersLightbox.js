@@ -244,6 +244,9 @@
 					return context.loadPage( viewer, this.currentPage, targetWidth );
 				} ).then( ( result ) => {
 					if ( current() && result ) {
+						if ( result.incomplete ) {
+							mw.notify( mw.msg( 'layers-wiki-image-incomplete' ), { type: 'warn' } );
+						}
 						this._pageOwnedWidth = targetWidth;
 						this.renderViewer( result.imageUrl, result.layerData );
 					}
@@ -1254,6 +1257,10 @@
 				requireCurrent( !!opened && viewer.pageCount === opened.pageCount &&
 					JSON.stringify( viewer.pages ) === JSON.stringify( opened.pages ) &&
 					JSON.stringify( viewer.source ) === JSON.stringify( opened.source ) );
+				if ( viewer.pages?.some( entry => window.Layers.WikiImages?.has( entry.surface?.layers ) ) ) {
+					await window.Layers.WikiImages.verify( viewer );
+					requireCurrent();
+				}
 				return viewer;
 			};
 			const work = async () => {
@@ -1265,6 +1272,7 @@
 				for ( let page = 1; page <= viewer.pageCount; page++ ) {
 					requireCurrent();
 					const supplied = await context.loadPage( viewer, page );
+					if ( supplied.incomplete ) { throw new Error( 'layers-wiki-image-export' ); }
 					requireCurrent();
 					const entry = await this.flattenPage( supplied.imageUrl, supplied.layerData,
 						png ? 'image/png' : 'image/jpeg', png ? undefined : 0.92 );
@@ -1284,9 +1292,11 @@
 				requireCurrent();
 				this.saveBlob( blob, png ? this.exportFileName( 'png' ) : this.exportFileName() );
 			};
-			this._exporting = work().catch( () => {
+			this._exporting = work().catch( ( error ) => {
 				if ( current() ) {
-					if ( mode === 'png' ) {
+					if ( error?.message === 'layers-wiki-image-export' ) {
+						mw.notify( mw.msg( 'layers-wiki-image-export' ), { type: 'error' } );
+					} else if ( mode === 'png' ) {
 						this.showPngExportError();
 					} else {
 						this.showExportError();

@@ -164,7 +164,12 @@
 					const mimeType = format === 'jpeg' ? 'image/jpeg' : 'image/png';
 					exportCanvas.toBlob( ( blob ) => {
 						if ( blob ) {
-							resolve( blob );
+							const images = window.Layers.WikiImages;
+							if ( images?.has( layers ) ) {
+								images.verify( null, layers ).then( () => resolve( blob ), reject );
+							} else {
+								resolve( blob );
+							}
 						} else {
 							reject( new Error( 'Failed to create image blob' ) );
 						}
@@ -239,7 +244,8 @@
 				if ( typeof mw !== 'undefined' && mw.log ) {
 					mw.log.error( '[ExportController] Export failed:', error );
 				}
-				const msg = this._msg( 'layers-export-failed', 'Failed to export image' );
+				const msg = error?.message === 'layers-wiki-image-export' ?
+					mw.msg( 'layers-wiki-image-export' ) : this._msg( 'layers-export-failed', 'Failed to export image' );
 				if ( typeof mw !== 'undefined' && mw.notify ) {
 					mw.notify( msg, { type: 'error' } );
 				}

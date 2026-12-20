@@ -179,7 +179,11 @@
 			const canvas = surface ? surface.canvas : dimensions;
 			const layers = surface ? window.Layers.DrawingFields.fillLayers(
 				JSON.parse( JSON.stringify( surface.layers ) ), this.fields[ surface.id ] ) : [];
-			return { imageUrl, layerData: Object.assign( {}, canvas, {
+			const images = window.Layers.WikiImages;
+			const incomplete = images?.has( layers ) &&
+				!await images.prepare( viewer, { id: surface.id, layers } );
+			if ( this.disposed ) { throw this.unavailable(); }
+			return { imageUrl, ...( incomplete ? { incomplete: true } : {} ), layerData: Object.assign( {}, canvas, {
 				baseWidth: canvas.width, baseHeight: canvas.height, layers
 			} ) };
 		}

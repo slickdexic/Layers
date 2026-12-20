@@ -177,6 +177,9 @@
 		 * @return {HTMLImageElement|null} - Image element or null if not available
 		 */
 		_getImageElement( layer ) {
+			if ( layer.wikiImage ) {
+				return window.Layers.WikiImages?.get( layer.wikiImage ) || null;
+			}
 			if ( !layer.src ) {
 				return null;
 			}

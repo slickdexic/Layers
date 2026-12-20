@@ -61,7 +61,8 @@ class PageOwnedPilot {
 		$this->scope = PageOwnedScope::newFromServices( $services, $ownerKeys, $namespaces );
 		$this->services = $services;
 		$access = new PageHistoryAccess( $services->getRevisionLookup(), true );
-		$sources = new SourceVersionResolver( $services->getRepoGroup()->getLocalRepo(), $services->getTitleFactory() );
+		$sources = new SourceVersionResolver( $services->getRepoGroup()->getLocalRepo(), $services->getTitleFactory(),
+			(bool)$services->getMainConfig()->get( 'LayersWikiImages' ) );
 		$this->publisher = new PagePublicationService( $services->getWikiPageFactory(), $access, $sources,
 			new PageRevisionWriter(), new PublicationAdmissionContext(), $services->getHookContainer(),
 			$services->getUserFactory() );

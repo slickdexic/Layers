@@ -1657,6 +1657,7 @@
 		importImageButton.title = t( 'layers-import-image-tooltip', 'Add an image as a layer' );
 		importImageButton.setAttribute( 'aria-label', t( 'layers-import-image', 'Import Image' ) );
 		actionGroup.appendChild( importImageButton );
+		window.Layers?.UI?.WikiImageInsert?.attach( this, actionGroup );
 
 		const importImageInput = document.createElement( 'input' );
 		importImageInput.type = 'file';

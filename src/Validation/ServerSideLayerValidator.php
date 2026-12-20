@@ -440,6 +440,13 @@ class ServerSideLayerValidator {
 		}
 
 		$cleanLayer = [ 'type' => $type ];
+		if ( array_key_exists( 'wikiImage', $layer ) ) {
+			if ( !$this->pageFields || !WikiImageReference::valid( $layer ) ) {
+				$result->addError( 'Invalid wiki image reference' );
+				return $result;
+			}
+			$cleanLayer['wikiImage'] = $layer['wikiImage'];
+		}
 
 		// Validate each property
 		foreach ( self::ALLOWED_PROPERTIES as $property => $expectedType ) {

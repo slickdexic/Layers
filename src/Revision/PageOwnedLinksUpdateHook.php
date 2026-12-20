@@ -9,6 +9,7 @@ use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Content\LayersDocumentContentHandler;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Parser\ParserOptions;
+use MediaWiki\Revision\RenderedRevision;
 use MediaWiki\Revision\RevisionRecord;
 use Wikimedia\Rdbms\IDBAccessObject;
 
@@ -21,10 +22,37 @@ use Wikimedia\Rdbms\IDBAccessObject;
  */
 final class PageOwnedLinksUpdateHook {
 	/**
+	 * Merge before core takes the image table snapshot, including main-slot-only parser outputs.
+	 * @param \MediaWiki\Title\Title $title
+	 * @param RenderedRevision|RevisionRecord $revision
+	 * @param array &$updates
+	 */
+	public static function onRevisionDataUpdates( $title, $revision, &$updates ): void {
+		if ( $revision instanceof RenderedRevision ) {
+			$revision = $revision->getRevision();
+		}
+		if ( !$revision instanceof RevisionRecord || !$revision->hasSlot( PageRevisionWriter::SLOT ) ) {
+			return;
+		}
+		foreach ( $updates as $update ) {
+			if ( $update instanceof LinksUpdate ) {
+				self::merge( $update, $revision );
+			}
+		}
+	}
+
+	/**
 	 * @param LinksUpdate $linksUpdate
 	 */
 	public static function onLinksUpdate( $linksUpdate ): void {
-		$revision = $linksUpdate->getRevisionRecord();
+		self::merge( $linksUpdate, $linksUpdate->getRevisionRecord() );
+	}
+
+	/**
+	 * @param LinksUpdate $linksUpdate
+	 * @param RevisionRecord|null $revision
+	 */
+	private static function merge( LinksUpdate $linksUpdate, $revision ): void {
 		if ( !$revision instanceof RevisionRecord || !$revision->hasSlot( PageRevisionWriter::SLOT ) ) {
 			return;
 		}
@@ -59,5 +87,6 @@ final class PageOwnedLinksUpdateHook {
 			[ 'generate-html' => false ]
 		);
 		$output->mergeTrackingMetaDataFrom( $slotOutput );
+		$output->setExtensionData( LayersDocumentContentHandler::LINKS_TRACKING_MARKER, true );
 	}
 }

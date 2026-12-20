@@ -10,6 +10,7 @@ use MediaWiki\FileRepo\LocalRepo;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Title\Title;
 use MediaWiki\Title\TitleFactory;
+use Wikimedia\Rdbms\IDBAccessObject;
 
 /** Internal publication gate for exact, visible local source versions. */
 class SourceVersionResolver {
@@ -22,7 +23,9 @@ class SourceVersionResolver {
 	 * @param LocalRepo $repo Local repository only; never a repository group
 	 * @param TitleFactory $titleFactory
 	 */
-	public function __construct( LocalRepo $repo, TitleFactory $titleFactory ) {
+	public function __construct( LocalRepo $repo, TitleFactory $titleFactory,
+		private bool $allowWikiImages = false
+	) {
 		$this->repo = $repo;
 		$this->titleFactory = $titleFactory;
 	}
@@ -107,6 +110,47 @@ class SourceVersionResolver {
 		} catch ( \DomainException $e ) {
 			return false;
 		}
+	}
+
+	/** Revalidate references only in changed sets, including slides, without disturbing siblings. */
+	public function checkWikiImages( \stdClass $document, Authority $authority, array $changed ): void {
+		$seen = [];
+		foreach ( $document->surfaces as $surface ) {
+			if ( !in_array( $surface->id, $changed, true ) ) {
+				continue;
+			}
+			foreach ( $surface->layers as $layer ) {
+				if ( isset( $layer->wikiImage ) ) {
+					if ( !$this->allowWikiImages ) {
+						throw new \DomainException( 'layers-source-unavailable' );
+					}
+					$key = JsonSnapshotCodec::encode( $layer->wikiImage );
+					if ( !isset( $seen[$key] ) ) {
+						$this->wikiImage( $layer->wikiImage, $authority );
+						$seen[$key] = true;
+					}
+				}
+			}
+		}
+	}
+
+	/** Resolve a validated nested reference independently of the background file. */
+	public function wikiImage( \stdClass $pin, Authority $authority ): File {
+		$title = $this->titleFactory->newFromID( $pin->pageId, IDBAccessObject::READ_LATEST );
+		if ( !$title || $title->getNamespace() !== NS_FILE ||
+			$title->getArticleID( IDBAccessObject::READ_LATEST ) !== $pin->pageId ||
+			!$authority->authorizeRead( 'read', $title )
+		) {
+			throw new \DomainException( 'layers-source-unavailable' );
+		}
+		$file = $this->visibleFile( (object)[ 'kind' => 'image', 'source' => $pin ], $title );
+		if ( !in_array( $file->getMimeType(), [ 'image/png', 'image/jpeg' ], true ) ||
+			$file->getSize() > 8388608
+		) {
+			throw new \DomainException( 'layers-source-unavailable' );
+		}
+		( new SourceRenderAdmission() )->assertCanRender( $file, 1 );
+		return $file;
 	}
 
 	private function resolveSource( \stdClass $surface, Authority $authority ): File {

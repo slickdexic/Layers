@@ -7,6 +7,7 @@ namespace MediaWiki\Extension\Layers\Revision;
 use MediaWiki\Extension\Layers\Validation\ColorValidator;
 use MediaWiki\Extension\Layers\Validation\LayerLinkValidator;
 use MediaWiki\Extension\Layers\Validation\ServerSideLayerValidator;
+use MediaWiki\Extension\Layers\Validation\WikiImageReference;
 
 /** Version-one page-owned snapshot validation used by read and publication services. */
 class DocumentSchema {
@@ -167,6 +168,13 @@ class DocumentSchema {
 			}
 			if ( !is_string( $layer->type ?? null ) ) {
 				throw new \InvalidArgumentException( 'invalid-layer-type' );
+			}
+			if ( property_exists( $layer, 'wikiImage' ) &&
+				( !( $layer->wikiImage instanceof \stdClass ) || !WikiImageReference::valid(
+					[ 'wikiImage' => (array)$layer->wikiImage ] + (array)$layer
+				) )
+			) {
+				throw new \InvalidArgumentException( 'invalid-wiki-image' );
 			}
 			$byId[$layer->id] = $layer;
 		}

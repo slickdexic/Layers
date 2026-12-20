@@ -1,5 +1,14 @@
 # Upgrading layer sets to page revision history
 
+**Wiki image trial · FEAT-3c, DATA-4/5.** Keep the new writer disabled
+outside isolated qualification. The file page ID, upload timestamp and
+hash must survive together. Back up the database, original uploads,
+archived uploads and matching extension before testing. Older clients
+can omit a reference. Never mix writers or downgrade code alone after
+reference writes. Rehearse a consistent restore and verify both current
+and earlier revisions before reopening. See the
+[qualification steps](WIKI_IMAGE_REFERENCE_PLAN.md).
+
 **2.0 trial · CARGO-1/3/4, SEC-2, OPS-1.** Check the [shared report hold](SHARED_REPORT_UPGRADE.md) before deploying files. Both report projections remain testable. The trial publishes neither to Cargo. Earlier writer results below apply only to the named builds.
 
 For **5d246bbd**, follow the [trial decision table](RELEASE_NOTES_2_0_TRIAL.md#choose-the-right-path-before-changing-files)

@@ -98,8 +98,12 @@
 				bundle,
 				adapter: new window.Layers.Editor.PageOwnedSnapshotAdapter(),
 				message: ( ...args ) => mw.msg( ...args ),
-				render: ( canvas, surface, failure, source ) =>
-					renderInline( canvas, surface, failure, source, options?.deferUntilVisible, options?.links )
+				render: ( canvas, surface, failure, source ) => {
+					const draw = () => renderInline( canvas, surface, failure, source,
+						options?.deferUntilVisible, options?.links );
+					const images = window.Layers.WikiImages;
+					return images?.has( surface.layers ) ? images.inline( canvas, surface, bundle, draw, failure ) : draw();
+				}
 			}, options ) );
 			view.mount( container );
 		} catch ( error ) {

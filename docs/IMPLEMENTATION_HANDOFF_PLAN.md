@@ -1,5 +1,34 @@
 # Layers 2.0 engineering handoff
 
+## December 20 · Wiki images and comparison checkpoint
+
+**HIST-2/6, UI-7, OPS-3/4.** The owner approved the comparison screens.
+[Commit 8f8f9f00](https://github.com/slickdexic/Layers/commit/8f8f9f00bcb6c7685cb1bc2bbbbe13f122ebabf6)
+is published on `codex/v2-cargo-optional`. Both checkout logs identify
+that exact commit. [CI](https://github.com/slickdexic/Layers/actions/runs/50584110655)
+passed 19,588 JavaScript tests in 352 suites and 1,726 PHP tests with
+4,279 assertions. [Native MediaWiki](https://github.com/slickdexic/Layers/actions/runs/50584110652)
+reported 694 tests, 10,188 assertions and 18 skips. All 73 mandatory
+Cargo-free cases ran. These results predate the wiki-image candidate.
+
+**FEAT-3c, PERF-7, UI-3/7, SEC-2/3, HIST-4/6.** The owner approved
+[Insert wiki image](WIKI_IMAGE_REFERENCE_BRIEF.md) and native File usage.
+The local candidate adds an editor picker, permission-checked raster
+delivery and native image tracking. New writes remain off by default
+during qualification. The isolated 8080 slide trial saved a 614-byte
+document with no image bytes or filename. A separate two-slide trial
+stored 748 bytes per revision. Both historical and current pixels matched.
+Local imports still repeat inline bytes. Keep PERF-7 open.
+
+**Next assignment.** Follow the [qualification plan](WIKI_IMAGE_REFERENCE_PLAN.md).
+Begin with an image set and a multipage PDF, including a page turn before
+the first Save. Verify retained references in Undo, recovery, actual
+history Restore and copy to another page. Then run the access, storage
+restore, parser and compatibility checks below the evidence table.
+Review `tmp/wiki-image-k82/Review.html` with the owner. Keep the reference
+writer confined to disposable tests until the outstanding checks pass.
+Cargo and Page Forms remain optional. No main branch or release tag change.
+
 ## December 19 · Complete history comparisons
 
 **HIST-2/6, UI-7, SEC-2.** The owner approved
@@ -40,11 +69,6 @@ captions, save the screenshots and confirm fixture cleanup.
    JavaScript. Check added and removed sides, one image and two PDF
    pages. All six media sides matched. Keep the general inline reader
    and comparison tests together because both share request batching.
-
-**Next.** Review the comparison screens with the owner. Verify hosted CI
-on the exact follow-up commit before promotion. Continue the release
-matrix with wiki-file image references, without changing how existing
-embedded images are stored. Keep Cargo and Page Forms optional.
 
 ## December 19 · M5 links qualified on 2e7dc274
 

@@ -646,6 +646,7 @@
 
 		/** @param {Object} state Canvas/layers pair @private */
 		_applyState( state, resetHistory = true ) {
+			window.Layers.WikiImages?.openEditor( this, state.layers );
 			const store = this.editor.stateManager;
 			store.set( 'isSlide', this.isSlide );
 			for ( const [ field, key ] of Object.entries( this._fields() ) ) {
@@ -881,6 +882,8 @@
 
 		/** Call only after the owning UI has preserved any draft it needs. */
 		dispose() {
+			this.wikiImageRequest?.abort();
+			window.Layers.WikiImages?.clear();
 			if ( this.pdfCoordinator ) {
 				this.pdfCoordinator.dispose();
 			}

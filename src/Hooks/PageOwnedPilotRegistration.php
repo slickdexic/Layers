@@ -12,6 +12,7 @@ use MediaWiki\Extension\Layers\Api\ApiLayersMissingPdfImportRead;
 use MediaWiki\Extension\Layers\Api\ApiLayersPdfCreationRead;
 use MediaWiki\Extension\Layers\Api\ApiLayersPublish;
 use MediaWiki\Extension\Layers\Api\ApiLayersRead;
+use MediaWiki\Extension\Layers\Api\ApiLayersWikiImage;
 use MediaWiki\Extension\Layers\Api\ApiLayersWorkingCopyImportCreationDraftRebase;
 use MediaWiki\Extension\Layers\Api\ApiLayersWorkingCopyImportCreationPublish;
 use MediaWiki\Extension\Layers\Api\ApiLayersWorkingCopyImportCreationRead;
@@ -97,6 +98,7 @@ class PageOwnedPilotRegistration implements MediaWikiServicesHook {
 	 */
 	public static function apiModules(): array {
 		return [
+			'layerswikiimage' => ApiLayersWikiImage::class,
 			'layerspublish' => [ 'class' => ApiLayersPublish::class, 'factory' => static function ( $main, $name ) {
 				return MediaWikiServices::getInstance()->getService( 'LayersPageOwnedPilot' )
 					->newPublishApi( $main, $name );
