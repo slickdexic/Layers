@@ -85,7 +85,7 @@ describe( 'Local images on the editable canvas', () => {
 	it( 'prevents navigation and refuses multiple images without falling back to layer paste', () => {
 		expect( transfer( 'drop', cm.canvas ).defaultPrevented ).toBe( true );
 		transfer( 'paste', cm.canvas, [ file, file ] );
-		expect( mw.notify ).toHaveBeenCalledWith( 'layers-local-image-single', { type: 'error' } );
+		expect( mw.notify ).toHaveBeenCalledWith( 'layers-local-image-single', { type: 'error', classes: 'layers-local-image-error' } );
 		expect( cm.pasteFromClipboard ).not.toHaveBeenCalled();
 		expect( editor.toolbar.handleImageImport ).not.toHaveBeenCalled();
 	} );
@@ -108,7 +108,7 @@ describe( 'Local images on the editable canvas', () => {
 		change();
 		await handler.mock.results[ 0 ].value;
 		expect( editor.addLayer ).not.toHaveBeenCalled();
-		expect( mw.notify ).toHaveBeenCalledWith( 'layers-local-image-changed', { type: 'error' } );
+		expect( mw.notify ).toHaveBeenCalledWith( 'layers-local-image-changed', { type: 'error', classes: 'layers-local-image-error' } );
 	} );
 
 	it( 'stops without a notice on close and detaches listeners', () => {

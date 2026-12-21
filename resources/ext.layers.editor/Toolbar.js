@@ -149,7 +149,7 @@
 			if ( file.size > maxSize ) {
 				mw.notify(
 					this.msg( 'layers-import-image-too-large', 'Image file is too large' ) + ` (max ${maxSizeKB}KB)`,
-					{ type: 'error' }
+					input ? input.errorOptions : { type: 'error' }
 				);
 				return;
 			}
@@ -159,7 +159,7 @@
 			if ( !allowedTypes.includes( file.type ) ) {
 				mw.notify(
 					this.msg( 'layers-import-image-invalid-type', 'Invalid image type. Allowed: PNG, JPEG, GIF, WebP' ),
-					{ type: 'error' }
+					input ? input.errorOptions : { type: 'error' }
 				);
 				return;
 			}
@@ -258,7 +258,7 @@
 				}
 				mw.notify(
 					this.msg( 'layers-import-image-failed', 'Failed to import image' ),
-					{ type: 'error' }
+					input ? input.errorOptions : { type: 'error' }
 				);
 			}
 		}

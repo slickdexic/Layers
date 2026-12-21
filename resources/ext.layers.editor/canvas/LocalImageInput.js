@@ -2,6 +2,8 @@
 ( function () {
 	'use strict';
 
+	const errorOptions = { type: 'error', classes: 'layers-local-image-error' };
+
 	class LocalImageInput {
 		constructor( cm ) {
 			this.cm = cm;
@@ -102,7 +104,7 @@
 				return;
 			}
 			if ( files.length !== 1 ) {
-				mw.notify( mw.msg( 'layers-local-image-single' ), { type: 'error' } );
+				mw.notify( mw.msg( 'layers-local-image-single' ), errorOptions );
 				return;
 			}
 			const { editor, canvas, container } = this.cm;
@@ -126,13 +128,13 @@
 					editor.layerSetManager?._switchGeneration !== switchId ||
 					editor.apiManager?.pageOwnedBridge !== bridge || editor.stateManager !== stateManager ||
 					stateManager.get( 'currentSetName' ) !== set ) {
-					mw.notify( mw.msg( 'layers-local-image-changed' ), { type: 'error' } );
+					mw.notify( mw.msg( 'layers-local-image-changed' ), errorOptions );
 					return false;
 				}
 				return true;
 			};
 			editor.toolbar.handleImageImport( files[ 0 ], {
-				current,
+				current, errorOptions,
 				place( layer ) {
 					const { originalWidth, originalHeight } = layer;
 					const w = end.x - start.x, h = end.y - start.y;
