@@ -10,6 +10,7 @@ use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Revision\NewPageDrawing;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
 use MediaWiki\Extension\Layers\Revision\PublicationException;
+use MediaWiki\Extension\Layers\Revision\XmlImportRefusal;
 use MediaWiki\Extension\Layers\SpecialPages\SpecialEditLayersPage;
 use MediaWiki\FileRepo\File\LocalFile;
 use MediaWiki\Permissions\Authority;
@@ -485,8 +486,8 @@ class PageOwnedPilotTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		try {
 			$pilot->wrapImporter( $native )->import( $revision );
 			$this->fail( 'Expected retained import guard' );
-		} catch ( \RuntimeException $e ) {
-			$this->assertSame( 'layers-admission-unauthorized', $e->getMessage() );
+		} catch ( XmlImportRefusal $e ) {
+			$this->assertSame( XmlImportRefusal::INCOMING, $e->getMessageObject()->getKey() );
 		}
 		$this->expectApiErrorCode( 'layers-revision-unavailable' );
 		$this->doApiRequest( [ 'action' => 'layersread', 'owner' => $title->getPrefixedText(), 'revid' => 1 ] );

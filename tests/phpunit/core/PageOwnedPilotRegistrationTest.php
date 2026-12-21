@@ -13,11 +13,11 @@ use MediaWiki\Extension\Layers\Revision\PageOwnedPilotImporter;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilotMergeFactory;
 use MediaWiki\Extension\Layers\Revision\PageOwnedScope;
 use MediaWiki\Extension\Layers\Revision\PageRevisionWriter;
+use MediaWiki\Extension\Layers\Revision\XmlImportRefusal;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Status\Status;
 use MediaWiki\User\User;
-use RuntimeException;
 use Wikimedia\Rdbms\IDBAccessObject;
 use WikiRevision;
 
@@ -168,10 +168,10 @@ class PageOwnedPilotRegistrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 	}
 
 	public function testNoConfiguredNamespaceLetsNoPageStartDrawings(): void {
-		$actor = $this->getAuthorizedActor();
 		$page = $this->getNonexistingTestPage();
 		$title = $page->getTitle();
 		$this->bootstrap( [] );
+		$actor = $this->getAuthorizedActor();
 
 		$revisionCount = $this->getDb()->newSelectQueryBuilder()->select( 'COUNT(*)' )->from( 'revision' )
 			->caller( __METHOD__ )->fetchField();
@@ -197,10 +197,10 @@ class PageOwnedPilotRegistrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 	}
 
 	public function testPageOutsideTheConfiguredNamespacesCannotStartDrawings(): void {
-		$actor = $this->getAuthorizedActor();
 		$page = $this->getNonexistingTestPage();
 		$title = $page->getTitle();
 		$this->bootstrap( [ NS_PROJECT ] );
+		$actor = $this->getAuthorizedActor();
 
 		$revisionCount = $this->getDb()->newSelectQueryBuilder()->select( 'COUNT(*)' )->from( 'revision' )
 			->caller( __METHOD__ )->fetchField();
@@ -327,8 +327,8 @@ class PageOwnedPilotRegistrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		try {
 			$rev1->importOldRevision();
 			$this->fail( 'Expected protected import rejection with updates' );
-		} catch ( RuntimeException $e ) {
-			$this->assertSame( 'layers-admission-unauthorized', $e->getMessage() );
+		} catch ( XmlImportRefusal $e ) {
+			$this->assertSame( XmlImportRefusal::DESTINATION, $e->getMessageObject()->getKey() );
 		}
 
 		$afterCount = $this->getDb()->newSelectQueryBuilder()->select( 'COUNT(*)' )->from( 'revision' )
@@ -370,8 +370,8 @@ class PageOwnedPilotRegistrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		try {
 			$rev2->importOldRevision();
 			$this->fail( 'Expected protected import rejection without updates' );
-		} catch ( RuntimeException $e ) {
-			$this->assertSame( 'layers-admission-unauthorized', $e->getMessage() );
+		} catch ( XmlImportRefusal $e ) {
+			$this->assertSame( XmlImportRefusal::DESTINATION, $e->getMessageObject()->getKey() );
 		}
 
 		$afterCount2 = $this->getDb()->newSelectQueryBuilder()->select( 'COUNT(*)' )->from( 'revision' )

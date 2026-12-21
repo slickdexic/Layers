@@ -1218,6 +1218,8 @@
 	"apihelp-layersdrawings-param-exclude": "ID of the page being edited, whose own layer sets are not listed.",
 	"apihelp-layersdrawings-param-limit": "Maximum number of pages to list.",
 	"apihelp-layersdrawings-example": "List layer sets of pages whose title starts with \"Layers\", leaving out page 228",
+	"layers-xml-import-incoming": "Layers blocked this XML import because the incoming revision contains layer data. To restore layer sets, use a matching backup of the database and uploaded files.",
+	"layers-xml-import-destination": "Layers blocked this XML import because it could overwrite layer sets on the destination page. Choose a different destination for pages without layer data.",
 	"layers-admission-unauthorized": "Direct or unauthorized changes to the Layers revision slot are not permitted.",
 	"layers-restore-drawings-denied": "These revisions include layer sets owned by the deleted page, so they can only be restored onto that page. Restore them while no other page exists at this title, and do not combine them with revisions of a different deleted page.",
 	"layers-slot-removal-denied": "Removing the Layers revision slot is not supported.",

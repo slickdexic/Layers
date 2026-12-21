@@ -8,8 +8,8 @@ use MediaWiki\Content\WikitextContent;
 use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilotImporter;
 use MediaWiki\Extension\Layers\Revision\PageOwnedScope;
+use MediaWiki\Extension\Layers\Revision\XmlImportRefusal;
 use MediaWikiIntegrationTestCase;
-use RuntimeException;
 use WikiRevision;
 
 require_once __DIR__ . '/TestingAdmissionRegistration.php';
@@ -62,8 +62,12 @@ class PageOwnedPilotImporterTest extends MediaWikiIntegrationTestCase {
 			try {
 				$revision->importOldRevision();
 				$this->fail( 'Expected explicit import rejection' );
-			} catch ( RuntimeException $e ) {
-				$this->assertSame( 'layers-admission-unauthorized', $e->getMessage() );
+			} catch ( XmlImportRefusal $e ) {
+				$key = $kind === 'pilot-existing' ? XmlImportRefusal::DESTINATION : XmlImportRefusal::INCOMING;
+				$this->assertSame( wfMessage( $key )->text(), $e->getMessage() );
+				$this->assertSame( $key, $e->getMessageObject()->getKey() );
+				$this->assertSame( 'import-unknownerror', $e->getMessageObject()->getApiCode() );
+				$this->assertSame( 'layers-admission-unauthorized', $e->getMessageObject()->getApiData()['reason'] );
 			}
 			$this->assertSame( $beforeCount,
 				$this->getDb()->newSelectQueryBuilder()->select( 'COUNT(*)' )->from( 'revision' )

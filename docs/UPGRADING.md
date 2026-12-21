@@ -437,6 +437,27 @@ the backup. Resume reader and editor access only after the site's acceptance che
 Completion of migration is not a declaration that the release candidate has
 passed all device, performance, security or owner acceptance.
 
+## XML transfers and layer sets
+
+MediaWiki XML exports include the Layers revision slot. A reference to a
+wiki image identifies an upload on the source wiki. The same file page
+ID can identify another image elsewhere. For recovery, restore the
+matching database, uploaded files (including archived versions), code
+and configuration together.
+
+Layers blocks an incoming revision that contains layer data. It also
+blocks a plain revision if importing it could overwrite layer sets on
+the destination page. For a plain revision, choose a destination without
+layer sets. An import can process earlier revisions or pages before
+stopping. Check the import log and history before retrying.
+
+Special:Import, the import API and `importDump` explain which condition
+stopped the import. The API returns `import-unknownerror` and the reason
+`layers-admission-unauthorized`. The command exits unsuccessfully.
+Ordinary pages without layer data can still be transferred to ordinary
+destinations. To reuse layers on another page of this wiki, use the
+editor's **Import** control.
+
 ## 5. Recovery
 
 The original database/upload/configuration backup is the complete rollback route.

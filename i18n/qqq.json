@@ -1219,6 +1219,8 @@
 	"apihelp-layersdrawings-param-limit": "{{doc-apihelp-param|layersdrawings|limit}}",
 	"apihelp-layersdrawings-example": "{{doc-apihelp-example|layersdrawings}}",
 	"layers-restore-drawings-denied": "Error shown by [[Special:Undelete]] when restoring would put page-owned layer sets onto a different page than the one they belong to, for example because a new page now exists at the title.",
+	"layers-xml-import-incoming": "Shown to an administrator when an incoming XML revision includes the layers slot or the Layers content model. The backup must include the database and uploaded files from the same wiki.",
+	"layers-xml-import-destination": "Shown when the destination page already has layer sets. The refusal protects existing layers even when the incoming revision is plain text.",
 	"layers-admission-unauthorized": "Error message shown when a revision save attempts to add or mutate the Layers slot without passing through the authorized publication service boundary.",
 	"layers-slot-removal-denied": "Error message shown when a revision save attempts to remove the Layers slot from an existing page.",
 	"layers-content-not-renderable": "Error when saving a page-owned layer set that adds or changes a layer type the page-history viewer cannot display yet (currently only a layer type added to Layers later). The save is refused without changing the page.",
