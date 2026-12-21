@@ -35,6 +35,7 @@
 			for ( const type of [ 'copy', 'cut', 'paste' ] ) {
 				document.removeEventListener( type, this.clipboard );
 			}
+			this.marker = null;
 			this.closed = true;
 		}
 
@@ -45,14 +46,11 @@
 		// Let the browser deliver the current clipboard synchronously with the gesture.
 		nativeShortcut( e ) {
 			const key = e.key.toLowerCase();
-			if ( !window.ClipboardEvent || e.altKey || e.shiftKey ) {
+			if ( !window.ClipboardEvent ) {
 				return false;
 			}
-			if ( key === 'v' ) {
-				return this.onCanvas( e.target );
-			}
-			if ( ( key === 'c' || key === 'x' ) && e.target === document.activeElement &&
-				this.cm.getSelectedLayerIds().length ) {
+			const copying = ( key === 'c' || key === 'x' ) && this.cm.getSelectedLayerIds().length;
+			if ( key === 'v' || copying ) {
 				this.shortcutTarget = e.target;
 				setTimeout( () => { this.shortcutTarget = null; }, 0 );
 				return true;
@@ -68,20 +66,30 @@
 				return;
 			}
 			if ( e.type === 'paste' ) {
-				if ( !this.onCanvas( e.target ) ) {
+				const canvas = this.onCanvas( e.target );
+				if ( !canvas && this.shortcutTarget !== e.target ) {
 					return;
 				}
 				e.preventDefault();
+				if ( !this.ready() ) { return; }
 				if ( data.files.length ) {
-					this.insert( data.files );
-				} else if ( this.ready() ) {
+					if ( canvas ) { this.insert( data.files ); }
+				} else if ( this.marker && data.getData( 'text/html' ).includes( this.marker ) ) {
+					// Compare a string only. Clipboard HTML is never parsed or rendered.
 					cm.pasteFromClipboard();
+				} else {
+					mw.notify( mw.msg( 'layers-local-image-empty' ), errorOptions );
 				}
 			} else if ( ( this.onCanvas( e.target ) || this.shortcutTarget === e.target ) &&
 				cm.getSelectedLayerIds().length && this.ready() ) {
 				// Supersede an older screenshot without publishing layer contents.
 				e.preventDefault();
+				const id = Array.from( crypto.getRandomValues( new Uint8Array( 16 ) ),
+					n => n.toString( 16 ).padStart( 2, '0' ) ).join( '' );
+				const marker = 'data-layers-clipboard="' + id + '"';
 				data.setData( 'text/plain', '' );
+				data.setData( 'text/html', '<span ' + marker + '></span>' );
+				this.marker = marker;
 				if ( e.type === 'cut' ) {
 					cm.cutSelected();
 				} else {

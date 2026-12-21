@@ -281,3 +281,12 @@ file reads after a destination change. No clipboard library or second
 decoder is needed. Set the total to 119,519 and keep all individual file
 ceilings. The editor measures 2,247.8 KB raw. Allow 2,248 KB for that
 module only. Transfer and performance targets stay unchanged.
+
+## December 21 · Empty paste safeguard
+
+FEAT-5 and UI-7 add eight handwritten lines for a fresh Copy or Cut
+identifier and a visible refusal. Comparing the identifier leaves all
+layer data inside the editor and requires no HTML parser or permission.
+The total is 119,527. The raw editor measured 2,248.3 KB, so its budget
+is 2,249 KB. Individual file ceilings, all other module limits and
+transfer and timing targets stay unchanged.

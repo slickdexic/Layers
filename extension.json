@@ -1443,6 +1443,7 @@
 				"layers-import-image-invalid-type",
 				"layers-import-image-failed",
 				"layers-local-image-single",
+				"layers-local-image-empty",
 				"layers-local-image-changed",
 				"layers-local-image-name",
 				"layers-validation-type-required",

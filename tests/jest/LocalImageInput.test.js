@@ -6,9 +6,10 @@ const Toolbar = require( '../../resources/ext.layers.editor/Toolbar.js' );
 describe( 'Local images on the editable canvas', () => {
 	let cm, editor, input, file, originalMw;
 	const layer = () => ( { name: '', originalWidth: 80, originalHeight: 40 } );
-	const transfer = ( type, target, files = [] ) => {
+	const transfer = ( type, target, files = [], html = '' ) => {
 		const e = new Event( type, { bubbles: true, cancelable: true } );
-		const data = { files, types: files.length ? [ 'Files' ] : [ 'text/uri-list' ], setData: jest.fn() };
+		const data = { files, types: files.length ? [ 'Files' ] : [ 'text/uri-list' ], setData: jest.fn(),
+			getData: mime => mime === 'text/html' ? html : '' };
 		Object.assign( e, { clipboardData: data, dataTransfer: data } );
 		target.dispatchEvent( e );
 		return e;
@@ -62,14 +63,52 @@ describe( 'Local images on the editable canvas', () => {
 		for ( const type of [ 'copy', 'cut' ] ) {
 			const event = transfer( type, cm.container );
 			expect( event.clipboardData.setData ).toHaveBeenCalledWith( 'text/plain', '' );
-			expect( event.clipboardData.setData ).toHaveBeenCalledTimes( 1 );
-			transfer( 'paste', cm.container );
-			transfer( 'paste', cm.container, [ file ] );
+			expect( event.clipboardData.setData ).toHaveBeenCalledTimes( 2 );
+			const [ format, marker ] = event.clipboardData.setData.mock.calls[ 1 ];
+			expect( format ).toBe( 'text/html' );
+			expect( marker ).toMatch( /^<span data-layers-clipboard="[a-f0-9]{32}"><\/span>$/ );
+			transfer( 'paste', cm.container, [], '<html>' + marker + '</html>' );
+			transfer( 'paste', cm.container, [ file ], marker );
 		}
 		expect( cm.copySelected ).toHaveBeenCalledTimes( 1 );
 		expect( cm.cutSelected ).toHaveBeenCalledTimes( 1 );
 		expect( cm.pasteFromClipboard ).toHaveBeenCalledTimes( 2 );
 		expect( editor.toolbar.handleImageImport ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	it( 'refuses an empty paste, ordinary text, another editor and an obsolete copy', () => {
+		const old = transfer( 'copy', cm.canvas ).clipboardData.setData.mock.calls[ 1 ][ 1 ];
+		const current = transfer( 'cut', cm.canvas ).clipboardData.setData.mock.calls[ 1 ][ 1 ];
+		expect( current ).not.toBe( old );
+		for ( const html of [ '', '<b>Station</b>', old ] ) {
+			transfer( 'paste', cm.canvas, [], html );
+		}
+		input.destroy();
+		input = new window.Layers.Canvas.LocalImageInput( cm );
+		transfer( 'paste', cm.canvas, [], current );
+		expect( cm.pasteFromClipboard ).not.toHaveBeenCalled();
+		expect( editor.toolbar.handleImageImport ).not.toHaveBeenCalled();
+		expect( mw.notify ).toHaveBeenCalledTimes( 4 );
+		expect( mw.notify ).toHaveBeenCalledWith( 'layers-local-image-empty',
+			{ type: 'error', classes: 'layers-local-image-error' } );
+	} );
+
+	it( 'requires a matching marker for keyboard paste with focus in the layer list', () => {
+		const target = document.createElement( 'button' );
+		document.body.appendChild( target );
+		const original = window.ClipboardEvent;
+		try {
+			window.ClipboardEvent = undefined;
+			expect( input.nativeShortcut( { target, key: 'v' } ) ).toBe( false );
+			window.ClipboardEvent = Event;
+			expect( input.nativeShortcut( { target, key: 'v' } ) ).toBe( true );
+		} finally {
+			window.ClipboardEvent = original;
+		}
+		transfer( 'paste', target );
+		expect( cm.pasteFromClipboard ).not.toHaveBeenCalled();
+		transfer( 'paste', target, [ file ] );
+		expect( editor.toolbar.handleImageImport ).not.toHaveBeenCalled();
 	} );
 
 	it( 'leaves form, linked text, dialog and other drop targets alone', () => {

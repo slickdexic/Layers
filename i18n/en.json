@@ -766,6 +766,7 @@
 	"layers-import-image-invalid-type": "Invalid image type. Allowed: PNG, JPEG, GIF, WebP",
 	"layers-import-image-failed": "Failed to import image",
 	"layers-local-image-single": "Add one image at a time. Drop or paste a single image.",
+	"layers-local-image-empty": "No image or copied layers found. Copy the layers again, or use Import Image to add a picture.",
 	"layers-local-image-changed": "The page or layer set changed. Drop or paste the image again.",
 	"layers-local-image-name": "Image",
 	"layers-set-name-label": "Set Name",

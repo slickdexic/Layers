@@ -660,6 +660,7 @@
 	"layers-import-image-invalid-type": "Error shown when the selected file is not a valid image type",
 	"layers-import-image-failed": "Error shown when importing an image fails",
 	"layers-local-image-single": "Error for dragging or pasting multiple image files into the editor.",
+	"layers-local-image-empty": "Shown when a canvas paste provides neither an image nor the last Copy or Cut from this open editor. Import Image is the existing toolbar action.",
 	"layers-local-image-changed": "Shown when the active editing destination changed before a dropped or pasted image finished loading.",
 	"layers-local-image-name": "Default layer name for a local image without a descriptive filename.",
 	"layers-set-name-label": "Label for the set name input field in the editor UI",
