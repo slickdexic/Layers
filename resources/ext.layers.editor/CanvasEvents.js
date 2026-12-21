@@ -9,6 +9,7 @@
 			const TouchNavigation = window.Layers?.Canvas?.TouchNavigationController ||
 				( typeof module !== 'undefined' && module.exports ? require( './canvas/TouchNavigationController.js' ) : null );
 			this.touchNavigationController = new TouchNavigation( this );
+			this.localImages = window.Layers?.Canvas?.LocalImageInput && new window.Layers.Canvas.LocalImageInput( canvasManager );
 			this.setup();
 		}
 
@@ -54,6 +55,7 @@
 		}
 
 		destroy() {
+			this.localImages?.destroy();
 			this.canvas.removeEventListener( 'mousedown', this.onMouseDown );
 			this.canvas.removeEventListener( 'mousemove', this.onMouseMove );
 			this.canvas.removeEventListener( 'mouseup', this.onMouseUp );
@@ -564,13 +566,15 @@
 				e.target.closest( 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"]' ) ) { return; }
 			const cm = this.cm;
 			// Don't handle keys when typing in input fields
-			if ( e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.contentEditable === 'true' ) {
+			if ( e.target.closest?.( 'input, textarea, select, [contenteditable]' ) || e.target.isContentEditable ||
+				e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.contentEditable === 'true' ) {
 				return;
 			}
 
 			// Selection shortcuts (clipboard operations, select all)
 			// Note: Ctrl+Z/Y undo/redo, Ctrl+D duplicate, and Delete are handled by EventManager
 			if ( e.ctrlKey || e.metaKey ) {
+				if ( this.localImages?.nativeShortcut( e ) ) { return; }
 				switch ( e.key.toLowerCase() ) {
 					case 'a':
 						e.preventDefault();

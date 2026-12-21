@@ -270,3 +270,14 @@ The approved M6 image delivery notices add 30 handwritten lines for
 grouping failures, keeping access warnings and announcing editor warnings
 and preventing incomplete exports. The total is 119,348. LayersLightbox adds two lines to reach
 2,399. All other file ceilings and module and transfer budgets stand.
+
+## December 21 · Local image input
+
+FEAT-3b, FEAT-5 and UI-7 add 169 handwritten lines. The canvas input
+controller accounts for 156. Event registration and reuse of the existing
+file picker path account for 13. The controller scopes clipboard events
+to the editor, positions images in the visible canvas and rejects late
+file reads after a destination change. No clipboard library or second
+decoder is needed. Set the total to 119,517 and keep all individual file
+ceilings. The editor measures 2,247.6 KB raw. Allow 2,248 KB for that
+module only. Transfer and performance targets stay unchanged.

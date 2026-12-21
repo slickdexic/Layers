@@ -138,9 +138,10 @@
 		 * Handle importing an image file as a layer
 		 *
 		 * @param {File} file - The image file to import
+		 * @param {Object} [input] Placement and destination guard for a drop or paste
 		 * @return {Promise<void>}
 		 */
-		async handleImageImport( file ) {
+		async handleImageImport( file, input ) {
 			// Validate file size using configurable limit (default 1MB)
 			const maxSize = ( typeof mw !== 'undefined' && mw.config ) ?
 				mw.config.get( 'wgLayersMaxImageBytes', 1048576 ) : 1048576;
@@ -216,7 +217,7 @@
 				const layer = {
 					id: 'image-' + Date.now() + '-' + Math.random().toString( 36 ).slice( 2, 9 ),
 					type: 'image',
-					name: file.name.replace( /\.[^.]+$/, '' ),
+					name: ( file.name || '' ).replace( /\.[^.]+$/, '' ),
 					src: dataUrl,
 					x: 50,
 					y: 50,
@@ -231,6 +232,13 @@
 					preserveAspectRatio: true
 				};
 
+				if ( input ) {
+					if ( !input.current() ) { return; }
+					input.place( layer );
+					this.editor.addLayer( layer );
+					this.editor.canvasManager.redraw();
+					return;
+				}
 				// Add the layer via the editor's state management
 				if ( this.editor && this.editor.stateManager ) {
 					this.editor.stateManager.addLayer( layer );
@@ -244,6 +252,7 @@
 					}
 				}
 			} catch ( error ) {
+				if ( input && !input.current() ) { return; }
 				if ( typeof mw !== 'undefined' && mw.log && mw.log.error ) {
 					mw.log.error( '[Toolbar] Failed to import image:', error );
 				}
