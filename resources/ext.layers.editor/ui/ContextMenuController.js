@@ -71,8 +71,8 @@
 			this.updateActionButton();
 			this.panel.addTargetListener( button, 'click', () => {
 				const id = this.selectedLayerId();
-				if ( id ) {
-					this.openForLayer( button, this.panel.layerListRenderer?.findLayerRow( id ), id );
+				if ( id || ( window.Layers?.SelectionJson && this.getSelectedLayerIds().length > 1 ) ) {
+					this.openForLayer( button, id && this.panel.layerListRenderer?.findLayerRow( id ), id );
 				}
 			} );
 			container.appendChild( button );
@@ -85,7 +85,8 @@
 
 		updateActionButton() {
 			if ( this.actionButton ) {
-				this.actionButton.disabled = !this.selectedLayerId();
+				this.actionButton.disabled = !this.selectedLayerId() &&
+					!( window.Layers?.SelectionJson && this.getSelectedLayerIds().length > 1 );
 			}
 		}
 
@@ -234,6 +235,14 @@
 				},
 				selectedIds.length === 0 && !clickedLayerId
 			);
+
+			const json = window.Layers?.SelectionJson;
+			if ( json ) {
+				addSeparator();
+				addMenuItem( mw.msg( 'layers-transfer-export' ), null,
+					() => json.exportSelection( this.editor ), !selectedIds.length );
+				addMenuItem( mw.msg( 'layers-transfer-import' ), null, () => json.choose( this.editor ) );
+			}
 
 			document.body.appendChild( menu );
 			this.activeContextMenu = menu;

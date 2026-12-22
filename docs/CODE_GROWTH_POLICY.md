@@ -290,3 +290,20 @@ layer data inside the editor and requires no HTML parser or permission.
 The total is 119,527. The raw editor measured 2,248.3 KB, so its budget
 is 2,249 KB. Individual file ceilings, all other module limits and
 transfer and timing targets stay unchanged.
+
+## December 22 · Complete folders and selected JSON
+
+FEAT-3a, FEAT-5, HIST-6 and SEC-2 share a transfer planner for Paste,
+Cut, Duplicate and JSON. It validates both directions of folder membership
+and assigns independent IDs before changing the canvas. Replacing the
+separate clipboard and duplicate loops saves 38 lines at the first
+folder checkpoint. The combined implementation adds 177 lines over
+119,527, including destination, media access and file validation.
+Set the total ceiling to the measured 119,704 lines. The editor measures
+2,256.5 KB raw, up 7.5 KB against the former budget. Set only this
+module to 2,257 KB. Keep all per-file limits and delivery targets.
+
+Development tests use parse5 8.1.1 through an npm override because jsdom
+26 still requests 7.x. Use Node 20.19 or newer for the test tools.
+Recheck the override when upgrading the Jest DOM environment. It has no
+runtime role in Layers.

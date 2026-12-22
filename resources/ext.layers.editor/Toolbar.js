@@ -1629,13 +1629,13 @@
 			separator.className = 'toolbar-separator';
 			actionGroup.appendChild( separator );
 
-			// Import button + hidden file input (icon-only with tooltip)
 			const importButton = document.createElement( 'button' );
 			importButton.className = 'toolbar-button import-button';
 			importButton.innerHTML = icons.importLayers;
 			importButton.title = t( 'layers-import-layers', 'Import Layers' );
 			importButton.setAttribute( 'aria-label', t( 'layers-import-layers', 'Import Layers' ) );
 			actionGroup.appendChild( importButton );
+			window.Layers?.SelectionJson?.attach( this, importButton );
 
 			const importInput = document.createElement( 'input' );
 			importInput.type = 'file';

@@ -1,0 +1,160 @@
+/** Plan whole selections before publishing any change to the editor. */
+( function () {
+	'use strict';
+
+	const limit = ( name, fallback ) => Number( window.mw?.config?.get?.( name ) ) || fallback;
+	const clone = layer => JSON.parse( JSON.stringify( layer ) );
+
+	function check( condition ) {
+		if ( !condition ) {
+			throw new Error( 'Invalid layer transfer' );
+		}
+	}
+
+	function refuse( key = 'layers-transfer-refused' ) {
+		if ( window.mw?.msg ) {
+			mw.notify?.( mw.msg( key ), { type: 'error', classes: 'layers-local-image-error' } );
+		}
+	}
+
+	// Both directions must agree. Do not silently drop a missing or multiply owned member.
+	function index( layers ) {
+		const byId = new Map(), parents = new Map();
+		for ( const layer of layers ) {
+			check( layer && typeof layer.id === 'string' && layer.id && !byId.has( layer.id ) );
+			byId.set( layer.id, layer );
+			if ( layer.type === 'group' ) {
+				check( Array.isArray( layer.children ) );
+				for ( const id of layer.children ) {
+					check( !parents.has( id ) );
+					parents.set( id, layer.id );
+				}
+			}
+		}
+		for ( const [ id, owner ] of parents ) {
+			check( byId.get( id )?.parentGroup === owner );
+		}
+		for ( const layer of layers ) {
+			check( ( layer.parentGroup || undefined ) === parents.get( layer.id ) );
+			let depth = 0;
+			for ( let id = layer.id; parents.has( id ); id = parents.get( id ) ) {
+				depth++;
+				check( depth <= 3 );
+			}
+		}
+		return byId;
+	}
+
+	function fit( layers ) {
+		check( layers.length <= limit( 'wgLayersMaxLayerCount', 100 ) );
+		check( new Blob( [ JSON.stringify( layers ) ] ).size <= limit( 'wgLayersMaxBytes', 2097152 ) );
+	}
+
+	function select( layers, ids, operation ) {
+		const byId = index( layers );
+		const included = new Set();
+		function include( layer ) {
+			if ( included.has( layer.id ) ) {
+				return;
+			}
+			check( operation !== 'cut' || !layer.locked );
+			included.add( layer.id );
+			if ( layer.type === 'group' ) {
+				layer.children.forEach( id => include( byId.get( id ) ) );
+			}
+		}
+		for ( const id of ids ) {
+			if ( byId.has( id ) ) {
+				include( byId.get( id ) );
+			}
+		}
+		for ( const id of included ) {
+			let layer = byId.get( id );
+			while ( layer.parentGroup ) {
+				layer = byId.get( layer.parentGroup );
+				check( !layer.locked || ( operation === 'copy' && included.has( layer.id ) ) );
+			}
+		}
+		const selected = layers.filter( layer => included.has( layer.id ) ).map( clone );
+		for ( const layer of selected ) {
+			if ( !included.has( layer.parentGroup ) && operation !== 'duplicate' ) {
+				delete layer.parentGroup;
+			}
+		}
+		return selected;
+	}
+
+	function remove( layers, selected ) {
+		const ids = new Set( selected.map( layer => layer.id ) );
+		return layers.filter( layer => !ids.has( layer.id ) ).map( layer =>
+			layer.type === 'group' ? { ...layer, children: layer.children.filter( id => !ids.has( id ) ) } : layer
+		);
+	}
+
+	function offset( layer ) {
+		// Tail tips are local to their callout. Only translate world coordinates.
+		for ( const key of [ 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'controlX', 'controlY',
+			'arrowX', 'arrowY', 'ax', 'ay', 'bx', 'by', 'cx', 'cy' ] ) {
+			if ( layer[ key ] !== undefined ) {
+				layer[ key ] = ( layer[ key ] || 0 ) + 20;
+			}
+		}
+		if ( Array.isArray( layer.points ) ) {
+			layer.points = layer.points.map( p => ( { ...p, x: p.x + 20, y: p.y + 20 } ) );
+		}
+	}
+
+	// Duplicate retains external parents. Paste and JSON insertion use detached roots.
+	function insert( layers, selected, allocate, operation, append = false ) {
+		const duplicate = operation === 'duplicate';
+		check( selected.length );
+		if ( !duplicate ) {
+			index( selected );
+		}
+		const ids = new Map(), roots = [], attached = new Map();
+		const reserved = new Set( layers.concat( selected ).map( layer => layer.id ) );
+		for ( const layer of selected ) {
+			const id = allocate();
+			check( typeof id === 'string' && id && !reserved.has( id ) );
+			ids.set( layer.id, id );
+			reserved.add( id );
+		}
+		const copies = selected.map( original => {
+			const layer = clone( original );
+			layer.id = ids.get( original.id );
+			if ( layer.type === 'group' ) {
+				layer.children = layer.children.map( id => ids.get( id ) );
+			}
+			if ( ids.has( layer.parentGroup ) ) {
+				layer.parentGroup = ids.get( layer.parentGroup );
+			} else {
+				roots.push( layer.id );
+				if ( layer.parentGroup ) {
+					attached.set( original.id, layer.id );
+				}
+			}
+			if ( operation !== 'import' ) {
+				offset( layer );
+			}
+			return layer;
+		} );
+		const updated = attached.size ? layers.map( layer => {
+			if ( layer.type !== 'group' ) {
+				return layer;
+			}
+			const children = layer.children.filter( id => attached.has( id ) ).map( id => attached.get( id ) );
+			return children.length ? { ...layer, children: layer.children.concat( children ) } : layer;
+		} ) : layers;
+		const next = append ? updated.concat( copies ) : copies.concat( updated );
+		index( next );
+		fit( next );
+		return { next, roots, copies };
+	}
+
+	const transfer = { select, remove, insert, fit, offset, refuse, check };
+	window.Layers = window.Layers || {};
+	window.Layers.SelectionTransfer = transfer;
+	if ( typeof module !== 'undefined' && module.exports ) {
+		module.exports = transfer;
+	}
+}() );

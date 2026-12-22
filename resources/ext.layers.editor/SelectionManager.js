@@ -5,6 +5,9 @@
 ( function () {
 	'use strict';
 
+	const transfer = window.Layers?.SelectionTransfer ||
+		( typeof module !== 'undefined' && module.exports ? require( './SelectionTransfer.js' ) : null );
+
 	// Import extracted modules if available
 	const SelectionState = window.SelectionState ||
 		( window.Layers && window.Layers.Selection && window.Layers.Selection.SelectionState );
@@ -1338,96 +1341,29 @@
 				return;
 			}
 
-			const allLayers = this._getLayersArray();
-			const selectedLayers = allLayers.filter( ( layer ) => selectedIds.includes( layer.id ) );
-			const newLayers = [];
-			const newSelection = [];
-
-			selectedLayers.forEach( ( layer ) => {
-				const clone = JSON.parse( JSON.stringify( layer ) );
-				clone.id = ( window.Layers && window.Layers.Utils && window.Layers.Utils.generateLayerId )
-				? window.Layers.Utils.generateLayerId()
-				: 'layer_' + Date.now() + '_' + Math.random().toString( 36 ).slice( 2, 11 );
-
-				// Offset duplicate — all coordinate systems
-				const offset = 20;
-				if ( typeof clone.x === 'number' ) {
-					clone.x += offset;
-				}
-				if ( typeof clone.y === 'number' ) {
-					clone.y += offset;
-				}
-				// Line/arrow endpoints
-				if ( clone.x1 !== undefined ) {
-					clone.x1 += offset;
-				}
-				if ( clone.y1 !== undefined ) {
-					clone.y1 += offset;
-				}
-				if ( clone.x2 !== undefined ) {
-					clone.x2 += offset;
-				}
-				if ( clone.y2 !== undefined ) {
-					clone.y2 += offset;
-				}
-				// Curved arrow control points
-				if ( clone.controlX !== undefined ) {
-					clone.controlX += offset;
-				}
-				if ( clone.controlY !== undefined ) {
-					clone.controlY += offset;
-				}
-				// Marker/callout arrow tip (world coordinates)
-				if ( clone.arrowX !== undefined ) {
-					clone.arrowX += offset;
-				}
-				if ( clone.arrowY !== undefined ) {
-					clone.arrowY += offset;
-				}
-				// Polygon/path points
-				if ( Array.isArray( clone.points ) ) {
-					clone.points = clone.points.map( ( p ) => ( {
-						x: p.x + offset, y: p.y + offset
-					} ) );
-				}
-				// Angle dimension anchors
-				if ( clone.ax !== undefined ) {
-					clone.ax += offset;
-					clone.ay += offset;
-				}
-				if ( clone.cx !== undefined ) {
-					clone.cx += offset;
-					clone.cy += offset;
-				}
-				if ( clone.bx !== undefined ) {
-					clone.bx += offset;
-					clone.by += offset;
-				}
-
-				newLayers.push( clone );
-				newSelection.push( clone.id );
-			} );
-
-			// Add new layers via StateManager
-			const stateManager = this.canvasManager.editor && this.canvasManager.editor.stateManager;
-			if ( stateManager ) {
-				newLayers.forEach( ( layer ) => {
-					stateManager.addLayer( layer );
-				} );
-			} else {
-				// Legacy fallback for tests/environments without StateManager
-				if ( this.canvasManager.editor && this.canvasManager.editor.stateManager ) {
-					const currentLayers = this.canvasManager.editor.layers || [];
-					this.canvasManager.editor.stateManager.set( 'layers', currentLayers.concat( newLayers ) );
-				} else if ( this.canvasManager.editor ) {
-					this.canvasManager.editor.layers = ( this.canvasManager.editor.layers || [] ).concat( newLayers );
-				} else {
-					this.canvasManager.layers = ( this.canvasManager.layers || [] ).concat( newLayers );
-				}
+			const layers = this._getLayersArray();
+			const editor = this.canvasManager.editor;
+			const allocate = () => window.Layers?.Utils?.generateLayerId?.() ||
+				'layer_' + Date.now() + '_' + Math.random().toString( 36 ).slice( 2, 11 );
+			let plan;
+			try {
+				const selected = transfer.select( layers, selectedIds, 'duplicate' );
+				plan = transfer.insert( layers, selected, allocate, 'duplicate', !editor?.stateManager );
+			} catch ( error ) {
+				transfer.refuse();
+				return;
 			}
-
-			// Select new layers
-			this.selectedLayerIds = newSelection;
+			const manager = editor?.stateManager;
+			if ( manager ) {
+				if ( plan.copies.length === 1 && !plan.copies[ 0 ].parentGroup && manager.addLayer ) {
+					manager.addLayer( plan.copies[ 0 ] );
+				} else {
+					manager.set( 'layers', plan.next );
+				}
+			} else {
+				( editor || this.canvasManager ).layers = plan.next;
+			}
+			this.selectedLayerIds = plan.roots;
 			this.notifySelectionChange();
 			this.updateSelectionHandles();
 

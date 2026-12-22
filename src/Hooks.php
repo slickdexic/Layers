@@ -206,6 +206,7 @@ class Hooks {
 			try {
 				$config = $out->getConfig();
 				$vars['wgLayersDebug'] = (bool)$config->get( 'LayersDebug' );
+				$vars['wgLayersMaxLayerCount'] = (int)$config->get( 'LayersMaxLayerCount' );
 				$vars['wgLayersMaxBytes'] = (int)$config->get( 'LayersMaxBytes' );
 				// Import tuning: surfaced so the client-side downscale/compression
 				// in Toolbar.js honours the administrator's configured limits
