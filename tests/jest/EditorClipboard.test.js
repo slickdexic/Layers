@@ -121,6 +121,49 @@ describe( 'Open editor clipboard', () => {
 		expect( b.commit ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	test.each( [ 'source', 'destination' ] )( 'an unsaved PDF %s needs current admission', async role => {
+		const editor = ( role === 'source' ? a : b ).cm.editor;
+		const checkClipboardAccess = jest.fn().mockResolvedValue( undefined );
+		editor.config.pageOwned.pdfCreation = {};
+		editor.apiManager.pageOwnedBridge = null;
+		editor.apiManager.pageOwnedCreation = { checkClipboardAccess };
+		offer( a, handle );
+		await paste( b, handle );
+		expect( checkClipboardAccess ).toHaveBeenCalledWith( 'Editor' );
+		expect( checkClipboardAccess ).toHaveBeenCalledTimes( role === 'source' ? 2 : 1 );
+		expect( b.commit ).toHaveBeenCalledTimes( 1 );
+		checkClipboardAccess.mockRejectedValue( new Error() );
+		await paste( b, handle );
+		expect( b.commit ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	test.each( [ 'unchanged', 'replaced', 'busy', 'turn', 'denied' ] )( 'PDF admission when %s', async mode => {
+		const Integration = require( '../../resources/ext.layers.editor/PageOwnedPdfCreationIntegration.js' );
+		const first = { source: { timestamp: '20260101010101' } };
+		const controller = Object.create( Integration.prototype );
+		let page = 1;
+		controller.preparation = { target: { owner: 'Plant' }, selection: { start: 30 }, anchorSurface: first };
+		controller.canImport = () => mode !== 'busy';
+		controller.host = { getStatus: () => ( { page } ) };
+		controller.api = { post: jest.fn( async () => {
+			if ( mode === 'denied' ) { throw new Error(); }
+			if ( mode === 'turn' ) { page = 2; }
+			return { anchorSurface: mode === 'replaced' ? { source: {} } : first };
+		} ) };
+		controller.classes = { PageOwnedPdfCreationReadClient: class {
+			constructor( api ) { this.read = opts => api.post( opts ); }
+		} };
+		const proof = controller.checkClipboardAccess( 'Editor' );
+		if ( mode === 'unchanged' ) {
+			await expect( proof ).resolves.toBeUndefined();
+			expect( controller.api.post ).toHaveBeenCalledWith( {
+				owner: 'Plant', selection: { start: 30 }, page: 1, assertuser: 'Editor'
+			} );
+		} else {
+			await expect( proof ).rejects.toThrow();
+		}
+	} );
+
 	test( 'a revoked wiki image fails the entire selection', async () => {
 		window.Layers.WikiImages = { prepare: async () => true, verify: jest.fn().mockRejectedValue( new Error() ) };
 		a.cm.clipboardController.clipboard.push( { ...layer, type: 'image', id: 'photo',

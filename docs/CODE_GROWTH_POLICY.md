@@ -355,3 +355,10 @@ transfer between authorized editors. Both entry points share validation,
 image checks and placement with selected JSON and local Paste. Allow
 120,352 handwritten lines and 2,270 KB for the editor (2,269.7 KB
 measured). Keep all other ceilings unchanged.
+
+## December 22 · Paste before first PDF Save
+
+FEAT-5 and SEC-2 need an access check before a new PDF has a saved
+layer set. Reuse the PDF editor's native read with an account assertion.
+Allow 20 additional handwritten lines for a total of 120,372. Both
+modules remain inside their existing size limits.

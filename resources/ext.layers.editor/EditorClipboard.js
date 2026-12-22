@@ -24,6 +24,10 @@
 		const { bridge, user: assertuser, id } = identity;
 		const get = params => api.get( { ...params, formatversion: 2, assertuser } );
 		const session = bridge?.session;
+		const creation = editor.apiManager.pageOwnedCreation;
+		if ( !session && creation && editor.config.pageOwned?.pdfCreation ) {
+			return () => creation.checkClipboardAccess( assertuser );
+		}
 		const revision = session?._revisionId;
 		const owner = session?._owner;
 		const pageId = session?._pageId;

@@ -94,6 +94,22 @@
 			this.host.enableImports( this.api ); this.host.enableImportHistory(); this.importsEnabled = true;
 		}
 
+		// Before first Save there is no stored binding. Recheck the exact embed
+		// and pinned upload under the account that opened this editor.
+		async checkClipboardAccess( assertuser ) {
+			if ( !assertuser || !this.canImport() ) { throw unavailable(); }
+			const { target, selection, anchorSurface } = this.preparation;
+			const page = this.host.getStatus().page;
+			const reader = new this.classes.PageOwnedPdfCreationReadClient( {
+				post: params => this.api.post( { ...params, assertuser } )
+			} );
+			const fresh = await reader.read( { ...target, selection, page } );
+			if ( !this.canImport() || this.host.getStatus().page !== page ||
+				canonical( fresh.anchorSurface ) !== canonical( anchorSurface ) ) {
+				throw unavailable();
+			}
+		}
+
 		canImport() {
 			try {
 				this.alive(); const status = this.host.getStatus(), lifecycle = this.lifecycle.getStatus();
