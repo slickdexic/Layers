@@ -394,3 +394,12 @@ from both layer data and a positive confirmation. Reviewed the 17
 additional lines in EditorClipboard.js for the local error mapping,
 reply validation and notification. Allow 120,473 handwritten lines.
 Keep all individual file and transfer budgets unchanged.
+
+## December 22 · Verified slide Save and history review
+
+HIST-6, DATA-1, UI-7 and FEAT-5 require proof that an outgoing Save
+and a later confirmation from the same tab contain identical edits
+and history. Review the saved slide and the actual adjacent steps
+before offering the existing history controls. Allow 120,555 handwritten
+lines (+82) and 1,006 KB for ext.layers.editor.pageOwned (1,005.6 KB
+measured). Keep all individual file and other module limits unchanged.

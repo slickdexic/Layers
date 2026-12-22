@@ -47,8 +47,8 @@ afterEach( () => {
 	mw.notify = notify;
 } );
 
-async function setup( { identity = scope, next = 'independent', fallback = false } = {} ) {
-	const source = await context( 'image', true );
+async function setup( { identity = scope, kind = 'image', next = 'independent', fallback = false } = {} ) {
+	const source = await context( kind, true );
 	const writer = controller( source, 'a' );
 	source.store.state.layers = [ { ...source.store.state.layers[ 0 ], x: 139 } ];
 	source.history.saveState( 'Move text' );
@@ -56,7 +56,7 @@ async function setup( { identity = scope, next = 'independent', fallback = false
 	await writer.persistDurably();
 	const tip = clone( source.base );
 	tip.surfaces[ next === 'independent' ? 1 : 0 ].layers[ 0 ].x = 162;
-	const current = await context( 'image', true, tip, 13 );
+	const current = await context( kind, true, tip, 13 );
 	const { reader, editor, bridge, session, publisher } = current;
 	const authority = { pageId: 7, revisionId: 13, editUrl: '/edit', surface: tip.surfaces[ 0 ] };
 	reader.api = { get: jest.fn( async ( { binding } ) => ( { layersread: { bindings: { [ binding ]: authority } } } ) ) };
@@ -370,3 +370,71 @@ test( 'a saved PDF must match on every page before offering editing history', ()
 		expect( check() ).toBeUndefined();
 	}
 } );
+
+// Reproduce local storage retaining the outgoing Save while another store has its receipt.
+async function savedSlides() {
+	const state = await setup( { kind: 'slide', next: 'overlap' } );
+	const { tip, reader, source, actions, ui } = state;
+	ui.confirmRecovery = item => actions.confirm( item );
+	const initial = clone( source.base );
+	const [ key, raw ] = Array.from( records )[ 0 ], receipt = JSON.parse( raw );
+	const old = await context( 'slide', true, initial, 11 );
+	await controller( old, 'a' ).persistDurably();
+	const pendingKey = Array.from( records.keys() )[ 1 ];
+	const pending = clone( receipt );
+	pending.phase = 'saving';
+	pending.scope.baseRevisionId = pending.workingCopyDraft.identity.revisionId = 11;
+	records.set( pendingKey, JSON.stringify( pending ) );
+	receipt.confirmed = true;
+	receipt.workingCopyDraft.timeline.lastSaveHistoryIndex = receipt.workingCopyDraft.timeline.historyIndex;
+	source.base.surfaces[ 0 ].layers = clone( receipt.editorState.layers );
+	records.set( key, JSON.stringify( receipt ) );
+	reader.read.mockImplementation( async ( { revisionId } ) => ( {
+		revisionId, snapshot: clone( revisionId === 11 ? initial : source.base )
+	} ) );
+	const current = await context( 'slide', true, tip, 13 ), writer = controller( current, 'c' );
+	current.store.state.layers = clone( receipt.editorState.layers );
+	current.history.saveState( 'Previous position' );
+	current.history.undo();
+	writer.confirmedAt = 13;
+	await writer.persistDurably();
+	return { ...state, key, pendingKey, pending, receipt };
+}
+
+test.each( [ 0, 'saved', null ] )( 'verified slide receipt keeps the saved choice %s and all backups', async choice => {
+	const { dialog, publisher, actions, target } = await savedSlides();
+	dialog.choose.mockResolvedValue( choice );
+	const before = Array.from( records );
+	await lifecycle.initialize();
+	expect( dialog.choose ).toHaveBeenCalledTimes( 1 );
+	expect( dialog.choose.mock.calls[ 0 ][ 0 ] ).toEqual( [ expect.objectContaining( {
+		historyKind: 'redo', current: 13, allowSaved: true
+	} ) ] );
+	expect( Array.from( records ) ).toEqual( before );
+	expect( publisher.publish ).not.toHaveBeenCalled();
+	expect( actions.cancel ).toHaveBeenCalledTimes( choice === null ? 1 : 0 );
+	expect( target.bridge.editor.historyManager.canRedo() ).toBe( choice === 0 );
+} );
+
+test.each( [ 'unconfirmed', 'missing', 'hidden', 'later', 'timeline', 'name', 'user' ] )(
+	'an earlier Save stays available with a missing or different receipt (%s)', async change => {
+		const { dialog, reader, key, receipt, pending, pendingKey } = await savedSlides();
+		if ( change === 'unconfirmed' ) { receipt.confirmed = false; }
+		if ( change === 'later' ) { pending.savedAt++; }
+		if ( change === 'timeline' ) { pending.workingCopyDraft.timeline.history[ 0 ].timestamp++; }
+		if ( change === 'name' ) { receipt.label = 'Other'; }
+		if ( change === 'user' ) { receipt.scope.user = '2'; }
+		if ( change === 'hidden' ) {
+			const original = reader.read.getMockImplementation();
+			reader.read.mockImplementation( args => args.revisionId === 12 ? Promise.reject( new Error() ) : original( args ) );
+		}
+		records.set( key, JSON.stringify( receipt ) );
+		records.set( pendingKey, JSON.stringify( pending ) );
+		if ( change === 'missing' ) { records.delete( key ); }
+		const before = Array.from( records );
+		dialog.choose.mockResolvedValue( 'saved' );
+		await lifecycle.initialize();
+		expect( dialog.choose.mock.calls[ 0 ][ 0 ] ).toContainEqual( expect.objectContaining( { base: 11 } ) );
+		expect( Array.from( records ) ).toEqual( before );
+	}
+);

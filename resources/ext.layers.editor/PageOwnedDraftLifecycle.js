@@ -171,9 +171,10 @@
 			if ( this.disposed || this.finalized ) { return; }
 			if ( openSaved ) { this.start(); return; }
 			const Review = window.Layers?.Editor?.PageOwnedEarlierDraftReview;
-			if ( Review && await Review.offer( this, item => item.wholePdfImportDraft ?
+			const earlier = Review && await Review.offer( this, item => item.wholePdfImportDraft ?
 				this.controller.wholePdfDraftChanged( item ) : workingCopyDraftChanged( this.bridge, item ) ||
-					item.label !== this.bridge.getName() || canonical( item.editorState ) !== canonical( this.bridge.getLiveState() ) ) ) {
+					item.label !== this.bridge.getName() || canonical( item.editorState ) !== canonical( this.bridge.getLiveState() ) );
+			if ( earlier === true ) {
 				if ( !this.bridge.editor.apiManager?.pageOwnedRecoveryActions?.departing ) { this.start(); }
 				return;
 			}
@@ -181,7 +182,7 @@
 			const choice = client ? await this._chooseEarlierCreationRecovery( client, pdf ) : null;
 			if ( this.disposed || this.finalized || ( choice && choice.blocked ) ) { return; }
 			const records = choice ? choice.current : this.controller.listCandidates();
-			const candidates = Review?.pending && this.bridge.editor.apiManager?.pageOwnedRecoveryActions?.existing?.() ?
+			const candidates = earlier ? [ earlier.writer ] : Review?.pending && this.bridge.editor.apiManager?.pageOwnedRecoveryActions?.existing?.() ?
 				records.filter( id => Review.pending( this.controller, this.controller.describeCandidates( [ id ] )[ 0 ] ) ) : records;
 			if ( records.length && !candidates.length ) { this.start(); return; }
 			if ( candidates.length ) {
@@ -198,7 +199,7 @@
 			}
 			const candidate = choice && choice.completed ? null : this.controller.inspectRecovery();
 			if ( candidate && candidate.wholePdfImportDraft ) { return this.initializeWholePdfRecovery( candidate ); }
-			if ( candidate && ( candidate.publicationBlocked ||
+			if ( candidate && ( earlier || candidate.publicationBlocked ||
 				workingCopyDraftChanged( this.bridge, candidate ) ||
 				( typeof candidate.label === 'string' && candidate.label !== this.bridge.getName() ) ||
 				( candidate.pdfDraft && canonical( candidate.pdfDraft.snapshot ) !==

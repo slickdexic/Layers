@@ -11,7 +11,7 @@
 	},
 	{
 		"resourceModule": "ext.layers.editor.pageOwned",
-		"maxSize": "1001 KB",
+		"maxSize": "1006 KB",
 		"note": "Page-owned editor module, raw source bytes. December 19 adds 1 KB for holding Save through PDF restoration. December 19 adds 1 KB for protecting PDF recovery and retry. December 19 adds 37 KB for the approved comparison canvas, recovery prompt, retry guards and layer-level conflict resolution. The earlier December 19 checkpoint adds 7 KB for the approved earlier draft selection, exact owner and media checks, and verified recovery hold. November 18 review permits 15 KB for the owner-approved recovery choices. November 21 adds 2 KB of budget for verifying the reviewed backup in the ready destination before deleting it. See docs/CODE_GROWTH_POLICY.md."
 	},
 	{

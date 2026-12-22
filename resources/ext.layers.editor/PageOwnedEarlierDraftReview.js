@@ -76,7 +76,7 @@
 			requireProof( same( snapshot, this.original ) );
 		}
 
-		async open( handle, commit ) {
+		async open( handle, commit, slides ) {
 			const { controller, bridge } = this.lifecycle;
 			const { store } = controller, session = this.session;
 			const record = store.inspectEarlierCreationCandidate( handle );
@@ -132,6 +132,17 @@
 								snapshot.surfaces.find( item => item.id === s.id ) ) ) :
 						!represented( controller.adapter.toEditorState( original, anchor.id ), candidate.editorState,
 							controller.adapter.toEditorState( snapshot, anchor.id ) ) || anchor.label !== candidate.label;
+					if ( slides && anchor.kind === 'slide' && record.writerId && data.savedAt ) {
+						const work = data.workingCopyDraft.workingState;
+						const receipt = data.phase === 'ready' && data.confirmed === true &&
+							anchor.label === candidate.label && same( candidate.editorState,
+								controller.adapter.toEditorState( original, anchor.id ) ) &&
+							same( work.readingOrder, anchor.readingOrder ) &&
+							PageOwnedEarlierDraftReview.savedCheckpoint( data.workingCopyDraft, anchor );
+						if ( receipt || ( data.phase === 'saving' && data.confirmed === false ) ) {
+							slides.set( handle, { record, data, receipt } );
+						}
+					}
 					requireProof( changed( latest ) && ( data.phase !== 'ready' || pdf || changed( original ) ) );
 					return { editorState: candidate.editorState, label: candidate.label,
 						publicationBlocked: true, base, savedAt: data.savedAt, handle };
@@ -228,6 +239,67 @@
 				!same( work.layers, target.layers ) || !same( work.readingOrder, target.readingOrder );
 		}
 
+		static savedCheckpoint( draft, target ) {
+			const { workingState: work, timeline: { history, historyIndex, lastSaveHistoryIndex } } = draft;
+			return target.kind === 'slide' && work.surfaceId === target.id && same( work.layers, target.layers ) &&
+				same( work.canvas, target.canvas ) && historyIndex === lastSaveHistoryIndex &&
+				same( history[ historyIndex ].workingState, work ) && history.every( step =>
+					!step.workingState?.importProvenance?.length && !step.layers.some( layer => layer.wikiImage ) );
+		}
+
+		// A Save may start in local storage and finish in IndexedDB. Match the entire
+		// pre-Save copy to its own writer's verified receipt, including every Undo step.
+		static sameSave( pending, receipt ) {
+			const saved = receipt.data, before = pending.data;
+			if ( pending.record.writerId !== receipt.record.writerId || before.savedAt > saved.savedAt ||
+				before.scope.baseRevisionId >= saved.scope.baseRevisionId ) { return false; }
+			const draft = before.workingCopyDraft, revisionId = saved.scope.baseRevisionId;
+			return same( saved, { ...before, phase: 'ready', confirmed: true, savedAt: saved.savedAt,
+				scope: { ...before.scope, baseRevisionId: revisionId }, workingCopyDraft: { ...draft,
+					identity: { ...draft.identity, revisionId },
+					timeline: { ...draft.timeline, lastSaveHistoryIndex: draft.timeline.historyIndex }
+				} } );
+		}
+
+		async savedSlides( slides, choices ) {
+			const { controller } = this.lifecycle, receipts = [];
+			for ( const [ handle, entry ] of slides ) {
+				await controller.revalidateRecovery( handle );
+				if ( entry.receipt ) { receipts.push( entry ); }
+			}
+			for ( const [ handle, entry ] of slides ) {
+				requireProof( controller.store.inspectEarlierCreationCandidate( handle ).raw === entry.record.raw );
+			}
+			if ( !receipts.length || this.lifecycle.disposed || this.lifecycle.finalized ) { return false; }
+			for ( let i = choices.length - 1; i >= 0; i-- ) {
+				const pending = slides.get( choices[ i ].handle );
+				if ( pending && !pending.receipt && receipts.some( entry =>
+					PageOwnedEarlierDraftReview.sameSave( pending, entry ) ) ) { choices.splice( i, 1 ); }
+			}
+			return true;
+		}
+
+		async currentHistory() {
+			const { controller, bridge } = this.lifecycle, writers = controller.listCandidates();
+			if ( writers.length !== 1 ) { return false; }
+			const [ item ] = controller.describeCandidates( writers );
+			const record = controller.reviewRecord( item );
+			if ( !record?.confirmed || !record.savedAt || !this.savedHistory( item ) ) { return false; }
+			const draft = item.workingCopyDraft, target = this.session._selected( JSON.parse( this.session._savedJson ) );
+			if ( JSON.parse( record.raw ).phase !== 'ready' ||
+				!PageOwnedEarlierDraftReview.savedCheckpoint( draft, target ) ) { return false; }
+			const { history, historyIndex } = draft.timeline;
+			// An index alone does not prove that Undo or Redo would change the slide.
+			for ( const index of [ historyIndex - 1, historyIndex + 1 ] ) {
+				if ( !history[ index ] ) { continue; }
+				const step = history[ index ].workingState, work = draft.workingState;
+				if ( !step || ( same( step.layers, work.layers ) && same( step.canvas, work.canvas ) &&
+					same( step.readingOrder, work.readingOrder ) ) ) { return false; }
+			}
+			const actions = bridge.editor.apiManager.pageOwnedRecoveryActions;
+			return await actions.chooseExisting( [ item ], true ) === 0 ? { writer: writers[ 0 ] } : true;
+		}
+
 		static async offer( lifecycle, changed ) {
 			const { controller, bridge } = lifecycle;
 			if ( bridge.editor.apiManager?.pageOwnedCreation || !controller.store?.listEarlierCreationCandidates || !bridge.session._pageId ||
@@ -240,12 +312,18 @@
 				const [ item ] = controller.describeCandidates( [ id ] );
 				if ( !item.editorState || ( this.pending( controller, item ) && ( item.publicationBlocked || changed( item ) ) ) ) { return false; }
 			}
-			const choices = [];
+			const choices = [], slides = new Map();
 			for ( const handle of handles ) {
-				try { choices.push( await review.open( handle, false ) ); }
+				try { choices.push( await review.open( handle, false, slides ) ); }
 				catch ( ignored ) { /* Ineligible or changed records stay intact. */ }
 			}
-			if ( !choices.length || lifecycle.disposed ) { return false; }
+			if ( lifecycle.disposed ) { return false; }
+			let confirmed = false;
+			if ( slides.size ) {
+				try { confirmed = await review.savedSlides( slides, choices ); }
+				catch ( ignored ) { /* Keep the original choices when a backup changed. */ }
+			}
+			if ( !choices.length ) { return confirmed && review.currentHistory(); }
 			choices.sort( ( a, b ) => b.base - a.base || b.savedAt - a.savedAt );
 			const manager = bridge.editor.apiManager, actions = manager.pageOwnedRecoveryActions;
 			const choice = await manager.pageOwnedRecoveryDialog.choose( choices );

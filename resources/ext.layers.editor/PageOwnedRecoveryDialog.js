@@ -219,7 +219,7 @@
 				content.append( context );
 				if ( existing ) { content.append( details ); }
 				content.append( noticeBox, warning, previewTitle, previewNote, preview );
-				if ( earlier ) { content.append( saved ); }
+				if ( earlier || ( historyKind && candidates[ 0 ].allowSaved ) ) { content.append( saved ); }
 				content.append( reminder, cancellation );
 				dialog.append( header, content, discardText, actions );
 				document.body.appendChild( dialog );

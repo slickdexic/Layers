@@ -112,7 +112,7 @@
 		}
 
 		// Present one decision even when the lifecycle enumerates several writers first.
-		async chooseExisting( candidates ) {
+		async chooseExisting( candidates, allowSaved = false ) {
 			const controller = this.controller, scope = controller.getRecoveryScope();
 			const lifecycle = this.manager.pageOwnedDrafts, bridge = lifecycle.bridge;
 			const review = new window.Layers.Editor.PageOwnedEarlierDraftReview( lifecycle );
@@ -129,13 +129,16 @@
 			};
 			await validate();
 			const historyKind = candidates.length === 1 && review.savedHistory( candidates[ 0 ] );
+			if ( allowSaved && !historyKind ) { throw failed(); }
 			const choice = await this.dialog.choose( candidates.map( item => ( {
 				...( historyKind ? { historyKind } : {} ),
+				...( historyKind && allowSaved ? { allowSaved } : {} ),
 				current: scope.baseRevisionId, savedAt: controller.reviewRecord( item )?.savedAt,
 				editorState: item.editorState, label: item.label ?? bridge.getName(), publicationBlocked: item.publicationBlocked
 			} ) ) );
 			if ( choice === null ) { this.cancel(); return null; }
 			if ( Number.isInteger( choice ) ) { this.setPdfBusy( true ); }
+			if ( choice === 'saved' && allowSaved && historyKind ) { await validate(); return null; }
 			const index = choice?.discard ?? choice;
 			const record = controller.reviewRecord( candidates[ index ] );
 			if ( !record ) { throw failed(); }
