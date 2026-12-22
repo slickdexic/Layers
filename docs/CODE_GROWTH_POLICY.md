@@ -362,3 +362,18 @@ FEAT-5 and SEC-2 need an access check before a new PDF has a saved
 layer set. Reuse the PDF editor's native read with an account assertion.
 Allow 20 additional handwritten lines for a total of 120,372. Both
 modules remain inside their existing size limits.
+
+## December 22 · Identify saved editing history
+
+HIST-6, DATA-1 and UI-7 distinguish a verified Undo or Redo history
+from changes that still need saving. Reuse the existing draft validators
+and dialog. Allow 50 handwritten lines (120,422 total) and 1,001 KB for
+the page-owned module (1,000.9 KB measured). The editor measured
+2,269.9 KB at this point.
+
+## December 22 · Final wiki image access before Paste
+
+SEC-2 and FEAT-5 move the existing upload check after both editors
+authorize Paste. Retain the final selection check and the JSON import
+check. Allow seven further handwritten lines (120,429 total) and
+2,271 KB for the editor (2,270.1 KB measured).

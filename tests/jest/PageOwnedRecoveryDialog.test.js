@@ -142,6 +142,25 @@ describe( 'PageOwnedRecoveryDialog', () => {
 		expect( await choice ).toBe( open ? 'saved' : 0 );
 	} );
 
+
+	it.each( [ 'undo', 'redo', 'both' ] )( 'offers only local %s history and confirms discard', async historyKind => {
+		const choice = view.choose( [ { current: 10, savedAt: 45, historyKind, label: 'A', editorState: { layers: [] } } ] );
+		const dialog = document.querySelector( 'dialog' );
+		expect( dialog.querySelector( 'h2' ).textContent ).toBe( 'layers-draft-resume-history-title' );
+		expect( dialog.querySelector( '.layers-page-recovery-intro' ).textContent ).toBe( 'layers-draft-resume-history-' + historyKind + 'A' );
+		const [ accept, discard, cancel ] = dialog.querySelectorAll( '.layers-page-recovery-actions button' );
+		expect( accept.textContent ).toBe( 'layers-draft-resume-history-recover' );
+		discard.click();
+		expect( dialog.textContent ).toContain( 'layers-draft-resume-history-confirm' );
+		expect( document.activeElement ).toBe( cancel );
+		cancel.click();
+		expect( discard.textContent ).toBe( 'layers-draft-resume-history-discard' );
+		discard.click();
+		expect( discard.textContent ).toBe( 'layers-draft-resume-history-discard' );
+		discard.click();
+		expect( await choice ).toEqual( { discard: 0 } );
+	} );
+
 	it( 'confirms only the selected copy and keeps the choice when backing out of discard', async () => {
 		const choices = [ 'A', 'B' ].map( label => ( {
 			current: 101, savedAt: 12345, label, editorState: { layers: [ { text: label } ] }

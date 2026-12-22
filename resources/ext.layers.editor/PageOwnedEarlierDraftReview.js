@@ -171,6 +171,50 @@
 				same( a.get( id ), b.get( id ) ) || same( b.get( id ), c.get( id ) ) );
 		}
 
+		// Presentation only. Never infer a successful Save from a preview or a clean flag.
+		savedHistory( item ) {
+			const { controller, bridge } = this.lifecycle, session = this.session;
+			try {
+				const record = controller.reviewRecord( item ), status = session.getStatus();
+				if ( !record || item.publicationBlocked !== false || status.phase !== 'ready' || status.readOnly ||
+					status.dirty || status.revisionId !== this.scope.baseRevisionId || controller.listCandidates().length !== 1 ||
+					!same( JSON.parse( record.raw ).scope, this.scope ) || !same( item.editorState, bridge.getLiveState() ) ) {
+					return;
+				}
+				const saved = JSON.parse( session._savedJson ), target = session._selected( saved );
+				if ( !target || target.label !== item.label || target.id !== this.scope.surfaceId ) { return; }
+				const pdf = item.wholePdfImportDraft;
+				let timelines;
+				if ( pdf ) {
+					// inspectWholePdfDraft has validated all members, pins, timelines and their indices.
+					const data = pdf.session;
+					if ( target.kind !== 'pdf' || !same( data.snapshot, saved ) || data.temporary.length ||
+						data.admissions.length || data.sources.length || pdf.history.groups.length ) { return; }
+					timelines = pdf.history.timelines.map( row => row.timeline );
+				} else {
+					const draft = item.workingCopyDraft, work = draft?.workingState;
+					if ( !work || target.kind === 'pdf' || work.surfaceId !== target.id || work.importProvenance?.length ||
+						!same( work.canvas, target.canvas ) || !same( work.layers, target.layers ) ||
+						!same( work.readingOrder, target.readingOrder ) ||
+						!same( draft.timeline.history[ draft.timeline.historyIndex ].workingState, work ) ) { return; }
+					// Use the same checkpoint validator as Restore without committing its transaction.
+					bridge.editor.historyManager.prepareWorkingCopyDraftTimeline( draft ).release();
+					timelines = [ draft.timeline ];
+				}
+				let undo = false, redo = false;
+				for ( const { history, historyIndex } of timelines ) {
+					// External references require a fresh authorization during actual recovery.
+					if ( history.some( step => step.workingState?.importProvenance?.length ||
+						step.layers.some( layer => layer.wikiImage ) ) ) { return; }
+					undo ||= historyIndex > 0;
+					redo ||= historyIndex >= 0 && historyIndex < history.length - 1;
+				}
+				if ( undo || redo ) { return undo && redo ? 'both' : undo ? 'undo' : 'redo'; }
+			} catch ( error ) {
+				// A missing or unreadable record keeps the existing unsaved-changes review.
+			}
+		}
+
 		// Compare complete PDF backups. Confirmed Saves may retain Undo history.
 		static pending( controller, item ) {
 			const record = controller.reviewRecord?.( item );

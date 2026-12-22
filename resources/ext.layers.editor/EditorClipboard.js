@@ -155,7 +155,7 @@
 				const b = cm.getLayerBounds( layer );
 				return b && b.left < cm.canvas.width && b.top < cm.canvas.height && b.right >= 0 && b.bottom >= 0;
 			} ) );
-			await json.prepare( plan.copies, active );
+			const images = await json.loadImages( plan.copies, active );
 			invalid = false;
 			active();
 			// A tab can close or revoke its offer during asynchronous image checks.
@@ -163,6 +163,12 @@
 			active();
 			check( await request( id, identity.account, abort.signal, true ) === true );
 			active();
+			// File access can change while either editor is authorizing the transfer.
+			if ( images ) {
+				invalid = true;
+				await images.verify( null, plan.copies );
+				active();
+			}
 			clipboard.commit( plan.next, plan.roots );
 		} catch ( error ) {
 			if ( !abort.signal.aborted && !input.closed ) { refuse( invalid ? undefined : unavailable ); }

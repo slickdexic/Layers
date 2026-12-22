@@ -128,7 +128,9 @@
 				guard();
 			};
 			await validate();
+			const historyKind = candidates.length === 1 && review.savedHistory( candidates[ 0 ] );
 			const choice = await this.dialog.choose( candidates.map( item => ( {
+				...( historyKind ? { historyKind } : {} ),
 				current: scope.baseRevisionId, savedAt: controller.reviewRecord( item )?.savedAt,
 				editorState: item.editorState, label: item.label ?? bridge.getName(), publicationBlocked: item.publicationBlocked
 			} ) ) );

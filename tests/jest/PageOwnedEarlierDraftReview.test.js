@@ -303,3 +303,70 @@ test.each( [ 'replace', 'revoke', 'cancel', 'discard' ] )( 'current draft decisi
 	}
 	expect( publisher.publish ).not.toHaveBeenCalled();
 } );
+
+test.each( [ 'slide', 'image' ] )( 'saved %s checks the full current checkpoint and leaves Redo intact', async kind => {
+	const source = await context( kind, true ), writer = controller( source, 'a' );
+	source.store.state.layers = [ { ...source.store.state.layers[ 0 ], text: 'changed' } ];
+	source.history.saveState( 'Edit text' );
+	source.history.undo();
+	await writer.persistDurably();
+	const current = await context( kind, true ), target = controller( current, 'b' );
+	const review = new Review( { controller: target, bridge: current.bridge } );
+	const [ item ] = target.describeCandidates( target.listCandidates() );
+	const check = () => review.savedHistory( item );
+	const before = current.bridge.captureWorkingCopyDraft();
+	expect( check() ).toBe( 'redo' );
+	expect( current.bridge.captureWorkingCopyDraft() ).toEqual( before );
+	const draft = item.workingCopyDraft;
+	for ( const change of [
+		copy => { copy.workingState.layers[ 0 ].text = 'changed'; },
+		copy => { copy.workingState.canvas.width++; },
+		copy => { copy.workingState.readingOrder = []; },
+		copy => { copy.timeline.historyIndex = 200; },
+		copy => { copy.timeline.history.length = 1; },
+		copy => { copy.identity.revisionId--; },
+		copy => { copy.timeline.history[ 1 ].layers = []; }
+	] ) {
+		item.workingCopyDraft = clone( draft );
+		change( item.workingCopyDraft );
+		expect( check() ).toBeUndefined();
+	}
+	item.workingCopyDraft = draft;
+	item.publicationBlocked = true;
+	expect( check() ).toBeUndefined();
+	item.publicationBlocked = false;
+	await controller( source, 'c' ).persistDurably();
+	expect( check() ).toBeUndefined();
+} );
+
+test( 'a saved PDF must match on every page before offering editing history', () => {
+	const saved = { surfaces: [ 1, 2 ].map( page => ( {
+		id: 'p' + page, kind: 'pdf', label: 'A', canvas: { width: 200 }, source: { page, sha1: 'pin' },
+		layers: [ { text: '{{pressure}}', fontSize: 12 }, { x: 23 } ]
+	} ) ) };
+	const editorState = { layers: saved.surfaces[ 0 ].layers }, identity = { baseRevisionId: 8, surfaceId: 'p1' };
+	const session = { _reader: {}, _savedJson: JSON.stringify( saved ), _selected: data => data.surfaces[ 0 ],
+		getStatus: () => ( { phase: 'ready', revisionId: 8, dirty: false, readOnly: false } ) };
+	const review = new Review( { bridge: { session, getLiveState: () => editorState },
+		controller: { getRecoveryScope: () => identity, listCandidates: () => [ 'a' ],
+			reviewRecord: () => ( { raw: JSON.stringify( { scope: identity } ) } ) } } );
+	const history = [ { layers: [] }, editorState, { layers: [] } ];
+	const pdf = { session: { temporary: [], admissions: [], sources: [], snapshot: clone( saved ) },
+		history: { groups: [], timelines: [ { timeline: { history, historyIndex: 1 } } ] } };
+	const check = () => review.savedHistory( { publicationBlocked: false, label: 'A', editorState, wholePdfImportDraft: pdf } );
+	expect( check() ).toBe( 'both' );
+	history.pop();
+	expect( check() ).toBe( 'undo' );
+	for ( const change of [
+		page => { page.layers[ 0 ].fontSize++; },
+		page => { page.layers[ 1 ].x++; },
+		page => { page.layers.reverse(); },
+		page => { page.canvas.backgroundVisible = false; },
+		page => { page.source.sha1 = 'different'; },
+		page => { page.layers[ 0 ].text = '{{station}}'; }
+	] ) {
+		pdf.session.snapshot = clone( saved );
+		change( pdf.session.snapshot.surfaces[ 1 ] );
+		expect( check() ).toBeUndefined();
+	}
+} );

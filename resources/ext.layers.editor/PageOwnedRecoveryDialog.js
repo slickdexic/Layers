@@ -39,13 +39,16 @@
 				const resume = ( key, ...args ) => this.message( 'layers-draft-resume-' + key, ...args );
 				const savedTime = candidate => Number.isSafeInteger( candidate.savedAt ) && candidate.savedAt > 0 &&
 					candidate.savedAt <= 8640000000000000 ? new Date( candidate.savedAt ).toLocaleString() : '';
+				const historyKind = existing && !earlier && candidates.length === 1 && savedTime( candidates[ 0 ] ) &&
+					candidates[ 0 ].historyKind;
+				const wording = key => resume( historyKind ? 'history-' + key : key );
 				const priorFocus = document.activeElement;
 				const dialog = document.createElement( 'dialog' );
 				dialog.className = 'layers-page-recovery';
 				dialog.setAttribute( 'aria-modal', 'true' );
 				const title = document.createElement( 'h2' );
 				title.id = 'layers-page-recovery-' + ++sequence;
-				title.textContent = existing ? resume( 'title' ) : this.message( 'layers-page-draft-dialog-title' );
+				title.textContent = existing ? wording( 'title' ) : this.message( 'layers-page-draft-dialog-title' );
 				dialog.setAttribute( 'aria-labelledby', title.id );
 				const label = document.createElement( 'label' );
 				label.textContent = existing ? resume( 'select' ) : this.message( 'layers-page-draft-dialog-select' );
@@ -106,10 +109,10 @@
 					badge.hidden = reminder.hidden = cancellation.hidden = true;
 					intro.setAttribute( 'aria-live', 'polite' );
 					summary.textContent = resume( 'details' );
-					accept.textContent = resume( 'recover' );
+					accept.textContent = wording( 'recover' );
 					cancel.textContent = this.message( 'layers-page-draft-dialog-cancel-opening' );
-					discard.textContent = resume( 'discard' );
-					discardText.textContent = resume( 'confirm' );
+					discard.textContent = wording( 'discard' );
+					discardText.textContent = wording( 'confirm' );
 					saved.className = 'layers-page-recovery-saved';
 					saved.textContent = resume( 'saved' );
 					saved.addEventListener( 'click', () => finish( 'saved' ) );
@@ -144,7 +147,7 @@
 					if ( existing ) {
 						const time = savedTime( candidate );
 						intro.textContent = accept.disabled ? notice.textContent : time ?
-							resume( 'with-time', candidate.label, time ) : resume( 'without-time', candidate.label );
+							resume( historyKind ? 'history-' + historyKind : 'with-time', candidate.label, time ) : resume( 'without-time', candidate.label );
 						context.hidden = !earlier;
 						context.textContent = earlier ? resume( 'changed' ) : '';
 						revision.textContent = this.message( 'layers-page-draft-base', candidate.base || candidate.current );
@@ -175,7 +178,7 @@
 				const cancelAction = () => {
 					if ( confirmingDiscard ) {
 						confirmingDiscard = false; content.hidden = false; intro.hidden = false; discardText.hidden = true; accept.hidden = false;
-						discard.textContent = existing ? resume( 'discard' ) : this.message( 'layers-page-draft-dialog-discard-open' );
+						discard.textContent = existing ? wording( 'discard' ) : this.message( 'layers-page-draft-dialog-discard-open' );
 						if ( existing ) { cancel.textContent = this.message( 'layers-page-draft-dialog-cancel-opening' ); }
 						cancel.focus();
 						// Restoring the review moves Cancel even when it already has focus.
@@ -189,7 +192,8 @@
 					}
 					if ( existing ) { cancel.textContent = resume( 'keep' ); }
 					confirmingDiscard = true; content.hidden = true; intro.hidden = true; discardText.hidden = false; accept.hidden = true;
-					discard.textContent = this.message( 'layers-page-draft-dialog-discard' ); cancel.focus();
+					discard.textContent = historyKind ? wording( 'discard' ) : this.message( 'layers-page-draft-dialog-discard' );
+					cancel.focus();
 				} );
 				// A repeated native dialog cancel can be non-cancelable in Chromium.
 				// Escape must back out of confirmation without closing recovery.

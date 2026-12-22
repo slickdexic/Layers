@@ -164,15 +164,21 @@ describe( 'Open editor clipboard', () => {
 		}
 	} );
 
-	test( 'a revoked wiki image fails the entire selection', async () => {
-		window.Layers.WikiImages = { prepare: async () => true, verify: jest.fn().mockRejectedValue( new Error() ) };
+	test.each( [ 'hidden', 'changed selection', 'allowed' ] )( 'final wiki image check after both reads: %s', async mode => {
+		window.Layers.WikiImages = { prepare: async () => true, verify: jest.fn( async () => {
+			if ( mode === 'hidden' && b.get.mock.calls.length ) { throw new Error(); }
+			if ( mode === 'changed selection' ) { b.cm.getSelectedLayerIds = () => []; }
+		} ) };
 		a.cm.clipboardController.clipboard.push( { ...layer, type: 'image', id: 'photo',
 			wikiImage: { pageId: 7, timestamp: '20260903145600', sha1: 'a'.repeat( 31 ) } } );
 		let id = 0;
 		b.cm.clipboardController.generateLayerId = () => 'new' + ++id;
 		offer( a, handle );
 		await paste( b, handle );
-		expect( window.Layers.WikiImages.verify ).toHaveBeenCalled();
-		expect( b.commit ).not.toHaveBeenCalled();
+		const verify = window.Layers.WikiImages.verify;
+		expect( verify ).toHaveBeenCalledTimes( 1 );
+		expect( verify.mock.invocationCallOrder[ 0 ] ).toBeGreaterThan( b.get.mock.invocationCallOrder[ 0 ] );
+		expect( verify.mock.invocationCallOrder[ 0 ] ).toBeGreaterThan( a.get.mock.invocationCallOrder[ 1 ] );
+		expect( b.commit ).toHaveBeenCalledTimes( mode === 'allowed' ? 1 : 0 );
 	} );
 } );
