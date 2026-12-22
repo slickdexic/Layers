@@ -133,6 +133,23 @@
 		return layers;
 	}
 
+	async function prepare( layers, current ) {
+		for ( const layer of layers ) {
+			if ( layer.src ) {
+				const image = new Image();
+				image.src = layer.src;
+				await image.decode();
+				current();
+			}
+		}
+		if ( layers.some( l => l.wikiImage ) ) {
+			const images = window.Layers.WikiImages;
+			check( await images.prepare( { saved: [] }, { layers }, undefined, true ) );
+			await images.verify( null, layers );
+			current();
+		}
+	}
+
 	async function add( editor, file, where ) {
 		try {
 			const { current, destination } = where || target( editor );
@@ -151,20 +168,8 @@
 				return;
 			}
 			current();
-			for ( const layer of layers ) {
-				if ( layer.src ) {
-					const image = new Image();
-					image.src = layer.src;
-					await image.decode();
-					current();
-				}
-			}
-			if ( layers.some( l => l.wikiImage ) ) {
-				const images = window.Layers.WikiImages;
-				check( await images.prepare( { saved: [] }, { layers: plan.copies }, undefined, true ) );
-				await images.verify( null, plan.copies );
-				current();
-			}
+			await prepare( plan.copies, current );
+			current();
 			clipboard.commit( plan.next, plan.roots );
 		} catch ( error ) {
 			transfer.refuse( 'layers-transfer-invalid' );
@@ -200,5 +205,5 @@
 		toolbar.addListener( button, 'click', () => choose( toolbar.editor ) );
 	}
 
-	window.Layers.SelectionJson = { attach, choose, add, exportSelection };
+	window.Layers.SelectionJson = { attach, choose, add, exportSelection, target, parse, prepare };
 }() );

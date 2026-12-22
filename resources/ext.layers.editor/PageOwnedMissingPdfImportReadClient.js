@@ -133,16 +133,24 @@
 			} catch ( error ) { throw fail(); }
 		}
 		/** Every selection and revalidation is a fresh native POST, never cached authority. */
-		async read( input ) {
+		async read( input, saving = false ) {
 			try {
 				const record = instances.get( this );
 				if ( !record || !record.active ) throw fail();
 				const generation = ++record.generation, captured = request( record, input );
 				check( this, record, generation );
-				const response = await record.post.call( record.api, { action: 'layersmissingpdfimportread', formatversion: 2,
+				const params = { action: 'layersmissingpdfimportread', formatversion: 2,
 					targetpageid: captured.target.pageId, baserevid: captured.target.revisionId,
 					embedstart: captured.selection.start, embedtext: captured.selection.expected,
-					sourcepageid: captured.source.pageId, sourcerevid: captured.source.revisionId, sourcesurface: captured.source.surfaceId } );
+					sourcepageid: captured.source.pageId, sourcerevid: captured.source.revisionId, sourcesurface: captured.source.surfaceId };
+				let response;
+				try { response = await record.post.call( record.api, params ); }
+				catch ( error ) {
+					check( this, record, generation );
+					// mw.Api rejects with its public error code. Never expose diagnostics.
+					if ( saving && error === 'ratelimited' ) return { limited: true };
+					throw fail();
+				}
 				check( this, record, generation );
 				const result = validate( record, decode( record, response ), captured );
 				check( this, record, generation ); return result;

@@ -169,6 +169,25 @@ describe( 'Explicit creation transaction first Save after whole-PDF Import', () 
 		expect( work.api.postWithToken ).not.toHaveBeenCalled(); expect( work.transaction.getImportPublicationState().capsule ).toEqual( before.capsule );
 		expect( work.transaction.getStatus().phase ).toBe( 'ready' );
 	} );
+	it.each( [ 1, 2 ] )( 'identifies a rate limit on pre-Save Import read %i and permits manual retry', async index => {
+		const work = await setup(), before = work.transaction.getImportPublicationState();
+		if ( index === 2 ) work.native.api.post.mockResolvedValueOnce( readResponse( work.native.value ) );
+		work.native.api.post.mockRejectedValueOnce( 'ratelimited' );
+		await expect( work.transaction.saveImport() ).rejects.toMatchObject( { code: 'layers-pdf-save-rate-limited' } );
+		expect( work.api.postWithToken ).not.toHaveBeenCalled();
+		expect( work.transaction.getStatus().phase ).toBe( 'ready' );
+		const state = work.transaction.getImportPublicationState();
+		expect( state.capsule ).toEqual( before.capsule );
+		expect( state.attempt ).toMatchObject( { dispatchState: 'refused', code: 'ratelimited' } );
+		await expect( work.transaction.saveImport() ).resolves.toMatchObject( { revisionId: 13 } );
+		expect( work.api.postWithToken ).toHaveBeenCalledTimes( 1 );
+	} );
+	it( 'distinguishes a publisher refusal from a pre-Save read limit', async () => {
+		const work = await setup();
+		work.api.postWithToken.mockRejectedValueOnce( 'ratelimited' );
+		await expect( work.transaction.saveImport() ).rejects.toMatchObject( { code: 'ratelimited' } );
+		expect( work.api.postWithToken ).toHaveBeenCalledTimes( 1 );
+	} );
 	it( 'refuses lost source authorization before dispatch', async () => {
 		const work = await setup(); work.native.api.post.mockRejectedValue( new Error( 'denied' ) );
 		await expect( work.transaction.saveImport() ).rejects.toMatchObject( { code: 'layers-editor-session-unavailable' } );
@@ -187,8 +206,12 @@ describe( 'Explicit creation transaction first Save after whole-PDF Import', () 
 		await expect( work.transaction.saveImport( '', undefined, { guard: () => { if ( !allowed ) throw new Error( 'changed' ); } } ) ).rejects.toThrow();
 		expect( work.api.postWithToken ).not.toHaveBeenCalled();
 	} );
-	it( 'supports source-free Save after explicit publication opt-in', async () => {
+	it( 'supports source-free Save after explicit publication opt-in and a limited read', async () => {
 		const work = await setup( true, false ); work.ordinary.publish.mockResolvedValue( { revisionId: 13 } );
+		work.reader.read.mockRejectedValueOnce( { code: 'ratelimited' } );
+		await expect( work.transaction.saveImport() ).rejects.toMatchObject( { code: 'layers-pdf-save-rate-limited' } );
+		expect( work.ordinary.publish ).not.toHaveBeenCalled();
+		expect( work.transaction.getStatus().phase ).toBe( 'ready' );
 		await work.transaction.saveImport();
 		expect( work.api.postWithToken ).not.toHaveBeenCalled();
 		expect( work.ordinary.publish ).toHaveBeenCalledTimes( 1 );

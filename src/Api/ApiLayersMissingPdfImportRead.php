@@ -27,11 +27,11 @@ class ApiLayersMissingPdfImportRead extends ApiBase {
 			$this->dieWithError( [ 'apierror-mustbeposted', $this->getModuleName() ], 'mustbeposted' );
 		}
 		$params = $this->extractRequestParams();
+		if ( !$this->rateLimiter->checkRateLimit( $this->getUser(), 'render' ) ) {
+			$this->dieWithError( 'apierror-ratelimited', 'ratelimited' );
+		}
 		try {
 			if ( $params['sourcesurface'] === '' ) {
-				throw new \DomainException();
-			}
-			if ( !$this->rateLimiter->checkRateLimit( $this->getUser(), 'render' ) ) {
 				throw new \DomainException();
 			}
 			$data = $this->reader->prepare( $params['targetpageid'], $params['baserevid'],

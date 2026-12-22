@@ -567,6 +567,14 @@ class ServerSideLayerValidator {
 		return [ 'valid' => true, 'value' => $label ];
 	}
 
+	/** Keep exact hex spelling for lossless page-owned snapshots. */
+	private function storedColor( string $color ): string {
+		if ( $this->pageFields && trim( $color ) === $color && $this->colorValidator->isValidHexColor( $color ) ) {
+			return $color;
+		}
+		return $this->colorValidator->sanitizeColor( $color );
+	}
+
 	/**
 	 * Validate color property
 	 *
@@ -580,7 +588,7 @@ class ServerSideLayerValidator {
 		if ( !$this->colorValidator->isSafeColor( $value ) ) {
 			return [ 'valid' => false, 'error' => 'Unsafe color value' ];
 		}
-		$sanitized = $this->colorValidator->sanitizeColor( $value );
+		$sanitized = $this->storedColor( $value );
 		return [ 'valid' => true, 'value' => $sanitized ];
 	}
 
@@ -684,7 +692,7 @@ class ServerSideLayerValidator {
 			if ( !$this->colorValidator->isSafeColor( $value ) ) {
 				return [ 'valid' => false, 'error' => 'Unsafe color value' ];
 			}
-			$sanitized = $this->colorValidator->sanitizeColor( $value );
+			$sanitized = $this->storedColor( $value );
 			return [ 'valid' => true, 'value' => $sanitized ];
 		}
 
@@ -1059,14 +1067,14 @@ class ServerSideLayerValidator {
 				if ( !is_string( $pathData['fill'] ) || !$this->colorValidator->isSafeColor( $pathData['fill'] ) ) {
 					return [ 'valid' => false, 'error' => "paths[$pathIndex].fill must be a safe color" ];
 				}
-				$validPath['fill'] = $this->colorValidator->sanitizeColor( $pathData['fill'] );
+				$validPath['fill'] = $this->storedColor( $pathData['fill'] );
 			}
 
 			if ( isset( $pathData['stroke'] ) ) {
 				if ( !is_string( $pathData['stroke'] ) || !$this->colorValidator->isSafeColor( $pathData['stroke'] ) ) {
 					return [ 'valid' => false, 'error' => "paths[$pathIndex].stroke must be a safe color" ];
 				}
-				$validPath['stroke'] = $this->colorValidator->sanitizeColor( $pathData['stroke'] );
+				$validPath['stroke'] = $this->storedColor( $pathData['stroke'] );
 			}
 
 			if ( isset( $pathData['strokeWidth'] ) ) {
@@ -1291,7 +1299,7 @@ class ServerSideLayerValidator {
 						if ( !is_string( $styleValue ) ) {
 							continue;
 						}
-						$styleValue = $this->colorValidator->sanitizeColor( $styleValue );
+						$styleValue = $this->storedColor( $styleValue );
 					}
 
 					// Check enum constraints

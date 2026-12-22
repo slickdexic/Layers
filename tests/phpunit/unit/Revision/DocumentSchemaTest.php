@@ -16,6 +16,29 @@ class DocumentSchemaTest extends \MediaWikiUnitTestCase {
 		return json_decode( file_get_contents( __DIR__ . '/../../../fixtures/revisions/mixed-document-v1.json' ) );
 	}
 
+	public function testHexColoursSurvivePageOwnedSaveWithoutNormalization(): void {
+		$schema = new DocumentSchema();
+		foreach ( [ '#DE780F', '#abc', '#AbCd', '#De780f80' ] as $hex ) {
+			$doc = self::fixture();
+			$layer = $doc->surfaces[0]->layers[0];
+			foreach ( [ 'color', 'fill', 'stroke', 'textStrokeColor', 'textShadowColor', 'shadowColor' ] as $key ) {
+				$layer->$key = $hex;
+			}
+			$layer->richText = [ (object)[ 'text' => $layer->text, 'style' => (object)[ 'color' => $hex ] ] ];
+			$this->assertEquals( $doc, json_decode( $schema->canonicalize( json_encode( $doc ) ) ) );
+		}
+		foreach ( [ '#abcjkl', '#ffaab', ' #abcd', "#abc\n", '#fff ' ] as $invalid ) {
+			$doc = self::fixture();
+			$doc->surfaces[0]->layers[0]->fill = $invalid;
+			try {
+				$schema->canonicalize( json_encode( $doc ) );
+				$this->fail( 'Invalid or padded hex colour must be refused' );
+			} catch ( LossyLayerException $e ) {
+				$this->assertSame( 'invalid-or-lossy-layer-data', $e->getMessage() );
+			}
+		}
+	}
+
 	public function testMixedDocumentRoundTripsAndCanonicalizes(): void {
 		$schema = new DocumentSchema();
 		$input = json_encode( self::fixture(), JSON_PRETTY_PRINT );

@@ -338,3 +338,20 @@ lines above its cap to route right-click for eligible PDFs. FEAT-4 and
 UI-7 require the complete resize comparison in TransformController, two
 lines above its cap. Raw editor and page-owned scripts measure 2,262.4
 and 996.7 KB. Cap them at 2,263 and 997 KB. Leave other limits in place.
+
+## December 22 · First PDF Save after Import
+
+HIST-6, TYPES-2/4 and UI-3 need the approved pre-Save editing limit
+message when an imported PDF is checked. The two read paths share
+the existing Save refusal and retry behaviour. The explicit error
+classification adds 12 handwritten lines for a total of 120,163.
+The page-owned module measures 997.3 KB raw against a revised 998 KB
+ceiling. Keep other module and file ceilings unchanged.
+
+## December 22 · Live clipboard between editors
+
+FEAT-5, HIST-6 and SEC-2 add 189 handwritten lines for one in-memory
+transfer between authorized editors. Both entry points share validation,
+image checks and placement with selected JSON and local Paste. Allow
+120,352 handwritten lines and 2,270 KB for the editor (2,269.7 KB
+measured). Keep all other ceilings unchanged.

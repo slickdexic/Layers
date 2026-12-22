@@ -200,11 +200,12 @@
 		return admit( record, { ...fixed, context: { ...fixed.context, page: entry.page,
 			surface: entry.surface, sourceGeometry: entry.sourceGeometry, rendition: entry.rendition } }, entry.page );
 	}
-	async function readImport( transaction, record, mode, source, check ) {
+	async function readImport( transaction, record, mode, source, check, saving = false ) {
 		check();
 		const result = clone( record.adapter, await mode.read.call( mode.reader, {
 			target: record.fixed.target, selection: record.fixed.selection, source
-		} ) ); check();
+		}, saving ) ); check();
+		if ( saving && result.limited === true ) throw saveReadLimit;
 		const target = result.targetAdmission, fixed = record.fixed;
 		for ( const key of [ 'target', 'selection', 'hasLayersSlot', 'mainText', 'baseText', 'baseBundle' ] ) {
 			if ( !equal( target[ key ], fixed[ key ] ) ) throw unavailable();
@@ -572,18 +573,18 @@
 				check(); const reads = [];
 				if ( sourceFree ) {
 					for ( const member of sent.surfaces.slice( record.base.surfaces.length ) ) {
-						await readPage( this, record, member.source.page, null, 'saving' ); check();
+						await readPage( this, record, member.source.page, null, 'saving', 'save' ); check();
 					}
 				} else {
 					for ( const claim of claims ) {
-						const native = await readImport( this, record, mode, claim.citation.source, check );
+						const native = await readImport( this, record, mode, claim.citation.source, check, true );
 						if ( importKey( native.result ) !== claim.key ) throw unavailable();
 						const members = importMembers( record, sent, native.contexts, capsule.draft.activePage );
 						if ( members.size !== record.fixed.context.pageCount ) throw unavailable();
 						reads.push( native.result );
 					}
 					for ( let index = 0; index < claims.length; index++ ) {
-						const fresh = await readImport( this, record, mode, claims[ index ].citation.source, check );
+						const fresh = await readImport( this, record, mode, claims[ index ].citation.source, check, true );
 						if ( !equal( reads[ index ], fresh.result ) ) throw unavailable();
 					}
 				}
@@ -612,13 +613,16 @@
 				publication.attempt.dispatchState = 'confirmed'; publication.attempt.revisionId = proof.revisionId;
 				record.phase = 'confirmed'; record.epoch++; return output;
 			} catch ( error ) {
+				const limited = !dispatched && error === saveReadLimit;
 				const code = dispatched ? ( error && ( publicationCodes.has( error.code ) || error.code === 'layers-revision-save-failed' ) ?
 					error.code : 'layers-publication-outcome-unknown' ) :
+					limited ? 'ratelimited' :
 					error && storageCodes.has( error.code ) ? error.code : 'layers-editor-session-unavailable';
 				if ( record.phase !== 'disposed' ) record.phase = code === 'layers-edit-conflict' ? 'conflict' :
 					code === 'layers-publication-outcome-unknown' ? 'uncertain' : 'ready';
 				publication.attempt.dispatchState = code === 'layers-publication-outcome-unknown' ? 'unknown' : 'refused';
-				publication.attempt.code = code; throw failure( code );
+				publication.attempt.code = code;
+				throw failure( limited ? 'layers-pdf-save-rate-limited' : code );
 			}
 		}
 

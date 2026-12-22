@@ -424,7 +424,7 @@ class MissingPdfImportApiTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			}
 			return true;
 		}, false );
-		$this->refusedRead( [] );
+		$this->refusedRead( [], 'ratelimited' );
 		$this->assertTrue( $entered, 'The read render limiter must run' );
 	}
 

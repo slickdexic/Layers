@@ -1,4 +1,4 @@
-/** Local files and plain text. Keep copied layer data inside this editor. */
+/** Local files and plain text. Share copied layers only through live editors. */
 ( function () {
 	'use strict';
 
@@ -54,6 +54,7 @@
 			for ( const type of [ 'copy', 'cut', 'paste' ] ) {
 				document.removeEventListener( type, this.clipboard );
 			}
+			window.Layers.EditorClipboard?.stop( this );
 			this.marker = null;
 			this.closed = true;
 		}
@@ -90,12 +91,17 @@
 					return;
 				}
 				e.preventDefault();
+				this.cancelPaste?.();
 				if ( !this.ready() ) { return; }
+				const html = data.getData( 'text/html' ) || '';
+				const marker = html.match( /data-layers-clipboard="[a-f0-9]{32}"/g );
 				if ( data.files.length ) {
 					if ( canvas ) { this.insert( data.files ); }
-				} else if ( this.marker && data.getData( 'text/html' ).includes( this.marker ) ) {
+				} else if ( this.marker && html.includes( this.marker ) ) {
 					// Compare a string only. Clipboard HTML is never parsed or rendered.
 					cm.pasteFromClipboard();
+				} else if ( e.isTrusted && canvas && marker?.length === 1 && !data.getData( 'text/plain' )?.trim() ) {
+					window.Layers.EditorClipboard.paste( this, marker[ 0 ].split( '"' )[ 1 ] );
 				} else if ( canvas && data.getData( 'text/plain' )?.trim() ) {
 					this.pasteText( data.getData( 'text/plain' ).replace( /\r\n?/g, '\n' ) );
 				} else {
@@ -110,11 +116,15 @@
 				const marker = 'data-layers-clipboard="' + id + '"';
 				data.setData( 'text/plain', '' );
 				data.setData( 'text/html', '<span ' + marker + '></span>' );
+				window.Layers.EditorClipboard?.stop( this );
 				this.marker = marker;
 				if ( e.type === 'cut' ) {
 					cm.cutSelected();
 				} else {
 					cm.copySelected();
+				}
+				if ( e.isTrusted ) {
+					window.Layers.EditorClipboard?.offer( this, id );
 				}
 			}
 		}
