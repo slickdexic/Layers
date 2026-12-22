@@ -2017,16 +2017,12 @@
 	}
 
 	updateUndoRedoState( canUndo, canRedo ) {
+		const drafts = this.editor?.apiManager?.pageOwnedDrafts;
+		const busy = drafts?.saving || drafts?.checking;
 		const undoButton = this.container.querySelector( '[data-action="undo"]' );
 		const redoButton = this.container.querySelector( '[data-action="redo"]' );
-
-		if ( undoButton ) {
-			undoButton.disabled = !canUndo;
-		}
-
-		if ( redoButton ) {
-			redoButton.disabled = !canRedo;
-		}
+		if ( undoButton ) { undoButton.disabled = busy || !canUndo; }
+		if ( redoButton ) { redoButton.disabled = busy || !canRedo; }
 	}
 
 	updateDeleteState( hasSelection ) {

@@ -666,6 +666,7 @@
 	"layers-transfer-page": "Page number in the PDF transfer destination. $1 is the PDF page number.",
 	"layers-transfer-add": "Button confirming insertion of new layers from JSON.",
 	"layers-transfer-invalid": "Shown when the selection JSON file cannot be safely added to the current destination.",
+	"layers-history-busy": "Shown once per saved-page check or Save when the author tries an Undo or Redo shortcut.",
 	"layers-transfer-refused": "Shown when a layer selection cannot be copied, pasted, cut or duplicated safely.",
 	"layers-local-image-empty": "Shown when a canvas paste provides neither an image nor the last Copy or Cut from this open editor. Import Image is the existing toolbar action.",
 	"layers-local-image-changed": "Shown when the active editing destination changed before a dropped or pasted image finished loading.",

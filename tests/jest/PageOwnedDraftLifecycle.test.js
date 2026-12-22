@@ -30,6 +30,39 @@ describe( 'PageOwnedDraftLifecycle', () => {
 	} );
 	afterEach( () => { lifecycle.dispose(); jest.useRealTimers(); } );
 
+	it.each( [ 'checking', 'saving' ] )( 'refreshes current history even on failure while %s', async flag => {
+		await lifecycle.initialize();
+		const history = { canUndo: () => true, canRedo: () => false };
+		const refresh = jest.fn( ( undo, redo ) => [ lifecycle[ flag ], undo, redo ] );
+		Object.assign( bridge.editor, { apiManager: { pageOwnedDrafts: lifecycle },
+			toolbar: { updateUndoRedoState: refresh }, historyManager: history } );
+		const run = () => flag === 'saving' ? lifecycle.save() : lifecycle.reconcile( async () => 13 );
+		const operation = run();
+		expect( refresh.mock.results[ 0 ].value ).toEqual( [ true, true, false ] );
+		lifecycle.historyNoticeShown = true;
+		history.canRedo = () => true;
+		await operation;
+		expect( refresh.mock.results[ 1 ].value ).toEqual( [ false, true, true ] );
+		lifecycle.flushDurably = jest.fn().mockRejectedValue( new Error( 'failed-write' ) );
+		await expect( run() ).rejects.toThrow( 'failed-write' );
+		expect( lifecycle.historyNoticeShown ).toBe( false );
+		expect( refresh.mock.results[ 3 ].value ).toEqual( [ false, true, true ] );
+	} );
+
+	it( 'never refreshes a toolbar after disposal during a saved-page check', async () => {
+		await lifecycle.initialize();
+		const refresh = jest.fn();
+		bridge.editor.apiManager = { pageOwnedDrafts: lifecycle };
+		bridge.editor.toolbar = { updateUndoRedoState: refresh };
+		const check = lifecycle.reconcile( async () => {
+			lifecycle.dispose();
+			return 13;
+		} );
+		await expect( check ).rejects.toThrow( 'layers-editor-session-unavailable' );
+		expect( refresh ).toHaveBeenCalledTimes( 1 );
+		expect( lifecycle.checking ).toBe( false );
+	} );
+
 	it( 'waits for both stores before offering recovery and stops if disposed during discovery', async () => {
 		let resolve;
 		controller.initialize = jest.fn( () => new Promise( done => { resolve = done; } ) );

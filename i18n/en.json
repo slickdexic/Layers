@@ -772,6 +772,7 @@
 	"layers-transfer-page": "Page $1",
 	"layers-transfer-add": "Add layers",
 	"layers-transfer-invalid": "These layers can't be added. Check the file and the layer limit.",
+	"layers-history-busy": "Undo and Redo are unavailable while Layers checks or saves the page. Try again in a moment.",
 	"layers-transfer-refused": "The selection couldn't be transferred. Check the folder, locked layers and layer limit.",
 	"layers-local-image-empty": "No image or copied layers found. Copy the layers again, or use Import Image to add a picture.",
 	"layers-local-image-changed": "The page or layer set changed. Drop or paste the image again.",

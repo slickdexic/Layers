@@ -411,13 +411,36 @@
 			return label;
 		}
 
+		// Keep history unavailable through the final durable write, even if it rejects.
+		async _withHistoryBusy( flag, operation ) {
+			this[ flag ] = true;
+			this.historyNoticeShown = false;
+			try {
+				this._refreshHistory();
+				return await operation();
+			} finally {
+				this[ flag ] = false;
+				this._refreshHistory();
+			}
+		}
+
+		_refreshHistory() {
+			const editor = this.bridge.editor;
+			if ( this.disposed || this.finalized || editor?.apiManager?.pageOwnedDrafts !== this ) { return; }
+			const history = editor.historyManager;
+			editor.toolbar?.updateUndoRedoState?.( history?.canUndo(), history?.canRedo() );
+		}
+
 		/** @param {string} summary History summary @return {Promise<Object>} */
 		async save( summary = '' ) {
 			if ( !this.ready || this.disposed || this.checking || this.saving || this.closing ) {
 				throw new Error( 'layers-editor-session-unavailable' );
 			}
+			return this._withHistoryBusy( 'saving', () => this._save( summary ) );
+		}
+
+		async _save( summary ) {
 			const previous = typeof this.controller._scope === 'function' ? this.controller._scope() : null;
-			this.saving = true;
 			let result;
 			try {
 				if ( this.review ) {
@@ -452,7 +475,6 @@
 						}
 					}
 				}
-				this.saving = false;
 			}
 			return result;
 		}
@@ -467,7 +489,10 @@
 				this.bridge.session.getStatus().phase === 'saving' ) {
 				throw new Error( 'layers-editor-session-unavailable' );
 			}
-			this.checking = true;
+			return this._withHistoryBusy( 'checking', () => this._check( resolveRevision ) );
+		}
+
+		async _check( resolveRevision ) {
 			const previous = this.flow && this.controller.getRecoveryScope();
 			let result;
 			try {
@@ -493,7 +518,6 @@
 						await this.controller.store.retireConfirmedAsync( previous, this.controller.getRecoveryScope() );
 					} catch ( ignored ) { /* Leave both copies intact on any uncertainty. */ }
 				}
-				this.checking = false;
 				if ( result && this.review ) {
 					this.review.checked = persisted && result.editorStateValid;
 					if ( !this.review.checked && !this.disposed ) { this.bridge.session.blockPublication(); }

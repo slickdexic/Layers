@@ -1451,6 +1451,7 @@
 				"layers-transfer-page",
 				"layers-transfer-add",
 				"layers-transfer-invalid",
+				"layers-history-busy",
 				"layers-transfer-refused",
 				"layers-local-image-empty",
 				"layers-local-image-changed",

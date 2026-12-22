@@ -99,14 +99,21 @@ class EventManager {
 		}
 
 		switch ( true ) {
-			case ctrlOrCmd && key === 'z' && !e.shiftKey:
+			case ctrlOrCmd && ( key === 'z' || key === 'y' ): {
 				e.preventDefault();
-				this.handleUndo();
+				const drafts = this.editor?.apiManager?.pageOwnedDrafts;
+				if ( drafts?.checking || drafts?.saving ) {
+					if ( !drafts.historyNoticeShown ) {
+						drafts.historyNoticeShown = true;
+						mw.notify( mw.msg( 'layers-history-busy' ), { classes: 'layers-history-notice' } );
+					}
+				} else if ( key === 'z' && !e.shiftKey ) {
+					this.handleUndo();
+				} else {
+					this.handleRedo();
+				}
 				break;
-			case ctrlOrCmd && ( key === 'y' || ( key === 'z' && e.shiftKey ) ):
-				e.preventDefault();
-				this.handleRedo();
-				break;
+			}
 			case ctrlOrCmd && key === 's':
 				e.preventDefault();
 				this.editor.save();

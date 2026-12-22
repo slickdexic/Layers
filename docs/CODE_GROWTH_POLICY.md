@@ -307,3 +307,11 @@ Development tests use parse5 8.1.1 through an npm override because jsdom
 26 still requests 7.x. Use Node 20.19 or newer for the test tools.
 Recheck the override when upgrading the Jest DOM environment. It has no
 runtime role in Layers.
+
+## December 22 · Undo availability during a check or Save
+
+UI-7, HIST-6 and DATA-1 add 27 handwritten lines for a shared operation
+guard, a toolbar refresh on entry and exit and one keyboard notice per
+operation. Keep the history guard for non-keyboard callers. The reviewed
+total is 119,731. All per-file ceilings stay fixed. The editor measures
+2,256.9 KB raw and the page-owned module 982.7 KB within existing limits.

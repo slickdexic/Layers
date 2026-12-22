@@ -224,6 +224,35 @@ describe( 'EventManager', () => {
 	} );
 
 	describe( 'handleKeyDown', () => {
+		it.each( [ 'checking', 'saving' ] )( 'explains blocked history once while %s without taking text undo', flag => {
+			const drafts = { [ flag ]: true };
+			mockEditor.apiManager = { pageOwnedDrafts: drafts };
+			const original = global.mw;
+			const notify = jest.fn();
+			global.mw = { ...original, msg: key => key, notify };
+			try {
+				const typing = createKeyEvent( 'z', { ctrlKey: true, target: document.createElement( 'textarea' ) } );
+				eventManager.handleKeyDown( typing );
+				expect( typing.preventDefault ).not.toHaveBeenCalled();
+				expect( notify ).not.toHaveBeenCalled();
+				for ( const event of [
+					createKeyEvent( 'z', { ctrlKey: true } ), createKeyEvent( 'y', { ctrlKey: true } ),
+					createKeyEvent( 'z', { shiftKey: true, metaKey: true } )
+				] ) {
+					eventManager.handleKeyDown( event );
+					expect( event.preventDefault ).toHaveBeenCalled();
+				}
+				expect( notify ).toHaveBeenCalledTimes( 1 );
+				expect( mockEditor.undo ).not.toHaveBeenCalled();
+				expect( mockEditor.redo ).not.toHaveBeenCalled();
+				drafts[ flag ] = false;
+				eventManager.handleKeyDown( createKeyEvent( 'z', { ctrlKey: true } ) );
+				expect( mockEditor.undo ).toHaveBeenCalledTimes( 1 );
+			} finally {
+				global.mw = original;
+			}
+		} );
+
 		it( 'should ignore shortcuts in INPUT elements', () => {
 			const input = document.createElement( 'input' );
 			const event = createKeyEvent( 'Delete', { target: input } );

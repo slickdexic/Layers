@@ -722,6 +722,18 @@ describe( 'Toolbar', function () {
 			toolbar = new Toolbar( { container: container, editor: mockEditor } );
 		} );
 
+		it.each( [ 'checking', 'saving' ] )( 'keeps both actions disabled on refresh while %s', flag => {
+			const drafts = { [ flag ]: true };
+			mockEditor.apiManager = { pageOwnedDrafts: drafts };
+			const undo = container.querySelector( '[data-action="undo"]' );
+			const redo = container.querySelector( '[data-action="redo"]' );
+			toolbar.updateUndoRedoState( true, true );
+			expect( [ undo.disabled, redo.disabled ] ).toEqual( [ true, true ] );
+			drafts[ flag ] = false;
+			toolbar.updateUndoRedoState( false, true );
+			expect( [ undo.disabled, redo.disabled ] ).toEqual( [ true, false ] );
+		} );
+
 		it( 'should enable undo button when canUndo is true', function () {
 			const undoBtn = container.querySelector( '[data-action="undo"]' );
 			if ( undoBtn ) {

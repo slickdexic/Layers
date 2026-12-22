@@ -1,7 +1,7 @@
 /* Error notification styles */
 
 /* Keep Save and media access notices visible above the full-screen editor. */
-body.layers-editor-open :is( .mw-notification-area-overlay, .mw-notification-area ):has( .layers-save-error, .layers-pdf-turn-error, .layers-local-image-error ),
+body.layers-editor-open :is( .mw-notification-area-overlay, .mw-notification-area ):has( .layers-save-error, .layers-pdf-turn-error, .layers-local-image-error, .layers-history-notice ),
 :is( .mw-notification-area-overlay, .mw-notification-area ):has( .layers-wiki-image-notice ) {
 	z-index: 1000002;
 }
