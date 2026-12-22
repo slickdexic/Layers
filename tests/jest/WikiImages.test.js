@@ -261,4 +261,24 @@ describe( 'private wiki image presentation', () => {
 		expect( draw ).not.toHaveBeenCalled();
 		expect( fail ).not.toHaveBeenCalled();
 	} );
+
+	test.each( [ 'allowed', 'incomplete reply', 'hidden', 'missing pixels' ] )(
+		'one permission read covers every selected upload: %s', async mode => {
+			const other = { ...pin, pageId: 9 };
+			images.prime( pin, img );
+			if ( mode !== 'missing pixels' ) { images.prime( other, img ); }
+			window.fetch.mockResolvedValueOnce( { ok: true, json: async () => ( {
+				layerswikiimage: { allowed: mode !== 'hidden', count: mode === 'incomplete reply' ? 1 : 2 }
+			} ) } );
+			const proof = images.verify( null, [ ...surface().layers, { wikiImage: other, text: 'private' } ] );
+			if ( mode === 'allowed' ) { await expect( proof ).resolves.toBeUndefined(); }
+			else { await expect( proof ).rejects.toThrow( 'layers-wiki-image-export' ); }
+			expect( window.fetch ).toHaveBeenCalledTimes( 1 );
+			const [ url, options ] = window.fetch.mock.calls[ 0 ];
+			expect( url ).toBe( '/api.php' );
+			expect( options.method ).toBe( 'POST' );
+			expect( JSON.parse( options.body.get( 'pins' ) ) ).toEqual( [ pin, other ] );
+			expect( options.body.toString() ).not.toContain( 'private' );
+		}
+	);
 } );

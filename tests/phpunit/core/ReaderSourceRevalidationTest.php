@@ -112,4 +112,40 @@ class ReaderSourceRevalidationTest extends RealAssetTestCase {
 		$this->assertGreaterThan( 0, $state->checks );
 		$this->assertGreaterThan( 0, $state->allowedChecks );
 	}
+
+	/** @covers \MediaWiki\Extension\Layers\Api\ApiLayersWikiImage */
+	public function testEditorSelectionChecksEveryPinnedUploadTogether(): void {
+		$this->overrideConfigValue( 'LayersWikiImages', true );
+		$actor = $this->actor();
+		$pins = [];
+		for ( $i = 0; $i < 2; $i++ ) {
+			$file = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image.png',
+				'File:Selection-' . wfRandomString( 8 ) . '.png' );
+			$pins[] = [
+				'pageId' => $file->getTitle()->getArticleID(),
+				'timestamp' => $file->getTimestamp(),
+				'sha1' => $file->getSha1()
+			];
+		}
+		$repo = $this->createMock( RepoGroup::class );
+		$repo->method( 'getLocalRepo' )->willReturn( $this->repo );
+		$this->setService( 'RepoGroup', $repo );
+		$check = static function ( array $selection ) use ( $actor ): ApiMain {
+			$context = new RequestContext();
+			$context->setRequest( new FauxRequest( [
+				'action' => 'layerswikiimage', 'check' => 1, 'pins' => json_encode( $selection )
+			], true ) );
+			$context->setAuthority( $actor );
+			$api = new ApiMain( $context, true );
+			$api->execute();
+			return $api;
+		};
+		$api = $check( $pins );
+		$this->assertSame( 'private', $api->getCacheMode() );
+		$this->assertSame( [ 'allowed' => true, 'count' => 2 ],
+			$api->getResult()->getResultData( null, [ 'Strip' => 'all' ] )['layerswikiimage'] );
+		$pins[1]['sha1'] = str_repeat( 'a', 31 );
+		$this->expectException( \MediaWiki\Api\ApiUsageException::class );
+		$check( $pins );
+	}
 }

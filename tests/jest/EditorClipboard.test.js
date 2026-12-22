@@ -181,4 +181,22 @@ describe( 'Open editor clipboard', () => {
 		expect( verify.mock.invocationCallOrder[ 0 ] ).toBeGreaterThan( a.get.mock.invocationCallOrder[ 1 ] );
 		expect( b.commit ).toHaveBeenCalledTimes( mode === 'allowed' ? 1 : 0 );
 	} );
+
+	test.each( [ 'close', 'switch' ] )( 'source %s during the final image check refuses all layers', async change => {
+		jest.useFakeTimers();
+		window.Layers.WikiImages = { prepare: async () => true, verify: jest.fn( async () => {
+			if ( change === 'close' ) { stop( a ); }
+			else { a.cm.editor.stateManager.get = () => 'Elsewhere'; }
+		} ) };
+		a.cm.clipboardController.clipboard = [ { ...layer, type: 'image',
+			wikiImage: { pageId: 7, timestamp: '20260903145600', sha1: 'a'.repeat( 31 ) } } ];
+		offer( a, handle );
+		const pending = paste( b, handle );
+		await jest.advanceTimersByTimeAsync( 8100 );
+		await pending;
+		expect( window.Layers.WikiImages.verify ).toHaveBeenCalledTimes( 1 );
+		expect( a.get ).toHaveBeenCalledTimes( 2 );
+		expect( b.commit ).not.toHaveBeenCalled();
+		expect( mw.notify ).toHaveBeenCalledWith( 'layers-clipboard-unavailable', expect.anything() );
+	} );
 } );

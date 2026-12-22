@@ -377,3 +377,11 @@ SEC-2 and FEAT-5 move the existing upload check after both editors
 authorize Paste. Retain the final selection check and the JSON import
 check. Allow seven further handwritten lines (120,429 total) and
 2,271 KB for the editor (2,270.1 KB measured).
+
+## December 22 · Complete clipboard checks before insertion
+
+FEAT-5 and SEC-2 require a live source after the last image read and
+one permission decision for a multi-image editor selection. FEAT-3a
+requires rejecting unsupported links before changing a legacy set.
+Allow 27 additional handwritten lines (120,456 total). Keep the editor
+and shared module budgets unchanged.

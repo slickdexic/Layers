@@ -70,8 +70,26 @@
 		return !failures.limited && !failures.unavailable && !signal?.aborted;
 	}
 
+	// Keep all images in an editor selection on one permission read. Never send layer text or pixels.
+	async function verifySelection( pins ) {
+		const body = new URLSearchParams( { action: 'layerswikiimage', check: 1,
+			format: 'json', formatversion: 2, pins: JSON.stringify( pins ) } );
+		try {
+			const response = await fetch( mw.util.wikiScript( 'api' ), {
+				method: 'POST', mode: 'same-origin', redirect: 'error', cache: 'no-store', body
+			} );
+			const grant = response.ok && ( await response.json() ).layerswikiimage;
+			if ( grant?.allowed === true && grant.count === pins.length && pins.every( get ) ) { return; }
+		} catch ( error ) { /* No partial grants. */ }
+		throw new Error( 'layers-wiki-image-export' );
+	}
+
 	// Check again immediately before releasing an export. New, unsaved selections use editor access.
 	async function verify( viewer, layers ) {
+		if ( !viewer ) {
+			const pins = layers.filter( l => l.wikiImage ).map( l => l.wikiImage );
+			if ( pins.length > 1 ) { return verifySelection( pins ); }
+		}
 		const pages = viewer ? viewer.pages : [ { surface: { layers } } ];
 		for ( const { surface } of pages ) {
 			for ( const layer of surface?.layers || [] ) {

@@ -62,7 +62,9 @@ final class ApiLayersWikiImage extends ApiBase {
 		try {
 			$sources = new SourceVersionResolver( $services->getRepoGroup()->getLocalRepo(),
 				$services->getTitleFactory() );
-			if ( $params['check'] && $params['thumb'] ) {
+			if ( ( $params['check'] && $params['thumb'] ) ||
+				( $params['pins'] !== null && $params['ownerid'] !== null )
+			) {
 				throw new \DomainException();
 			}
 			if ( $params['ownerid'] === null ) {
@@ -72,6 +74,10 @@ final class ApiLayersWikiImage extends ApiBase {
 					$params['revid'] !== null || $params['surface'] !== null || $params['layer'] !== null
 				) {
 					throw new \DomainException();
+				}
+				if ( $params['pins'] !== null ) {
+					$this->checkSelection( $sources, $limiter, $params );
+					return;
 				}
 				if ( $params['search'] !== null ) {
 					$items = $this->search( $services, $sources, trim( $params['search'] ) );
@@ -116,6 +122,33 @@ final class ApiLayersWikiImage extends ApiBase {
 		} catch ( \DomainException $e ) {
 			$this->dieWithError( 'layers-wiki-image-unavailable', 'layers-image-unavailable' );
 		}
+	}
+
+	/** Check a complete editor selection in one request, without returning file metadata. */
+	private function checkSelection( SourceVersionResolver $sources, RateLimiter $limiter, array $params ): void {
+		if ( !$params['check'] || !$this->getRequest()->wasPosted() || $params['search'] !== null ||
+			$params['pageid'] !== null || $params['timestamp'] !== null || $params['sha1'] !== null
+		) {
+			throw new \DomainException();
+		}
+		$pins = json_decode( $params['pins'], true, 4 );
+		// A PDF move checks the contents of both pages.
+		if ( !is_array( $pins ) || !array_is_list( $pins ) || !$pins ||
+			count( $pins ) > 2 * $this->getConfig()->get( 'LayersMaxLayerCount' )
+		) {
+			throw new \DomainException();
+		}
+		foreach ( $pins as $index => $pin ) {
+			if ( !WikiImageReference::valid( [ 'type' => 'image', 'wikiImage' => $pin ] ) ) {
+				throw new \DomainException();
+			}
+			// execute() already charged the first image.
+			if ( $index && !$limiter->checkRateLimit( $this->getUser(), 'info' ) ) {
+				$this->dieWithError( 'apierror-ratelimited', 'ratelimited' );
+			}
+			$sources->wikiImage( (object)$pin, $this->getAuthority() );
+		}
+		$this->getResult()->addValue( null, $this->getModuleName(), [ 'allowed' => true, 'count' => count( $pins ) ] );
 	}
 
 	/** Produce a small private picker preview. Never publish a derivative in the upload tree. */
@@ -221,6 +254,7 @@ final class ApiLayersWikiImage extends ApiBase {
 			self::PARAM_RANGE_ENFORCE => true ];
 		$key = [ self::PARAM_TYPE => 'string', self::PARAM_MAX_BYTES => 128 ];
 		return [
+			'pins' => [ self::PARAM_TYPE => 'string', self::PARAM_MAX_BYTES => 65536 ],
 			'search' => [ self::PARAM_TYPE => 'string', self::PARAM_MAX_BYTES => 255 ],
 			'check' => [ self::PARAM_TYPE => 'boolean', self::PARAM_DFLT => false ],
 			'thumb' => [ self::PARAM_TYPE => 'boolean', self::PARAM_DFLT => false ],

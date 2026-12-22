@@ -89,7 +89,8 @@
 				const reply = room( identity.account, data.reply );
 				try {
 					current( input, identity );
-					await authorize();
+					// A final presence reply carries no layers and never replaces either permission read.
+					if ( data.confirm !== 'live' ) { await authorize(); }
 					current( input, identity );
 					check( input.endOffer === end );
 					reply.postMessage( data.confirm ? true : snapshot );
@@ -167,6 +168,9 @@
 			if ( images ) {
 				invalid = true;
 				await images.verify( null, plan.copies );
+				active();
+				invalid = false;
+				check( await request( id, identity.account, abort.signal, 'live' ) === true );
 				active();
 			}
 			clipboard.commit( plan.next, plan.roots );

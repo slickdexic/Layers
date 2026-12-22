@@ -129,6 +129,11 @@
 				check( !Object.hasOwn( layer, 'src' ) );
 			}
 			checkFields( layer );
+			// Match ApiLayersSave and LayerLinkTargets before changing a legacy set.
+			if ( !editor.config.pageOwned ) {
+				check( !Object.hasOwn( layer, 'link' ) &&
+					!layer.richText?.some( run => run.style && Object.hasOwn( run.style, 'link' ) ) );
+			}
 		}
 		return layers;
 	}

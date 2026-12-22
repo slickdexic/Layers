@@ -101,4 +101,17 @@ describe( 'Selected JSON transfers', () => {
 		expect( manager.triggerDownload ).not.toHaveBeenCalled();
 		expect( clipboard.commit ).not.toHaveBeenCalled();
 	} );
+
+	test.each( [
+		{ link: 'Valve' },
+		{ type: 'textbox', text: 'Valve', richText: [ { text: 'Valve', style: { link: 'Valve' } } ] }
+	] )( 'keep valid links on page-owned sets and refuse the whole legacy import before confirmation %j', async link => {
+		const list = [ input, { ...input, id: 'linked', ...link } ];
+		expect( window.Layers.SelectionJson.parse( editor, JSON.stringify( list ) ) ).toEqual( list );
+		delete editor.config.pageOwned;
+		await add( editor, file( list ) );
+		expect( manager.showConfirmDialog ).not.toHaveBeenCalled();
+		expect( clipboard.commit ).not.toHaveBeenCalled();
+		expect( window.Layers.SelectionJson.parse( editor, JSON.stringify( [ input ] ) ) ).toEqual( [ input ] );
+	} );
 } );
