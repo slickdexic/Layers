@@ -31,7 +31,7 @@ running test installation.
 | `layerspdfcreationview` | POST | `baserevid`, `embedstart`, `embedtext`, `pageid` | — |
 | `layerspublish` | POST | `baserevid`, `data`, `owner`, `token` | `importsources`, `maintext`, `pageid`, `summary`, `templateselection` |
 | `layersread` | GET | `owner`, `revid` | `binding`, `controls`, `editorpage`, `viewer`, `viewpage` |
-| `layerswikiimage` | GET | — | `check`, `layer`, `ownerid`, `pageid`, `revid`, `search`, `sha1`, `surface`, `thumb`, `timestamp` |
+| `layerswikiimage` | GET | — | `check`, `layer`, `ownerid`, `pageid`, `pins`, `revid`, `search`, `sha1`, `surface`, `thumb`, `timestamp` |
 | `mergehistory` | POST | `token` | `from`, `fromid`, `reason`, `starttimestamp` (1.45+), `timestamp`, `to`, `toid` |
 
 - `layerswikiimage` supports private PNG and JPEG access. Editor-only
@@ -40,6 +40,12 @@ running test installation.
   An ordinary reader must also provide `ownerid`, `revid`, `surface` and
   `layer`. The result is a binary image. Use `thumb=1` for a small preview
   or `check=1` for a JSON permission check. Never cache either result.
+  To check multiple uploads together, an editor can POST `check=1`
+  and `pins` as a nonempty JSON array of objects with `pageId`,
+  `timestamp` and `sha1`. Omit search, thumbnail, owner and individual
+  upload parameters. The array can span two PDF pages, up to twice
+  `LayersMaxLayerCount` entries and 65,536 bytes. Require `allowed: true`
+  and a matching `count`. A failed check grants no part of the selection.
   Full saved-image delivery has a separate allowance. HTTP 429 with
   `error.code=ratelimited` means to wait a minute before retrying. Keep
   unsaved edits. Search, previews and permission checks use the information
