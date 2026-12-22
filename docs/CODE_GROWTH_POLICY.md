@@ -385,3 +385,12 @@ one permission decision for a multi-image editor selection. FEAT-3a
 requires rejecting unsupported links before changing a legacy set.
 Allow 27 additional handwritten lines (120,456 total). Keep the editor
 and shared module budgets unchanged.
+
+## December 22 · Explain the PDF editing limit during Paste
+
+UI-7 and FEAT-5 require the approved advice when either open editor
+hits the PDF editing limit. SEC-2 requires a refusal to stay distinct
+from both layer data and a positive confirmation. Reviewed the 17
+additional lines in EditorClipboard.js for the local error mapping,
+reply validation and notification. Allow 120,473 handwritten lines.
+Keep all individual file and transfer budgets unchanged.

@@ -797,6 +797,7 @@
 	"layers-paste-text-refused": "This text can’t be pasted as one layer. Try a shorter plain-text selection.",
 	"layers-paste-text-field": "This text contains a field placeholder. Use Insert Field to choose a value.",
 	"layers-clipboard-unavailable": "Couldn’t paste these layers. Keep both editors open on the same wiki and copy again.",
+	"layers-clipboard-pdf-rate-limited": "Couldn’t paste these layers. The PDF editing limit has been reached. Keep both editors open, wait a minute, then copy and paste again.",
 	"layers-local-image-empty": "No image or copied layers found. Copy the layers again, or use Import Image to add a picture.",
 	"layers-local-image-changed": "The page or layer set changed. Drop or paste the image again.",
 	"layers-local-image-name": "Image",

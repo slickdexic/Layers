@@ -121,6 +121,56 @@ describe( 'Open editor clipboard', () => {
 		expect( b.commit ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	test.each( [ 'source', 'destination', 'confirmation' ] )( 'PDF limit at %s allows only manual retry', async role => {
+		const editor = ( role === 'destination' ? b : a ).cm.editor;
+		const checkClipboardAccess = jest.fn().mockResolvedValue( undefined );
+		editor.config.pageOwned.pdfCreation = {};
+		editor.apiManager.pageOwnedBridge = null;
+		editor.apiManager.pageOwnedCreation = { checkClipboardAccess };
+		if ( role === 'confirmation' ) { checkClipboardAccess.mockResolvedValueOnce( undefined ); }
+		checkClipboardAccess.mockRejectedValueOnce( { code: 'ratelimited', info: 'private' } );
+		const sent = jest.spyOn( Channel.prototype, 'postMessage' );
+		try {
+			offer( a, handle );
+			await paste( b, handle );
+			expect( b.commit ).not.toHaveBeenCalled();
+			expect( mw.notify ).toHaveBeenCalledTimes( 1 );
+			expect( mw.notify ).toHaveBeenCalledWith( 'layers-clipboard-pdf-rate-limited', expect.anything() );
+			expect( JSON.stringify( sent.mock.calls ) ).not.toContain( 'private' );
+			expect( checkClipboardAccess ).toHaveBeenCalledTimes( role === 'confirmation' ? 2 : 1 );
+			stop( a );
+			const retry = '4'.repeat( 32 );
+			offer( a, retry );
+			await paste( b, retry );
+			expect( b.commit ).toHaveBeenCalledTimes( 1 );
+		} finally {
+			sent.mockRestore();
+		}
+	} );
+
+	test( 'a truthy refusal cannot confirm a transfer', async () => {
+		const send = Channel.prototype.postMessage;
+		const spy = jest.spyOn( Channel.prototype, 'postMessage' ).mockImplementation( function ( data ) {
+			send.call( this, data === true ? { allowed: false } : data );
+		} );
+		try {
+			offer( a, handle );
+			await paste( b, handle );
+			expect( b.commit ).not.toHaveBeenCalled();
+			expect( mw.notify ).toHaveBeenCalledWith( 'layers-clipboard-unavailable', expect.anything() );
+		} finally {
+			spy.mockRestore();
+		}
+	} );
+
+	test( 'other limits do not give PDF editing advice', async () => {
+		b.get.mockRejectedValue( { code: 'ratelimited' } );
+		offer( a, handle );
+		await paste( b, handle );
+		expect( b.commit ).not.toHaveBeenCalled();
+		expect( mw.notify ).toHaveBeenCalledWith( 'layers-clipboard-unavailable', expect.anything() );
+	} );
+
 	test.each( [ 'source', 'destination' ] )( 'an unsaved PDF %s needs current admission', async role => {
 		const editor = ( role === 'source' ? a : b ).cm.editor;
 		const checkClipboardAccess = jest.fn().mockResolvedValue( undefined );
@@ -132,8 +182,9 @@ describe( 'Open editor clipboard', () => {
 		expect( checkClipboardAccess ).toHaveBeenCalledWith( 'Editor' );
 		expect( checkClipboardAccess ).toHaveBeenCalledTimes( role === 'source' ? 2 : 1 );
 		expect( b.commit ).toHaveBeenCalledTimes( 1 );
-		checkClipboardAccess.mockRejectedValue( new Error() );
+		checkClipboardAccess.mockRejectedValue( { code: 'permissiondenied' } );
 		await paste( b, handle );
+		expect( mw.notify ).toHaveBeenCalledWith( 'layers-clipboard-unavailable', expect.anything() );
 		expect( b.commit ).toHaveBeenCalledTimes( 1 );
 	} );
 

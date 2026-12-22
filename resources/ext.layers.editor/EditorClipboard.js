@@ -4,6 +4,7 @@
 
 	const { check, refuse, insert } = window.Layers.SelectionTransfer;
 	const unavailable = 'layers-clipboard-unavailable';
+	const pdfLimit = new Error( 'layers-clipboard-pdf-rate-limited' );
 	const identifier = /^[a-f0-9]{32}$/;
 	const room = ( account, id ) => new window.BroadcastChannel( 'Layers:clipboard:' + account + ':' + id );
 
@@ -18,7 +19,7 @@
 		return { account, key, user, id, bridge };
 	}
 
-	// Never use a cached layer-set response to authorize a new transfer.
+	// Always recheck access.
 	function access( editor, identity ) {
 		const api = editor.apiManager.api;
 		const { bridge, user: assertuser, id } = identity;
@@ -26,7 +27,13 @@
 		const session = bridge?.session;
 		const creation = editor.apiManager.pageOwnedCreation;
 		if ( !session && creation && editor.config.pageOwned?.pdfCreation ) {
-			return () => creation.checkClipboardAccess( assertuser );
+			return async () => {
+				try {
+					await creation.checkClipboardAccess( assertuser );
+				} catch ( error ) {
+					throw error?.code === 'ratelimited' ? pdfLimit : error;
+				}
+			};
 		}
 		const revision = session?._revisionId;
 		const owner = session?._owner;
@@ -89,13 +96,14 @@
 				const reply = room( identity.account, data.reply );
 				try {
 					current( input, identity );
-					// A final presence reply carries no layers and never replaces either permission read.
+					// Presence alone grants no read access.
 					if ( data.confirm !== 'live' ) { await authorize(); }
 					current( input, identity );
 					check( input.endOffer === end );
 					reply.postMessage( data.confirm ? true : snapshot );
 				} catch ( error ) {
-					reply.postMessage( false );
+					// Never forward API details.
+					reply.postMessage( error === pdfLimit ? pdfLimit.message : false );
 				} finally {
 					reply.close();
 				}
@@ -116,7 +124,13 @@
 				clearTimeout( timer );
 				signal.removeEventListener( 'abort', cancel );
 				receiver.close();
-				if ( data ) { resolve( data ); } else { reject( new Error( unavailable ) ); }
+				if ( data === pdfLimit.message ) {
+					reject( pdfLimit );
+				} else if ( confirm ? data === true : typeof data === 'string' && data ) {
+					resolve( data );
+				} else {
+					reject( new Error( unavailable ) );
+				}
 			}
 			receiver.onmessage = event => finish( event.data );
 			signal.addEventListener( 'abort', cancel );
@@ -159,23 +173,26 @@
 			const images = await json.loadImages( plan.copies, active );
 			invalid = false;
 			active();
-			// A tab can close or revoke its offer during asynchronous image checks.
+			// Recheck both tabs after loading images.
 			await authorize();
 			active();
-			check( await request( id, identity.account, abort.signal, true ) === true );
+			await request( id, identity.account, abort.signal, true );
 			active();
-			// File access can change while either editor is authorizing the transfer.
+			// Recheck images after both editors.
 			if ( images ) {
 				invalid = true;
 				await images.verify( null, plan.copies );
 				active();
 				invalid = false;
-				check( await request( id, identity.account, abort.signal, 'live' ) === true );
+				await request( id, identity.account, abort.signal, 'live' );
 				active();
 			}
 			clipboard.commit( plan.next, plan.roots );
 		} catch ( error ) {
-			if ( !abort.signal.aborted && !input.closed ) { refuse( invalid ? undefined : unavailable ); }
+			if ( !abort.signal.aborted && !input.closed ) {
+				const message = error === pdfLimit ? pdfLimit.message : unavailable;
+				refuse( invalid ? undefined : message );
+			}
 		} finally {
 			if ( !abort.signal.aborted ) {
 				abort.abort();
