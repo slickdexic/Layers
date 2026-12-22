@@ -149,9 +149,12 @@
 			this.importControl = null; this.importCatalog = null;
 		}
 
-		turn( page ) {
+		inspectTransferPage( page ) { return this.host.inspectTransferPage( page ); }
+		transferTimeline( page ) { return this.host?.transferTimeline( page ); }
+
+		turn( page, action ) {
 			try { this.alive(); if ( !this.loaded || this.operation || !this.lifecycle.getStatus().ready ) return Promise.resolve( false );
-				return this.host.turn( page ); } catch ( error ) { return Promise.resolve( false ); }
+				return this.host.turn( page, action ); } catch ( error ) { return Promise.resolve( false ); }
 		}
 
 		unsavedPages() {

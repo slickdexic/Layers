@@ -331,7 +331,7 @@
 			record.operation = null;
 		}
 	}
-	async function navigate( host, page, initial ) {
+	async function navigate( host, page, initial, action ) {
 		let record, operation, patch, committed = false;
 		try {
 			record = data( host, !initial );
@@ -342,23 +342,33 @@
 			operation = { generation: record.generation, handle: null, stage: null }; record.operation = operation;
 			const previous = record.transaction.getStatus().page;
 			const timeline = record.history.captureTimeline(), check = guard( record, operation.generation );
-			const prepared = await record.transaction.preparePage( page );
+			const prepared = await record.transaction.preparePage( page, !!action );
 			operation.handle = prepared.handle;
 			check();
-			const { context, state } = prepared, { canvas, history, store, editor, Store } = record;
+			const { canvas, history, store, editor, Store } = record;
+			let { context, state } = prepared, pair;
+			let target = history.preflightPdfImportTimeline( !initial && page === previous ? timeline :
+				record.timelines.get( page ) || freshTimeline( record, state ), page );
+			if ( canonical( target.history[ target.historyIndex ].layers ) !== canonical( state.layers ) ||
+				target.lastSaveHistoryIndex !== -1 ) throw unavailable();
+			if ( action ) {
+				pair = await window.Layers.Editor.PdfPageTransfer.plan( editor, action, live( record ), state, timeline, target );
+				check();
+				history.preflightPdfImportTimeline( timeline, previous );
+				history.preflightPdfImportTimeline( target, page );
+				( { context, state } = record.transaction.stageTransfer( prepared.handle, pair ) );
+				if ( pair.stay ) { target = timeline; }
+				page = context.page;
+			}
 			const stage = canvas.stageExactBackground( context.rendition.url ); operation.stage = stage;
 			await stage.promise;
 			check();
 			canvas.preflightStagedBackground( stage );
 			if ( stage.url !== context.rendition.url || stage.info.width !== context.rendition.width ||
 				stage.info.height !== context.rendition.height ) throw unavailable();
-			const target = history.preflightPdfImportTimeline( !initial && page === previous ? timeline :
-				record.timelines.get( page ) || freshTimeline( record, state ), page );
-			if ( canonical( target.history[ target.historyIndex ].layers ) !== canonical( state.layers ) ||
-				target.lastSaveHistoryIndex !== -1 ) throw unavailable();
-			const selection = canvas.selectionManager && canvas.selectionManager.prepareWorkingCopyImportSelection( state.layers, [] );
+			const selection = canvas.selectionManager && canvas.selectionManager.prepareWorkingCopyImportSelection( state.layers, pair?.selected || [] );
 			patch = store.prepareWorkingCopyPatch( { values: { layers: state.layers, isSlide: false, isDirty: true,
-				selectedLayerIds: [], baseWidth: state.canvas.width, baseHeight: state.canvas.height,
+				selectedLayerIds: selection?.selectedIds || [], baseWidth: state.canvas.width, baseHeight: state.canvas.height,
 				backgroundVisible: state.canvas.backgroundVisible, backgroundOpacity: state.canvas.backgroundOpacity }, clear: [] } );
 			const stateCommit = store.prepareWorkingCopyPatchCommit( patch );
 			if ( !Store.isWorkingCopyPatchCommit( stateCommit ) ) throw unavailable();
@@ -377,6 +387,7 @@
 			for ( const write of writes ) Object.defineProperty( write.object, write.key, write.descriptor );
 			if ( selection ) selection.commit();
 			if ( !initial ) record.timelines.set( previous, timeline );
+			if ( pair ) { record.timelines.set( action.peer, pair.other ); record.contexts.set( action.peer, prepared.context ); }
 			record.timelines.set( page, target );
 			record.contexts.set( page, context );
 			record.loaded = true; committed = true;
@@ -400,7 +411,8 @@
 			if ( record && !record.disposed && operation && operation.generation === record.generation ) {
 				try {
 					const limited = !initial && !operation.handle && error?.code === 'ratelimited';
-					record.notify.call( record.editor, page, ...( limited ? [ 'ratelimited' ] : [] ) );
+					if ( action && error?.transferRefused ) { window.Layers.Editor.PdfPageTransfer.fail(); }
+					else { record.notify.call( record.editor, page, ...( limited ? [ 'ratelimited' ] : [] ) ); }
 				} catch ( notificationError ) { /* Retain work if notification fails. */ }
 			}
 			return false;
@@ -463,7 +475,9 @@
 		}
 
 		load() { const record = data( this, false ); return navigate( this, record.transaction.getStatus().page, true ); }
-		turn( page ) { return navigate( this, page, false ); }
+		turn( page, action ) { return navigate( this, page, false, action ); }
+		inspectTransferPage( page ) { return data( this ).transaction.inspectTransferPage( page ); }
+		transferTimeline( page ) { return records.get( this )?.timelines.get( page ); }
 
 		/** Connect the actual Import readers/publisher; UI activation still belongs to the integration. */
 		enableImports( api ) {

@@ -74,6 +74,29 @@ function witness( work ) {
 async function tickUntil( predicate ) { for ( let index = 0; index < 30 && !predicate(); index++ ) await Promise.resolve(); expect( predicate() ).toBe( true ); }
 
 describe( 'Explicit new-PDF creation editor host', () => {
+	it( 'can reverse a transfer in a new page-owned PDF before the first Save', async () => {
+		require( '../../resources/ext.layers.editor/SelectionTransfer.js' );
+		require( '../../resources/ext.layers.editor/PdfPageTransfer.js' );
+		mw.msg = key => key;
+		const work = setup( false ), { editor, host } = work;
+		try {
+			editor.apiManager = { pageOwnedCreation: host, generateLayerId: () => 'fresh' };
+			editor.canvasManager.getLayerBounds = () => ( { left: 0, top: 0, right: 10, bottom: 10 } );
+			expect( await host.load() ).toBe( true );
+			work.edit( 'First' );
+			const layers = editor.layers;
+			const { canvas } = await host.inspectTransferPage( 1 );
+			expect( await host.turn( 1, { peer: 1, display: 1, move: true, ids: [ 'text-2' ], layers, canvas } ) ).toBe( true );
+			expect( editor.layers.map( l => l.id ) ).toEqual( [ 'fresh' ] );
+			expect( editor.stateManager.get( 'selectedLayerIds' ) ).toEqual( [ 'fresh' ] );
+			expect( await editor.historyManager.undo() ).toBe( true );
+			expect( editor.layers ).toEqual( layers );
+			expect( editor.page ).toBe( 2 );
+			expect( await editor.historyManager.redo() ).toBe( true );
+			expect( editor.page ).toBe( 1 );
+			expect( work.publisher.publish ).not.toHaveBeenCalled();
+		} finally { work.close(); }
+	} );
 	it.each( [ [ false, 1, 1 ], [ false, 2, 2 ], [ true, 1, 2 ], [ true, 2, 1 ] ] )(
 		'loads the requested page directly with slot=%s initial=%s requested=%s', async ( slot, initial, requested ) => {
 			const work = setup( slot, initial, requested );

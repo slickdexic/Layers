@@ -325,3 +325,16 @@ and the one-step selection commit. The measured total is 119,812.
 The editor measures 2,260.4 KB raw, so its ceiling moves from 2,257
 to 2,261 KB. Keep all file ceilings and other module limits unchanged.
 The page-owned module measures 982.9 KB against its 983 KB cap.
+
+## December 22 · Page-owned PDF transfers and resize history
+
+FEAT-5, TYPES-2, HIST-6 and DATA-1 need both page timelines to change
+together on transfer and recovery. Keep selection planning, the dialog
+and replay checks in PdfPageTransfer, loaded only for page-owned editing.
+The total grows by 339 handwritten lines to 120,151. PageOwnedEditorSession
+gets 20 lines for rollback and PageOwnedPdfCreationHost is capped at
+1,014 for staging both pages before first Save. LayerPanel gets three
+lines above its cap to route right-click for eligible PDFs. FEAT-4 and
+UI-7 require the complete resize comparison in TransformController, two
+lines above its cap. Raw editor and page-owned scripts measure 2,262.4
+and 996.7 KB. Cap them at 2,263 and 997 KB. Leave other limits in place.

@@ -225,6 +225,8 @@
 				selectedIds.length === 0
 			);
 
+			window.Layers?.Editor?.PdfPageTransfer?.menu( this.editor, selectedIds, addMenuItem,
+				opener || layerItem?.querySelector( '.layer-grab-area' ) || this.actionButton );
 			addMenuItem(
 				this.msg( 'layers-context-delete', 'Delete' ),
 				'🗑️',
@@ -257,6 +259,11 @@
 				window.addEventListener( 'resize', this.placeMenu );
 				firstItem?.focus();
 			} else {
+				if ( window.Layers?.Editor?.PdfPageTransfer?.available( this.editor ) ) {
+					menu.classList.add( 'layers-context-menu-anchored' );
+					menu.style.zIndex = String( zIndex.EDITOR_FULLSCREEN + 1 );
+					this.positionAtOpener( menu, { getBoundingClientRect: () => ( { left: x, top: y, bottom: y } ) } );
+				}
 				requestAnimationFrame( () => firstItem?.focus() );
 			}
 

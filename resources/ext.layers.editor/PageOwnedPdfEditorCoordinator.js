@@ -164,7 +164,14 @@
 			return history;
 		}
 
-		async turn( page ) {
+		transferTimeline( page ) { return this.timelines.get( page ); }
+
+		async inspectTransferPage( page ) {
+			this.assertReady();
+			return this.bridge.session._pdfAdmit( await this.request( page ) ).surface;
+		}
+
+		async turn( page, action ) {
 			if ( this.bridge.disposed || this.bridge.editor?.apiManager?.pageOwnedRecoveryActions?.pdfBusy ) { return false; }
 			let generation = this.generation;
 			let stage;
@@ -189,8 +196,15 @@
 						throw new Error( 'layers-page-load-failed' );
 					}
 				};
-				const context = await this.request( page );
+				const peer = await this.request( page );
 				current();
+				let context = peer;
+				if ( action ) {
+					session._pdfAdmit( peer );
+					const source = session._pdfAdmit( await this.request( previous ) );
+					current();
+					if ( action.display === previous ) { context = source; }
+				}
 				stage = editor.canvasManager.stageExactBackground( context.rendition.url );
 				this.stage = stage;
 				await stage.promise;
@@ -199,9 +213,18 @@
 				const anchor = draft.snapshot.surfaces.find( member => member.id === draft.surfaceId );
 				const member = draft.snapshot.surfaces.find( item => item.kind === 'pdf' &&
 					item.label === anchor.label && item.source.fileTitle === anchor.source.fileTitle &&
-					item.source.page === page ) || context.surface;
-				const target = editor.historyManager.preflightTimeline( this.timelines.has( page ) ?
+					item.source.page === page ) || peer.surface;
+				let target = editor.historyManager.preflightTimeline( this.timelines.has( page ) ?
 					this.timelines.get( page ) : this.freshTimeline( { layers: member.layers } ) );
+				let pair;
+				if ( action ) {
+					pair = await window.Layers.Editor.PdfPageTransfer.plan( editor, action, session.getEditorState(), member, timeline, target );
+					current();
+					editor.historyManager.preflightPdfImportTimeline( timeline, previous );
+					editor.historyManager.preflightPdfImportTimeline( target, page );
+					if ( pair.stay ) { target = timeline; }
+					page = action.display;
+				}
 				if ( editor.historyManager.hasPdfImportHistory && editor.historyManager.hasPdfImportHistory() ) {
 					editor.historyManager.preflightPdfImportTimeline( target, page );
 				}
@@ -213,7 +236,11 @@
 				current();
 				this.committing = true;
 				try {
-					const state = session.selectPdfPage( context );
+					const state = pair ? session.transferPdfLayers( peer, pair ) : session.selectPdfPage( context );
+					if ( pair ) {
+						this.timelines.set( action.peer, pair.other );
+						editor.page = page;
+					}
 					this.timelines.set( previous, timeline );
 					this.bridge._applyState( state, false );
 					editor.historyManager.restoreTimeline( target );
@@ -225,9 +252,9 @@
 					editor.refreshPageControls();
 					editor.stateManager.set( 'isDirty', session.getStatus().dirty );
 					// IDs belong to one page. Notify the canvas and Properties only after the turn succeeds.
-					if ( page !== previous ) {
+					if ( pair || page !== previous ) {
 						editor.stateManager.set( 'canvasLayerSelected', false );
-						editor.stateManager.set( 'selectedLayerIds', [] );
+						editor.stateManager.set( 'selectedLayerIds', pair ? pair.selected : [] );
 					}
 				} finally {
 					this.committing = false;
@@ -235,7 +262,8 @@
 				return true;
 			} catch ( error ) {
 				if ( !this.bridge.disposed && generation === this.generation ) {
-					this.bridge.editor.notifyPdfPageNavigationFailure( page );
+					if ( action && error?.transferRefused ) { window.Layers.Editor.PdfPageTransfer.fail(); }
+					else { this.bridge.editor.notifyPdfPageNavigationFailure( page ); }
 				}
 				return false;
 			} finally {

@@ -1180,6 +1180,12 @@
 			// Use extracted LayerItemEvents if available
 			const LayerItemEvents = getClass( 'UI.LayerItemEvents', 'LayerItemEvents' );
 			if ( LayerItemEvents && this.layerList ) {
+				this.addTargetListener( this.layerList, 'contextmenu', e => {
+					if ( window.Layers?.Editor?.PdfPageTransfer?.available( this.editor ) &&
+						e.target.closest( '.layer-item:not(.background-layer-item)' ) ) {
+						this.handleLayerContextMenu( e );
+					}
+				} );
 				this.itemEventsController = new LayerItemEvents( {
 					layerList: this.layerList,
 					getLayers: this.getLayers.bind( this ),

@@ -865,6 +865,8 @@
 		 */
 		undo() {
 			if ( this._isPageHistoryBusy() ) { return false; }
+			const transfer = window.Layers?.Editor?.PdfPageTransfer?.step( this, -1, true );
+			if ( transfer != null ) { return transfer; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
 			if ( pdfRoute ) { const result = pdfRoute.route.tryUndo(); if ( result !== null ) { return result; } }
 			if ( workingCopyHistoryModes.has( this ) ) { return this.historyIndex > 0 && this._workingCopyRestore( this.historyIndex - 1, false, true ); }
@@ -882,6 +884,8 @@
 		 */
 		redo() {
 			if ( this._isPageHistoryBusy() ) { return false; }
+			const transfer = window.Layers?.Editor?.PdfPageTransfer?.step( this, 1, true );
+			if ( transfer != null ) { return transfer; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
 			if ( pdfRoute ) { const result = pdfRoute.route.tryRedo(); if ( result !== null ) { return result; } }
 			if ( workingCopyHistoryModes.has( this ) ) { return this.historyIndex < this.history.length - 1 && this._workingCopyRestore( this.historyIndex + 1, false, true ); }
@@ -915,6 +919,8 @@
 		 * @return {boolean} True if can undo
 		 */
 		canUndo() {
+			const transfer = window.Layers?.Editor?.PdfPageTransfer?.step( this, -1, false );
+			if ( transfer != null ) { return transfer; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
 			if ( pdfRoute ) { const result = pdfRoute.route.canUndo(); if ( result !== null ) { return result; } }
 			return this.historyIndex > 0;
@@ -926,6 +932,8 @@
 		 * @return {boolean} True if can redo
 		 */
 		canRedo() {
+			const transfer = window.Layers?.Editor?.PdfPageTransfer?.step( this, 1, false );
+			if ( transfer != null ) { return transfer; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
 			if ( pdfRoute ) { const result = pdfRoute.route.canRedo(); if ( result !== null ) { return result; } }
 			return this.historyIndex < this.history.length - 1;

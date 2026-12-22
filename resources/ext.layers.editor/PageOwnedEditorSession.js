@@ -1668,6 +1668,26 @@
 				activeSurfaceId: this._pdf.activeSurfaceId } : null;
 		}
 
+		// Session updates replace the snapshot. Keep both page changes or restore both original references.
+		transferPdfLayers( context, pair ) {
+			this._pdfReady();
+			const snapshot = this._snapshot, pdf = this._pdf;
+			try {
+				this._pdf = { ...pdf, admissions: new Map( pdf.admissions ), temporary: new Map( pdf.temporary ) };
+				this.update( { ...this.getEditorState(), layers: pair.next } );
+				this.update( { ...this.selectPdfPage( context ), layers: pair.nextPeer } );
+				if ( pair.stay ) {
+					this._pdf.page = pdf.page;
+					this._pdf.activeSurfaceId = pdf.activeSurfaceId;
+				}
+				return this.getEditorState();
+			} catch ( error ) {
+				this._pdf = pdf;
+				this._snapshot = snapshot;
+				throw error;
+			}
+		}
+
 		selectPdfPage( context ) {
 			this._pdfReady();
 			const admitted = this._pdfAdmit( context );

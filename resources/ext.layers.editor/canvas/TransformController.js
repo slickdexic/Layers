@@ -32,6 +32,16 @@
 			return null;
 		};
 
+	// Compare the complete layer, including rotated points and nested styles.
+	function unchanged( before, after, depth = 0 ) {
+		if ( Object.is( before, after ) ) { return true; }
+		if ( depth > 64 || !before || !after || typeof before !== 'object' || typeof after !== 'object' ||
+			Array.isArray( before ) !== Array.isArray( after ) ) { return false; }
+		const keys = Object.keys( before );
+		return keys.length === Object.keys( after ).length &&
+			keys.every( key => Object.hasOwn( after, key ) && unchanged( before[ key ], after[ key ], depth + 1 ) );
+	}
+
 	/** TransformController class */
 class TransformController {
 	/** Creates a new TransformController instance */
@@ -271,6 +281,7 @@ class TransformController {
 			this.emitTransforming( selectedLayer, true );
 		}
 
+		const before = this.originalLayerState;
 		this.isResizing = false;
 		this.resizeHandle = null;
 		this.originalLayerState = null;
@@ -279,7 +290,7 @@ class TransformController {
 		// Reset cursor to appropriate tool cursor
 		this.manager.canvas.style.cursor = this.manager.getToolCursor( this.manager.currentTool );
 
-		// Mark editor as dirty and save state
+		if ( before && selectedLayer && unchanged( before, selectedLayer ) ) { return; }
 		this.manager.editor.markDirty();
 		if ( this.manager.editor && typeof this.manager.editor.saveState === 'function' ) {
 			this.manager.editor.saveState( 'Resize layer' );

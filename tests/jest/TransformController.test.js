@@ -174,7 +174,23 @@ describe( 'TransformController', () => {
 			expect( controller.resizeHandle ).toBeNull();
 			expect( controller.originalLayerState ).toBeNull();
 			expect( controller.dragStartPoint ).toBeNull();
-			expect( mockEditor.markDirty ).toHaveBeenCalled();
+			expect( mockEditor.markDirty ).not.toHaveBeenCalled();
+			expect( mockCanvas.style.cursor ).toBe( 'default' );
+		} );
+
+		it( 'retains Redo on return to origin but records nested changes', () => {
+			mockEditor.saveState = jest.fn();
+			testLayer.points = [ { x: 3, y: 8 } ];
+			controller.startResize( { type: 'se' }, { x: 300, y: 250 } );
+			testLayer.width += 20;
+			testLayer.width -= 20;
+			controller.finishResize();
+			expect( mockEditor.saveState ).not.toHaveBeenCalled();
+			controller.startResize( { type: 'se' }, { x: 300, y: 250 } );
+			testLayer.points[ 0 ].x++;
+			controller.finishResize();
+			expect( mockEditor.saveState ).toHaveBeenCalledTimes( 1 );
+			expect( mockEditor.markDirty ).toHaveBeenCalledTimes( 1 );
 		} );
 	} );
 
@@ -804,6 +820,7 @@ describe( 'TransformController', () => {
 			mockManager.saveState = jest.fn();
 
 			controller.startResize( { type: 'se' }, { x: 300, y: 250 } );
+			testLayer.width += 10;
 			controller.finishResize();
 
 			expect( mockManager.saveState ).toHaveBeenCalledWith( 'Resize layer' );

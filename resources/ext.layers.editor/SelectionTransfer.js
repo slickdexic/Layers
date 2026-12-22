@@ -91,16 +91,16 @@
 		);
 	}
 
-	function offset( layer ) {
+	function offset( layer, dx = 20, dy = 20 ) {
 		// Tail tips are local to their callout. Only translate world coordinates.
 		for ( const key of [ 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'controlX', 'controlY',
 			'arrowX', 'arrowY', 'ax', 'ay', 'bx', 'by', 'cx', 'cy' ] ) {
 			if ( layer[ key ] !== undefined ) {
-				layer[ key ] = ( layer[ key ] || 0 ) + 20;
+				layer[ key ] = ( layer[ key ] || 0 ) + ( key.toLowerCase().endsWith( 'x' ) || key.startsWith( 'x' ) ? dx : dy );
 			}
 		}
 		if ( Array.isArray( layer.points ) ) {
-			layer.points = layer.points.map( p => ( { ...p, x: p.x + 20, y: p.y + 20 } ) );
+			layer.points = layer.points.map( p => ( { ...p, x: p.x + dx, y: p.y + dy } ) );
 		}
 	}
 

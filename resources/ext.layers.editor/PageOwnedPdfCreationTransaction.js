@@ -752,11 +752,40 @@
 		}
 
 		/** Two phases allow the host to stage the background and complete Undo timeline before mutation. */
-		async preparePage( page ) {
+		async inspectTransferPage( page ) {
+			const record = data( this, true );
+			return ( await readPage( this, record, page, record.epoch, 'ready', 'turn' ) ).surface;
+		}
+
+		// Attach two verified members to one pending turn, without changing the live working set.
+		stageTransfer( handle, pair ) {
+			const plan = preparations.get( handle );
+			if ( plan?.owner !== this || plan.kind !== 'page' || !plan.source ) { throw unavailable(); }
+			const record = plan.record;
+			current( this, record, plan.epoch );
+			const members = new Map( record.members ), pages = new Map( record.pages );
+			for ( const [ context, layers ] of [ [ plan.source, pair.next ], [ plan.context, pair.nextPeer ] ] ) {
+				const { page, surface } = context;
+				const member = members.get( page ) || surface;
+				const updated = record.adapter.withEditorState( { schemaVersion: 1, surfaces: [ member ] },
+					member.id, { canvas: member.canvas, layers } ).surfaces[ 0 ];
+				if ( page !== record.fixed.context.initialPage && !importModes.get( this )?.claims.length && equal( updated, surface ) ) {
+					members.delete( page );
+				} else { members.set( page, updated ); }
+				pages.set( page, context );
+			}
+			const context = pair.stay ? plan.source : plan.context;
+			const staged = { ...plan, members, pages, kind: 'transfer', page: context.page };
+			preparations.set( handle, staged );
+			return { context: clone( record.adapter, context ), state: state( { ...record, members, pages, page: context.page } ) };
+		}
+
+		async preparePage( page, transfer = false ) {
 			const record = data( this, true ), epoch = ++record.epoch;
 			const context = await readPage( this, record, page, epoch, 'ready', 'turn' );
+			const source = transfer ? await readPage( this, record, record.page, epoch, 'ready', 'turn' ) : null;
 			const handle = Object.freeze( {} );
-			preparations.set( handle, { owner: this, record, epoch, kind: 'page', context } );
+			preparations.set( handle, { owner: this, record, epoch, kind: 'page', context, source } );
 			return { handle, context: clone( record.adapter, context ), state: record.adapter.toEditorState(
 				{ schemaVersion: 1, surfaces: [ record.members.get( page ) || context.surface ] }, context.surface.id ) };
 		}
