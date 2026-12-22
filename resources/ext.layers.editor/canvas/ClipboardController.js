@@ -159,11 +159,7 @@
 			return 0;
 		}
 
-		// Then delete the original layers
-		const ids = selectedIds.slice();
-		const remaining = editor.layers.filter( ( layer ) => {
-			return !ids.includes( layer.id );
-		} );
+		const remaining = editor.layers.filter( layer => !selectedIds.includes( layer.id ) );
 		if ( editor.stateManager ) {
 			editor.stateManager.set( 'layers', remaining );
 		} else {
