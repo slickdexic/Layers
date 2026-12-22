@@ -110,8 +110,10 @@
 		this.container.setAttribute( 'aria-label', 'Layers Image Editor' );
 		document.body.appendChild( this.container );
 
-		// Add body class to hide skin chrome while editor is open
 		document.body.classList.add( 'layers-editor-open' );
+
+		// Screen readers need the live regions before the first message.
+		window.layersAnnouncer?.init?.();
 
 		// Add skip links for accessibility
 		this.createSkipLinks();

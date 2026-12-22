@@ -130,6 +130,32 @@ describe( 'UIManager', () => {
 	} );
 
 	describe( 'createInterface', () => {
+		it( 'mounts empty live regions before the first refusal and reuses them on reopen', () => {
+			const original = window.layersAnnouncer;
+			const { AccessibilityAnnouncer } = require( '../../resources/ext.layers.editor/AccessibilityAnnouncer.js' );
+			const announcer = window.layersAnnouncer = new AccessibilityAnnouncer();
+			jest.useFakeTimers();
+			try {
+				const ui = new UIManager( mockEditor );
+				ui.createInterface();
+				const region = document.getElementById( 'layers-announcer-assertive' );
+				expect( region ).not.toBeNull();
+				expect( region.textContent ).toBe( '' );
+				expect( document.getElementById( 'layers-announcer-polite' ).textContent ).toBe( '' );
+				announcer.announceError( 'First refusal' );
+				jest.advanceTimersByTime( 60 );
+				expect( region.textContent ).toBe( 'First refusal' );
+				ui.destroy();
+				new UIManager( mockEditor ).createInterface();
+				expect( document.querySelectorAll( '.layers-announcer' ) ).toHaveLength( 2 );
+				expect( document.getElementById( 'layers-announcer-assertive' ) ).toBe( region );
+			} finally {
+				announcer.destroy();
+				window.layersAnnouncer = original;
+				jest.useRealTimers();
+			}
+		} );
+
 		it( 'should create container element', () => {
 			const uiManager = new UIManager( mockEditor );
 			uiManager.createInterface();
