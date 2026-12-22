@@ -237,16 +237,16 @@
 				return;
 			}
 
-			// Save state before import
-			if ( typeof editor.saveState === 'function' ) {
-				editor.saveState( 'import' );
-			}
-
 			// Apply layers via StateManager or directly
 			if ( editor.stateManager ) {
 				editor.stateManager.set( 'layers', layers );
 			} else {
 				editor.layers = layers;
+			}
+
+			// Record the imported layers so Redo restores the entire set.
+			if ( typeof editor.saveState === 'function' ) {
+				editor.saveState( 'import' );
 			}
 
 			// Re-render

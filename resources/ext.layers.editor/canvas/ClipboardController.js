@@ -90,8 +90,6 @@
 		const editor = cm.editor;
 		const pastedIds = [];
 
-		editor.saveState();
-
 		// Build new layers array with clones at top (consistent with cutSelected)
 		const currentLayers = editor.stateManager ?
 			editor.stateManager.getLayers() : editor.layers;
@@ -117,6 +115,9 @@
 		} else {
 			editor.layers = newLayers;
 		}
+
+		// History records the completed edit, including the new IDs.
+		editor.saveState();
 
 		// Select the pasted layers
 		if ( pastedIds.length > 0 ) {
@@ -154,10 +155,12 @@
 
 		// First copy the selection
 		const count = this.copySelected();
+		if ( !count ) {
+			return 0;
+		}
 
 		// Then delete the original layers
 		const ids = selectedIds.slice();
-		editor.saveState();
 		const remaining = editor.layers.filter( ( layer ) => {
 			return !ids.includes( layer.id );
 		} );
@@ -167,6 +170,7 @@
 			editor.layers = remaining;
 		}
 
+		editor.saveState();
 		cm.deselectAll();
 		const layers = editor.stateManager ? editor.stateManager.getLayers() : editor.layers;
 		cm.renderLayers( layers );

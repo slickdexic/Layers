@@ -176,13 +176,16 @@ describe( 'ImportExportManager', () => {
 	} );
 
 	describe( 'applyImportedLayers', () => {
-		it( 'should save state before import', () => {
+		it( 'should record one history entry after applying the imported layers', () => {
 			const manager = new ImportExportManager( { editor: mockEditor } );
 			const layers = [ { id: 'layer1', type: 'rectangle' } ];
 
 			manager.applyImportedLayers( layers );
 
+			expect( mockEditor.saveState ).toHaveBeenCalledTimes( 1 );
 			expect( mockEditor.saveState ).toHaveBeenCalledWith( 'import' );
+			expect( mockEditor.stateManager.set.mock.invocationCallOrder[ 0 ] )
+				.toBeLessThan( mockEditor.saveState.mock.invocationCallOrder[ 0 ] );
 		} );
 
 		it( 'should set layers via stateManager', () => {
