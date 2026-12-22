@@ -91,6 +91,7 @@
 	}
 
 	const DrawingFields = {
+		hasToken: text => text.search( TOKEN ) !== -1,
 		fromConfig,
 		fillLayers,
 		forDrawing,

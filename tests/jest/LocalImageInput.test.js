@@ -1,15 +1,18 @@
 'use strict';
 
 require( '../../resources/ext.layers.editor/canvas/LocalImageInput.js' );
+require( '../../resources/ext.layers.editor/LayersValidator.js' );
+require( '../../resources/ext.layers.shared/DrawingFields.js' );
+require( '../../resources/ext.layers.editor/SelectionTransfer.js' );
 const Toolbar = require( '../../resources/ext.layers.editor/Toolbar.js' );
 
 describe( 'Local images on the editable canvas', () => {
 	let cm, editor, input, file, originalMw;
 	const layer = () => ( { name: '', originalWidth: 80, originalHeight: 40 } );
-	const transfer = ( type, target, files = [], html = '' ) => {
+	const transfer = ( type, target, files = [], html = '', text = '' ) => {
 		const e = new Event( type, { bubbles: true, cancelable: true } );
 		const data = { files, types: files.length ? [ 'Files' ] : [ 'text/uri-list' ], setData: jest.fn(),
-			getData: mime => mime === 'text/html' ? html : '' };
+			getData: mime => mime === 'text/html' ? html : text };
 		Object.assign( e, { clipboardData: data, dataTransfer: data } );
 		target.dispatchEvent( e );
 		return e;
@@ -45,6 +48,80 @@ describe( 'Local images on the editable canvas', () => {
 		global.mw = originalMw;
 	} );
 
+	describe( 'plain text on the focused canvas', () => {
+		const paste = text => transfer( 'paste', cm.canvas, [], '<b>Ignored formatting</b>', text );
+		beforeEach( () => {
+			mw.config = { get: jest.fn() };
+			cm.canvas.width = 800;
+			cm.canvas.height = 600;
+			cm.currentStyle = { fontFamily: 'Arial', fontSize: 18, color: '#123456' };
+			cm.clipboardController = { commit: jest.fn(), clipboard: [ { id: 'other' } ] };
+			editor.layers = [ { id: 'box' } ];
+			editor.apiManager = { generateLayerId: () => 'new' };
+			editor.layerPanel = { announceToScreenReader: jest.fn() };
+			cm.getLayerBounds = layer => ( { x: 0, y: layer.type === 'text' ? -15 : 0,
+				width: layer.width || 120, height: layer.height || 18 } );
+		} );
+
+		it( 'adds a literal centred layer without replacing the prior selection or clipboard', () => {
+			const text = 'Valve 2 – 25 °C 🔧';
+			paste( text );
+			expect( cm.clipboardController.commit ).toHaveBeenCalledTimes( 1 );
+			expect( cm.clipboardController.commit ).toHaveBeenCalledWith( [
+				{ ...cm.currentStyle, type: 'text', id: 'new', visible: true, text, x: 240, y: 256 },
+				{ id: 'box' }
+			], [ 'new' ] );
+			expect( cm.clipboardController.clipboard ).toEqual( [ { id: 'other' } ] );
+			expect( editor.layerPanel.announceToScreenReader ).toHaveBeenCalledWith( 'layers-paste-text-done' );
+		} );
+
+		it( 'keeps line breaks in one borderless editable text box', () => {
+			paste( 'Step 1\r\n\r\nStep 2' );
+			expect( cm.clipboardController.commit ).toHaveBeenCalledWith( [
+				expect.objectContaining( { type: 'textbox', text: 'Step 1\n\nStep 2', strokeWidth: 0, fill: 'transparent' } ),
+				{ id: 'box' }
+			], [ 'new' ] );
+		} );
+
+		it.each( [ ' ', '{{pressure}}', 'Next {{ Station 1 }}', 'A'.repeat( 1001 ), '@valve',
+			'\uFFFC', 'A\u202EB', '&amp;lt;iframe&amp;gt;', 'javascript:example', '<img src=x>' ] )(
+			'refuses invalid, empty or automatically bound text %# without a history entry', text => {
+				paste( text );
+				expect( cm.clipboardController.commit ).not.toHaveBeenCalled();
+				expect( mw.notify ).toHaveBeenCalledTimes( 1 );
+				if ( text.includes( '{{' ) ) {
+					expect( mw.notify ).toHaveBeenCalledWith( 'layers-paste-text-field', expect.any( Object ) );
+				}
+			} );
+
+		it( 'preserves native input, file and layer paste priorities', () => {
+			const marker = transfer( 'copy', cm.canvas ).clipboardData.setData.mock.calls[ 1 ][ 1 ];
+			transfer( 'paste', cm.canvas, [], marker, 'fallback' );
+			expect( cm.pasteFromClipboard ).toHaveBeenCalledTimes( 1 );
+			transfer( 'paste', cm.canvas, [ file ], '', 'fallback' );
+			expect( editor.toolbar.handleImageImport ).toHaveBeenCalledTimes( 1 );
+			for ( const el of document.querySelectorAll( 'input, textarea, b, button' ) ) {
+				expect( transfer( 'paste', el, [], '', 'typing' ).defaultPrevented ).toBe( false );
+			}
+			expect( cm.clipboardController.commit ).not.toHaveBeenCalled();
+		} );
+
+		it( 'refuses on loading, limit and geometry failures', () => {
+			editor.pendingPdfPage = 2;
+			paste( 'Legacy' );
+			editor.pendingPdfPage = null;
+			editor.apiManager.pageOwnedBridge = { session: { getStatus: () => ( { phase: 'ready' } ) },
+				pdfCoordinator: { turnPending: true } };
+			paste( 'Reading destination' );
+			editor.apiManager.pageOwnedBridge = null;
+			mw.config.get.mockReturnValueOnce( 1 );
+			paste( 'No more room' );
+			cm.canvas.width = 80;
+			paste( 'Cannot fit' );
+			expect( cm.clipboardController.commit ).not.toHaveBeenCalled();
+		} );
+	} );
+
 	it( 'centres a screenshot on the visible portion and clamps a drop at an edge', () => {
 		transfer( 'paste', cm.container, [ file ] );
 		transfer( 'drop', cm.canvas, [ file ] );
@@ -76,7 +153,7 @@ describe( 'Local images on the editable canvas', () => {
 		expect( editor.toolbar.handleImageImport ).toHaveBeenCalledTimes( 2 );
 	} );
 
-	it( 'refuses an empty paste, ordinary text, another editor and an obsolete copy', () => {
+	it( 'refuses empty and HTML-only paste, another editor and an obsolete copy', () => {
 		const old = transfer( 'copy', cm.canvas ).clipboardData.setData.mock.calls[ 1 ][ 1 ];
 		const current = transfer( 'cut', cm.canvas ).clipboardData.setData.mock.calls[ 1 ][ 1 ];
 		expect( current ).not.toBe( old );

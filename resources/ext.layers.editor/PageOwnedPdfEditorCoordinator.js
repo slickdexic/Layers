@@ -56,6 +56,7 @@
 
 		invalidate() {
 			this.generation++;
+			this.turnPending = false;
 			if ( this.recoveryOperation ) {
 				this.bridge.session.cancelPreparedPdfDraft( this.recoveryOperation.handle || this.recoveryOperation.preparation );
 				this.recoveryOperation = null;
@@ -171,6 +172,7 @@
 				this.assertReady();
 				this.invalidate();
 				generation = this.generation;
+				this.turnPending = true;
 				const editor = this.bridge.editor, session = this.bridge.session;
 				const previous = session.getPdfStatus().page;
 				this.bridge.capture();
@@ -237,6 +239,7 @@
 				}
 				return false;
 			} finally {
+				if ( generation === this.generation ) { this.turnPending = false; }
 				if ( stage ) {
 					stage.dispose();
 					if ( this.stage === stage ) {

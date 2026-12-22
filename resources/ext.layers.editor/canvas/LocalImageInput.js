@@ -1,8 +1,27 @@
-/** Local files only. Keep copied layer data inside this editor. */
+/** Local files and plain text. Keep copied layer data inside this editor. */
 ( function () {
 	'use strict';
 
 	const errorOptions = { type: 'error', classes: 'layers-local-image-error' };
+
+	// Mirror the literal-text checks on Save without modifying the pasted string.
+	function safeLiteral( text ) {
+		if ( /^@|[\u200B\u200E\u200F\u202A-\u202E\uFEFF\uFFFC]/.test( text ) ) { return false; }
+		const tags = /<\s*\/?\s*(?:script|style|iframe|object|embed|form|input|textarea|select|link|meta|base|img|svg|math)\b/i;
+		const protocols = /(?:javascript|vbscript|data|about|chrome(?:-extension)?|ms-its|mhtml|file)\s*:/i;
+		for ( let i = 0; i < 8; i++ ) {
+			if ( tags.test( text ) || protocols.test( text ) || /\bon\w+\s*=/i.test( text ) ) { return false; }
+			// Decode only an individual entity, never markup or the HTML clipboard format.
+			const decoded = text.replace( /&(?:#(?:x[\da-f]+|\d+)|[a-z]\w*);/gi, entity => {
+				const field = document.createElement( 'textarea' );
+				field.innerHTML = entity;
+				return field.value;
+			} );
+			if ( decoded === text ) { return true; }
+			text = decoded;
+		}
+		return false;
+	}
 
 	class LocalImageInput {
 		constructor( cm ) {
@@ -77,6 +96,8 @@
 				} else if ( this.marker && data.getData( 'text/html' ).includes( this.marker ) ) {
 					// Compare a string only. Clipboard HTML is never parsed or rendered.
 					cm.pasteFromClipboard();
+				} else if ( canvas && data.getData( 'text/plain' )?.trim() ) {
+					this.pasteText( data.getData( 'text/plain' ).replace( /\r\n?/g, '\n' ) );
 				} else {
 					mw.notify( mw.msg( 'layers-local-image-empty' ), errorOptions );
 				}
@@ -107,6 +128,66 @@
 				( !status || ( status.phase === 'ready' && !status.readOnly ) );
 		}
 
+		visibleArea() {
+			const { canvas, container } = this.cm;
+			const box = canvas.getBoundingClientRect(), view = container.getBoundingClientRect();
+			const start = this.cm.getMousePointFromClient( Math.max( box.left, view.left, 0 ), Math.max( box.top, view.top, 0 ) );
+			const end = this.cm.getMousePointFromClient( Math.min( box.right, view.right, window.innerWidth ),
+				Math.min( box.bottom, view.bottom, window.innerHeight ) );
+			if ( end.x <= start.x || end.y <= start.y ) {
+				return;
+			}
+			return { start, end };
+		}
+
+		pasteText( text ) {
+			const cm = this.cm, editor = cm.editor;
+			const { pageOwnedBridge: bridge, pageOwnedDrafts: drafts } = editor.apiManager;
+			if ( bridge?.pdfCoordinator?.turnPending || bridge?.pdfCoordinator?.recovering || drafts?.checking || drafts?.saving ) { return; }
+			const refuse = () => mw.notify( mw.msg( 'layers-paste-text-refused' ), errorOptions );
+			const validator = new window.Layers.Validation.LayersValidator();
+			if ( text.length > validator.validationRules.maxTextLength || !safeLiteral( text ) ) {
+				refuse();
+				return;
+			}
+			if ( window.Layers.DrawingFields.hasToken( text ) ) {
+				mw.notify( mw.msg( 'layers-paste-text-field' ), errorOptions );
+				return;
+			}
+
+			const { fontFamily = 'Arial', fontSize = 24, color = '#000000' } = cm.currentStyle || {};
+			const layer = { type: 'text', text, fontFamily, fontSize, color, x: 0, y: 0,
+				visible: true, id: editor.apiManager.generateLayerId() };
+			// Text uses a single baseline. Use the existing borderless text box for multiple lines.
+			const lines = text.split( '\n' );
+			if ( lines.length > 1 ) {
+				const width = Math.max( ...lines.map( line => cm.getLayerBounds( { ...layer, text: line } ).width ) );
+				Object.assign( layer, { type: 'textbox', name: mw.msg( 'layers-tool-text' ), stroke: 'transparent', strokeWidth: 0,
+					fill: 'transparent', lineHeight: 1.2, padding: 4, width: Math.ceil( width ) + 12,
+					height: Math.ceil( lines.length * fontSize * 1.2 ) + 12 } );
+			}
+			const bounds = cm.getLayerBounds( layer );
+			const area = this.visibleArea();
+			if ( !area || !bounds || bounds.width > cm.canvas.width || bounds.height > cm.canvas.height ) {
+				refuse();
+				return;
+			}
+			const { start, end } = area;
+			const position = ( a, b, size, extent ) => Math.max( 0, Math.min( extent - size, ( a + b - size ) / 2 ) );
+			layer.x = position( start.x, end.x, bounds.width, cm.canvas.width ) - bounds.x;
+			layer.y = position( start.y, end.y, bounds.height, cm.canvas.height ) - bounds.y;
+			const next = [ layer, ...editor.layers ];
+			try {
+				window.Layers.SelectionTransfer.fit( next );
+				if ( !validator.validateLayer( layer ).isValid ) { refuse(); return; }
+			} catch ( error ) {
+				refuse();
+				return;
+			}
+			cm.clipboardController.commit( next, [ layer.id ] );
+			editor.layerPanel.announceToScreenReader( mw.msg( 'layers-paste-text-done' ) );
+		}
+
 		insert( files, point ) {
 			if ( !this.ready() ) {
 				return;
@@ -115,18 +196,14 @@
 				mw.notify( mw.msg( 'layers-local-image-single' ), errorOptions );
 				return;
 			}
-			const { editor, canvas, container } = this.cm;
+			const { editor } = this.cm;
 			const { page, pageNavigationGeneration, stateManager } = editor;
 			const switchId = editor.layerSetManager?._switchGeneration;
 			const set = stateManager.get( 'currentSetName' );
 			const bridge = editor.apiManager?.pageOwnedBridge;
-			const box = canvas.getBoundingClientRect(), view = container.getBoundingClientRect();
-			const start = this.cm.getMousePointFromClient( Math.max( box.left, view.left, 0 ), Math.max( box.top, view.top, 0 ) );
-			const end = this.cm.getMousePointFromClient( Math.min( box.right, view.right, window.innerWidth ),
-				Math.min( box.bottom, view.bottom, window.innerHeight ) );
-			if ( end.x <= start.x || end.y <= start.y ) {
-				return;
-			}
+			const area = this.visibleArea();
+			if ( !area ) { return; }
+			const { start, end } = area;
 			const current = () => {
 				if ( this.closed || editor.isDestroyed ) {
 					return false;

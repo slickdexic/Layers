@@ -315,3 +315,13 @@ guard, a toolbar refresh on entry and exit and one keyboard notice per
 operation. Keep the history guard for non-keyboard callers. The reviewed
 total is 119,731. All per-file ceilings stay fixed. The editor measures
 2,256.9 KB raw and the page-owned module 982.7 KB within existing limits.
+
+## December 22 · Plain text on the canvas
+
+FEAT-5, FEAT-9, HIST-6 and SEC-2 add 81 handwritten lines for focused
+clipboard dispatch, validation before insertion, placement and the
+PDF loading guard. Reuse the shared token expression, canvas geometry
+and the one-step selection commit. The measured total is 119,812.
+The editor measures 2,260.4 KB raw, so its ceiling moves from 2,257
+to 2,261 KB. Keep all file ceilings and other module limits unchanged.
+The page-owned module measures 982.9 KB against its 983 KB cap.
