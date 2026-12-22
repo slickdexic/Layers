@@ -138,29 +138,22 @@
 		 * Handle importing an image file as a layer
 		 *
 		 * @param {File} file - The image file to import
-		 * @param {Object} [input] Placement and destination guard for a drop or paste
+		 * @param {Object} [input] Placement, error reporting and destination guard for drop or paste
 		 * @return {Promise<void>}
 		 */
 		async handleImageImport( file, input ) {
-			// Validate file size using configurable limit (default 1MB)
+			const report = input?.reportError || ( message => mw.notify( message, { type: 'error' } ) );
 			const maxSize = ( typeof mw !== 'undefined' && mw.config ) ?
 				mw.config.get( 'wgLayersMaxImageBytes', 1048576 ) : 1048576;
 			const maxSizeKB = Math.round( maxSize / 1024 );
 			if ( file.size > maxSize ) {
-				mw.notify(
-					this.msg( 'layers-import-image-too-large', 'Image file is too large' ) + ` (max ${maxSizeKB}KB)`,
-					input ? input.errorOptions : { type: 'error' }
-				);
+				report( this.msg( 'layers-import-image-too-large', 'Image file is too large' ) + ` (max ${maxSizeKB}KB)` );
 				return;
 			}
 
-			// Validate file type
 			const allowedTypes = [ 'image/png', 'image/jpeg', 'image/gif', 'image/webp' ];
 			if ( !allowedTypes.includes( file.type ) ) {
-				mw.notify(
-					this.msg( 'layers-import-image-invalid-type', 'Invalid image type. Allowed: PNG, JPEG, GIF, WebP' ),
-					input ? input.errorOptions : { type: 'error' }
-				);
+				report( this.msg( 'layers-import-image-invalid-type', 'Invalid image type. Allowed: PNG, JPEG, GIF, WebP' ) );
 				return;
 			}
 
@@ -256,10 +249,7 @@
 				if ( typeof mw !== 'undefined' && mw.log && mw.log.error ) {
 					mw.log.error( '[Toolbar] Failed to import image:', error );
 				}
-				mw.notify(
-					this.msg( 'layers-import-image-failed', 'Failed to import image' ),
-					input ? input.errorOptions : { type: 'error' }
-				);
+				report( this.msg( 'layers-import-image-failed', 'Failed to import image' ) );
 			}
 		}
 

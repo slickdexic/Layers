@@ -73,3 +73,46 @@ describe( 'Selection transfer', () => {
 		expect( full ).toHaveLength( 100 );
 	} );
 } );
+
+describe( 'Clipboard refusal announcements', () => {
+	let previous, announcer, area, host;
+	beforeEach( () => {
+		previous = window.mw;
+		announcer = window.layersAnnouncer;
+		window.layersAnnouncer = { announceError: jest.fn() };
+		window.mw = { msg: key => 'Translated ' + key, notify: jest.fn().mockResolvedValue( undefined ) };
+		host = document.createElement( 'div' );
+		area = document.createElement( 'div' );
+		area.id = 'mw-notification-area';
+		host.append( area );
+		document.body.append( host );
+	} );
+	afterEach( () => {
+		host.remove();
+		window.mw = previous;
+		window.layersAnnouncer = announcer;
+	} );
+
+	test.each( [ undefined, 'layers-clipboard-pdf-rate-limited', 'layers-transfer-invalid' ] )(
+		'announces the exact translated refusal once when MediaWiki mounts it outside the editor (%s)', async key => {
+			transfer.refuse( key );
+			host.setAttribute( 'inert', '' );
+			await Promise.resolve();
+			const message = 'Translated ' + ( key || 'layers-transfer-refused' );
+			expect( mw.notify ).toHaveBeenCalledTimes( 1 );
+			expect( mw.notify ).toHaveBeenCalledWith( message, { type: 'error', classes: 'layers-local-image-error' } );
+			expect( window.layersAnnouncer.announceError ).toHaveBeenCalledTimes( 1 );
+			expect( window.layersAnnouncer.announceError ).toHaveBeenCalledWith( message );
+		}
+	);
+
+	test.each( [ 'active', 'closed', 'removed' ] )( 'avoids a second or stale announcement when %s', async state => {
+		if ( state !== 'active' ) { host.setAttribute( 'inert', '' ); }
+		transfer.reportError( 'Image file is too large' );
+		if ( state === 'closed' ) { host.removeAttribute( 'inert' ); }
+		if ( state === 'removed' ) { area.remove(); }
+		await Promise.resolve();
+		expect( mw.notify ).toHaveBeenCalledTimes( 1 );
+		expect( window.layersAnnouncer.announceError ).not.toHaveBeenCalled();
+	} );
+} );

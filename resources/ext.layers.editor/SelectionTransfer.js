@@ -11,10 +11,17 @@
 		}
 	}
 
+	function reportError( message ) {
+		// Only mirror notices hidden by the editor focus boundary.
+		mw.notify?.( message, { type: 'error', classes: 'layers-local-image-error' } )?.then( () => {
+			if ( document.querySelector( '[inert] #mw-notification-area' ) ) {
+				window.layersAnnouncer?.announceError( message );
+			}
+		} );
+	}
+
 	function refuse( key = 'layers-transfer-refused' ) {
-		if ( window.mw?.msg ) {
-			mw.notify?.( mw.msg( key ), { type: 'error', classes: 'layers-local-image-error' } );
-		}
+		if ( window.mw?.msg ) { reportError( mw.msg( key ) ); }
 	}
 
 	// Both directions must agree. Do not silently drop a missing or multiply owned member.
@@ -151,7 +158,7 @@
 		return { next, roots, copies };
 	}
 
-	const transfer = { select, remove, insert, fit, offset, refuse, check };
+	const transfer = { select, remove, insert, fit, offset, refuse, reportError, check };
 	window.Layers = window.Layers || {};
 	window.Layers.SelectionTransfer = transfer;
 	if ( typeof module !== 'undefined' && module.exports ) {

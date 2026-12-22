@@ -2,7 +2,7 @@
 ( function () {
 	'use strict';
 
-	const errorOptions = { type: 'error', classes: 'layers-local-image-error' };
+	const report = key => window.Layers.SelectionTransfer.refuse( key );
 
 	// Mirror the literal-text checks on Save without modifying the pasted string.
 	function safeLiteral( text ) {
@@ -105,7 +105,7 @@
 				} else if ( canvas && data.getData( 'text/plain' )?.trim() ) {
 					this.pasteText( data.getData( 'text/plain' ).replace( /\r\n?/g, '\n' ) );
 				} else {
-					mw.notify( mw.msg( 'layers-local-image-empty' ), errorOptions );
+					report( 'layers-local-image-empty' );
 				}
 			} else if ( ( this.onCanvas( e.target ) || this.shortcutTarget === e.target ) &&
 				cm.getSelectedLayerIds().length && this.ready() ) {
@@ -154,14 +154,14 @@
 			const cm = this.cm, editor = cm.editor;
 			const { pageOwnedBridge: bridge, pageOwnedDrafts: drafts } = editor.apiManager;
 			if ( bridge?.pdfCoordinator?.turnPending || bridge?.pdfCoordinator?.recovering || drafts?.checking || drafts?.saving ) { return; }
-			const refuse = () => mw.notify( mw.msg( 'layers-paste-text-refused' ), errorOptions );
+			const refuse = () => report( 'layers-paste-text-refused' );
 			const validator = new window.Layers.Validation.LayersValidator();
 			if ( text.length > validator.validationRules.maxTextLength || !safeLiteral( text ) ) {
 				refuse();
 				return;
 			}
 			if ( window.Layers.DrawingFields.hasToken( text ) ) {
-				mw.notify( mw.msg( 'layers-paste-text-field' ), errorOptions );
+				report( 'layers-paste-text-field' );
 				return;
 			}
 
@@ -203,7 +203,7 @@
 				return;
 			}
 			if ( files.length !== 1 ) {
-				mw.notify( mw.msg( 'layers-local-image-single' ), errorOptions );
+				report( 'layers-local-image-single' );
 				return;
 			}
 			const { editor } = this.cm;
@@ -223,13 +223,13 @@
 					editor.layerSetManager?._switchGeneration !== switchId ||
 					editor.apiManager?.pageOwnedBridge !== bridge || editor.stateManager !== stateManager ||
 					stateManager.get( 'currentSetName' ) !== set ) {
-					mw.notify( mw.msg( 'layers-local-image-changed' ), errorOptions );
+					report( 'layers-local-image-changed' );
 					return false;
 				}
 				return true;
 			};
 			editor.toolbar.handleImageImport( files[ 0 ], {
-				current, errorOptions,
+				current, reportError: window.Layers.SelectionTransfer.reportError,
 				place( layer ) {
 					const { originalWidth, originalHeight } = layer;
 					const w = end.x - start.x, h = end.y - start.y;
