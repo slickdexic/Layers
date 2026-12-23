@@ -22,6 +22,50 @@
 ( function () {
 	'use strict';
 
+	// Set direction only while building the editor, before focus and the
+	// browser's first Undo record. Never replace an active selection.
+	function positionQuantities( root ) {
+		const layout = window.Layers?.TextLayout;
+		if ( !layout?.quantities ) { return; }
+		const runs = [];
+		let text = '';
+		function collect( parent ) {
+			for ( const child of parent.childNodes ) {
+				if ( child.nodeType === 3 ) {
+					if ( child.length ) {
+						runs.push( { node: child, start: text.length } );
+						text += child.data;
+					}
+				} else if ( child.nodeName === 'BR' || child.hasAttribute?.( 'data-layers-field' ) ) {
+					text += '\uFFFC';
+				} else {
+					collect( child );
+				}
+			}
+		}
+		collect( root );
+		// Work backwards so splitting a run never shifts a later match.
+		let i = runs.length - 1;
+		for ( const match of layout.quantities( text ).reverse() ) {
+			while ( i > 0 && runs[ i ].start > match.index ) { i--; }
+			const { node, start } = runs[ i ];
+			const offset = match.index - start;
+			const end = offset + match[ 0 ].length;
+			if ( end > node.length ) { continue; }
+			let span = node.parentNode;
+			if ( span === root || span.childNodes.length !== 1 || offset || end !== node.length ) {
+				if ( end < node.length ) { node.splitText( end ); }
+				const number = offset ? node.splitText( offset ) : node;
+				span = document.createElement( 'span' );
+				number.before( span );
+				span.appendChild( number );
+			}
+			// Embedding keeps the following Latin unit in the same directional run.
+			span.dir = 'ltr';
+			span.style.unicodeBidi = 'embed';
+		}
+	}
+
 	/**
 	 * InlineTextEditor class
 	 * Manages inline text editing overlay for text and textbox layers
@@ -564,6 +608,7 @@
 					contentWrapper.innerHTML = escapedText.replace( /\n/g, '<br>' );
 				}
 
+				positionQuantities( contentWrapper );
 				this.editorElement.appendChild( contentWrapper );
 			} else {
 				this.editorElement = document.createElement( 'input' );

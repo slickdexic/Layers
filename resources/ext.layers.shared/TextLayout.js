@@ -6,10 +6,12 @@
 	const rtl = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 	const latin = /[A-Za-z\u00c0-\u02af]/;
 
+	const quantity = /\b[0-9]+(?:[.,][0-9]+)?(?=\s+°?[A-Za-z])/g;
+
 	// Anchor a number followed by a Latin unit as a left-to-right sequence
 	// even immediately after Arabic. The mark is for shaping only.
 	function shape( text ) {
-		return rtl.test( text ) ? text.replace( /\b[0-9]+(?:[.,][0-9]+)?(?=\s+°?[A-Za-z])/g, '\u200e$&' ) : text;
+		return rtl.test( text ) ? text.replace( quantity, '\u200e$&' ) : text;
 	}
 
 	const positions = new WeakMap();
@@ -107,6 +109,7 @@
 		line,
 		words: ( ctx, text ) => line( ctx, [ { text } ], null, 0, true ),
 		shape,
+		quantities: text => rtl.test( text ) ? Array.from( text.matchAll( quantity ) ) : [],
 		latinOnly: text => latin.test( text ) && !rtl.test( text )
 	};
 }() );

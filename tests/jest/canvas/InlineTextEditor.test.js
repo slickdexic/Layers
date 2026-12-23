@@ -93,6 +93,7 @@ window.Layers.Canvas.RichTextToolbar = class MockRichTextToolbar {
 	}
 };
 
+require( '../../../resources/ext.layers.shared/TextLayout.js' );
 const InlineTextEditor = require( '../../../resources/ext.layers.editor/canvas/InlineTextEditor.js' );
 
 describe( 'InlineTextEditor', () => {
@@ -244,6 +245,47 @@ describe( 'InlineTextEditor', () => {
 				fontFamily: 'Arial',
 				color: '#000000'
 			};
+		} );
+
+		test( 'keeps a bold number with a following plain unit without inserting direction marks', () => {
+			const text = 'ضغط 12 bar قبل التفتيش';
+			editor.startEditing( {
+				...textLayer, type: 'textbox', text,
+				richText: [ { text: 'ضغط ' }, { text: '12', style: { 'font-weight': 'bold' } },
+					{ text: ' bar قبل التفتيش' } ]
+			}, true );
+			const root = editor._getContentElement();
+			const number = root.querySelector( '[dir="ltr"]' );
+			expect( number.textContent ).toBe( '12' );
+			expect( number.style.fontWeight ).toBe( 'bold' );
+			expect( number.style.unicodeBidi ).toBe( 'embed' );
+			expect( root.textContent ).toBe( text );
+			expect( editor.getPendingTextContent().text ).toBe( text );
+		} );
+
+		test( 'positions multiple decimal quantities without changing a code or a trailing number', () => {
+			const text = 'ضغط 12.5 bar, 21 °C, 12,4 kPa (FT-01) 17';
+			editor.startEditing( { ...textLayer, type: 'textbox', text }, true );
+			const root = editor._getContentElement();
+			expect( Array.from( root.querySelectorAll( '[dir="ltr"]' ), n => n.textContent ) )
+				.toEqual( [ '12.5', '21', '12,4' ] );
+			expect( root.textContent ).toBe( text );
+		} );
+
+		test( 'respects fields and hard breaks inside styled text', () => {
+			window.Layers.Canvas.RichTextConverter.richTextToHtml.mockReturnValueOnce(
+				'<span>ضغط 41<br>bar 23 bar</span> 42<span data-layers-field="x">12 bar</span> bar'
+			);
+			editor.startEditing( { ...textLayer, type: 'textbox', richText: [ { text: 'ضغط' } ] }, true );
+			const root = editor._getContentElement();
+			expect( Array.from( root.querySelectorAll( '[dir="ltr"]' ), n => n.textContent ) )
+				.toEqual( [ '23' ] );
+			expect( root.querySelector( '[data-layers-field]' ).innerHTML ).toBe( '12 bar' );
+		} );
+
+		test( 'leaves plain Latin text alone', () => {
+			editor.startEditing( { ...textLayer, type: 'textbox', text: 'Pressure 12 bar' }, true );
+			expect( editor._getContentElement().innerHTML ).toBe( 'Pressure 12 bar' );
 		} );
 
 		test( 'should return false for non-editable layer', () => {

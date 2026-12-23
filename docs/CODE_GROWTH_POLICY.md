@@ -476,3 +476,11 @@ Set the measured handwritten ceiling to 121,399 lines and allow 1,150
 lines for TextBoxRenderer. The editor, render and viewer core measured
 2,275.5, 499.7 and 187.0 KB raw. Allow 2,276, 500 and 188 KB respectively.
 Keep other file and bundle limits and all timing targets unchanged.
+
+### December 23 · K136 · Mixed quantities on entering text edit
+
+UI-4/5/9 and DATA-1. Apply the canvas quantity rule across formatted
+text before focus. Keep fields and hard breaks separate and leave
+native selection, input and history alone. Allow the measured 121,447
+handwritten lines. The editor measured 2,277.1 KB raw, so allow 2,278 KB.
+The render bundle remains within 500 KB. Other ceilings are unchanged.
