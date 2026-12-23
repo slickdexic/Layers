@@ -1034,6 +1034,8 @@
 				"layers-session-expired",
 				"layers-undo",
 				"layers-redo",
+				"layers-history-undone",
+				"layers-history-redone",
 				"layers-delete-selected",
 				"layers-duplicate-selected",
 				"layers-toggle-visibility",

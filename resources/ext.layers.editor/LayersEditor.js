@@ -439,24 +439,36 @@ class LayersEditor {
 
 	/**
 	 * Undo last action
-	 * @return {boolean} True if undo was successful
+	 * @return {boolean|Promise<boolean>} Whether the change was undone
 	 */
 	undo () {
-		if ( this.historyManager && typeof this.historyManager.undo === 'function' ) {
-			return this.historyManager.undo();
-		}
-		return false;
+		return this._stepEditorHistory( 'undo' );
 	}
 
 	/**
 	 * Redo last undone action
-	 * @return {boolean} True if redo was successful
+	 * @return {boolean|Promise<boolean>} Whether the change was redone
 	 */
 	redo () {
-		if ( this.historyManager && typeof this.historyManager.redo === 'function' ) {
-			return this.historyManager.redo();
+		return this._stepEditorHistory( 'redo' );
+	}
+
+	/** Announce only completed user actions. A PDF page transfer can finish asynchronously. */
+	_stepEditorHistory ( direction ) {
+		const history = this.historyManager;
+		if ( typeof history?.[ direction ] !== 'function' ) {
+			return false;
 		}
-		return false;
+		const finish = ( changed ) => {
+			if ( changed === true && !this.isDestroyed && this.historyManager === history ) {
+				this.layerPanel?.announceToScreenReader?.( direction === 'undo' ?
+					this.getMessage( 'layers-history-undone', 'Change undone.' ) :
+					this.getMessage( 'layers-history-redone', 'Change redone.' ) );
+			}
+			return changed;
+		};
+		const result = history[ direction ]();
+		return result?.then ? result.then( finish ) : finish( result );
 	}
 
 	/**

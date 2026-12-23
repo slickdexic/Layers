@@ -48,13 +48,14 @@
 			return importSelectionCertificates.has( value );
 		}
 
-		captureWorkingCopyImportSelection() {
+		captureWorkingCopyImportSelection( recovering = false ) {
 			const selection = this, canvas = this.canvasManager, editor = canvas && canvas.editor, store = editor && editor.stateManager;
 			if ( !store || !this._selectionState || !( this._selectionState instanceof SelectionState ) || canvas.selectionManager !== this ) { throw importSelectionError(); }
 			const Store = Object.getOwnPropertyDescriptor( Object.getPrototypeOf( store ), 'constructor' ).value;
-			const observations = [ Store.observeWorkingCopyObject( this, false ), Store.observeWorkingCopyObject( this._selectionState ), Store.observeWorkingCopyObject( canvas, false ) ];
+			const observations = [ Store.observeWorkingCopyObject( this._selectionState ) ];
 			for ( const owner of [ this, canvas, canvas.transformController, this._marqueeSelection ].filter( Boolean ) ) {
-				observations.push( Store.observeWorkingCopyObject( owner, false ) );
+				observations.push( recovering && owner === canvas ?
+					Store.observeRecoveryCanvas( canvas ) : Store.observeWorkingCopyObject( owner, false ) );
 				for ( const descriptor of Object.values( Object.getOwnPropertyDescriptors( owner ) ) ) {
 					if ( Array.isArray( descriptor.value ) ) { observations.push( Store.observeWorkingCopyObject( descriptor.value ) ); }
 				}
@@ -75,8 +76,8 @@
 			preflight(); const witness = Object.freeze( { preflight } ); importSelectionCertificates.add( witness ); return witness;
 		}
 
-		prepareWorkingCopyImportSelection( layers, importedIds ) {
-			const witness = this.captureWorkingCopyImportSelection(), canvas = this.canvasManager, store = canvas.editor.stateManager, core = this._selectionState;
+		prepareWorkingCopyImportSelection( layers, importedIds, recovering = false ) {
+			const witness = this.captureWorkingCopyImportSelection( recovering ), canvas = this.canvasManager, store = canvas.editor.stateManager, core = this._selectionState;
 			const Store = Object.getOwnPropertyDescriptor( Object.getPrototypeOf( store ), 'constructor' ).value;
 			const copied = Store.copyWorkingCopyValue( layers ), ids = Store.copyWorkingCopyValue( importedIds );
 			if ( !Array.isArray( copied ) || !Array.isArray( ids ) || new Set( ids ).size !== ids.length || ids.some( id => typeof id !== 'string' || copied.filter( layer => layer.id === id ).length !== 1 ) ) { throw importSelectionError(); }

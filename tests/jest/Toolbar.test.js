@@ -1994,6 +1994,18 @@ describe( 'Toolbar', function () {
 			expect( toolbar.zoomDisplay.getAttribute( 'aria-label' ) ).toContain( '75%' );
 		} );
 
+		it( 'leaves the live region alone at the same zoom and announces a new zoom', () => {
+			toolbar.updateZoomDisplay( 100 );
+			const observer = new MutationObserver( () => {} );
+			observer.observe( toolbar.zoomDisplay, { attributes: true, childList: true } );
+			toolbar.updateZoomDisplay( 100 );
+			expect( observer.takeRecords() ).toHaveLength( 0 );
+			toolbar.updateZoomDisplay( 125 );
+			expect( observer.takeRecords().length ).toBeGreaterThan( 0 );
+			expect( toolbar.zoomDisplay.getAttribute( 'aria-label' ) ).toContain( '125%' );
+			observer.disconnect();
+		} );
+
 		it( 'should not throw if zoomDisplay missing', function () {
 			toolbar.zoomDisplay = null;
 			expect( () => toolbar.updateZoomDisplay( 100 ) ).not.toThrow();

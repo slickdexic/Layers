@@ -220,6 +220,8 @@
 	"layers-file-not-found": "File not found",
 	"layers-undo": "Undo",
 	"layers-redo": "Redo",
+	"layers-history-undone": "Change undone.",
+	"layers-history-redone": "Change redone.",
 	"layers-delete-selected": "Delete Selected",
 	"layers-duplicate-selected": "Duplicate Selected",
 	"layers-panel-title": "Layers",

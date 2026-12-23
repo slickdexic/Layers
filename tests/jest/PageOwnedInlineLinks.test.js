@@ -487,6 +487,34 @@ describe( 'Page-owned layer links in articles', () => {
 		expect( root.querySelector( '.layers-inline-destination' ).textContent ).toBe( 'Pump#Section' );
 	} );
 
+	it( 'keeps the Pen and Line destinations distinct as keyboard focus moves between them', () => {
+		mw.user = { options: { get: () => 0 } };
+		bundle.surface.layers = [
+			layer( 'pen', { type: 'path', points: [ { x: 20, y: 10 }, { x: 20, y: 90 } ], link: 'Tank setup' } ),
+			layer( 'line', { type: 'line', x1: 80, y1: 40, x2: 150, y2: 40, link: 'Valve inspection' } )
+		];
+		bundle.links = [
+			entry( 'line', { href: '/wiki/Valve_inspection' } ),
+			entry( 'pen', { href: '/wiki/Tank_setup' } )
+		];
+		show();
+		const anchors = links();
+		expect( anchors ).toHaveLength( 2 );
+		const label = root.querySelector( '.layers-inline-destination' );
+		for ( const index of [ 0, 1, 0 ] ) {
+			const anchor = anchors[ index ];
+			const destination = bundle.surface.layers[ index ].link;
+			expect( anchor.tabIndex ).toBe( 0 );
+			anchor.focus();
+			expect( document.activeElement ).toBe( anchor );
+			expect( anchor.getAttribute( 'aria-label' ) ).toBe( destination );
+			expect( anchor.getAttribute( 'href' ) ).toBe( '/wiki/' + destination.replace( ' ', '_' ) );
+			expect( anchor.hasAttribute( 'title' ) ).toBe( false );
+			expect( label.textContent ).toBe( destination );
+			expect( anchors[ 1 - index ].title ).toBe( bundle.surface.layers[ 1 - index ].link );
+		}
+	} );
+
 	it( 'omits incomplete or invalid strokes without sacrificing the next link', () => {
 		bundle.surface.layers = [ layer( 'short', { type: 'path', points: [ { x: 1, y: 1 } ] } ),
 			layer( 'bad', { type: 'line', x1: 4, y1: 0, x2: NaN, y2: 2 } ), layer( 'title' ) ];

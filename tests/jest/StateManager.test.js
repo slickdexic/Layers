@@ -18,6 +18,64 @@ global.mw = {
 
 const StateManager = require( '../../resources/ext.layers.editor/StateManager.js' );
 
+describe( 'Image arrival during recovery', () => {
+	const check = StateManager.checkWorkingCopyObservation;
+	const url = '/images/pinned.png';
+	let canvas, image, loader, observation;
+
+	beforeEach( () => {
+		image = { getAttribute: () => url, complete: false, naturalWidth: 0, naturalHeight: 0 };
+		loader = { exact: true, isLoading: true, image, backgroundImageUrl: url };
+		canvas = { imageLoader: loader, backgroundImage: null, baseWidth: 800, baseHeight: 520,
+			config: { backgroundImageUrl: url }, selectedLayerIds: [] };
+		observation = StateManager.observeRecoveryCanvas( canvas );
+	} );
+
+	function finish() {
+		Object.assign( image, { complete: true, naturalWidth: 800, naturalHeight: 520 } );
+		loader.isLoading = false;
+		canvas.backgroundImage = image;
+	}
+
+	it( 'permits the first expected image during recovery only', () => {
+		const ordinary = StateManager.observeWorkingCopyObject( canvas, false );
+		check( observation );
+		finish();
+		check( observation );
+		check( observation );
+		expect( () => check( ordinary ) ).toThrow();
+		canvas.backgroundImage = null;
+		expect( () => check( observation ) ).toThrow();
+	} );
+
+	it.each( [
+		[ 'a different loader', () => { canvas.imageLoader = { ...loader }; } ],
+		[ 'a different image', () => { canvas.backgroundImage = { ...image }; } ],
+		[ 'a changed source', () => { image.getAttribute = () => '/images/other.png'; } ],
+		[ 'a different selected resource', () => { image.currentSrc = '/images/other.png'; } ],
+		[ 'a changed pin', () => { canvas.config.backgroundImageUrl = '/images/other.png'; } ],
+		[ 'a changed width', () => { canvas.baseWidth++; } ],
+		[ 'a changed selection', () => { canvas.selectedLayerIds = [ 'a' ]; } ],
+		[ 'a failed image', () => { image.naturalWidth = 0; } ],
+		[ 'an unfinished load', () => { loader.isLoading = true; } ]
+	] )( 'still refuses %s', ( reason, alter ) => {
+		finish();
+		alter();
+		expect( () => check( observation ) ).toThrow();
+	} );
+
+	it( 'keeps the original strict checks for PDFs and non-exact images', () => {
+		canvas.editor = { apiManager: { pageOwnedBridge: { pdfCoordinator: {} } } };
+		const pdf = StateManager.observeRecoveryCanvas( canvas );
+		canvas.editor.apiManager.pageOwnedBridge.pdfCoordinator = null;
+		loader.exact = false;
+		const other = StateManager.observeRecoveryCanvas( canvas );
+		finish();
+		expect( () => check( pdf ) ).toThrow();
+		expect( () => check( other ) ).toThrow();
+	} );
+} );
+
 describe( 'StateManager', () => {
 	let stateManager;
 	let mockEditor;

@@ -179,7 +179,39 @@ class StateManager {
 		return workingCopyObserve( value, deep );
 	}
 
+	/**
+	 * Only draft recovery may span the initial load of a pinned image.
+	 * Keep the normal descriptor checks, including canvas size and loader
+	 * identity. Accept exactly the pending element once, never a substitute.
+	 */
+	static observeRecoveryCanvas( canvas ) {
+		const observation = workingCopyObserve( canvas, false );
+		const loader = canvas.imageLoader;
+		if ( canvas.backgroundImage !== null || !loader?.exact || !loader.isLoading ||
+			!loader.image || canvas.editor?.apiManager?.pageOwnedBridge?.pdfCoordinator ) {
+			return observation;
+		}
+		const image = loader.image;
+		const url = loader.backgroundImageUrl;
+		const matches = () => canvas.config?.backgroundImageUrl === url && image.getAttribute( 'src' ) === url &&
+			!image.srcset && ( !image.currentSrc || image.currentSrc === image.src );
+		if ( !url || !matches() ) {
+			return observation;
+		}
+		observation.checkImage = () => {
+			if ( loader.image !== image || !loader.exact || loader.backgroundImageUrl !== url || !matches() ) {
+				throw workingCopyPatchError();
+			}
+			if ( canvas.backgroundImage === image && loader.isLoading === false &&
+				image.complete && image.naturalWidth > 0 && image.naturalHeight > 0 ) {
+				observation.descriptors.backgroundImage.value = image;
+			}
+		};
+		return observation;
+	}
+
 	static checkWorkingCopyObservation( observation ) {
+		if ( Object.hasOwn( observation, 'checkImage' ) ) { observation.checkImage(); }
 		workingCopyCheck( observation );
 	}
 

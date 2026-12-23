@@ -1983,8 +1983,15 @@
 
 	updateZoomDisplay( zoomPercent ) {
 		if ( this.zoomDisplay ) {
-			this.zoomDisplay.textContent = zoomPercent + '%';
-			this.zoomDisplay.setAttribute( 'aria-label', this.msg( 'layers-status-zoom', 'Zoom' ) + ': ' + zoomPercent + '%' );
+			// This is a live region. Repeating its text can mask an Undo or Redo announcement.
+			const value = zoomPercent + '%';
+			const label = this.msg( 'layers-status-zoom', 'Zoom' ) + ': ' + value;
+			if ( this.zoomDisplay.textContent !== value ) {
+				this.zoomDisplay.textContent = value;
+			}
+			if ( this.zoomDisplay.getAttribute( 'aria-label' ) !== label ) {
+				this.zoomDisplay.setAttribute( 'aria-label', label );
+			}
 		}
 	}
 

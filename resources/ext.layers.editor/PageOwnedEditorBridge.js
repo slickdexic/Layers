@@ -266,8 +266,8 @@
 		captureWorkingCopyDraftRecovery() {
 			const Store = workingCopyStoreClass( this ), manager = this.editor.historyManager;
 			const selection = this.editor.canvasManager.selectionManager;
-			const historyWitness = manager.captureWorkingCopyImportHistory( this );
-			const selectionWitness = selection.captureWorkingCopyImportSelection();
+			const historyWitness = manager.captureWorkingCopyImportHistory( this, true );
+			const selectionWitness = selection.captureWorkingCopyImportSelection( true );
 			const methods = [ ...[ 'prepareWorkingCopyDraftRecovery', 'commitWorkingCopyDraftRecovery', 'prepareWorkingCopyImportDisplay' ]
 				.map( key => [ this, key ] ), [ manager, 'prepareWorkingCopyDraftTimeline' ],
 				[ selection, 'prepareWorkingCopyImportSelection' ], ...[ 'prepareWorkingCopyDraftRestore',
@@ -297,7 +297,7 @@
 				}
 				display = this.prepareWorkingCopyImportDisplay( preview.editorState, preview.dirty, [] );
 				if ( !importDisplayCertificates.has( display ) ) { throw workingCopyDisplayError(); }
-				selection = selectionManager.prepareWorkingCopyImportSelection( preview.editorState.layers, [] );
+				selection = selectionManager.prepareWorkingCopyImportSelection( preview.editorState.layers, [], true );
 				if ( !selectionManager.constructor.isWorkingCopyImportSelection( selection ) ) { throw workingCopyDisplayError(); }
 				const methods = [ [ session, 'revalidate' ], [ session, 'inspectWorkingCopyDraftRestore' ],
 					[ session, 'commitWorkingCopyDraftRestore' ], [ manager, 'prepareWorkingCopyDraftTimeline' ],

@@ -2729,6 +2729,39 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 			expect( inst.historyManager.undo ).toHaveBeenCalled();
 		} );
 
+		test.each( [
+			[ 'undo', 'layers-history-undone' ],
+			[ 'redo', 'layers-history-redone' ]
+		] )( '%s announces once and only on success', ( action, message ) => {
+			const announce = jest.fn();
+			const inst = createEditorInstance( { layerPanel: { announceToScreenReader: announce } } );
+			inst.getMessage = key => 'translated ' + key;
+			inst.historyManager[ action ].mockReturnValueOnce( false ).mockReturnValueOnce( true );
+			expect( inst[ action ]() ).toBe( false );
+			expect( announce ).not.toHaveBeenCalled();
+			expect( inst[ action ]() ).toBe( true );
+			expect( announce ).toHaveBeenCalledTimes( 1 );
+			expect( announce ).toHaveBeenCalledWith( 'translated ' + message );
+		} );
+
+		test( 'asynchronous history actions announce only after completion in the same editor', async () => {
+			const announce = jest.fn();
+			const inst = createEditorInstance( { layerPanel: { announceToScreenReader: announce } } );
+			inst.getMessage = ( key, fallback ) => fallback;
+			inst.historyManager.undo.mockResolvedValueOnce( true ).mockResolvedValueOnce( false );
+			const action = inst.undo();
+			expect( announce ).not.toHaveBeenCalled();
+			await expect( action ).resolves.toBe( true );
+			expect( announce ).toHaveBeenCalledWith( 'Change undone.' );
+			await expect( inst.undo() ).resolves.toBe( false );
+			inst.historyManager.redo.mockRejectedValueOnce( new Error( 'cancelled' ) ).mockResolvedValueOnce( true );
+			await expect( inst.redo() ).rejects.toThrow( 'cancelled' );
+			const late = inst.redo();
+			inst.isDestroyed = true;
+			await expect( late ).resolves.toBe( true );
+			expect( announce ).toHaveBeenCalledTimes( 1 );
+		} );
+
 		test( 'redo should return false when historyManager is null', () => {
 			const inst = createEditorInstance( { historyManager: null } );
 			expect( inst.redo() ).toBe( false );

@@ -242,6 +242,8 @@
 	"layers-file-not-found": "Error shown when the target image file cannot be found",
 	"layers-undo": "Tooltip or label for the Undo action",
 	"layers-redo": "Tooltip or label for the Redo action",
+	"layers-history-undone": "Polite screen-reader announcement after a successful Undo in the layer editor.",
+	"layers-history-redone": "Polite screen-reader announcement after a successful Redo in the layer editor.",
 	"layers-delete-selected": "Action label to delete currently selected layer(s)",
 	"layers-duplicate-selected": "Action label to duplicate currently selected layer(s)",
 	"layers-prop-x": "Property label for layer X position",

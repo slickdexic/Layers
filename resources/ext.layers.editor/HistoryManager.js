@@ -60,7 +60,7 @@
 		}
 	}
 
-	function workingHistoryGuard( history, mode, batch = false, localRestore = false ) {
+	function workingHistoryGuard( history, mode, { batch = false, localRestore = false, recovering = false } = {} ) {
 		workingHistoryAdmission( history, mode, batch, localRestore );
 		const { Store, editor, session, bridge, store } = mode, observe = Store.observeWorkingCopyObject;
 		const observations = [ observe( history, false ), observe( history.history ), observe( history.batchChanges ),
@@ -68,7 +68,7 @@
 			observe( session._snapshot ), observe( store, false ), observe( store.state ), observe( store.pendingOperations ), observe( store.lockingQueue ) ];
 		if ( session._newSurface ) { observations.push( observe( session._newSurface ) ); }
 		if ( editor.canvasManager ) {
-			observations.push( observe( editor.canvasManager, false ) );
+			observations.push( recovering ? Store.observeRecoveryCanvas( editor.canvasManager ) : observe( editor.canvasManager, false ) );
 			if ( editor.canvasManager.selectionManager ) { observations.push( observe( editor.canvasManager.selectionManager, false ) ); }
 			for ( const owner of [ editor.canvasManager, editor.canvasManager.selectionManager ].filter( Boolean ) ) {
 				for ( const descriptor of Object.values( Object.getOwnPropertyDescriptors( owner ) ) ) {
@@ -105,7 +105,7 @@
 	}
 
 	function workingHistoryDraftGuard( history, mode ) {
-		const guard = workingHistoryGuard( history, mode );
+		const guard = workingHistoryGuard( history, mode, { recovering: true } );
 		if ( mode.session.hasWorkingCopyImportProvenance() ) {
 			guard.methods.push( ...[ 'hasWorkingCopyImportProvenance', 'revalidateWorkingCopyDraftProvenance' ]
 				.map( key => mode.Store.captureWorkingCopyMethod( mode.session, key ) ) );
@@ -397,10 +397,10 @@
 			return applicationHistoryCertificates.has( value );
 		}
 
-		captureWorkingCopyImportHistory( bridge ) {
+		captureWorkingCopyImportHistory( bridge, recovering = false ) {
 			const mode = workingCopyHistoryModes.get( this );
 			if ( !mode || mode.bridge !== bridge ) { throw workingHistoryError(); }
-			const guard = workingHistoryGuard( this, mode ), history = this;
+			const guard = workingHistoryGuard( this, mode, { recovering } ), history = this;
 			const association = mode.entries.get( this.history[ this.historyIndex ] );
 			if ( !association ) { throw workingHistoryError(); }
 			const live = workingHistoryCall( guard, bridge, 'getWorkingCopyLiveState' );
@@ -458,7 +458,7 @@
 			const mode = workingCopyHistoryModes.get( this );
 			let prepared, display;
 			try {
-				const guard = workingHistoryGuard( this, mode, action === 'batchEnd' || this.batchMode );
+				const guard = workingHistoryGuard( this, mode, { batch: action === 'batchEnd' || this.batchMode } );
 				workingHistoryCall( guard, mode.session, 'inspectWorkingCopyCheckpoint', mode.identityCheckpoint );
 				const live = workingHistoryCall( guard, mode.bridge, 'getWorkingCopyLiveState' );
 				prepared = workingHistoryCall( guard, mode.session, 'prepareWorkingCopyState', live );
@@ -505,7 +505,7 @@
 			let prepared;
 			try {
 				// Only Undo and Redo may step through existing checkpoints during a conflict.
-				const guard = workingHistoryGuard( this, mode, batchCancel, localRestore );
+				const guard = workingHistoryGuard( this, mode, { batch: batchCancel, localRestore } );
 				if ( !batchCancel && ( !Number.isInteger( targetIndex ) || targetIndex < 0 || targetIndex >= this.history.length ) ) { return false; }
 				const association = batchCancel ? mode.batch : mode.entries.get( this.history[ targetIndex ] );
 				if ( !association ) { throw workingHistoryError(); }
@@ -560,7 +560,7 @@
 			const mode = workingCopyHistoryModes.get( this );
 			let prepared;
 			try {
-				const guard = workingHistoryGuard( this, mode, true );
+				const guard = workingHistoryGuard( this, mode, { batch: true } );
 				const live = workingHistoryCall( guard, mode.bridge, 'getWorkingCopyLiveState' );
 				prepared = workingHistoryCall( guard, mode.session, 'prepareWorkingCopyState', live );
 				return workingHistoryCall( guard, mode.session, 'inspectPreparedWorkingCopyState', prepared ).dirty;
@@ -577,7 +577,7 @@
 						batchStartSnapshot: null, canvasManager: null, config: null, editor: null } );
 					mode.entries = new WeakMap(); mode.batch = null; return;
 				}
-				const guard = workingHistoryGuard( this, mode, operation === 'batchEnd' || operation === 'clear' );
+				const guard = workingHistoryGuard( this, mode, { batch: operation === 'batchEnd' || operation === 'clear' } );
 				let values;
 				if ( operation === 'markSaved' ) { values = { lastSaveHistoryIndex: this.historyIndex }; }
 				if ( operation === 'clear' ) { values = { history: [], historyIndex: -1, lastSaveHistoryIndex: -1 }; }
