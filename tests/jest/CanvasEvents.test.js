@@ -992,6 +992,44 @@ describe( 'CanvasEvents', () => {
 	} );
 
 	describe( 'handleTouchEnd', () => {
+		it.each( [ 'isDragging', 'isResizing', 'isRotating' ] )( 'cancels %s without completing or double tapping', flag => {
+			const cm = mockCanvasManager;
+			cm.transformController[ flag ] = true;
+			cm.transformController.cancelPreview = jest.fn();
+			cm.lastTouchTime = Date.now();
+			const release = jest.spyOn( canvasEvents, 'handleMouseUp' );
+			canvasEvents.handleTouchEnd( { type: 'touchcancel', changedTouches: [ { target: cm.canvas } ] } );
+			expect( cm.transformController.cancelPreview ).toHaveBeenCalledTimes( 1 );
+			expect( cm.lastTouchTime ).toBe( 0 );
+			expect( release ).not.toHaveBeenCalled();
+			expect( cm.renderLayers ).toHaveBeenCalledWith( cm.editor.layers );
+		} );
+
+		it( 'drops a partial rectangle and allows a new one', () => {
+			const cm = mockCanvasManager;
+			cm.currentTool = 'rectangle';
+			cm.tempLayer = { type: 'rectangle' };
+			cm.isDrawing = true;
+			canvasEvents.handleTouchEnd( { type: 'touchcancel' } );
+			expect( cm.tempLayer ).toBeNull();
+			expect( cm.isDrawing ).toBe( false );
+			expect( cm.finishDrawing ).not.toHaveBeenCalled();
+			cm.isDrawing = true;
+			canvasEvents.handleTouchEnd( { type: 'touchend' } );
+			expect( cm.finishDrawing ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'retains completed angle steps and ignores a cancellation outside the workspace', () => {
+			const cm = mockCanvasManager;
+			cm.drawingController = { isAngleDimensionInProgress: () => true, cancelAngleDimension: jest.fn() };
+			const angle = cm.tempLayer = { type: 'angleDimension' };
+			canvasEvents.handleTouchEnd( { type: 'touchcancel', changedTouches: [ { target: {} } ] } );
+			expect( cm.renderLayers ).not.toHaveBeenCalled();
+			canvasEvents.handleTouchEnd( { type: 'touchcancel' } );
+			expect( cm.tempLayer ).toBe( angle );
+			expect( cm.drawingController.cancelAngleDimension ).not.toHaveBeenCalled();
+		} );
+
 		it.each( [ 'touchend', 'touchcancel' ] )( 'finishes a group %s before double-tap detection', ( type ) => {
 			const finish = jest.fn( () => true );
 			mockCanvasManager.transformController.groupTransform = { session: {}, finish };

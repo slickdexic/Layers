@@ -14,7 +14,6 @@
 		}
 
 		setup() {
-			// Bind handlers
 			this.onMouseDown = this.handleMouseDown.bind( this );
 			this.onMouseMove = this.handleMouseMove.bind( this );
 			this.onMouseUp = this.handleMouseUp.bind( this );
@@ -25,7 +24,6 @@
 			this.onDoubleClick = this.handleDoubleClick.bind( this );
 			this.onContainerMouseDown = this.handleContainerMouseDown.bind( this );
 
-			// Attach to canvas
 			this.canvas.addEventListener( 'mousedown', this.onMouseDown );
 			this.canvas.addEventListener( 'mousemove', this.onMouseMove );
 			this.canvas.addEventListener( 'mouseup', this.onMouseUp );
@@ -302,9 +300,7 @@
 				if ( cm.currentTool === 'pointer' ) {
 					selectedLayer = cm.handleLayerSelection( point, isCtrlClick );
 					if ( selectedLayer && !isCtrlClick ) {
-						// For dimension layers, check if click is in text area
-						// If so, start text drag; otherwise don't allow body dragging
-						// (dimension layers can only be moved via handles or text)
+						// Dimensions move only via their handles or text.
 						if ( selectedLayer.type === 'dimension' ) {
 							if ( this.isPointInDimensionTextArea( point, selectedLayer ) ) {
 								if ( cm.transformController ) {
@@ -332,11 +328,9 @@
 					cm.startMarqueeSelection( point );
 				}
 			} else {
-				// For multi-phase angle dimension: 3-click approach
 				// Each click advances the phase (arm1 → vertex → arm2)
 				const dc = cm.drawingController;
 				if ( cm.currentTool === 'angleDimension' && dc && dc.isAngleDimensionInProgress() ) {
-					// Advance phase immediately on click (no drag needed)
 					cm.finishDrawing( point );
 				} else {
 					cm.startDrawing( point );
@@ -352,7 +346,6 @@
 			const cm = this.cm;
 			const point = cm.getMousePoint( e );
 
-			// Guide drag preview rendering
 			if ( cm.isDraggingGuide ) {
 				cm.dragGuidePos = ( cm.dragGuideOrientation === 'h' ) ? point.y : point.x;
 				cm.renderLayers( cm.editor.layers );
@@ -465,7 +458,6 @@
 			// Completion callbacks may capture history before returning early.
 			cm.isDrawing = false;
 
-			// Handle marquee selection completion
 			if ( cm.isMarqueeSelecting ) {
 				cm.finishMarqueeSelection();
 				return;
@@ -672,7 +664,6 @@
 			cm.lastTouchPoint = { clientX: touch.clientX, clientY: touch.clientY };
 			e.preventDefault?.();
 
-			// Handle multi-touch gestures
 			if ( touches.length > 1 ) {
 				this.handlePinchStart( e );
 				return;
@@ -695,7 +686,6 @@
 			cm.lastTouchPoint = { clientX: touch.clientX, clientY: touch.clientY };
 			e.preventDefault?.();
 
-			// Handle multi-touch gestures
 			if ( touches.length > 1 ) {
 				this.handlePinchMove( e );
 				return;
@@ -706,13 +696,18 @@
 		}
 
 		handleTouchEnd( e ) {
+			const cm = this.cm;
 			const [ changedTouch ] = this.workspaceTouches( { touches: e.changedTouches } );
 			if ( e.changedTouches?.length && !changedTouch ) { return; }
 			if ( this.touchNavigationController.end( e ) ) { return; }
-			if ( e.type === 'touchcancel' && this.cm.transformController?.groupTransform?.finish( true ) ) {
+			if ( e.type === 'touchcancel' ) {
+				cm.lastTouchTime = 0;
+				if ( !cm.transformController?.groupTransform?.finish( true ) ) {
+					this.touchNavigationController.cancelPreview();
+					cm.canvas.style.cursor = cm.getToolCursor( cm.currentTool );
+				}
 				return;
 			}
-			const cm = this.cm;
 			if ( changedTouch ) {
 				cm.lastTouchPoint = { clientX: changedTouch.clientX, clientY: changedTouch.clientY };
 			}
@@ -732,12 +727,6 @@
 				return;
 			}
 			cm.lastTouchTime = now;
-
-			// Handle pinch end
-			if ( cm.isPinching ) {
-				this.handlePinchEnd( e );
-				return;
-			}
 
 			this.handleMouseUp( this.touchMouseEvent( e ) );
 		}

@@ -125,7 +125,8 @@ describe( 'editor viewport geometry', () => {
 		expect( down ).toHaveBeenCalledTimes( 1 );
 		expect( cm.editor.saveState ).not.toHaveBeenCalled();
 	} );
-	test( 'starting navigation restores a pending drag and cancels its deferred callback', () => {
+	test.each( [ 'touchstart', 'touchcancel' ] )( '%s restores a pending drag and cancels its deferred callback', type => {
+		cm.getToolCursor = () => 'default';
 		jest.useFakeTimers(); cm.resizeCanvas();
 		const original = { id: 'one', x: 10, y: 20, type: 'rectangle', width: 40, height: 40 };
 		cm.editor.layers = [ { ...original } ];
@@ -135,7 +136,7 @@ describe( 'editor viewport geometry', () => {
 		Object.assign( cm.editor.layers[ 0 ], { x: 99, previewOnly: true } );
 		transform._dragRafId = requestAnimationFrame( () => { cm.editor.layers[ 0 ].x = 200; } );
 		events = new CanvasEvents( cm );
-		touch( 'touchstart', [ { x: 670, y: 390 }, { x: 770, y: 390 } ] );
+		touch( type, type === 'touchcancel' ? [] : [ { x: 670, y: 390 }, { x: 770, y: 390 } ] );
 		jest.runOnlyPendingTimers();
 		expect( cm.editor.layers ).toEqual( [ original ] );
 		expect( transform.isDragging ).toBe( false );

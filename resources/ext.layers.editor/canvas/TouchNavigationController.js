@@ -10,18 +10,27 @@
 				touch.target === this.cm.canvas || touch.target === this.cm.container );
 		}
 
+		// Cancel a drag without treating an interrupted touch as a release.
+		cancelPreview( navigating = false ) {
+			const cm = this.cm;
+			cm.transformController?.cancelPreview?.();
+			if ( navigating || !cm.drawingController?.isAngleDimensionInProgress?.() ) {
+				cm.drawingController?.cancelAngleDimension();
+				cm.tempLayer = null;
+			}
+			cm.isDrawing = false;
+			cm.isMarqueeSelecting = false;
+			cm.isDraggingGuide = false;
+			cm.isPanning = false;
+			cm.renderLayers( cm.editor.layers );
+		}
+
 		start( e ) {
 			const cm = this.cm, touches = this.touches( e );
 			if ( touches.length !== 2 || cm.interactionController?.shouldBlockInteraction() ) { return; }
 			e.preventDefault?.();
 			if ( !this.events.touchNavigation ) {
-				cm.transformController?.cancelPreview?.();
-				cm.drawingController?.cancelAngleDimension();
-				cm.isDrawing = false;
-				cm.tempLayer = null;
-				cm.isMarqueeSelecting = false;
-				cm.isDraggingGuide = false;
-				cm.renderLayers( cm.editor.layers );
+				this.cancelPreview( true );
 			}
 			this.events.touchNavigation = true;
 			cm.lastTouchTime = 0;
