@@ -236,7 +236,7 @@
 		"layersPageSearchRefresh": "MediaWiki\\Extension\\Layers\\Search\\PageSearchRefreshJob"
 	},
 	"DefaultUserOptions": {
-		"layers-link-popups": 1
+		"layers-link-popups": 0
 	},
 	"HookHandlers": {
 		"LayersLegacySearchRefresh": {

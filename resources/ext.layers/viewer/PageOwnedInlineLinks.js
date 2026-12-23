@@ -382,7 +382,7 @@
 			if ( !this.items.length ) { return; }
 			if ( fileLink ) { this.restore = preserveFileLink( canvas, host, fileLink ); }
 			// Read a private user option only after the shared article reaches this reader.
-			const native = [ 0, '0', false, '' ].includes( mw.user?.options?.get( 'layers-link-popups' ) );
+			const native = ![ 1, '1', true ].includes( mw.user?.options?.get( 'layers-link-popups' ) );
 			let hovered, focused, note, painted;
 			const current = () => note || hovered || focused;
 			const byAnchor = new Map( this.items.map( item => [ item.anchor, item ] ) );

@@ -22,7 +22,7 @@ const fixture = require( '../fixtures/revisions/slide-document-v1.json' );
 
 describe( 'Page-owned layer links in articles', () => {
 	const binding = 'v1:10:presentation';
-	let root, host, bundle, canvas, config, ctx, dispose, oldConfig, oldImage, oldMessage;
+	let root, host, bundle, canvas, config, ctx, dispose, oldConfig, oldImage, oldMessage, oldUser;
 	const links = () => Array.from( root.querySelectorAll( '.layers-inline-link' ) );
 	const layer = ( id, attrs ) => ( { id, type: 'rectangle', x: 80, y: 120, width: 200, height: 60,
 		link: 'Pump#Section', ...attrs } );
@@ -45,6 +45,7 @@ describe( 'Page-owned layer links in articles', () => {
 		bundle = { owner: 'Station', pageId: 10, revisionId: 42, surface: {
 			...fixture.surfaces[ 0 ], layers: [ layer( 'title' ) ]
 		}, links: [ entry( 'title' ) ] };
+		oldUser = mw.user;
 		oldConfig = mw.config.get;
 		oldImage = window.Image;
 		oldMessage = mw.msg;
@@ -60,6 +61,7 @@ describe( 'Page-owned layer links in articles', () => {
 	afterEach( () => {
 		dispose?.();
 		dispose = null;
+		mw.user = oldUser;
 		mw.config.get = oldConfig;
 		window.Image = oldImage;
 		mw.msg = oldMessage;
@@ -68,20 +70,18 @@ describe( 'Page-owned layer links in articles', () => {
 	} );
 
 	describe( 'reader pop-ups', () => {
-		let oldUser, oldPhrases;
+		let oldPhrases;
 		beforeEach( () => {
-			oldUser = mw.user;
 			oldPhrases = window.Layers.Viewer.phraseLinks;
 			jest.useFakeTimers();
 			bundle.surface.layers[ 0 ].hoverText = 'Inspect the valve';
 		} );
 		afterEach( () => {
-			mw.user = oldUser;
 			window.Layers.Viewer.phraseLinks = oldPhrases;
 			jest.useRealTimers();
 		} );
 
-		it.each( [ false, 0, '0', '' ] )( 'keeps native mouse titles and keyboard labels separate (%j)', value => {
+		it.each( [ undefined, null, false, 0, '0', '' ] )( 'keeps native mouse titles and keyboard labels separate (%j)', value => {
 			mw.user = { options: { get: jest.fn( () => value ) } };
 			show();
 			const [ a ] = links();
@@ -101,7 +101,17 @@ describe( 'Page-owned layer links in articles', () => {
 			expect( a.getAttribute( 'aria-label' ) ).toContain( 'Pump#Section' );
 		} );
 
-		it( 'keeps the highlight and appearance on the label until the reader leaves both', () => {
+		it( 'defaults to native tooltips when user options are unavailable', () => {
+			mw.user = undefined;
+			show();
+			const [ a ] = links();
+			a.dispatchEvent( new MouseEvent( 'mouseenter' ) );
+			expect( a.title ).toBe( 'Inspect the valve\nPump#Section' );
+			expect( root.querySelector( '.layers-inline-destination' ).hidden ).toBe( true );
+		} );
+
+		it.each( [ true, 1, '1' ] )( 'holds the hover on the opted-in label (%j)', value => {
+			mw.user = { options: { get: () => value } };
 			const interaction = { activate: jest.fn() };
 			const overlay = new InlineLinks( canvas, bundle.surface, bundle.links, interaction );
 			dispose = () => overlay.dispose();
@@ -180,6 +190,7 @@ describe( 'Page-owned layer links in articles', () => {
 	} );
 
 	it( 'keeps the top layer first in Tab order and above an overlapping target, exposing both destinations', () => {
+		mw.user = { options: { get: () => 1 } };
 		bundle.surface.layers = [ layer( 'top', { name: 'Valve', rotation: 45 } ),
 			layer( 'bottom', { type: 'rectangle', link: 'https://example.org/manual' } ) ];
 		bundle.links = [ entry( 'bottom', { external: true, href: 'https://example.org/manual',
@@ -439,7 +450,7 @@ describe( 'Page-owned layer links in articles', () => {
 		show();
 		const anchor = links()[ 0 ];
 		const path = anchor.querySelector( '.layers-inline-hit' );
-		expect( anchor.hasAttribute( 'title' ) ).toBe( false );
+		expect( anchor.title ).toBe( 'Inlet <b>valve</b>\nPump#Section' );
 		expect( anchor.getAttribute( 'aria-label' ) ).toBe( 'Diagram — Inlet <b>valve</b> — Pump#Section' );
 		expect( anchor.classList.contains( 'layers-inline-hover-only' ) ).toBe( true );
 		expect( path.tagName ).toBe( tag );
