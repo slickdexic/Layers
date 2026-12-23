@@ -7,19 +7,9 @@
 		'image', 'customShape', 'marker', 'group' ];
 	const supported = new Set( RENDERABLE_LAYER_TYPES );
 
-	/**
-	 * Paint an already validated, isolated surface at its original coordinate resolution.
-	 * Image and PDF surfaces are drawn over the server-issued rendition of their exact source version.
-	 * @param {HTMLCanvasElement} canvas Bounded canvas created by PageOwnedRevisionView
-	 * @param {Object} surface Validated surface copy
-	 * @param {Function} onFailure Fixed host failure callback
-	 * @param {Function} Renderer Shared LayerRenderer constructor
-	 * @param {FontFaceSet} [fonts] Font readiness source; redraw only this exact snapshot
-	 * @param {Object} [source] Rendition { url } for image/PDF surfaces
-	 * @param {boolean} [paused] Inline slide waiting for viewport, keyboard focus or print
-	 * @param {Function} [onPaint] Update inline links only after the source and layers have painted
-	 * @return {Function} Idempotent disposer with activate() when paused
-	 */
+	// Paint a validated surface at native resolution over the exact image or PDF rendition.
+	// Redraw only this snapshot when fonts load. Update links after paint.
+	// Return an idempotent disposer with activate() for paused inline slides.
 	function render( canvas, surface, onFailure, Renderer, fonts, source, paused = false, onPaint ) {
 		let painter = null, interaction = null;
 		let stopped = false;

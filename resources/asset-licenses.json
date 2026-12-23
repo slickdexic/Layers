@@ -836,7 +836,7 @@
   "symbols": [
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/ansi/ANSI_Z535.3_(2002)_Mandatory_Dust_Mask.svg",
-      "sha256": "871d08e9cb76a9379eac6c6270a40ec7938e82bd3a08946fa26a48904fc8394d",
+      "sha256": "038845affa5dd7d53155ef857e7b0cbcd8eb6d43dd9a5d947db2c3e4cbc9f3ee",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ANSI_Z535.3_(2002)_Mandatory_Dust_Mask.svg",
       "author": "Bigguy637",
@@ -11642,7 +11642,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/E/ISO_7010_E021.svg",
-      "sha256": "990253d1d9ea5f045eadb3f8d8cba783d2e32f90d1b7e8be0a54a1df453873db",
+      "sha256": "4876952e539b6771b0eb21d403f2c41c0665a9f80778eea5d5da8e9ee169173d",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_E021.svg",
       "author": "Clemenspool",
@@ -11812,7 +11812,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/E/ISO_7010_E038.svg",
-      "sha256": "8187e35d5760ca389aa020b64c664dac022e54fecc2192011f6039364032312a",
+      "sha256": "62e4f9688393aa5880c15e6120d4ddc4bc7d7435f49db7f31736c3bf125a3bb1",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_E038.svg",
       "author": "Clemenspool",
@@ -11822,7 +11822,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/E/ISO_7010_E039.svg",
-      "sha256": "26a5ba9da42185686095460ba41bb1acd6d76357b8d9891c46ba54d7e02df6dd",
+      "sha256": "a5c61547ccd6c7adfea5163bb12a2162ffa29dd70e6bfca83b2245d56ff086ce",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_E039.svg",
       "author": "Clemenspool",
@@ -11842,7 +11842,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/E/ISO_7010_E041.svg",
-      "sha256": "6b77e1e77ebfea9593dde388c4bc3a4a21ffacbf425211ec899ca6021138467e",
+      "sha256": "a37983061442a53a2287ca208c95f6ded0c86ae49872a789b61b0ab338c901b6",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_E041.svg",
       "author": "Clemenspool",
@@ -11852,7 +11852,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/E/ISO_7010_E042.svg",
-      "sha256": "fa4308efa3dd97e86578e1e88d3ecd8d17fc9601572276e520cc5b42d943a615",
+      "sha256": "893fbc207828f3841f56cd06218ce5778044f47f23ea31a6c4b90194e2af7829",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_E042.svg",
       "author": "Clemenspool",
@@ -11862,7 +11862,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/E/ISO_7010_E043.svg",
-      "sha256": "60614db4ba6adfb34e104c6efb020bef3fb7e10bd4e3f8520e3b7ea725af6663",
+      "sha256": "fedc57e72a1555ebcaee477940daae622bf27a08b1d94a017680391d89ecb180",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_E043.svg",
       "author": "Clemenspool",
@@ -12092,7 +12092,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/E/ISO_7010_E068.svg",
-      "sha256": "1040046c580d0805edc24b4c94132af16086fc8e1cc1f48195c841b48c4a4041",
+      "sha256": "b3cb5023abde03f1dfa28dd8a1bf14bfdf418e7a1f91b800cfc0df7560fca6b4",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_E068.svg",
       "author": "Clemenspool",
@@ -12262,7 +12262,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/F/ISO_7010_F007.svg",
-      "sha256": "8f6f70c4c316d356e849f5175200a6afa8649e7a17834962531c6ad046a86dea",
+      "sha256": "01a56286ac8cc05d689897e8531e78cec3b4be5e7ccc4828b61f86c6153260a4",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_F007.svg",
       "author": "SicherheitsPerson",
@@ -12272,7 +12272,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/F/ISO_7010_F008.svg",
-      "sha256": "26f9e4dc18a7ea626f3c5209e3b962f305d6621bac8449d7ab33ff9e5ad1fc09",
+      "sha256": "e17c53eca45b076edb4e2e02f1843166f8f539084533a3bd1f597fad3b1def67",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_F008.svg",
       "author": "Clemenspool",
@@ -12282,7 +12282,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/F/ISO_7010_F009.svg",
-      "sha256": "98bbfd012047bf72af3e3119ab46386dd207cad6ffd70c3760085a06e8216a16",
+      "sha256": "de4c01d0bbddf5800ab03248a35d7c8a02af1e471c48cd53fd6386e7e3862612",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_F009.svg",
       "author": "Clemenspool",
@@ -12302,7 +12302,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/F/ISO_7010_F011.svg",
-      "sha256": "8f8a53b78415fc496632e376ef4b491bd842b211b0089c0a7ffb877ca32ab477",
+      "sha256": "9025c2a924bbef17cce4e1e782403b778cfc1d4b8adc968f3908ee28e9618dea",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_F011.svg",
       "author": "Clemenspool",
@@ -12372,7 +12372,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/F/ISO_7010_F018.svg",
-      "sha256": "34db1e0eb4671479261c5e783db86ac6f26328b983aa016b8663cdfdb7a41904",
+      "sha256": "804ce934a5995a1ae8312dfb659e2e3eb83c42bdcf3963b5d9e550c27cc79fdc",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_F018.svg",
       "author": "Clemenspool",
@@ -13413,7 +13413,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/P/ISO_7010_P034.svg",
-      "sha256": "d95bbacc04b5f33c8f5f4bbbb336ac4313553678dad4fd311b143d396a85a4c8",
+      "sha256": "32ea36ccd9bf3409f4b0c5d792dec73cc605f17ffdb369506e11d3b380377b76",
       "license": "LicenseRef-Public-Domain",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_P034.svg",
       "author": "Original: ISO Vector: Uploader",
@@ -14257,7 +14257,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/W/ISO_7010_W041_warning;_breathing_hazard.svg",
-      "sha256": "44797c0aac31e370c4d1c7748ed129357e311e2ebe98edc9d970e55cb2795a0d",
+      "sha256": "422e532af8eae84dc1ca30b130aa52c5221f31f172df2ae7a4f873f7da86d53f",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_W041_warning;_breathing_hazard.svg",
       "author": "Author",
@@ -14637,7 +14637,7 @@
     },
     {
       "file": "resources/ext.layers.editor/shapeLibrary/assets/iso/iso_7010/W/ISO_7010_W079.svg",
-      "sha256": "eaa01d1d2e20493328934755c2718e2213b16a815d37a9173ece735bfee5f9c1",
+      "sha256": "f9825810fc262669edc6ce73124688d1e8d60e2c69c0d706d4e8c1c1801e2a21",
       "license": "CC0-1.0",
       "source": "https://commons.wikimedia.org/wiki/File:ISO_7010_W079.svg",
       "author": "author",
@@ -14697,16 +14697,16 @@
     }
   ],
   "shapeChunks": {
-    "ShapeLibraryData.ansi.js": "e14909bc9cee5d40b2fd25b6bc96d2fce538c08a6d094bc1d7d2be9a2c5c7d01",
+    "ShapeLibraryData.ansi.js": "efee29b1d60cec69aec45c85757e8a1f42535a64081b5ea89a8c6fa063fa46b2",
     "ShapeLibraryData.ecb.js": "bd5a689123232985f300fb7be010986b009bb8fa38369309ffd3152418bbbd68",
     "ShapeLibraryData.ghs.js": "bf4b8f7a1b7dbe24164f6f5a5dd6f57f016f78f64ae44a4a6133fe7f6b7188d4",
     "ShapeLibraryData.iec60417.js": "e05dda4ff21c1b1162e82007cb951e3ee1559b06de2a54be25554f208a9ef0a5",
     "ShapeLibraryData.iso7000.js": "68098c04d3af27c3aa26ab5ff8ad019544b08493110232e939587c28465456d7",
-    "ShapeLibraryData.iso7010-e.js": "f1cc4c28b9026dc60845404a4cb437fef0a39b4c653f59e3a1dded0b11d5b517",
-    "ShapeLibraryData.iso7010-f.js": "fbbbf63dceaef164500204726ff5411ba0d920e27dd31d2987792a714698135a",
+    "ShapeLibraryData.iso7010-e.js": "a1f31ba83219bc0bd67858d0da699b16989cd8ae27e67d4a29b53ea1f71bb003",
+    "ShapeLibraryData.iso7010-f.js": "3b1621fb1830edb8fde7c25d6a9ee4c7cb176b30062d7a30b2853a0abd96e62e",
     "ShapeLibraryData.iso7010-m.js": "26915f42cef8cef7d4c69a35b29326298020b45b38aa4a73e9899917002b5217",
-    "ShapeLibraryData.iso7010-p.js": "f14081f00eeb42b709b812a73373de6b1dce36b014f643ce504708dd8a7ff45f",
-    "ShapeLibraryData.iso7010-w.js": "f0252c3907d6555f1e628fb3c1517ed5be765434a135467d4100b6eb29e021e5",
+    "ShapeLibraryData.iso7010-p.js": "5b977382ef95307e43f4ba368416123e5aa83898a5ecb4b610ca0a4d2e056451",
+    "ShapeLibraryData.iso7010-w.js": "540d745cd4535b7b02fde2a1b4ba641d4decb02042905c88260fc6ef8ab184a1",
     "ShapeLibraryData.js": "b0130b2072a0097acaa641b68cc4764a3c3a134555502d9cf4d638f5e6e1b607",
     "ShapeLibraryData.other.js": "d3137e2974200f04051ab06b17dde9d6aa9d40fe250110296914a5c45faa95e1"
   },

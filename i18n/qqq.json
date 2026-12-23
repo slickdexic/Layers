@@ -846,7 +846,7 @@
 	"layers-validation-richtext-not-array": "Validation: rich text property must be an array of styled text runs",
 	"layers-validation-richtext-too-many-runs": "Validation: too many text formatting runs in rich text; $1 is the maximum allowed",
 	"layers-validation-richtext-too-long": "Validation: total text content in rich text exceeds maximum length",
-	"layers-link-popups": "Checkbox under Appearance in user preferences. Layers is the extension name. Controls custom link labels on mouse hover.",
+	"layers-link-popups": "Checkbox under Appearance in user preferences. Layers is the extension name. Controls custom labels on mouse hover for links and for notes without a link.",
 	"layers-link-popups-help": "Help for {{msg-mw|layers-link-popups}}. The browser tooltip replaces the Layers pop-up for the mouse only.",
 	"layers-link-page-drawings-only": "Error when attempting to save layers with links to legacy shared layer sets instead of page-owned layer sets.",
 	"layers-validation-failed": "Validation: shown when layer validation fails with a specific error message. $1 is the detailed error text.",

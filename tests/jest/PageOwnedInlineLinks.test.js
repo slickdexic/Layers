@@ -101,6 +101,38 @@ describe( 'Page-owned layer links in articles', () => {
 			expect( a.getAttribute( 'aria-label' ) ).toContain( 'Pump#Section' );
 		} );
 
+		it.each( [ null, '', 'Original file' ] )( 'restores the underlying title %p on note exit and teardown', prior => {
+			mw.user = { options: { get: () => 0 } };
+			bundle.surface.layers.push( layer( 'note', { link: undefined, hoverText: 'Caster' } ) );
+			bundle.links.push( { id: 'note', hover: true } );
+			if ( prior !== null ) { canvas.title = prior; }
+			const overlay = show();
+			const hit = root.querySelector( '.layers-inline-note .layers-inline-hit' );
+			const oldPoint = window.DOMPoint;
+			window.DOMPoint = class {
+				matrixTransform() { return { x: 2, y: 3 }; }
+			};
+			hit.getScreenCTM = () => ( { inverse: () => ( {} ) } );
+			hit.isPointInFill = () => true;
+			const move = el => el.dispatchEvent( new MouseEvent( 'pointermove', { bubbles: true } ) );
+			try {
+				move( canvas );
+				expect( canvas.title ).toBe( 'Caster' );
+				expect( root.querySelector( '.layers-inline-destination' ).hidden ).toBe( true );
+				move( links()[ 0 ] );
+				expect( canvas.getAttribute( 'title' ) ).toBe( prior );
+				expect( links()[ 0 ].title ).toContain( 'Pump' );
+				move( canvas );
+				canvas.parentNode.dispatchEvent( new Event( 'pointercancel' ) );
+				expect( canvas.getAttribute( 'title' ) ).toBe( prior );
+				move( canvas );
+				overlay.dispose();
+				expect( canvas.getAttribute( 'title' ) ).toBe( prior );
+			} finally {
+				window.DOMPoint = oldPoint;
+			}
+		} );
+
 		it( 'defaults to native tooltips when user options are unavailable', () => {
 			mw.user = undefined;
 			show();
@@ -267,6 +299,34 @@ describe( 'Page-owned layer links in articles', () => {
 		const overlay = new InlineLinks( canvas, bundle.surface, bundle.links, { artwork } );
 		dispose = () => overlay.dispose();
 		expect( links().map( a => a.hidden ) ).toEqual( [ true, true ] );
+	} );
+
+	it.each( [ 1, 2, 3 ] )( 'bounds retries for fragmented %i-pixel holes and preserves accessible gaps', size => {
+		const artwork = jest.fn( ( _, w, h ) => {
+			const data = new Uint8ClampedArray( w * h * 4 ).fill( 255 );
+			if ( w === 512 ) {
+				for ( let y = 2; y < 412; y += 5 ) {
+					for ( let x = 2; x < 510; x += 5 ) {
+						for ( let j = 0; j < size; j++ ) {
+							data.fill( 0, 4 * ( ( y + j ) * w + x ), 4 * ( ( y + j ) * w + x + size ) );
+						}
+					}
+				}
+				for ( let y = 425; y < 490; y++ ) { data[ ( y * w + 17 ) * 4 + 3 ] = 0; }
+			} else {
+				// The first hole is already accessible in the reduced image.
+				data[ ( w + 1 ) * 4 + 3 ] = 0;
+			}
+			return { getContext: () => ( { getImageData: () => ( { data } ) } ) };
+		} );
+		const result = window.Layers.Viewer.imageContour( { artwork }, {}, { width: 512, height: 512 } );
+		expect( artwork.mock.calls.map( call => call[ 1 ] ) ).toEqual( [ 512, 256 ] );
+		expect( result.path.length ).toBeLessThanOrEqual( 131072 );
+		expect( result.width ).toBe( size === 3 ? 256 : 512 );
+		if ( size !== 3 ) {
+			expect( result.path ).toContain( 'M17 490H18' );
+			expect( result.path ).toContain( 'M2 ' + ( 2 + size ) + 'H' + ( 2 + size ) );
+		}
 	} );
 
 	it( 'keeps diagonally touching pixels separate, including nearly transparent ink', () => {

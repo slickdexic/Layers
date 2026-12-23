@@ -383,7 +383,15 @@
 			if ( fileLink ) { this.restore = preserveFileLink( canvas, host, fileLink ); }
 			// Read a private user option only after the shared article reaches this reader.
 			const native = ![ 1, '1', true ].includes( mw.user?.options?.get( 'layers-link-popups' ) );
-			let hovered, focused, note, painted;
+			let hovered, focused, note, painted, titleOwner = null, priorTitle;
+			// Notes pass clicks through. Temporarily title the element under the pointer.
+			const restoreTitle = () => {
+				if ( titleOwner ) {
+					if ( priorTitle === null ) { titleOwner.removeAttribute( 'title' ); }
+					else { titleOwner.setAttribute( 'title', priorTitle ); }
+					titleOwner = null;
+				}
+			};
 			const current = () => note || hovered || focused;
 			const byAnchor = new Map( this.items.map( item => [ item.anchor, item ] ) );
 			const paint = () => {
@@ -398,7 +406,7 @@
 			const label = this.label = new window.Layers.Viewer.InlineLinkLabel( figure, paint );
 			const describe = event => {
 				const item = current();
-				if ( native && item === hovered && hovered && hovered !== focused ) {
+				if ( native && item && item !== focused ) {
 					label.hide();
 				} else if ( item ) {
 					label.show( item.anchor, item.note, item.target,
@@ -427,6 +435,7 @@
 						if ( !anchor.matches( ':focus-visible' ) ) { return; }
 						anchor.removeAttribute( 'title' );
 					}
+					restoreTitle();
 					note = null;
 					hovered = null;
 					focused = item;
@@ -441,8 +450,18 @@
 			if ( notes.length ) {
 				// An unlinked note must never take a click away from the original file or another link.
 				const point = event => {
-					const next = event.type === 'pointerleave' || event.target.closest( '.layers-inline-link, .layers-inline-destination' ) ? null :
+					const next = event.type !== 'pointermove' || event.target.closest( '.layers-inline-link, .layers-inline-destination' ) ? null :
 						notes.find( item => contains( item.anchor, event ) );
+					const owner = native && next && next !== focused && event.pointerType !== 'touch' ?
+						event.target : null;
+					if ( next !== note || owner !== titleOwner ) {
+						restoreTitle();
+						if ( owner ) {
+							titleOwner = owner;
+							priorTitle = owner.getAttribute( 'title' );
+							owner.setAttribute( 'title', next.note );
+						}
+					}
 					if ( next !== note ) {
 						note = next;
 						describe( event );
@@ -450,9 +469,12 @@
 				};
 				figure.addEventListener( 'pointermove', point );
 				figure.addEventListener( 'pointerleave', point );
+				figure.addEventListener( 'pointercancel', point );
 				this.unwatch = () => {
+					restoreTitle();
 					figure.removeEventListener( 'pointermove', point );
 					figure.removeEventListener( 'pointerleave', point );
+					figure.removeEventListener( 'pointercancel', point );
 				};
 			}
 			figure.appendChild( overlay );

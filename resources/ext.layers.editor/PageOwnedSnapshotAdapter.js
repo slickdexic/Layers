@@ -1,10 +1,4 @@
-/**
- * Page-owned lossless surface snapshot adapter for Layers.
- * Extracts and replaces a single surface's canvas and layers
- * while preserving the complete document and all other surfaces.
- *
- * Unregistered stateless component.
- */
+// Clone a page snapshot, replacing only the selected surface and preserving every sibling.
 'use strict';
 
 ( function () {
@@ -12,12 +6,7 @@
 	const ERROR_MESSAGE = 'Invalid editor snapshot';
 	const SUPPORTED_KINDS = new Set( [ 'image', 'pdf', 'slide' ] );
 
-	/**
-	 * Create a safe fixed error object with code layers-invalid-editor-snapshot.
-	 * Never exposes raw input or diagnostic text in the message or properties.
-	 *
-	 * @return {Error}
-	 */
+	// Redact input and diagnostics from all snapshot failures.
 	function createInvalidSnapshotError() {
 		const err = new Error( ERROR_MESSAGE );
 		err.code = ERROR_CODE;
@@ -143,12 +132,7 @@
 		}
 	}
 
-	/**
-	 * Validate root snapshot structure and boundaries, returning a deep cloned copy.
-	 *
-	 * @param {*} snapshot
-	 * @return {Object} Deep cloned validated snapshot
-	 */
+	// Validate root boundaries and return a deep copy.
 	function validateAndCloneSnapshot( input ) {
 		const snapshot = cloneJson( input );
 		if ( typeof snapshot !== 'object' || snapshot === null || Array.isArray( snapshot ) ) {
@@ -221,12 +205,7 @@
 		return clonedSnapshot;
 	}
 
-	/**
-	 * Validate descriptors before inspecting data and redact reflection/recursion failures.
-	 *
-	 * @param {*} value
-	 * @return {*}
-	 */
+	// Inspect descriptors first and redact reflection and recursion failures.
 	function cloneJson( value ) {
 		try {
 			return deepCloneAndValidateJson( value, new Set() );
@@ -358,12 +337,7 @@
 	}
 
 	class PageOwnedSnapshotAdapter {
-		/**
-		 * @param {Object} snapshot Current complete document
-		 * @param {string} surfaceId Exact existing image/slide ID
-		 * @param {Object} state Canvas, layers and optional own readingOrder
-		 * @return {Object} Detached document with only the selected working fields restored
-		 */
+		// Restore canvas, layers and optional reading order on one existing image or slide in a detached copy.
 		withWorkingCopyRestore( snapshot, surfaceId, state ) {
 			try {
 				if ( !importIsId( surfaceId ) ) {
@@ -405,15 +379,7 @@
 			}
 		}
 
-		/**
-		 * Apply a validated detached Import plan without publication or editor mutation.
-		 *
-		 * @param {Object} snapshot Complete version-1 snapshot
-		 * @param {string} surfaceId Exact target surface ID
-		 * @param {Object} plan Detached surface and ordered importedLayerIds
-		 * @param {string} mode Empty, append or replace
-		 * @return {Object} Complete isolated snapshot
-		 */
+		// Apply a detached Import plan (surface and ordered importedLayerIds) without publishing or mutating the editor.
 		withWorkingCopyImport( snapshot, surfaceId, plan, mode ) {
 			try {
 				if ( !importIsId( surfaceId ) || ![ 'empty', 'append', 'replace' ].includes( mode ) ) {
@@ -436,13 +402,7 @@
 			}
 		}
 
-		/**
-		 * Extract the editor state { canvas, layers } from the exact selected surface.
-		 *
-		 * @param {Object} snapshot Decoded version-1 snapshot object
-		 * @param {string} surfaceId Exact literal surface ID
-		 * @return {{ canvas: Object, layers: Array }}
-		 */
+		// Extract a detached { canvas, layers } for an exact version-1 surface ID.
 		toEditorState( snapshot, surfaceId ) {
 			if ( typeof surfaceId !== 'string' || surfaceId.length === 0 ) {
 				throw createInvalidSnapshotError();
@@ -468,15 +428,7 @@
 			};
 		}
 
-		/**
-		 * Produce a complete snapshot replacing only the selected surface's canvas and layers
-		 * with the provided editor state.
-		 *
-		 * @param {Object} snapshot Decoded version-1 snapshot object
-		 * @param {string} surfaceId Exact literal surface ID
-		 * @param {Object} state Editor state containing exactly canvas and layers
-		 * @return {Object} Complete updated snapshot deep copy
-		 */
+		// Copy the complete snapshot, replacing only canvas and layers for the exact surface ID.
 		withEditorState( snapshot, surfaceId, state ) {
 			if ( typeof surfaceId !== 'string' || surfaceId.length === 0 ) {
 				throw createInvalidSnapshotError();

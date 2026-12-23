@@ -1,11 +1,4 @@
-/**
- * Page-owned accessible read-only historical revision view host.
- * Presentation and lifecycle component for displaying an authorized exact snapshot.
- *
- * Never fetches data, chooses a revision, renders individual layer types, or edits content.
- *
- * Loaded by the page-owned history module.
- */
+// Host an authorized exact snapshot. Never fetch, select a revision or edit content.
 'use strict';
 
 ( function () {
@@ -14,24 +7,14 @@
 	const MAX_DIMENSION = 16384;
 	const MAX_AREA = 16777216;
 
-	/**
-	 * Create a safe fixed error object with code layers-invalid-revision-view.
-	 * Never exposes internal or adapter diagnostics.
-	 *
-	 * @return {Error}
-	 */
+	// Keep internal and adapter diagnostics private.
 	function createInvalidRevisionViewError() {
 		const err = new Error( ERROR_MESSAGE );
 		err.code = ERROR_CODE;
 		return err;
 	}
 
-	/**
-	 * Server-issued rendition of the surface's exact source version.
-	 *
-	 * @param {*} source
-	 * @return {boolean}
-	 */
+	// Require the server rendition for this exact source version.
 	function isValidSource( source ) {
 		return typeof source === 'object' && source !== null && !Array.isArray( source ) &&
 			typeof source.url === 'string' && /^https?:\/\//i.test( source.url ) &&
@@ -40,20 +23,8 @@
 	}
 
 	class PageOwnedRevisionView {
-		/**
-		 * @param {Object} options
-		 * @param {Object} options.bundle Authorized exact snapshot bundle from prepareViewer
-		 * @param {string} options.bundle.owner Nonempty owner title
-		 * @param {number} options.bundle.revisionId Positive integer revision ID (1..2147483647)
-		 * @param {Object} options.bundle.surface Selected slide, image or PDF surface object
-		 * @param {Object} [options.bundle.source] Exact source rendition { url, width, height }; required for image/PDF
-		 * @param {Object} options.adapter PageOwnedSnapshotAdapter-compatible instance
-		 * @param {Function} options.render Injected synchronous renderer factory
-		 * @param {Function} options.message Injected localization function
-		 * @param {boolean} [options.inline] Replace an embedded image: no caption block, canvas fills the host
-		 * @param {boolean} [options.caption] Show revision context; false for slides embedded in wiki pages
-		 * @param {string} [options.label] Accessible name for an inline canvas, such as the image's alt text
-		 */
+		// Accept an authorized prepareViewer bundle, adapter, synchronous renderer and localizer.
+		// Inline canvases fill the host and use its label. Slides can suppress the revision caption.
 		constructor( options ) {
 			if ( typeof options !== 'object' || options === null || Array.isArray( options ) ) {
 				throw createInvalidRevisionViewError();
@@ -149,12 +120,7 @@
 			this._doCleanup = null;
 		}
 
-		/**
-		 * Mount the view into the parent element.
-		 * Can only be called once per instance.
-		 *
-		 * @param {HTMLElement} parent
-		 */
+		// Attach the view to its parent.
 		mount( parent ) {
 			if ( this._mounted || this._disposed ) {
 				throw createInvalidRevisionViewError();
@@ -281,10 +247,7 @@
 			}
 		}
 
-		/**
-		 * Idempotent disposal of this component.
-		 * Removes only this component's DOM, invokes cleanup once, and makes late callbacks inert.
-		 */
+		// Safe to call more than once.
 		dispose() {
 			if ( this._disposed ) {
 				return;

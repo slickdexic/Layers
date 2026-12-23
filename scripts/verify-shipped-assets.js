@@ -109,6 +109,11 @@ const shapes = context.window.Layers.ShapeLibrary;
 const loaded = shapes.getAllShapes();
 assert.strictEqual( loaded.length, manifest.symbols.length );
 assert.strictEqual( shapes.getCount(), loaded.length );
+for ( const { id, svg } of loaded ) {
+	// The picker accepts HTML. The canvas needs standalone SVG and Save enforces a byte limit.
+	assert( Buffer.byteLength( svg ) <= 102400, 'Symbol exceeds the SVG Save limit: ' + id );
+	assert( !/<(?:style\b|\/?(?:sodipodi|inkscape):)/i.test( svg ), 'Unsupported symbol markup: ' + id );
+}
 assert.strictEqual( new Set( loaded.map( ( item ) => item.id ) ).size, loaded.length );
 
 hash( shapeDir + '/EmojiLibraryIndex.js', manifest.emoji.indexSha256 );
