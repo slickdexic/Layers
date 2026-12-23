@@ -72,21 +72,35 @@
 			const copying = ( key === 'c' || key === 'x' ) && this.cm.getSelectedLayerIds().length;
 			if ( key === 'v' || copying ) {
 				this.shortcutTarget = e.target;
-				setTimeout( () => { this.shortcutTarget = null; }, 0 );
+				this.imagePaste = key === 'v' && ( e.ctrlKey || e.metaKey ) && e.isTrusted && this.onCanvas( e.target ) &&
+					this.focusedCanvas() && this.ready() && this.destinationGuard( 'layers-local-image-changed' );
+				setTimeout( () => {
+					this.shortcutTarget = null;
+					this.imagePaste = null;
+				}, 0 );
 				return true;
 			}
 			return false;
 		}
 
+		focusedCanvas() {
+			return this.onCanvas( document.activeElement ) && window.getSelection()?.isCollapsed !== false;
+		}
+
 		handleClipboard( e ) {
 			const { cm } = this;
 			const data = e.clipboardData;
+			const guard = this.imagePaste;
+			this.imagePaste = null;
 			if ( e.defaultPrevented || !data || e.target.isContentEditable ||
 				e.target.closest?.( 'input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="alertdialog"], [role="menu"]' ) ) {
 				return;
 			}
 			if ( e.type === 'paste' ) {
-				const canvas = this.onCanvas( e.target );
+				// Firefox can direct Paste to a stale caret even after the canvas took focus.
+				const canvas = this.onCanvas( e.target ) || ( guard && e.isTrusted &&
+					data.files?.[ 0 ]?.type?.startsWith( 'image/' ) && this.focusedCanvas() &&
+					( e.target === document.body || cm.editor?.toolbar?.container?.contains( e.target ) ) && guard() );
 				if ( !canvas && this.shortcutTarget !== e.target ) {
 					return;
 				}

@@ -48,6 +48,93 @@ describe( 'Local images on the editable canvas', () => {
 		global.mw = originalMw;
 	} );
 
+	describe( 'native image Paste addressed to a stale toolbar caret', () => {
+		const original = window.ClipboardEvent;
+		let bar, button;
+		const shortcut = ( target = cm.container, isTrusted = true ) =>
+			input.nativeShortcut( { key: 'v', target, isTrusted, ctrlKey: true } );
+		const paste = ( target = button, isTrusted = true, files = [ file ] ) => {
+			const preventDefault = jest.fn();
+			input.handleClipboard( { type: 'paste', target, isTrusted, preventDefault,
+				clipboardData: { files, getData: () => '' } } );
+			return preventDefault;
+		};
+		beforeEach( () => {
+			window.ClipboardEvent = Event;
+			bar = editor.toolbar.container = document.createElement( 'div' );
+			bar.innerHTML = '<button>Import Image</button>';
+			button = bar.firstChild;
+			document.body.appendChild( bar );
+			cm.container.focus();
+		} );
+		afterEach( () => {
+			window.ClipboardEvent = original;
+			window.getSelection().removeAllRanges();
+		} );
+
+		it.each( [ 'body', 'toolbar' ] )( 'accepts one PNG from the focused canvas via the %s', location => {
+			const target = location === 'body' ? document.body : button;
+			shortcut();
+			expect( paste( target ) ).toHaveBeenCalledTimes( 1 );
+			expect( paste( target ) ).not.toHaveBeenCalled();
+			expect( editor.toolbar.handleImageImport ).toHaveBeenCalledTimes( 1 );
+			expect( editor.toolbar.handleImageImport.mock.calls[ 0 ][ 0 ] ).toBe( file );
+		} );
+
+		it( 'still refuses a page turn during image decoding', () => {
+			shortcut();
+			paste();
+			const options = editor.toolbar.handleImageImport.mock.calls[ 0 ][ 1 ];
+			expect( options.current() ).toBe( true );
+			editor.pageNavigationGeneration++;
+			expect( options.current() ).toBe( false );
+		} );
+
+		it( 'leaves text, dialogs, menus, controls and other editors alone', () => {
+			bar.insertAdjacentHTML( 'beforeend', '<div role="menu"><b></b></div><div role="dialog"><em></em></div>' +
+				'<span contenteditable="true"><strong></strong></span><input><textarea></textarea><select></select>' );
+			const elsewhere = document.createElement( 'button' );
+			document.body.appendChild( elsewhere );
+			for ( const target of [ elsewhere, ...bar.querySelectorAll( 'b, em, strong, input, textarea, select' ) ] ) {
+				shortcut();
+				expect( paste( target ) ).not.toHaveBeenCalled();
+			}
+			window.getSelection().selectAllChildren( button );
+			shortcut();
+			expect( paste() ).not.toHaveBeenCalled();
+			expect( editor.toolbar.handleImageImport ).not.toHaveBeenCalled();
+		} );
+
+		it( 'requires a live, trusted shortcut and unchanged destination and focus', async () => {
+			expect( paste() ).not.toHaveBeenCalled();
+			shortcut( cm.container, false );
+			paste();
+			shortcut();
+			paste( button, false );
+			shortcut();
+			paste( button, true, [] );
+			shortcut();
+			paste( button, true, [ new File( [ 'x' ], 'note.txt', { type: 'text/plain' } ) ] );
+			shortcut();
+			editor.pageNavigationGeneration++;
+			paste();
+			shortcut();
+			editor.layerSetManager._switchGeneration = 1;
+			paste();
+			shortcut();
+			button.focus();
+			paste();
+			shortcut( button );
+			cm.container.focus();
+			paste( document.body );
+			shortcut();
+			await new Promise( resolve => setTimeout( resolve, 5 ) );
+			paste();
+			expect( editor.toolbar.handleImageImport ).not.toHaveBeenCalled();
+			expect( cm.pasteFromClipboard ).not.toHaveBeenCalled();
+		} );
+	} );
+
 	describe( 'plain text on the focused canvas', () => {
 		const paste = text => transfer( 'paste', cm.canvas, [], '<b>Ignored formatting</b>', text );
 		beforeEach( () => {

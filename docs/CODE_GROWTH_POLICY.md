@@ -442,3 +442,12 @@ raw. Allow 1,009 KB (+3). The layer panel reuses the existing live
 region and the main editor stays within 2,274 KB. Handwritten JavaScript
 grew from 121,005 to 121,049 lines. Increase the overall ceiling by 25
 to 121,050. Leave the per-file, reader and timing limits in place.
+
+### December 23 · K126 · FEAT-3b/5, UI-7, HIST-6
+
+Firefox can send a canvas Paste to the toolbar. The editor now checks
+focus and the destination at both ends of the shortcut. A first PDF Save
+also needs the page indicator to read a settled edit. These two approved
+repairs add 25 handwritten lines, from 121,049 to 121,074. Allow 121,075
+lines (+25) and 2,275 KB (+1) for the main editor at 2,274.9 KB raw.
+Keep all other module, individual file and timing limits unchanged.

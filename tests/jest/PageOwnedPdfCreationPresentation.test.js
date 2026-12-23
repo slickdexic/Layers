@@ -140,3 +140,50 @@ it( 'shows recovered unsaved PDF work immediately after initial review', async (
   expect( target.api.postWithToken ).not.toHaveBeenCalled();
  } finally { confirm.mockRestore(); if ( target ) target.close(); source.close(); }
 } );
+
+it( 'reports the newly edited PDF page after the atomic insertion settles', async () => {
+	const work = presented(), { editor } = work;
+	try {
+		await work.manager.loadLayers();
+		await work.manager.pageOwnedCreation.turn( 1 );
+		editor.updateSaveButtonState = jest.fn();
+		editor.updateUIState = jest.fn();
+		Editor.prototype.subscribeToSelectionChanges.call( editor );
+		const refresh = jest.spyOn( editor.toolbar, 'updatePageNavState' );
+		const label = editor.toolbar.pageNavEls.label;
+		expect( editor.unsavedPages() ).toEqual( [ 2 ] );
+		// A click can update selection during a marquee. No live gesture may be captured.
+		editor.canvasManager.isMarqueeSelecting = true;
+		editor.stateManager.set( 'selectedLayerIds', [] );
+		await Promise.resolve();
+		expect( refresh ).not.toHaveBeenCalled();
+		expect( () => editor.unsavedPages() ).toThrow( 'layers-editor-session-unavailable' );
+		editor.canvasManager.isMarqueeSelecting = false;
+		editor.stateManager.addLayer( { type: 'rectangle', id: 'placed', x: 10, y: 20, width: 45, height: 35 } );
+		editor.historyManager.saveState( 'Insert' );
+		expect( refresh ).not.toHaveBeenCalled();
+		await Promise.resolve();
+		expect( refresh ).toHaveBeenCalledTimes( 1 );
+		expect( label.title ).toContain( 'Unsaved changes on: 1, 2' );
+		expect( editor.unsavedPages() ).toEqual( [ 1, 2 ] );
+		expect( work.api.postWithToken ).not.toHaveBeenCalled();
+	} finally { work.close(); }
+} );
+
+it.each( [ 'closed', 'replaced', 'destroyed', 'settled' ] )(
+	'does not refresh an obsolete PDF transaction (%s)', async condition => {
+		const refresh = jest.fn(), update = jest.fn(), creation = { host: {} };
+		const editor = { stateManager: { subscribe: ( name, fn ) => fn },
+			apiManager: { pageOwnedCreation: creation }, updateSaveButtonState: update, refreshPageControls: refresh };
+		Editor.prototype.subscribeToSelectionChanges.call( editor );
+		editor.dirtyUnsubscribe();
+		editor.dirtyUnsubscribe();
+		expect( update ).toHaveBeenCalledTimes( 2 );
+		expect( refresh ).not.toHaveBeenCalled();
+		if ( condition === 'destroyed' ) { editor.isDestroyed = true; }
+		if ( condition === 'closed' ) { creation.closed = true; }
+		if ( condition === 'replaced' ) { editor.apiManager.pageOwnedCreation = { host: {} }; }
+		await Promise.resolve();
+		expect( refresh ).toHaveBeenCalledTimes( condition === 'settled' ? 1 : 0 );
+	}
+);

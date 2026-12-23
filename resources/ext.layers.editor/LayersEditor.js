@@ -336,13 +336,24 @@ class LayersEditor {
 		this.selectionUnsubscribe = this.stateManager.subscribe( 'selectedLayerIds', () => {
 			this.updateUIState();
 		} );
-		// Drive the save indicator from state rather than from ~40 manual call sites,
-		// several of which never fired.
+		let pending;
 		this.dirtyUnsubscribe = this.stateManager.subscribe( 'isDirty', () => {
 			this.updateSaveButtonState();
-			if ( this.toolbar && typeof this.toolbar.updatePageNavState === 'function' ) {
-				this.toolbar.updatePageNavState();
+			const creation = this.apiManager?.pageOwnedCreation;
+			// A new PDF can only snapshot a completed edit, after queued writes and gestures.
+			if ( !creation?.host || creation.transferred ) {
+				return this.refreshPageControls();
 			}
+			if ( pending === creation ) { return; }
+			pending = creation;
+			queueMicrotask( () => {
+				if ( pending !== creation ) { return; }
+				pending = null;
+				if ( !this.isDestroyed && !creation.closed && !creation.disposed && !creation.transferred &&
+					this.apiManager?.pageOwnedCreation === creation && !creation.host.gestureActive ) {
+					this.refreshPageControls();
+				}
+			} );
 		} );
 	}
 

@@ -1,8 +1,7 @@
 /** Explicit editor connection for a new page-owned PDF layer set; no callers are activated. */
 ( function () {
 	'use strict';
-	const records = new WeakMap(), recoveries = new WeakMap(), imports = new WeakMap();
-	const historyCertificates = new WeakMap();
+	const records = new WeakMap(), recoveries = new WeakMap(), imports = new WeakMap(), historyCertificates = new WeakMap();
 	const unavailable = () => Object.assign( new Error( 'layers-editor-session-unavailable' ),
 		{ code: 'layers-editor-session-unavailable' } );
 	function classes() {
@@ -31,11 +30,11 @@
 			store.pendingOperations.length || store.lockingQueue.length || store.lockTimeout !== null || store.lockAutoRecoveryTimeout !== null ) throw unavailable();
 		Store.checkWorkingCopyMethods( record.methods );
 		history.captureTimeline();
-		for ( const participant of [ canvas, canvas.selectionManager, canvas.transformController, canvas.drawingController ].filter( Boolean ) ) {
-			for ( const flag of [ 'isDrawing', 'isDragging', 'isResizing', 'isRotating', 'isMarqueeSelecting', 'isPanning' ] ) {
-				if ( participant[ flag ] ) throw unavailable();
-			}
-		}
+		if ( interacting( canvas ) ) throw unavailable();
+	}
+	function interacting( canvas ) {
+		return [ canvas, canvas.selectionManager, canvas.transformController, canvas.drawingController ].some( target =>
+			target && ( target.isDrawing || target.isDragging || target.isResizing || target.isRotating || target.isMarqueeSelecting || target.isPanning ) );
 	}
 	function ready( record ) {
 		alive( record );
@@ -474,6 +473,7 @@
 			}
 		}
 
+		get gestureActive() { return interacting( records.get( this ).canvas ); }
 		load() { const record = data( this, false ); return navigate( this, record.transaction.getStatus().page, true ); }
 		turn( page, action ) { return navigate( this, page, false, action ); }
 		inspectTransferPage( page ) { return data( this ).transaction.inspectTransferPage( page ); }
