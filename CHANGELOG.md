@@ -2,7 +2,7 @@
 
 ## [2.0.0-alpha.1] - 2026-12-23
 
-For new private test wikis only. Follow the [alpha guide](docs/TEST_DIAGRAM_LINKS.md).
+For new private test wikis only. Follow the [alpha guide](https://github.com/slickdexic/Layers/blob/v2.0.0-alpha.1/docs/TEST_DIAGRAM_LINKS.md).
 Existing wikis should stay on their current release.
 
 - Link parts of a diagram to wiki pages, sections or web addresses. Use a freeform polygon to outline an irregular region. Readers can click, tap or use the keyboard.

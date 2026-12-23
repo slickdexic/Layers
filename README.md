@@ -1,6 +1,8 @@
 # Layers for MediaWiki
 
-## Layers 2.0.0-alpha.1
+## Layers 2.0 alpha
+
+> **Version:** 2.0.0-alpha.1 (December 23, 2026)
 
 **For new, private test wikis only.** Use synthetic content on MediaWiki
 1.44 or newer. Keep existing wikis on their current version, especially

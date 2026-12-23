@@ -7,7 +7,7 @@
 Use a fresh, private test wiki with MediaWiki 1.44 or newer.
 [Download the prerelease and SHA256SUMS](https://github.com/slickdexic/Layers/releases/tag/v2.0.0-alpha.1)
 and follow the [fresh wiki setup and diagram test](https://github.com/slickdexic/Layers/blob/v2.0.0-alpha.1/docs/TEST_DIAGRAM_LINKS.md).
-Confirm **2.0.0-alpha.1** in Special:Version. Cargo and Page Forms are optional.
+Confirm manifest **2.0.0-alpha.1** in Special:Version. Cargo and Page Forms are optional.
 
 Keep existing installations on their current version. The
 [shared report hold](https://github.com/slickdexic/Layers/blob/v2.0.0-alpha.1/docs/SHARED_REPORT_UPGRADE.md)

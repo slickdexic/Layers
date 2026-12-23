@@ -4,10 +4,10 @@ Layers is a MediaWiki extension for editable layers on images, PDF pages and
 standalone slides. It preserves uploaded originals. Docker is only a
 possible development/test environment, not a runtime requirement.
 
-For the **M4 trial**, check [[Installation]] before changing any files.
+Use [[Installation]] to try **2.0.0-alpha.1** on a fresh private test wiki.
 Existing publishers using `#layers_cargo_store` must stay on their current
 build. Ordinary SOP tables and native page fields are separate.
-The trial and `v1.83` both report 1.8.3. Verify the exact commit.
+See the [alpha guide](https://github.com/slickdexic/Layers/blob/v2.0.0-alpha.1/docs/TEST_DIAGRAM_LINKS.md) for clickable diagram regions.
 
 Layers 1.8 brings native page history, safer draft recovery and keyboard
 access improvements to page-owned layer sets. Tagged 1.5.95 uses legacy
@@ -19,8 +19,8 @@ and [GitHub Releases](https://github.com/slickdexic/Layers/releases).
 
 | Current manifest and tagged baseline | Value |
 | --- | --- |
-| **Manifest version** | 1.8.3 |
-| **Release date for this version** | December 8, 2026 |
+| **Manifest version** | 2.0.0-alpha.1 |
+| **Release date for this version** | December 23, 2026 |
 
 ## What Layers 1.8 does
 
