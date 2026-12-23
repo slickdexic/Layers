@@ -402,7 +402,6 @@ class StateManager {
 	 */
 	set( key, value ) {
 		if ( this.isLocked ) {
-			// Queue the operation if state is locked (with coalescing to prevent data loss)
 			this._queueSetOperation( key, value );
 			return;
 		}
@@ -424,22 +423,18 @@ class StateManager {
 	 * @private
 	 */
 	_queueSetOperation( key, value ) {
-		// Look for existing 'set' operation with same key
 		for ( let i = 0; i < this.pendingOperations.length; i++ ) {
 			const op = this.pendingOperations[ i ];
 			if ( op.type === 'set' && op.key === key ) {
-				// Coalesce: update existing operation with new value
 				op.value = value;
 				return;
 			}
 		}
 
-		// No existing operation for this key, add new one
 		if ( this.pendingOperations.length >= MAX_PENDING_OPERATIONS ) {
 			if ( typeof mw !== 'undefined' && mw.log ) {
 				mw.log.warn( `[StateManager] Pending operations queue full (${MAX_PENDING_OPERATIONS}), coalescing operations` );
 			}
-			// Try to coalesce with update operations instead of dropping
 			this._coalesceIntoUpdate( key, value );
 			return;
 		}
@@ -451,11 +446,9 @@ class StateManager {
 	 * @private
 	 */
 	_coalesceIntoUpdate( key, value ) {
-		// Look for an existing update operation to merge into
 		for ( let i = this.pendingOperations.length - 1; i >= 0; i-- ) {
 			const op = this.pendingOperations[ i ];
 			if ( op.type === 'update' ) {
-				// Merge this key into the update
 				op.updates[ key ] = value;
 				return;
 			}
@@ -464,7 +457,6 @@ class StateManager {
 		for ( let i = 0; i < this.pendingOperations.length; i++ ) {
 			const op = this.pendingOperations[ i ];
 			if ( op.type === 'set' ) {
-				// Convert to update and add new key
 				this.pendingOperations[ i ] = {
 					type: 'update',
 					updates: { [ op.key ]: op.value, [ key ]: value }
@@ -484,7 +476,6 @@ class StateManager {
 	 */
 	update( updates ) {
 		if ( this.isLocked ) {
-			// Queue the operation if state is locked (with coalescing to prevent data loss)
 			this._queueUpdateOperation( updates );
 			return;
 		}
@@ -507,7 +498,6 @@ class StateManager {
 				this._layersVersion++;
 			}
 
-			// Notify listeners for each changed key
 			changedKeys.forEach( key => {
 				this.notifyListeners( key, this.state[ key ], oldState[ key ] );
 			} );
@@ -522,22 +512,18 @@ class StateManager {
 	 * @private
 	 */
 	_queueUpdateOperation( updates ) {
-		// Look for existing 'update' operation to merge with
 		for ( let i = this.pendingOperations.length - 1; i >= 0; i-- ) {
 			const op = this.pendingOperations[ i ];
 			if ( op.type === 'update' ) {
-				// Coalesce: merge updates (new values override old)
 				Object.assign( op.updates, updates );
 				return;
 			}
 		}
 
-		// No existing update operation, add new one or coalesce with sets
 		if ( this.pendingOperations.length >= MAX_PENDING_OPERATIONS ) {
 			if ( typeof mw !== 'undefined' && mw.log ) {
 				mw.log.warn( `[StateManager] Pending operations queue full (${MAX_PENDING_OPERATIONS}), coalescing update operations` );
 			}
-			// Convert pending set operations into a single update
 			const coalescedUpdates = { ...updates };
 			let foundSets = false;
 			for ( let i = 0; i < this.pendingOperations.length; i++ ) {
@@ -548,7 +534,6 @@ class StateManager {
 				}
 			}
 			if ( foundSets ) {
-				// Remove all set operations and add a single update
 				this.pendingOperations = this.pendingOperations.filter( op => op.type !== 'set' );
 				this.pendingOperations.push( { type: 'update', updates: coalescedUpdates } );
 				return;
@@ -570,7 +555,6 @@ class StateManager {
 		try {
 			const oldState = { ...this.state };
 			
-			// Apply the update function to get new state
 			const newState = updateFunction( oldState );
 			
 			if ( newState && typeof newState === 'object' ) {
@@ -588,7 +572,6 @@ class StateManager {
 					this._layersVersion++;
 				}
 
-				// Notify listeners for each changed key
 				changedKeys.forEach( key => {
 					this.notifyListeners( key, this.state[ key ], oldState[ key ] );
 				} );
@@ -784,7 +767,6 @@ class StateManager {
 				try {
 					callback( newValue, oldValue, key );
 				} catch ( error ) {
-					// SECURITY FIX: Use mw.log instead of console.error
 					if ( mw.log ) {
 						mw.log.error( 'State listener error:', error.message || 'Unknown error' );
 					}
@@ -798,7 +780,6 @@ class StateManager {
 				try {
 					callback( key, newValue, oldValue );
 				} catch ( error ) {
-					// SECURITY FIX: Use mw.log instead of console.error
 					if ( mw.log ) {
 						mw.log.error( 'Global state listener error:', error.message || 'Unknown error' );
 					}
