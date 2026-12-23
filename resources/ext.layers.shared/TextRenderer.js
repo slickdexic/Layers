@@ -202,7 +202,7 @@
 				( runs.length === 1 && !runs[ 0 ].style?.textDecoration && !runs[ 0 ].style?.backgroundColor ) ) {
 				return null;
 			}
-			const line = { width: 0, actualBoundingBoxAscent: 0, actualBoundingBoxDescent: 0, parts: [] };
+			const line = { source: runs, width: 0, actualBoundingBoxAscent: 0, actualBoundingBoxDescent: 0, parts: [] };
 			const original = ctx.font;
 			for ( const run of runs ) {
 				const part = TextRenderer.fieldFont( layer, scale, run );
@@ -220,15 +220,23 @@
 		paintLine( line, method, x, y, styled = false ) {
 			const ctx = this.ctx;
 			if ( !line.parts ) {
-				ctx[ method ]( line.text, x, y );
+				const layout = globalThis.Layers?.TextLayout;
+				const direction = ctx.direction;
+				if ( layout?.latinOnly( line.text ) ) { ctx.direction = 'ltr'; }
+				ctx[ method ]( layout?.shape( line.text ) ?? line.text, x, y );
 				if ( styled ) { globalThis.Layers?.Viewer?.layerText?.run( ctx, line.text, x, y ); }
+				ctx.direction = direction;
 				return;
 			}
 			ctx.save();
 			const base = ctx.fillStyle;
 			x -= ctx.textAlign === 'center' ? line.width / 2 : ctx.textAlign === 'right' ? line.width : 0;
 			ctx.textAlign = 'left';
-			for ( const part of line.parts ) {
+			const start = x;
+			const parts = globalThis.Layers?.TextLayout?.line( ctx, line.parts, line.source, 0 ) || line.parts;
+			for ( const part of parts ) {
+				if ( part.direction ) { ctx.direction = part.direction; }
+				if ( part.offset !== undefined ) { x = start + part.offset; }
 				ctx.font = part.font;
 				if ( styled ) {
 					if ( part.style.backgroundColor ) {

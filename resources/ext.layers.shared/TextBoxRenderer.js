@@ -518,7 +518,10 @@
 		 * @param {Object} style - Style options
 		 */
 		drawTextLine( text, x, y, style ) {
-			// Apply text shadow if enabled
+			const layout = globalThis.Layers?.TextLayout;
+			const direction = this.ctx.direction;
+			if ( layout?.latinOnly( text ) ) { this.ctx.direction = 'ltr'; }
+			const painted = layout?.shape( text ) ?? text;
 			if ( style.hasTextShadow ) {
 				this.ctx.shadowColor = style.textShadowColor;
 				this.ctx.shadowBlur = style.textShadowBlur;
@@ -536,7 +539,7 @@
 				this.ctx.lineWidth = style.textStrokeWidth;
 				this.ctx.lineJoin = 'round';
 				this.ctx.miterLimit = 2;
-				this.ctx.strokeText( text, x, y );
+				this.ctx.strokeText( painted, x, y );
 				// Re-enable shadow for fill
 				if ( style.hasTextShadow ) {
 					this.ctx.shadowColor = style.textShadowColor;
@@ -544,8 +547,9 @@
 			}
 
 			// Draw text fill
-			this.ctx.fillText( text, x, y );
+			this.ctx.fillText( painted, x, y );
 			globalThis.Layers?.Viewer?.layerText?.run( this.ctx, text, x, y );
+			this.ctx.direction = direction;
 
 			// Clear shadow after line
 			if ( style.hasTextShadow ) {
@@ -771,7 +775,7 @@
 		 * @param {Object} scale - Scale factors
 		 */
 		drawRichTextLine( richText, lineStart, lineEnd, lineX, lineY, baseStyle, textStyle, scale ) {
-			let currentX = lineX;
+			const parts = [];
 			let charPos = 0;
 
 			for ( const run of richText ) {
@@ -805,8 +809,18 @@
 				const fontStyle = style.fontStyle || baseStyle.fontStyle;
 				const color = style.color || baseStyle.color;
 
-				// Set font and color
-				this.ctx.font = `${ fontStyle } ${ fontWeight } ${ fontSize }px ${ fontFamily }`;
+				const font = [ fontStyle, fontWeight, fontSize + 'px', fontFamily ].join( ' ' );
+				parts.push( { text: textSlice, font, fontSize, color, style } );
+			}
+
+			const direction = this.ctx.direction;
+			let currentX = lineX;
+			const runs = globalThis.Layers?.TextLayout?.line( this.ctx, parts, richText, lineStart ) || parts;
+			for ( const part of runs ) {
+				const { text: textSlice, fontSize, color, style } = part;
+				if ( part.direction ) { this.ctx.direction = part.direction; }
+				if ( part.offset !== undefined ) { currentX = lineX + part.offset; }
+				this.ctx.font = part.font;
 				this.ctx.fillStyle = color;
 				// Ensure alphabetic baseline is used
 				this.ctx.textBaseline = 'alphabetic';
@@ -893,12 +907,12 @@
 
 				// Draw the text
 				this.ctx.fillText( textSlice, currentX, lineY );
-				globalThis.Layers?.Viewer?.layerText?.run( this.ctx, textSlice, currentX, lineY, style.link );
+				const visible = globalThis.Layers?.Viewer?.layerText?.run( this.ctx, textSlice, currentX, lineY ) ?? textSlice;
 
 				// Measure and advance x position
 				const textWidth = this.ctx.measureText( textSlice ).width;
-				if ( style.link && textStyle.fragment ) {
-					textStyle.fragment( style.link, currentX, lineY, textWidth, fontSize, textSlice );
+				if ( style.link && textStyle.fragment && visible ) {
+					textStyle.fragment( style.link, currentX, lineY, textWidth, fontSize, visible, part.continued );
 				}
 				currentX += textWidth;
 
@@ -910,6 +924,7 @@
 					this.ctx.shadowOffsetY = 0;
 				}
 			}
+			this.ctx.direction = direction;
 		}
 
 		/**

@@ -441,7 +441,7 @@
 			}
 
 			// Render layers from bottom to top so top-most (index 0 in editor) is drawn last.
-			reader?.begin( this.canvas, layers );
+			reader?.begin( this.canvas, layers, this.layerData.readingOrder );
 			try {
 				for ( let i = layers.length - 1; i >= 0; i-- ) {
 					reader?.select( this.canvas, layers[ i ] );

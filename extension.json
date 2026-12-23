@@ -731,6 +731,7 @@
 				"PolygonStarRenderer.js",
 				"ArrowGeometry.js",
 				"ArrowRenderer.js",
+				"TextLayout.js",
 				"TextRenderer.js",
 				"RichTextUtils.js",
 				"TextBoxRenderer.js",

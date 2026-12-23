@@ -184,7 +184,8 @@
 				!await images.prepare( viewer, { id: surface.id, layers }, undefined, false, failures );
 			if ( this.disposed ) { throw this.unavailable(); }
 			return { imageUrl, ...( incomplete ? { incomplete: true, failures } : {} ), layerData: Object.assign( {}, canvas, {
-				baseWidth: canvas.width, baseHeight: canvas.height, layers
+				baseWidth: canvas.width, baseHeight: canvas.height, layers,
+				...( surface?.readingOrder ? { readingOrder: surface.readingOrder.slice() } : {} )
 			} ) };
 		}
 

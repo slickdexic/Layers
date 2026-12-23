@@ -610,6 +610,15 @@
 			}
 
 			Object.assign( this.editorElement.style, baseStyles );
+			const latin = window.Layers?.TextLayout?.latinOnly;
+			const dir = latin?.( layer.text ) ? 'ltr' : this.canvasManager?.canvas?.dir;
+			// Keep a styled quantity together without inserting invisible marks into editable text.
+			if ( isMultiline && !latin?.( layer.text ) ) {
+				for ( const span of this.editorElement.querySelectorAll( 'span' ) ) {
+					if ( /^\s*\d/.test( span.textContent ) && latin?.( span.textContent ) ) { span.dir = 'ltr'; }
+				}
+			}
+			if ( dir === 'ltr' || dir === 'rtl' ) { this.editorElement.dir = dir; }
 
 			// Mobile keyboard optimization
 			this.editorElement.setAttribute( 'inputmode', 'text' );

@@ -1,5 +1,6 @@
 'use strict';
 
+require( '../../resources/ext.layers.shared/TextLayout.js' );
 require( '../../resources/ext.layers/viewer/LayerText.js' );
 const reader = window.Layers.Viewer.layerText;
 const render = require( '../../resources/ext.layers/viewer/PageOwnedRevisionRenderer.js' );
@@ -71,7 +72,7 @@ describe( 'Reader text for one painted surface', () => {
 		expect( values() ).toEqual( [] );
 	} );
 
-	it( 'uses visible runs and leaves words already named by a visible link to that link', () => {
+	it( 'keeps a linked phrase in context without duplicating whole-layer labels', () => {
 		const layer = { ...first, type: 'textbox' };
 		const anchor = document.createElement( 'a' );
 		anchor.setAttribute( 'aria-label', '12 bar — Help' );
@@ -84,8 +85,38 @@ describe( 'Reader text for one painted surface', () => {
 			reader.run( ctx, 'Pressure', 10, 20 );
 			reader.run( ctx, '12 bar', 10, 40, 'Help' );
 			reader.finish( canvas, [ { anchor, layer, phrase: 'Help' } ] );
-			expect( values() ).toEqual( [ hidden ? 'Pressure 12 bar' : 'Pressure' ] );
+			expect( values() ).toEqual( [ 'Pressure 12 bar' ] );
 		}
+	} );
+
+	it( 'honours listed visible rows before unlisted rows and ignores retired ids', () => {
+		const hidden = { ...first, visible: false, id: 'hidden' };
+		const layers = [ first, hidden, second ];
+		reader.begin( canvas, layers, [ 'missing', hidden.id, second.id ] );
+		for ( const layer of layers ) {
+			reader.select( canvas, layer );
+			reader.run( ctx, layer.id, layer.x, layer.y );
+		}
+		reader.finish( canvas );
+		expect( values() ).toEqual( [ 'second', 'first' ] );
+	} );
+
+	it( 'drops off-edge words, retains a partially visible word and rejects a rotated corner', () => {
+		ctx.measureText = text => ( { width: text.length * 10, actualBoundingBoxLeft: 0,
+			actualBoundingBoxRight: text.length * 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 } );
+		ctx.save = jest.fn();
+		ctx.restore = jest.fn();
+		paint( [ [ { ...first, x: 230 }, 'OK test hidden' ], [ { ...second, x: -45 }, 'left shown' ] ] );
+		expect( values() ).toEqual( [ 'OK test', 'shown' ] );
+		reader.begin( canvas, [ first ] );
+		reader.select( canvas, first );
+		reader.clip( canvas, 80, 0, 54, 80 );
+		reader.run( ctx, 'partly hidden', 80, 20 );
+		reader.finish( canvas );
+		expect( values() ).toEqual( [ 'partly' ] );
+		ctx.getTransform = () => ( { a: 1, b: -1, c: 1, d: 1, e: -20, f: 2 } );
+		paint( [ [ { ...first, x: 0, y: 0 }, 'test' ] ] );
+		expect( values() ).toEqual( [] );
 	} );
 
 	it( 'clears on a failed redraw and ignores late render callbacks after disposal', () => {

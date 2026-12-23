@@ -104,10 +104,12 @@ describe( 'Links in textbox selections', () => {
 		const add = links.collect( el, layer, -60, -20 );
 		add( 'Help', -10, -8, 80, 10, 'first' );
 		add( 'Help', -60, 20, 20, 10, 'second' );
+		add( 'Help', -40, 20, 4, 10, '.', true );
 		add( 'Other', 66, -5, 20, 10, 'clipped' );
-		expect( links( el, layer ) ).toEqual( [ { link: 'Help', text: 'first second', rects: [
+		expect( links( el, layer ) ).toEqual( [ { link: 'Help', text: 'first second.', rects: [
 			{ x: 150, y: 104, width: 70, height: 10 },
-			{ x: 100, y: 132, width: 20, height: 8 }
+			{ x: 100, y: 132, width: 20, height: 8 },
+			{ x: 120, y: 132, width: 4, height: 8 }
 		] } ] );
 		links.begin( el );
 		expect( links( el, layer ) ).toEqual( [] );

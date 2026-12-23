@@ -5,8 +5,8 @@
 	const frames = new WeakMap();
 	const groups = new WeakMap();
 
-	function begin( canvas, layers ) {
-		frames.set( canvas, { layers: new Map( layers.map( l => [ l.id, l ] ) ), rows: [] } );
+	function begin( canvas, layers, order ) {
+		frames.set( canvas, { order, layers: new Map( layers.map( l => [ l.id, l ] ) ), rows: [] } );
 	}
 
 	function select( canvas, layer ) {
@@ -38,28 +38,61 @@
 
 	// Canvas clipping and transforms do not affect measureText. Check the ink in
 	// local box coordinates first, then its transformed extent on the surface.
-	function intersects( ctx, box, value, x, y ) {
-		const m = ctx.measureText( value );
+	// Classify an ink rectangle as outside, crossing or inside the viewport.
+	function coverage( ctx, box, m, x, y ) {
 		const left = Math.max( x - m.actualBoundingBoxLeft, box ? box.x : -Infinity );
 		const top = Math.max( y - m.actualBoundingBoxAscent, box ? box.y : -Infinity );
 		const right = Math.min( x + m.actualBoundingBoxRight, box ? box.x + box.width : Infinity );
 		const bottom = Math.min( y + m.actualBoundingBoxDescent, box ? box.y + box.height : Infinity );
-		if ( left >= right || top >= bottom ) { return false; }
+		if ( !( left < right && top < bottom ) ) { return 0; }
 		const { a, b, c, d, e, f } = ctx.getTransform();
-		return Math.max( a * left, a * right ) + Math.max( c * top, c * bottom ) + e > 0 &&
-			Math.min( a * left, a * right ) + Math.min( c * top, c * bottom ) + e < ctx.canvas.width &&
-			Math.max( b * left, b * right ) + Math.max( d * top, d * bottom ) + f > 0 &&
-			Math.min( b * left, b * right ) + Math.min( d * top, d * bottom ) + f < ctx.canvas.height;
+		const w = ctx.canvas.width / 2, h = ctx.canvas.height / 2;
+		const dx = a * ( left + right ) / 2 + c * ( top + bottom ) / 2 + e - w;
+		const dy = b * ( left + right ) / 2 + d * ( top + bottom ) / 2 + f - h;
+		const rx = ( right - left ) / 2, ry = ( bottom - top ) / 2;
+		const width = Math.abs( a ) * rx + Math.abs( c ) * ry;
+		const height = Math.abs( b ) * rx + Math.abs( d ) * ry;
+		// Test both rectangles' axes so a rotated corner cannot create a false hit.
+		const det = Math.abs( a * d - b * c );
+		if ( !det || Math.abs( dx ) >= w + width || Math.abs( dy ) >= h + height ||
+			Math.abs( d * dx - c * dy ) >= Math.abs( d ) * w + Math.abs( c ) * h + det * rx ||
+			Math.abs( a * dy - b * dx ) >= Math.abs( a ) * h + Math.abs( b ) * w + det * ry ) {
+			return 0;
+		}
+		return Math.abs( dx ) + width <= w && Math.abs( dy ) + height <= h &&
+			left === x - m.actualBoundingBoxLeft && right === x + m.actualBoundingBoxRight &&
+			top === y - m.actualBoundingBoxAscent && bottom === y + m.actualBoundingBoxDescent ? 2 : 1;
 	}
 
-	function run( ctx, value, x, y, link ) {
+	function visibleText( ctx, box, value, x, y ) {
+		const m = ctx.measureText( value );
+		const visible = coverage( ctx, box, m, x, y );
+		if ( !visible ) { return ''; }
+		if ( visible === 2 || !/\S\s+\S/.test( value ) ) { return value; }
+
+		// Only edge-crossing runs need per-word measurements. Keep partially visible words.
+		const left = x - ( ctx.textAlign === 'center' ? m.width / 2 : ctx.textAlign === 'right' ? m.width : 0 );
+		ctx.save();
+		try {
+			ctx.textAlign = 'left';
+			const words = globalThis.Layers.TextLayout.words( ctx, value );
+			return words.filter( word => !word.text.trim() ||
+				coverage( ctx, box, ctx.measureText( word.text ), left + word.offset, y ) )
+				.map( word => word.text ).join( '' );
+		} finally {
+			ctx.restore();
+		}
+	}
+
+	function run( ctx, value, x, y ) {
 		const row = frames.get( ctx.canvas )?.row;
-		if ( !row || !value || !ctx.globalAlpha || /^(transparent|rgba\(.*,\s*0\))$/.test( ctx.fillStyle ) ) {
-			return;
+		if ( !row ) { return value; }
+		if ( !value || !ctx.globalAlpha || /^(transparent|rgba\(.*,\s*0\))$/.test( ctx.fillStyle ) ) {
+			return '';
 		}
-		if ( !value.trim() || intersects( ctx, row.box, value, x, y ) ) {
-			row.runs.push( { value, y, link } );
-		}
+		const text = value.trim() ? visibleText( ctx, row.box, value, x, y ) : value;
+		if ( text ) { row.runs.push( { value: text, y } ); }
+		return text;
 	}
 
 	function clear( canvas ) {
@@ -74,8 +107,10 @@
 		frames.delete( canvas );
 		const direction = canvas.dir || getComputedStyle( canvas ).direction;
 		const sign = direction === 'rtl' ? -1 : 1;
+		const order = new Map( ( frame.order || [] ).map( ( id, index ) => [ id, index ] ) );
+		const rank = layer => order.get( layer.id ) ?? order.size;
 		frame.rows.sort( ( { layer: a }, { layer: b } ) =>
-			( a.y || 0 ) - ( b.y || 0 ) || sign * ( ( a.x || 0 ) - ( b.x || 0 ) ) );
+			rank( a ) - rank( b ) || ( a.y || 0 ) - ( b.y || 0 ) || sign * ( ( a.x || 0 ) - ( b.x || 0 ) ) );
 		const group = document.createElement( 'span' );
 		group.className = 'layers-reader-text';
 		group.dir = direction;
@@ -87,16 +122,13 @@
 				item.layer.id === layer.id && !item.anchor.hidden ) : [];
 			let text = '', last;
 			for ( const part of runs ) {
-				if ( part.link && links.some( item => item.phrase === part.link ) ) {
-					text += ' ';
-					continue;
-				}
+				// Keep the entire instruction here. A phrase link remains its own focusable action.
 				text += ( last !== part.y ? ' ' : '' ) + part.value;
 				last = part.y;
 			}
 			text = text.trim();
 			if ( !text || links.some( item => !item.phrase &&
-				item.anchor.getAttribute( 'aria-label' )?.includes( text ) ) ) { continue; }
+				item.anchor.getAttribute( 'aria-label' )?.split( ' — ' )[ 0 ] === text ) ) { continue; }
 			const line = document.createElement( 'span' );
 			line.textContent = text;
 			group.appendChild( line );

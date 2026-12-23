@@ -79,7 +79,7 @@
 				try {
 					window.Layers?.Viewer?.phraseLinks?.begin( canvas );
 					const reader = window.Layers?.Viewer?.layerText;
-					reader?.begin( canvas, surface.layers );
+					reader?.begin( canvas, surface.layers, surface.readingOrder );
 					context.clearRect( 0, 0, canvas.width, canvas.height );
 					const background = surface.canvas;
 					const visible = background.backgroundVisible !== false && background.backgroundVisible !== 0;

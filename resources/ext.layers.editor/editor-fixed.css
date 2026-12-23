@@ -2159,6 +2159,10 @@ body.layers-editor-open .mw-body-content {
 	text-align: right;
 }
 
+:where( .background-layer-item ):hover .background-opacity-label {
+	color: #54595d;
+}
+
 .background-lock {
 	opacity: 0.5;
 }

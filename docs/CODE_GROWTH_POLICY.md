@@ -464,3 +464,15 @@ ceiling. Allow 2,402 lines for LayersLightbox, 2,244 for CanvasManager
 and 1,135 for TextBoxRenderer for direction, export isolation and run
 capture. The viewer core measured 185.3 KB raw with the reader helper.
 Raise its ceiling from 181 to 186 KB. Keep all other limits unchanged.
+
+### December 23 · K134 · Complete instructions and mixed text
+
+UI-3/4/5/9/10, HIST-6 and DATA-1. Share the measured sentence layout
+across linked text, field runs and clipped reader output. The viewer
+checks words at rotated edges and respects the saved reading order.
+Inline editing keeps styled quantities together on mixed lines.
+
+Set the measured handwritten ceiling to 121,399 lines and allow 1,150
+lines for TextBoxRenderer. The editor, render and viewer core measured
+2,275.5, 499.7 and 187.0 KB raw. Allow 2,276, 500 and 188 KB respectively.
+Keep other file and bundle limits and all timing targets unchanged.
