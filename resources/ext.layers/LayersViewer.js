@@ -215,6 +215,8 @@
 			// Create canvas overlay
 			this.canvas = document.createElement( 'canvas' );
 			this.canvas.className = 'layers-viewer-canvas';
+			const direction = this.config.contentDirection;
+			if ( direction === 'rtl' || direction === 'ltr' ) { this.canvas.dir = direction; }
 			this.canvas.style.position = 'absolute';
 			this.canvas.style.top = '0';
 			this.canvas.style.left = '0';
@@ -346,6 +348,7 @@
 					this.imageElement.style.opacity = this.originalImageOpacity;
 				}
 			}
+			window.Layers?.Viewer?.layerText?.clear( this.canvas );
 			// Remove the canvas from the DOM to prevent duplicate overlays
 			// when viewer is reinitialized with fresh data (FR-10)
 			if ( this.canvas && this.canvas.parentNode ) {
@@ -394,7 +397,9 @@
 		 * Render all layers onto the canvas
 		 */
 		renderLayers() {
+			const reader = !this.config?.exporting ? window.Layers?.Viewer?.layerText : null;
 			if ( !this.layerData || !this.layerData.layers ) {
+				reader?.clear( this.canvas );
 				return;
 			}
 
@@ -436,9 +441,16 @@
 			}
 
 			// Render layers from bottom to top so top-most (index 0 in editor) is drawn last.
-			for ( let i = layers.length - 1; i >= 0; i-- ) {
-				const layer = layers[ i ];
-				this.renderLayer( layer );
+			reader?.begin( this.canvas, layers );
+			try {
+				for ( let i = layers.length - 1; i >= 0; i-- ) {
+					reader?.select( this.canvas, layers[ i ] );
+					this.renderLayer( layers[ i ] );
+				}
+				reader?.finish( this.canvas );
+			} catch ( error ) {
+				reader?.clear( this.canvas );
+				throw error;
 			}
 
 			// Hide DOM image AFTER all layers are rendered, but ONLY if:

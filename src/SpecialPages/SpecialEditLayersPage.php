@@ -145,6 +145,7 @@ class SpecialEditLayersPage extends SpecialPage {
 		$out->setPageTitle( $this->msg( 'layers-editor-title' )->text() );
 		$out->addJsConfigVars( [
 			'wgLayersWikiImages' => (bool)$this->getConfig()->get( 'LayersWikiImages' ),
+			'wgLayersContentDirection' => $returnTitle->getPageLanguage()->getDir(),
 			'wgLayersEditorInit' => $init,
 			'wgLayersReturnToUrl' => $returnToUrl,
 		] );

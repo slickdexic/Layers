@@ -1535,6 +1535,8 @@
 					try {
 						viewer = new LayersViewer( {
 							container: host,
+							exporting: true,
+							contentDirection: this.pageOwned?.bundle?.contentDirection,
 							imageElement: img,
 							preserveImageAlpha: type === 'image/png' && !this.isSlide && !this.isPdf,
 							layerData: layerData
@@ -2002,6 +2004,7 @@
 					}
 
 					this.viewer = new LayersViewer( {
+						contentDirection: this.pageOwned?.bundle?.contentDirection,
 						container: this.imageWrapper,
 						imageElement: img,
 						layerData: layerData

@@ -295,6 +295,8 @@ class CanvasManager {
 			}
 		}
 
+		const direction = window.mw?.config?.get?.( 'wgLayersContentDirection' );
+		if ( direction === 'rtl' || direction === 'ltr' ) { this.canvas.dir = direction; }
 		this.ctx = this.canvas.getContext( '2d' );
 		if ( !this.ctx ) {
 			if ( typeof mw !== 'undefined' && mw.log ) {

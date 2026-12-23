@@ -1981,6 +1981,13 @@ class PageOwnedPilot {
 	private function viewerFields( array $entries, \MediaWiki\Title\Title $owner, int $revisionId,
 		Authority $authority
 	): array {
+		// Display metadata only. The reader's interface language can differ from the owner.
+		if ( $entries ) {
+			$direction = $owner->getPageLanguage()->getDir();
+			foreach ( array_keys( $entries ) as $key ) {
+				$entries[$key]['contentDirection'] = $direction;
+			}
+		}
 		return PageFieldText::forViewer( $entries, function () use ( $owner, $revisionId, $authority ) {
 			$fields = new PageFieldDiscovery( $this->services->getRevisionLookup(),
 				$this->services->getParserFactory() );

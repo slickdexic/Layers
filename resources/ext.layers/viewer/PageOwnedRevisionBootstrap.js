@@ -21,6 +21,7 @@
 				} else {
 					overlay = new window.Layers.Viewer.PageOwnedInlineLinks( canvas, surface, links, interaction );
 				}
+				return overlay.items;
 			};
 			const release = window.Layers.Viewer.renderPageOwnedRevision(
 				canvas, surface, failure, window.Layers.LayerRenderer, document.fonts, source, false, painted );

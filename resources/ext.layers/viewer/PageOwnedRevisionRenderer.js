@@ -20,6 +20,7 @@
 			}
 			stopped = true;
 			interaction?.dispose();
+			window.Layers?.Viewer?.layerText?.clear( canvas );
 			if ( image ) {
 				image.onload = null;
 				image.onerror = null;
@@ -77,6 +78,8 @@
 				}
 				try {
 					window.Layers?.Viewer?.phraseLinks?.begin( canvas );
+					const reader = window.Layers?.Viewer?.layerText;
+					reader?.begin( canvas, surface.layers );
 					context.clearRect( 0, 0, canvas.width, canvas.height );
 					const background = surface.canvas;
 					const visible = background.backgroundVisible !== false && background.backgroundVisible !== 0;
@@ -101,10 +104,14 @@
 						const layer = surface.layers[ index ];
 						if ( !layer.hoverOnly && layer.visible !== false && layer.visible !== 0 && layer.type !== 'group' ) {
 							const displayed = interaction ? interaction.appearance( layer ) : layer;
-							if ( displayed ) { drawLayer( displayed ); }
+							if ( displayed ) {
+								reader?.select( canvas, displayed );
+								drawLayer( displayed );
+							}
 						}
 					}
-					if ( onPaint ) { onPaint( interaction ); }
+					const items = onPaint && onPaint( interaction );
+					reader?.finish( canvas, items );
 				} catch ( error ) {
 					fail();
 				}

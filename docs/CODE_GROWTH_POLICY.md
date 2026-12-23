@@ -451,3 +451,16 @@ also needs the page indicator to read a settled edit. These two approved
 repairs add 25 handwritten lines, from 121,049 to 121,074. Allow 121,075
 lines (+25) and 2,275 KB (+1) for the main editor at 2,274.9 KB raw.
 Keep all other module, individual file and timing limits unchanged.
+
+### December 23 · K132 · Reader text and mixed direction
+
+UI-2/3/4/5/9/10 and SEC-2. The approved reader change collects only
+painted runs on the authorized surface, orders them and clears them
+on disposal. Share this logic across history, articles and lightboxes.
+The owner language travels with display data, outside saved content.
+
+Handwritten code grew from 121,074 to 121,222 lines. Set that as the
+ceiling. Allow 2,402 lines for LayersLightbox, 2,244 for CanvasManager
+and 1,135 for TextBoxRenderer for direction, export isolation and run
+capture. The viewer core measured 185.3 KB raw with the reader helper.
+Raise its ceiling from 181 to 186 KB. Keep all other limits unchanged.

@@ -966,6 +966,7 @@
 	"layers-editor-modal-title": "Edit layers",
 	"layers-editor-modal-close": "Close editor",
 	"layers-editor-modal-saved": "Layers saved",
+	"layers-reader-text": "Layer text",
 	"layers-lightbox-close": "Close",
 	"layers-lightbox-close-tooltip": "Close viewer (Escape)",
 	"layers-lightbox-loading": "Loading layers...",

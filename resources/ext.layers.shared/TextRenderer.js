@@ -221,6 +221,7 @@
 			const ctx = this.ctx;
 			if ( !line.parts ) {
 				ctx[ method ]( line.text, x, y );
+				if ( styled ) { globalThis.Layers?.Viewer?.layerText?.run( ctx, line.text, x, y ); }
 				return;
 			}
 			ctx.save();
@@ -243,6 +244,7 @@
 					}
 				}
 				ctx[ method ]( part.text, x, y );
+				if ( styled ) { globalThis.Layers?.Viewer?.layerText?.run( ctx, part.text, x, y ); }
 				x += part.width;
 			}
 			ctx.restore();

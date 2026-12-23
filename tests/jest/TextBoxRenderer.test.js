@@ -1588,9 +1588,11 @@ describe( 'TextBoxRenderer', () => {
 				const scale = { sx: 1, sy: 1, avg: 1 };
 
 				expect( () => {
+					ctx.textAlign = 'start';
 					renderer.drawRichTextContent( layer, 10, 10, 200, 100, 8, scale, scale, 1 );
 				} ).not.toThrow();
 
+				expect( ctx.textAlign ).toBe( 'left' );
 				expect( ctx.fillText ).toHaveBeenCalled();
 			} );
 

@@ -105,6 +105,7 @@
 			this._owner = owner;
 			this._revisionId = revisionId;
 			this._surface = clonedDoc.surfaces[ 0 ];
+			this._direction = bundle.contentDirection;
 			this._source = source ? { url: source.url, width: source.width, height: source.height } : null;
 			this._render = render;
 			this._message = message;
@@ -171,6 +172,7 @@
 
 			const canvas = document.createElement( 'canvas' );
 			canvas.className = 'ext-layers-historical-canvas';
+			if ( this._direction === 'rtl' || this._direction === 'ltr' ) { canvas.dir = this._direction; }
 			canvas.width = width;
 			canvas.height = height;
 			canvas.setAttribute( 'aria-label', inline && this._label ? this._label : captionText );

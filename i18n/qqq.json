@@ -880,6 +880,7 @@
 	"layers-editor-modal-title": "Accessible title for the modal dialog containing the layers editor",
 	"layers-editor-modal-close": "Label for the close button on the modal editor overlay",
 	"layers-editor-modal-saved": "Status message shown when layers are saved from the modal editor",
+	"layers-reader-text": "Accessible group name for the visible text on one annotated image, slide or PDF page.",
 	"layers-lightbox-close": "Label for the close button in the layers lightbox viewer",
 	"layers-lightbox-close-tooltip": "Tooltip for the close button in the layers lightbox viewer",
 	"layers-lightbox-loading": "Loading message shown while the lightbox is fetching layer data",

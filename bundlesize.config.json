@@ -51,7 +51,7 @@
 	},
 	{
 		"resourceModule": "ext.layers.viewer.core",
-		"maxSize": "181 KB",
+		"maxSize": "186 KB",
 		"note": "Viewer core, raw source bytes; loaded as a dependency of the page-owned reader."
 	},
 	{

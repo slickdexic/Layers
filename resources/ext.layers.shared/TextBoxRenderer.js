@@ -407,7 +407,7 @@
 		drawTextContent( layer, x, y, width, height, padding, scale, shadowScale, baseOpacity ) {
 			this.ctx.save();
 
-			// Create clipping region (simplified path)
+			globalThis.Layers?.Viewer?.layerText?.clip( this.ctx.canvas, x, y, width, height );
 			this.ctx.beginPath();
 			this.ctx.rect( x, y, width, height );
 			this.ctx.clip();
@@ -545,6 +545,7 @@
 
 			// Draw text fill
 			this.ctx.fillText( text, x, y );
+			globalThis.Layers?.Viewer?.layerText?.run( this.ctx, text, x, y );
 
 			// Clear shadow after line
 			if ( style.hasTextShadow ) {
@@ -892,6 +893,7 @@
 
 				// Draw the text
 				this.ctx.fillText( textSlice, currentX, lineY );
+				globalThis.Layers?.Viewer?.layerText?.run( this.ctx, textSlice, currentX, lineY, style.link );
 
 				// Measure and advance x position
 				const textWidth = this.ctx.measureText( textSlice ).width;
@@ -937,7 +939,8 @@
 			const lineHeightMultiplier = layer.lineHeight || 1.2;
 			const plainText = this.getRichTextPlainText( richText );
 
-			// Set up context for text rendering
+			// Run positions are physical left edges, even when the canvas inherits RTL.
+			this.ctx.textAlign = 'left';
 			this.ctx.font = `${ baseStyle.fontStyle } ${ baseStyle.fontWeight } ${ baseFontSize }px ${ baseStyle.fontFamily }`;
 			this.ctx.textBaseline = 'alphabetic';
 			this.ctx.globalAlpha = baseOpacity;

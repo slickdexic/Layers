@@ -788,3 +788,22 @@
 		display: none;
 	}
 }
+
+/* Keep reader text outside the canvas and out of pointer targeting. */
+.layers-reader-text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset( 50% );
+	pointer-events: none;
+}
+
+.layers-reader-text > span {
+	display: block;
+}
+
+/* Only the active PDF page belongs to the modal reading order. */
+body:has( > .layers-lightbox-visible ) .layers-reader-text:not( .layers-lightbox-overlay * ) {
+	display: none;
+}
