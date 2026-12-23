@@ -489,6 +489,10 @@ class LayerRenderer {
 		}
 	}
 
+	artworkPainter( layer ) {
+		return ( layer.type === 'image' ? this.imageLayerRenderer : this._customShapeRenderer )?.artworkPainter( layer );
+	}
+
 	drawImage( layer, options ) {
 		if ( this.imageLayerRenderer ) {
 			this.imageLayerRenderer.setContext( this.ctx );

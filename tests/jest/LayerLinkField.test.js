@@ -31,7 +31,7 @@ describe( 'Link in page-owned Properties', () => {
 		editor.config.pageOwned = true;
 		editor.apiManager = { pageOwnedBridge: c.bridge };
 		editor.validationManager = new ValidationManager( editor );
-		editor.layerPanel.propertiesPanel = document.createElement( 'div' );
+		editor.layerPanel.propertiesPanel = document.body.appendChild( document.createElement( 'div' ) );
 		for ( const method of [ 'getLayerById', 'isLayerEffectivelyLocked', 'markDirty', 'updateLayer' ] ) {
 			editor[ method ] = Editor.prototype[ method ];
 		}
@@ -40,6 +40,7 @@ describe( 'Link in page-owned Properties', () => {
 	} );
 
 	afterEach( () => {
+		editor.layerPanel.propertiesPanel.remove();
 		c.bridge.dispose();
 		jest.clearAllTimers();
 		jest.useRealTimers();
@@ -76,8 +77,88 @@ describe( 'Link in page-owned Properties', () => {
 		enter( link, '' );
 		expect( selected() ).not.toHaveProperty( 'hoverOnly' );
 		expect( highlight.checked ).toBe( false );
-		expect( field( { ...selected(), type: 'path' } ).form.querySelector( '[data-prop="hoverText"]' ) ).toBeNull();
+		expect( field( { ...selected(), type: 'path' } ).form.querySelector( '[data-prop="hoverText"]' ).disabled ).toBe( true );
 		expect( field( { ...selected(), type: 'path', freeform: true } ).form.querySelector( '[data-prop="hoverText"]' ) ).toBeTruthy();
+	} );
+
+	test.each( [ 'image', 'customShape' ] )( '%s reveal and opacity are independent of the original artwork', type => {
+		c.store.set( 'layers', [ { ...selected(), type, opacity: 0.4 } ] );
+		const input = field();
+		const panel = input.form.querySelector( '.layers-prop-link details' );
+		const note = input.form.querySelector( '[data-prop="hoverText"]' );
+		const toggle = panel.querySelector( '[data-prop="revealOnHover"]' );
+		const opacity = panel.querySelector( '[data-hover-prop="hoverOpacity"]' );
+		expect( panel.hidden ).toBe( true );
+		expect( note.disabled ).toBe( true );
+		enter( input, 'Guide' );
+		expect( panel.hidden ).toBe( false );
+		expect( opacity.value ).toBe( '40' );
+		expect( selected() ).not.toHaveProperty( 'hoverOpacity' );
+		enter( note, 'Open <guide>' );
+		toggle.click();
+		enter( opacity, '85' );
+		const expected = { link: 'Guide', hoverText: 'Open <guide>', revealOnHover: true, opacity: 0.4, hoverOpacity: 0.85 };
+		expect( selected() ).toMatchObject( expected );
+		expect( selected() ).not.toHaveProperty( 'hoverOnly' );
+		panel.querySelector( 'button' ).click();
+		expect( selected() ).not.toHaveProperty( 'hoverOpacity' );
+		expect( selected() ).not.toHaveProperty( 'revealOnHover' );
+		expect( selected().hoverText ).toBe( 'Open <guide>' );
+		expect( opacity.value ).toBe( '40' );
+		expect( toggle.checked ).toBe( false );
+		expect( c.history.undo() ).toBe( true );
+		expect( selected() ).toMatchObject( expected );
+		select();
+		enter( field(), '' );
+		expect( selected() ).toEqual( { id: 'old', type, text: 'old', opacity: 0.4 } );
+	} );
+
+	test( 'linked text has a note but no opacity panel, and clearing the link removes both values', async () => {
+		const input = field();
+		expect( input.form.querySelector( '.layers-prop-link details' ) ).toBeNull();
+		enter( input, 'Help' );
+		enter( input.form.querySelector( '[data-prop="hoverText"]' ), 'Open help' );
+		c.publisher.publish.mockResolvedValue( { revisionId: 13 } );
+		await c.bridge.save();
+		const saved = JSON.parse( c.publisher.publish.mock.calls[ 0 ][ 0 ].snapshotJson );
+		expect( saved.surfaces[ 0 ].layers[ 0 ] ).toMatchObject( { link: 'Help', hoverText: 'Open help' } );
+		select();
+		enter( field(), '' );
+		expect( selected() ).not.toHaveProperty( 'hoverText' );
+	} );
+
+	test( 'closed area keeps explicit zero and can resume inherited paint after clearing the note', () => {
+		c.store.set( 'layers', [ { ...selected(), type: 'rectangle', fillOpacity: 0.25 } ] );
+		const input = field();
+		const panel = input.form.querySelector( '.layers-prop-link details' );
+		const note = input.form.querySelector( '[data-prop="hoverText"]' );
+		const highlight = input.form.querySelector( '[data-prop="hoverOnly"]' );
+		enter( note, 'Valve' );
+		expect( panel.hidden ).toBe( false );
+		enter( panel.querySelector( '[data-hover-prop="hoverFillOpacity"]' ), '0' );
+		enter( panel.querySelector( '[data-hover-prop="hoverStrokeOpacity"]' ), '68' );
+		expect( selected() ).toMatchObject( { fillOpacity: 0.25, hoverFillOpacity: 0, hoverStrokeOpacity: 0.68 } );
+		highlight.click();
+		expect( panel.hidden ).toBe( true );
+		highlight.click();
+		expect( panel.hidden ).toBe( false );
+		expect( selected().hoverFillOpacity ).toBe( 0 );
+		enter( note, '' );
+		expect( selected() ).not.toHaveProperty( 'hoverFillOpacity' );
+		expect( selected() ).not.toHaveProperty( 'hoverStrokeOpacity' );
+	} );
+
+	test.each( [ 'line', 'path' ] )( '%s gets stroke only and stale fields do nothing', type => {
+		c.store.set( 'layers', [ { ...selected(), type, link: 'Guide' } ] );
+		const panel = field().form.querySelector( '.layers-prop-link details' );
+		expect( panel.querySelectorAll( 'input[type="range"]' ) ).toHaveLength( 1 );
+		const slider = panel.querySelector( '[data-hover-prop="hoverStrokeOpacity"]' );
+		enter( slider, '60' );
+		expect( selected().hoverStrokeOpacity ).toBe( 0.6 );
+		field();
+		enter( slider, '80' );
+		panel.querySelector( 'button' ).click();
+		expect( selected().hoverStrokeOpacity ).toBe( 0.6 );
 	} );
 
 	test( 'Save and PDF navigation leave unfinished corners under the author control', async () => {

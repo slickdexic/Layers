@@ -10,6 +10,9 @@ require( '../../resources/ext.layers/viewer/PageOwnedRevisionRenderer.js' );
 require( '../../resources/ext.layers/viewer/PageOwnedRevisionView.js' );
 require( '../../resources/ext.layers/viewer/PageOwnedViewerAdapter.js' );
 require( '../../resources/ext.layers/viewer/ViewerOverlay.js' );
+require( '../../resources/ext.layers.shared/InlineAppearance.js' );
+require( '../../resources/ext.layers/viewer/InlineLinkLabel.js' );
+require( '../../resources/ext.layers/viewer/InlineImageContour.js' );
 require( '../../resources/ext.layers/viewer/PageOwnedInlineLinks.js' );
 const bootstrap = require( '../../resources/ext.layers/viewer/PageOwnedRevisionBootstrap.js' );
 const InlineLinks = window.Layers.Viewer.PageOwnedInlineLinks;
@@ -64,7 +67,7 @@ describe( 'Page-owned layer links in articles', () => {
 
 	it( 'keeps the top layer first in Tab order and above an overlapping target, exposing both destinations', () => {
 		bundle.surface.layers = [ layer( 'top', { name: 'Valve', rotation: 45 } ),
-			layer( 'bottom', { type: 'image', link: 'https://example.org/manual' } ) ];
+			layer( 'bottom', { type: 'rectangle', link: 'https://example.org/manual' } ) ];
 		bundle.links = [ entry( 'bottom', { external: true, href: 'https://example.org/manual',
 			rel: 'nofollow noreferrer', target: '_blank' } ), entry( 'top', { missing: true } ) ];
 		show();
@@ -90,9 +93,9 @@ describe( 'Page-owned layer links in articles', () => {
 		expect( destination.textContent ).toBe( 'https://example.org/manual' );
 		bottom.style.top = '85%';
 		bottom.focus();
-		expect( destination.classList.contains( 'layers-inline-destination--top' ) ).toBe( true );
+		expect( destination.textContent ).toBe( 'https://example.org/manual' );
 		top.focus();
-		expect( destination.classList.contains( 'layers-inline-destination--top' ) ).toBe( false );
+		expect( destination.textContent ).toBe( 'Pump#Section' );
 		bottom.dispatchEvent( new MouseEvent( 'mouseleave' ) );
 		expect( destination.textContent ).toBe( 'Pump#Section' );
 		bottom.dispatchEvent( new MouseEvent( 'mouseenter' ) );
@@ -101,6 +104,51 @@ describe( 'Page-owned layer links in articles', () => {
 		expect( destination.textContent ).toBe( 'Pump#Section' );
 		top.blur();
 		expect( destination.hidden ).toBe( true );
+	} );
+
+	it.each( [ 'image', 'customShape' ] )( 'keeps %s holes open through delayed decode and focus', type => {
+		const image = layer( 'title', { type, width: 3, height: 3, rotation: 20, revealOnHover: true } );
+		bundle.surface.layers = [ image ];
+		const data = new Uint8Array( 36 ).fill( 255 );
+		data[ 19 ] = 0;
+		const artwork = jest.fn().mockReturnValueOnce( null ).mockReturnValue( {
+			getContext: () => ( { getImageData: () => ( { data } ) } )
+		} );
+		const interaction = { artwork, activate: jest.fn() };
+		const overlay = new InlineLinks( canvas, bundle.surface, bundle.links, interaction );
+		dispose = () => overlay.dispose();
+		const [ anchor ] = links();
+		expect( anchor.hidden ).toBe( true );
+		overlay.refresh( canvas );
+		expect( artwork ).toHaveBeenCalledWith( image, 3, 3 );
+		expect( anchor.hidden ).toBe( false );
+		const path = anchor.querySelector( '.layers-inline-hit' );
+		expect( path.getAttribute( 'fill-rule' ) ).toBe( 'evenodd' );
+		expect( path.getAttribute( 'd' ) ).toBe( 'M0 0H3V3H0V0ZM1 2H2V1H1V2Z' );
+		anchor.focus();
+		expect( interaction.activate ).toHaveBeenLastCalledWith( image );
+		overlay.refresh( canvas );
+		expect( document.activeElement ).toBe( anchor );
+		expect( artwork ).toHaveBeenCalledTimes( 2 );
+		anchor.blur();
+		expect( interaction.activate ).toHaveBeenLastCalledWith( null );
+	} );
+
+	it( 'never substitutes a live rectangular hit region for unreadable or empty artwork', () => {
+		bundle.surface.layers = [ layer( 'title', { type: 'image' } ), layer( 'empty', { type: 'customShape' } ) ];
+		bundle.links.push( entry( 'empty' ) );
+		const artwork = jest.fn().mockImplementationOnce( () => { throw new Error( 'read' ); } )
+			.mockReturnValue( { getContext: () => ( { getImageData: () => ( { data: [] } ) } ) } );
+		const overlay = new InlineLinks( canvas, bundle.surface, bundle.links, { artwork } );
+		dispose = () => overlay.dispose();
+		expect( links().map( a => a.hidden ) ).toEqual( [ true, true ] );
+	} );
+
+	it( 'keeps diagonally touching pixels separate, including nearly transparent ink', () => {
+		const data = [ 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255 ];
+		const artwork = () => ( { getContext: () => ( { getImageData: () => ( { data } ) } ) } );
+		const mask = window.Layers.Viewer.imageContour( { artwork }, {}, { width: 2, height: 2 } );
+		expect( mask.path ).toBe( 'M0 0H1V1H0V0ZM1 1H2V2H1V1Z' );
 	} );
 
 	it( 'omits unavailable, invisible and off-surface layers, including descendants of hidden groups', () => {
@@ -211,7 +259,7 @@ describe( 'Page-owned layer links in articles', () => {
 		mount();
 		expect( links() ).toHaveLength( 0 );
 		source.onload();
-		expect( links()[ 0 ].title ).toBe( 'Pump#Section' );
+		expect( links()[ 0 ].getAttribute( 'aria-label' ) ).toBe( 'Pump#Section' );
 		expect( file.querySelector( 'canvas' ) ).not.toBeNull();
 		expect( root.querySelector( 'a a' ) ).toBeNull();
 		const old = source.onload;
@@ -225,7 +273,7 @@ describe( 'Page-owned layer links in articles', () => {
 		old();
 		expect( links() ).toHaveLength( 0 );
 		source.onload();
-		expect( links().map( a => a.title ) ).toEqual( [ 'Second' ] );
+		expect( links().map( a => a.getAttribute( 'aria-label' ) ) ).toEqual( [ 'Second' ] );
 		source.onerror();
 		expect( links() ).toHaveLength( 0 );
 		expect( root.querySelector( 'canvas' ) ).toBeNull();
@@ -277,7 +325,7 @@ describe( 'Page-owned layer links in articles', () => {
 		show();
 		const anchor = links()[ 0 ];
 		const path = anchor.querySelector( '.layers-inline-hit' );
-		expect( anchor.title ).toBe( 'Pump#Section' );
+		expect( anchor.hasAttribute( 'title' ) ).toBe( false );
 		expect( anchor.getAttribute( 'aria-label' ) ).toBe( 'Diagram — Inlet <b>valve</b> — Pump#Section' );
 		expect( anchor.classList.contains( 'layers-inline-hover-only' ) ).toBe( true );
 		expect( path.tagName ).toBe( tag );
@@ -292,7 +340,7 @@ describe( 'Page-owned layer links in articles', () => {
 		}
 		anchor.focus();
 		const destination = root.querySelector( '.layers-inline-destination' );
-		expect( destination.textContent ).toBe( 'Inlet <b>valve</b> — Pump#Section' );
+		expect( destination.textContent ).toBe( 'Inlet <b>valve</b>\nPump#Section' );
 		expect( destination.querySelector( 'b' ) ).toBeNull();
 	} );
 

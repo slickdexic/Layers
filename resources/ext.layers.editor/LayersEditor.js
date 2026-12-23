@@ -995,17 +995,8 @@ class LayersEditor {
 			const layerIndex = layers.findIndex( ( l ) => l.id === layerId );
 			if ( layerIndex !== -1 ) {
 				const updatedLayer = { ...layers[ layerIndex ], ...changes };
-				for ( const key of [ 'link', 'hoverText' ] ) {
-					if ( Object.hasOwn( literal, key ) && typeof literal[ key ] === 'string' ) {
-						if ( literal[ key ].trim() ) {
-							updatedLayer[ key ] = literal[ key ];
-						} else {
-							delete updatedLayer[ key ];
-						}
-					}
-				}
-				if ( !updatedLayer.hoverOnly || !( updatedLayer.link || updatedLayer.hoverText ) ) {
-					delete updatedLayer.hoverOnly;
+				if ( options.resetHover || [ 'link', 'hoverText', 'hoverOnly', 'revealOnHover' ].some( key => Object.hasOwn( literal, key ) ) ) {
+					window.Layers.UI.updateLayerLink( updatedLayer, literal, options.resetHover );
 				}
 				if ( options.plainText ) {
 					delete updatedLayer.richText;

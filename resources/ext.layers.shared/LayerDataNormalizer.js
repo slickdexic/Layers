@@ -26,6 +26,7 @@
 	const BOOLEAN_PROPERTIES = [
 		'freeform',
 		'hoverOnly',
+		'revealOnHover',
 		'shadow',
 		'textShadow',
 		'glow',
@@ -57,6 +58,7 @@
 		'radius', 'radiusX', 'radiusY', 'innerRadius', 'outerRadius',
 		'pointRadius', 'valleyRadius',
 		'rotation', 'opacity', 'fillOpacity', 'strokeOpacity',
+		'hoverOpacity', 'hoverFillOpacity', 'hoverStrokeOpacity',
 		'strokeWidth', 'fontSize', 'lineHeight', 'padding', 'cornerRadius',
 		'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'shadowSpread',
 		'textShadowBlur', 'textShadowOffsetX', 'textShadowOffsetY',

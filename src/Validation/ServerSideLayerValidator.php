@@ -55,6 +55,10 @@ class ServerSideLayerValidator {
 		'link' => 'string',
 		'hoverText' => 'string',
 		'hoverOnly' => 'boolean',
+		'revealOnHover' => 'boolean',
+		'hoverOpacity' => 'numeric',
+		'hoverFillOpacity' => 'numeric',
+		'hoverStrokeOpacity' => 'numeric',
 		'freeform' => 'boolean',
 		'fontSize' => 'numeric',
 		'fontFamily' => 'string',
@@ -451,7 +455,10 @@ class ServerSideLayerValidator {
 		// Validate each property
 		foreach ( self::ALLOWED_PROPERTIES as $property => $expectedType ) {
 			if ( !isset( $layer[$property] ) ) {
-				if ( in_array( $property, [ 'link', 'gradient', 'freeform', 'hoverOnly', 'hoverText' ], true ) &&
+				if ( in_array( $property, [
+					'link', 'gradient', 'freeform', 'hoverOnly', 'hoverText', 'revealOnHover',
+					'hoverOpacity', 'hoverFillOpacity', 'hoverStrokeOpacity',
+				], true ) &&
 					array_key_exists( $property, $layer )
 				) {
 					$value = null;
@@ -520,7 +527,16 @@ class ServerSideLayerValidator {
 			}
 			return [ 'valid' => true, 'value' => $value ];
 		}
-		if ( $property === 'freeform' || $property === 'hoverOnly' ) {
+		if ( in_array( $property, [ 'hoverOpacity', 'hoverFillOpacity', 'hoverStrokeOpacity' ], true ) ) {
+			// Preserve a deliberate zero. Clamping would change the saved appearance.
+			if ( !$this->pageFields || !( is_float( $value ) || is_int( $value ) ) ||
+				!is_finite( $value ) || $value < 0 || $value > 1
+			) {
+				return [ 'valid' => false, 'error' => 'Invalid hover opacity' ];
+			}
+			return [ 'valid' => true, 'value' => $value ];
+		}
+		if ( $property === 'freeform' || $property === 'hoverOnly' || $property === 'revealOnHover' ) {
 			return $this->pageFields && $value === true ?
 				[ 'valid' => true, 'value' => true ] : [ 'valid' => false, 'error' => 'Invalid shape option' ];
 		}
@@ -995,7 +1011,8 @@ class ServerSideLayerValidator {
 	 * while the API still reports `success: 1`.
 	 */
 	private const STRICT_PROPERTIES = [
-		'freeform', 'hoverOnly', 'hoverText',
+		'freeform', 'hoverOnly', 'hoverText', 'revealOnHover',
+		'hoverOpacity', 'hoverFillOpacity', 'hoverStrokeOpacity',
 		'link',
 		'text',
 		'richText',
@@ -1383,15 +1400,24 @@ class ServerSideLayerValidator {
 		) {
 			return [ 'valid' => false, 'error' => 'Freeform polygons need three non-collinear points' ];
 		}
-		if ( isset( $layer['hoverText'] ) || isset( $layer['hoverOnly'] ) ) {
-			if ( !isset( $layer['freeform'] ) && !in_array(
-				$type, [ 'rectangle', 'circle', 'ellipse', 'polygon', 'star' ], true
-			) ) {
-				return [ 'valid' => false, 'error' => 'Hover options require a closed shape' ];
-			}
-			if ( !isset( $layer['link'] ) && !isset( $layer['hoverText'] ) ) {
-				return [ 'valid' => false, 'error' => 'A highlight needs a link or hover text' ];
-			}
+		$closed = isset( $layer['freeform'] ) ||
+			in_array( $type, [ 'rectangle', 'circle', 'ellipse', 'polygon', 'star' ], true );
+		$picture = $type === 'image' || $type === 'customShape';
+		if ( ( isset( $layer['hoverOnly'] ) || isset( $layer['hoverFillOpacity'] ) ) && !$closed ) {
+			return [ 'valid' => false, 'error' => 'This hover option requires a closed shape' ];
+		}
+		if ( isset( $layer['hoverStrokeOpacity'] ) && !$closed && $type !== 'path' && $type !== 'line' ) {
+			return [ 'valid' => false, 'error' => 'Hover stroke requires a shape or line' ];
+		}
+		if ( ( isset( $layer['hoverOpacity'] ) || isset( $layer['revealOnHover'] ) ) && !$picture ) {
+			return [ 'valid' => false, 'error' => 'This hover option requires an image or symbol' ];
+		}
+		if ( !isset( $layer['link'] ) && !( $closed && isset( $layer['hoverText'] ) ) &&
+			( isset( $layer['hoverText'] ) || isset( $layer['hoverOnly'] ) || isset( $layer['revealOnHover'] ) ||
+				isset( $layer['hoverOpacity'] ) || isset( $layer['hoverFillOpacity'] ) ||
+				isset( $layer['hoverStrokeOpacity'] ) )
+		) {
+			return [ 'valid' => false, 'error' => 'Hover settings need a link or a closed shape with hover text' ];
 		}
 		foreach ( $layer['richText'] ?? [] as $run ) {
 			if ( isset( $run['style']['link'] ) ) {

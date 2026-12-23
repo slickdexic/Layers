@@ -178,6 +178,22 @@ class CustomShapeRenderer {
 		ctx.restore();
 	}
 
+	// Reuse the exact decoded symbol. Neither stale placeholders nor shadows belong to the link.
+	artworkPainter( layer ) {
+		if ( layer.svg ) {
+			const image = this.svgImageCache.get( this.svgKey( layer.shapeId, layer ) );
+			return image ? ctx => ctx.drawImage( image, 0, 0, layer.width, layer.height ) : null;
+		}
+		const { viewBox, fillRule, path, paths } = layer;
+		if ( !( path || paths ) || !viewBox ) { return null; }
+		return ctx => this.render( ctx, { viewBox, fillRule, path, paths },
+			{ ...layer, x: 0, y: 0, rotation: 0, opacity: 1, shadow: false } );
+	}
+
+	svgKey( shapeId, layer ) {
+		return `${ shapeId || layer.shapeId || layer.id || '' }|${ layer.stroke || '' }|${ layer.fill || '' }`;
+	}
+
 	/**
 	 * Render a complete SVG markup string to canvas via Image
 	 *
@@ -192,10 +208,7 @@ class CustomShapeRenderer {
 	 */
 	renderSVG( ctx, shapeData, layer, _options = {} ) {
 		// Size-independent, compact key. Preparation and paint must share the same cache.
-		const shapeId = shapeData.id || layer.shapeId || layer.id || '';
-		const stroke = layer.stroke || '';
-		const fill = layer.fill || '';
-		const cacheKey = `${ shapeId }|${ stroke }|${ fill }`;
+		const cacheKey = this.svgKey( shapeData.id, layer );
 
 		if ( this.svgImageCache.has( cacheKey ) ) {
 			if ( !_options.prepareOnly ) {

@@ -15,11 +15,11 @@
 		if ( links ) {
 			// Linked slides must participate in tab order even before scrolling them into view.
 			let overlay;
-			const painted = () => {
+			const painted = interaction => {
 				if ( overlay ) {
 					overlay.refresh( canvas );
 				} else {
-					overlay = new window.Layers.Viewer.PageOwnedInlineLinks( canvas, surface, links );
+					overlay = new window.Layers.Viewer.PageOwnedInlineLinks( canvas, surface, links, interaction );
 				}
 			};
 			const release = window.Layers.Viewer.renderPageOwnedRevision(

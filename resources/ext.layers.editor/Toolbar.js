@@ -164,45 +164,36 @@
 				const img = await this.loadImage( dataUrl );
 				if ( current && !current() ) { return; }
 
-				// Client-side resize + re-encode for large images to reduce payload
-				try {
-					const TextEnc = typeof TextEncoder !== 'undefined' ? TextEncoder : null;
-					const dataByteLen = TextEnc ? new TextEnc().encode( dataUrl ).length : unescape( encodeURIComponent( dataUrl ) ).length;
-					const maxSide = ( typeof mw !== 'undefined' && mw.config ) ? mw.config.get( 'wgLayersMaxImportSide', 2048 ) : 2048;
-					const jpegQuality = ( typeof mw !== 'undefined' && mw.config ) ? mw.config.get( 'wgLayersImportJpegQuality', 0.8 ) : 0.8;
-
-					// Only attempt to compress if image is larger than maxSide or current data is large
-					if ( Math.max( img.naturalWidth, img.naturalHeight ) > maxSide || dataByteLen > ( ( mw && mw.config && mw.config.get( 'wgLayersMaxImageBytes' ) ) || 1048576 ) ) {
-						const ratio = Math.max( img.naturalWidth, img.naturalHeight ) / maxSide;
-						const newWidth = Math.round( img.naturalWidth / ( ratio > 1 ? ratio : 1 ) );
-						const newHeight = Math.round( img.naturalHeight / ( ratio > 1 ? ratio : 1 ) );
-						const canvas = document.createElement( 'canvas' );
-						canvas.width = newWidth;
-						canvas.height = newHeight;
-						const ctx = canvas.getContext( '2d' );
-						// Fill white background to avoid black background when converting images with alpha to JPEG
-						ctx.fillStyle = '#ffffff';
-						ctx.fillRect( 0, 0, newWidth, newHeight );
-						ctx.drawImage( img, 0, 0, newWidth, newHeight );
-						// Re-encode as JPEG to reduce size (quality configurable)
-						const compressed = canvas.toDataURL( 'image/jpeg', parseFloat( jpegQuality ) );
-						// Use compressed data URL if it's smaller than original
-						const compressedLen = TextEnc ? new TextEnc().encode( compressed ).length : unescape( encodeURIComponent( compressed ) ).length;
-						if ( compressedLen < dataByteLen ) {
-							// Replace dataUrl with compressed version
-							// Keep original dimensions in separate fields
-							dataUrl = compressed;
-							img.compressedWidth = newWidth;
-							img.compressedHeight = newHeight;
-							if ( typeof mw !== 'undefined' && mw.log ) {
-								mw.log( `[Toolbar] Compressed imported image from ${dataByteLen} to ${compressedLen} bytes (maxSide=${maxSide}, q=${jpegQuality})` );
-							}
+				// A data URL is ASCII. Its length, including the prefix, is the stored byte count.
+				const maxSide = mw.config.get( 'wgLayersMaxImportSide', 2048 ) || 2048;
+				const scale = Math.min( 1, maxSide / Math.max( img.naturalWidth, img.naturalHeight ) );
+				if ( scale < 1 || dataUrl.length > maxSize ) {
+					const canvas = document.createElement( 'canvas' );
+					canvas.width = Math.max( 1, Math.round( img.naturalWidth * scale ) );
+					canvas.height = Math.max( 1, Math.round( img.naturalHeight * scale ) );
+					const ctx = canvas.getContext( '2d' );
+					ctx.drawImage( img, 0, 0, canvas.width, canvas.height );
+					const pixels = ctx.getImageData( 0, 0, canvas.width, canvas.height ).data;
+					let alpha = false;
+					for ( let i = 3; i < pixels.length; i += 4 ) {
+						if ( pixels[ i ] !== 255 ) {
+							alpha = true;
+							break;
 						}
 					}
-				} catch ( compressErr ) {
-					// Non-fatal: log and continue with original dataUrl
-					if ( typeof mw !== 'undefined' && mw.log && mw.log.error ) {
-						mw.log.error( '[Toolbar] Image compression failed:', compressErr );
+					const encoded = alpha ? canvas.toDataURL( 'image/png' ) :
+						canvas.toDataURL( 'image/jpeg', parseFloat( mw.config.get( 'wgLayersImportJpegQuality', 0.8 ) ) );
+					if ( !encoded.startsWith( 'data:image/' ) ) {
+						throw new Error( 'Image encoding failed' );
+					}
+					if ( alpha || encoded.length < dataUrl.length ) {
+						dataUrl = encoded;
+					}
+					if ( dataUrl.length > maxSize ) {
+						report( alpha ? this.msg( 'layers-import-image-transparency',
+							'This image is too large to keep its transparency. Resize it and try again.' ) :
+							this.msg( 'layers-import-image-too-large', 'Image file is too large' ) + ` (max ${maxSizeKB}KB)` );
+						return;
 					}
 				}
 

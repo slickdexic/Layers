@@ -403,3 +403,15 @@ and history. Review the saved slide and the actual adjacent steps
 before offering the existing history controls. Allow 120,555 handwritten
 lines (+82) and 1,006 KB for ext.layers.editor.pageOwned (1,005.6 KB
 measured). Keep all individual file and other module limits unchanged.
+
+## December 22 · Transparent images and reader links
+
+FEAT-3b, FEAT-5, FEAT-8 and UI-6/7/8 require preserving transparency,
+constructing a native link around visible pixels, one dismissible label
+and optional appearance controls. The owner approved A, B and C.
+The contour, label and rendering state are separate small modules.
+Review allows up to 420 additional handwritten lines (120,975 total).
+Individual file limits are unchanged. Allow 3 KB of additional raw
+editor source and 8 KB in history for the controls and article behaviour.
+The shared renderer stays within 497 KB. Retain the configured image
+limits, timing targets and existing read-only and export boundaries.

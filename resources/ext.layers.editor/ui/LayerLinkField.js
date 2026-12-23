@@ -10,6 +10,33 @@
 		'polygon', 'star', 'line', 'path', 'customShape', 'marker', 'dimension', 'angleDimension'
 	] );
 
+	function isClosed( layer ) {
+		return [ 'rectangle', 'circle', 'ellipse', 'polygon', 'star' ].includes( layer.type ) ||
+			( layer.type === 'path' && layer.freeform );
+	}
+
+	// Preserve literal values. Clear dependent options as part of the same history entry.
+	function updateLayerLink( layer, literal, reset ) {
+		for ( const key of [ 'link', 'hoverText' ] ) {
+			if ( Object.hasOwn( literal, key ) && typeof literal[ key ] === 'string' ) {
+				if ( literal[ key ].trim() ) {
+					layer[ key ] = literal[ key ];
+				} else {
+					delete layer[ key ];
+				}
+			}
+		}
+		if ( !layer.link && !isClosed( layer ) ) { delete layer.hoverText; }
+		const empty = !layer.link && !layer.hoverText;
+		if ( !layer.hoverOnly || empty ) { delete layer.hoverOnly; }
+		if ( !layer.revealOnHover || reset || empty ) { delete layer.revealOnHover; }
+		if ( reset || empty ) {
+			delete layer.hoverOpacity;
+			delete layer.hoverFillOpacity;
+			delete layer.hoverStrokeOpacity;
+		}
+	}
+
 	function addLinkField( { layer, editor }, form, msg ) {
 		const config = editor.config;
 		if ( !config?.pageOwned || !types.has( layer.type ) ) {
@@ -58,50 +85,116 @@
 		};
 		row.append( label, input, help );
 		form.append( row );
-		let note, toggle;
-		const refresh = () => {
-			if ( toggle ) {
-				toggle.disabled = !input.value.trim() && !note.value.trim();
-				if ( toggle.disabled ) {
-					toggle.checked = false;
-				}
-			}
-		};
-		if ( [ 'rectangle', 'circle', 'ellipse', 'polygon', 'star' ].includes( layer.type ) ||
-			( layer.type === 'path' && layer.freeform ) ) {
-			note = document.createElement( 'input' );
-			note.type = 'text';
-			note.dataset.prop = 'hoverText';
-			note.id = input.id + '-note';
-			note.value = layer.hoverText || '';
-			const caption = document.createElement( 'label' );
-			caption.htmlFor = note.id;
-			caption.textContent = msg( 'layers-prop-hover-text', 'Hover text' );
+		const closed = isClosed( layer );
+		const picture = layer.type === 'image' || layer.type === 'customShape';
+		const note = document.createElement( 'input' );
+		note.type = 'text';
+		note.dataset.prop = 'hoverText';
+		note.id = input.id + '-note';
+		note.value = layer.hoverText || '';
+		const caption = document.createElement( 'label' );
+		caption.htmlFor = note.id;
+		caption.textContent = msg( 'layers-prop-hover-text', 'Hover text' );
+		row.append( caption, note );
+
+		let toggle;
+		const panel = document.createElement( 'details' );
+		const summary = document.createElement( 'summary' );
+		summary.textContent = msg( 'layers-prop-hover-focus', 'Hover and focus' );
+		panel.append( summary );
+		if ( closed || picture ) {
 			toggle = document.createElement( 'input' );
 			toggle.type = 'checkbox';
-			toggle.dataset.prop = 'hoverOnly';
-			toggle.checked = !!layer.hoverOnly;
+			toggle.dataset.prop = closed ? 'hoverOnly' : 'revealOnHover';
+			toggle.checked = !!layer[ toggle.dataset.prop ];
 			const option = document.createElement( 'label' );
-			option.append( toggle, ' ', msg( 'layers-prop-hover-only', 'Highlight only on hover or focus' ) );
-			const hint = document.createElement( 'small' );
-			hint.className = help.className;
-			hint.id = note.id + '-help';
-			hint.textContent = msg( 'layers-prop-hover-help', 'Hide this shape on the page until someone points to it or focuses it.' );
-			toggle.setAttribute( 'aria-describedby', hint.id );
-			row.append( caption, note, option, hint );
-			refresh();
+			option.append( toggle, ' ', closed ?
+				msg( 'layers-prop-hover-only', 'Highlight only on hover or focus' ) :
+				msg( 'layers-prop-hover-reveal', 'Show only on hover or focus' ) );
+			if ( closed ) {
+				const hint = document.createElement( 'small' );
+				hint.className = help.className;
+				hint.id = note.id + '-help';
+				hint.textContent = msg( 'layers-prop-hover-help', 'Hide this shape on the page until someone points to it or focuses it.' );
+				toggle.setAttribute( 'aria-describedby', hint.id );
+				row.append( option, hint );
+			} else {
+				panel.append( option );
+			}
 		}
+
+		const sliders = [];
+		const reset = document.createElement( 'button' );
+		const refresh = ( live = current() ) => {
+			if ( !live ) { return; }
+			const enabled = !!live.link || ( closed && !!live.hoverText );
+			if ( !closed ) {
+				note.disabled = !enabled;
+				if ( !enabled ) { note.value = ''; }
+			}
+			if ( toggle ) {
+				toggle.disabled = !enabled;
+				toggle.checked = !!live[ toggle.dataset.prop ];
+			}
+			panel.hidden = !enabled || !!live.hoverOnly;
+			reset.disabled = !live.revealOnHover;
+			for ( const { prop, normal, number, range } of sliders ) {
+				if ( live[ prop ] != null ) { reset.disabled = false; }
+				const percent = Math.round( ( live[ prop ] ?? live[ normal ] ?? 1 ) * 100 );
+				number.value = range.value = String( percent );
+			}
+		};
+		const opacity = ( prop, normal, title ) => {
+			const controls = window.Layers.UI.PropertiesForm.addSliderInput( {
+				label: title,
+				onChange: value => {
+					const live = current();
+					if ( live && !panel.hidden && live[ prop ] !== value / 100 ) {
+						editor.updateLayer( layer.id, { [ prop ]: value / 100 } );
+						reset.disabled = false;
+					}
+				}
+			}, layer.id + '-hover', panel );
+			controls.number.dataset.hoverProp = prop;
+			sliders.push( { prop, normal, ...controls } );
+		};
+		if ( picture ) {
+			opacity( 'hoverOpacity', 'opacity', msg( 'layers-prop-hover-image', 'Image opacity' ) );
+		}
+		if ( closed ) {
+			opacity( 'hoverFillOpacity', 'fillOpacity', msg( 'layers-prop-hover-fill', 'Fill opacity' ) );
+		}
+		if ( closed || layer.type === 'line' || layer.type === 'path' ) {
+			opacity( 'hoverStrokeOpacity', 'strokeOpacity', msg( 'layers-prop-hover-stroke', 'Stroke opacity' ) );
+		}
+		if ( sliders.length ) {
+			reset.type = 'button';
+			reset.textContent = msg( 'layers-prop-hover-reset', 'Use normal appearance' );
+			reset.addEventListener( 'click', () => {
+				if ( !current() || panel.hidden || reset.disabled ) { return; }
+				editor.updateLayer( layer.id, {}, { resetHover: true, discrete: true } );
+				refresh();
+			} );
+			panel.append( reset );
+			panel.addEventListener( 'toggle', () => refresh() );
+			form.addEventListener( 'input', event => {
+				if ( panel.open && !row.contains( event.target ) ) { refresh(); }
+			} );
+			row.append( panel );
+		}
+
+		refresh( layer );
 		row.addEventListener( 'input', ( event ) => {
 			const target = event.target;
 			const live = current();
-			if ( !live || ![ input, toggle, note ].includes( target ) ) {
+			if ( !live || ![ input, toggle, note ].includes( target ) || target.disabled ) {
 				return;
 			}
-			refresh();
 			const prop = target.dataset.prop;
 			const value = target === toggle ? target.checked : target.value;
 			if ( value !== ( live[ prop ] || '' ) ) {
 				editor.updateLayer( layer.id, { [ prop ]: value } );
+				refresh();
 			}
 		}, true );
 		// A click on Undo can follow immediately, before the property debounce expires.
@@ -117,5 +210,6 @@
 
 	window.Layers = window.Layers || {};
 	window.Layers.UI = window.Layers.UI || {};
+	window.Layers.UI.updateLayerLink = updateLayerLink;
 	window.Layers.UI.addLinkField = addLinkField;
 }() );

@@ -140,6 +140,20 @@
 	box-sizing: border-box;
 }
 
+.layers-prop-link summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.layers-prop-link details[ open ] > * {
+	margin-block: 0.25rem;
+}
+
+.layers-prop-link details > button[ type='button' ] {
+	max-width: 100%;
+	white-space: normal;
+}
+
 .layers-prop-link-help {
 	color: var( --color-subtle, #54595d );
 	font-size: 0.875em;

@@ -91,6 +91,7 @@
 	}
 
 	function shape( layer, box ) {
+		if ( box.outline ) { return svgElement( 'path', { d: box.outline, 'fill-rule': 'evenodd' } ); }
 		if ( box.points ) { return svgElement( 'polyline', { points: box.points } ); }
 		const { x, y, width, height } = box;
 		const geometry = window.Layers.Utils.PolygonGeometry;
@@ -211,19 +212,28 @@
 		return Number.isFinite( point.x ) && Number.isFinite( point.y ) && path.isPointInFill( point );
 	}
 
-	function positionLabel( anchor, figure, destination ) {
-		const box = anchor.getBoundingClientRect();
-		const frame = figure.getBoundingClientRect();
-		if ( !frame.height ) { return; }
-		const labelHeight = destination.getBoundingClientRect().height;
-		const above = box.top - frame.top, below = frame.bottom - box.bottom;
-		const outside = Math.max( above, below ) < labelHeight;
-		const top = outside ? frame.bottom + labelHeight > window.innerHeight && frame.top >= labelHeight : above > below;
-		destination.classList.toggle( 'layers-inline-destination--top', top );
-		destination.classList.toggle( 'layers-inline-destination--outside', outside );
+	// The hit path is independent of normal and hover opacity. Keep an
+	// undecoded image out of pointer and keyboard navigation until paint.
+	function imageTarget( item, interaction ) {
+		const { anchor, layer } = item;
+		const box = window.Layers.Utils.LayerBounds.getBounds( layer, { includeRotation: false } );
+		let mask;
+		try {
+			mask = window.Layers.Viewer.imageContour( interaction, layer, box );
+		} catch ( error ) {
+			// An unreadable canvas must never turn into a rectangular link.
+			item.pending = false;
+			anchor.hidden = true;
+			return;
+		}
+		anchor.hidden = !mask?.path;
+		item.pending = !mask;
+		if ( !anchor.hidden ) {
+			contour( anchor, layer, { x: 0, y: 0, width: mask.width, height: mask.height, outline: mask.path } );
+		}
 	}
 
-	// Keep the file link around the canvas, with layer links and controls as siblings.
+	// Keep the original file link and the layer links as siblings.
 	function preserveFileLink( canvas, host, fileLink ) {
 		fileLink.replaceWith( host );
 		canvas.replaceWith( fileLink );
@@ -251,7 +261,8 @@
 			return bundle.links;
 		}
 
-		constructor( canvas, surface, links ) {
+		constructor( canvas, surface, links, interaction ) {
+			this.interaction = interaction;
 			this.items = [];
 			const figure = canvas.parentElement;
 			const host = figure.parentElement;
@@ -277,11 +288,6 @@
 			const layers = new Map( surface.layers.map( layer => [ layer.id, layer ] ) );
 			const overlay = document.createElement( 'span' );
 			overlay.className = 'layers-inline-links';
-			const destination = document.createElement( 'span' );
-			destination.className = 'layers-inline-destination';
-			destination.setAttribute( 'aria-hidden', 'true' );
-			destination.hidden = true;
-
 			const add = ( layer, link, phrase ) => {
 				const target = phrase ? phrase.link : layer.link;
 				const note = !phrase && typeof layer.hoverText === 'string' ? layer.hoverText.trim() : '';
@@ -303,12 +309,16 @@
 					if ( link.rel ) { anchor.rel = link.rel; }
 					if ( link.target ) { anchor.target = link.target; }
 				}
-				anchor.title = link.hover ? note : target;
-				const description = note && !link.hover ? note + ' — ' + target : anchor.title;
+				const description = [ note, target ].filter( Boolean ).join( ' — ' );
 				const label = phrase ? phrase.text : layer.text || layer.name;
-				anchor.setAttribute( 'aria-label', label && label !== anchor.title ? label + ' — ' + description : description );
+				anchor.setAttribute( 'aria-label', label && label !== target && label !== note ?
+					label + ' — ' + description : description );
+				const item = { anchor, layer, note, target, phrase: phrase?.link };
+				if ( layer.type === 'image' || layer.type === 'customShape' ) {
+					imageTarget( item, interaction );
+				}
 				overlay.appendChild( anchor );
-				this.items.push( { anchor, layer, description, phrase: phrase?.link } );
+				this.items.push( item );
 			};
 			for ( const layer of surface.layers ) {
 				if ( layer.type === 'group' || layer.type === 'blur' || !visible( layer, layers ) ) { continue; }
@@ -324,14 +334,16 @@
 			if ( !this.items.length ) { return; }
 			if ( fileLink ) { this.restore = preserveFileLink( canvas, host, fileLink ); }
 			let hovered, focused, note;
-			const describe = () => {
+			const label = this.label = new window.Layers.Viewer.InlineLinkLabel( figure );
+			const describe = event => {
 				const current = note || hovered || focused;
-				const anchor = current?.anchor;
-				destination.textContent = current ? current.description : '';
-				destination.classList.toggle( 'new', !!anchor && anchor.classList.contains( 'new' ) );
-				destination.classList.toggle( 'layers-inline-destination--top', !!anchor && parseFloat( anchor.style.top ) >= 50 );
-				destination.hidden = !current;
-				if ( anchor ) { positionLabel( anchor, figure, destination ); }
+				interaction?.activate( current?.layer || null );
+				if ( current ) {
+					label.show( current.anchor, current.note, current.target,
+						current === focused && current !== hovered ? null : event );
+				} else {
+					label.hide( event );
+				}
 			};
 			const notes = [];
 			this.items.forEach( ( item, index ) => {
@@ -341,8 +353,8 @@
 				if ( anchor.classList.contains( 'layers-inline-note' ) ) {
 					notes.push( item );
 				} else {
-					anchor.addEventListener( 'mouseenter', () => { hovered = item; describe(); } );
-					anchor.addEventListener( 'mouseleave', () => { hovered = null; describe(); } );
+					anchor.addEventListener( 'mouseenter', event => { hovered = item; describe( event ); } );
+					anchor.addEventListener( 'mouseleave', event => { hovered = null; describe( event ); } );
 				}
 				anchor.addEventListener( 'focus', () => {
 					note?.anchor.classList.remove( 'layers-inline-note--active' );
@@ -351,18 +363,18 @@
 					focused = item;
 					describe();
 				} );
-				anchor.addEventListener( 'blur', () => { focused = null; describe(); } );
+				anchor.addEventListener( 'blur', event => { focused = null; describe( event ); } );
 			} );
 			if ( notes.length ) {
 				// An unlinked note must never take a click away from the original file or another link.
 				const point = event => {
-					const next = event.type === 'pointerleave' || event.target.closest( '.layers-inline-link' ) ? null :
+					const next = event.type === 'pointerleave' || event.target.closest( '.layers-inline-link, .layers-inline-destination' ) ? null :
 						notes.find( item => contains( item.anchor, event ) );
 					if ( next !== note ) {
 						note?.anchor.classList.remove( 'layers-inline-note--active' );
 						note = next;
 						note?.anchor.classList.add( 'layers-inline-note--active' );
-						describe();
+						describe( event );
 					}
 				};
 				figure.addEventListener( 'pointermove', point );
@@ -372,15 +384,16 @@
 					figure.removeEventListener( 'pointerleave', point );
 				};
 			}
-			figure.append( overlay, destination );
+			figure.appendChild( overlay );
 			this.overlay = overlay;
-			this.destination = destination;
 		}
 
 		// Font readiness can move the linked fragments. Preserve both focus and DOM order.
 		refresh( canvas ) {
 			const phrases = new Map();
-			for ( const { anchor, layer, phrase } of this.items ) {
+			for ( const item of this.items ) {
+				const { anchor, layer, phrase } = item;
+				if ( item.pending ) { imageTarget( item, this.interaction ); }
 				if ( layer.type === 'text' ) {
 					anchor.hidden = !place( anchor, canvas, layer );
 				} else if ( phrase ) {
@@ -396,7 +409,7 @@
 
 		dispose() {
 			this.unwatch?.();
-			this.destination?.remove();
+			this.label?.dispose();
 			this.overlay?.remove();
 			this.restore?.();
 			this.restore = null;

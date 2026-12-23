@@ -21,7 +21,7 @@
 	 * @return {Function} Idempotent disposer with activate() when paused
 	 */
 	function render( canvas, surface, onFailure, Renderer, fonts, source, paused = false, onPaint ) {
-		let painter = null;
+		let painter = null, interaction = null;
 		let stopped = false;
 		let image = null;
 		const dispose = () => {
@@ -29,6 +29,7 @@
 				return;
 			}
 			stopped = true;
+			interaction?.dispose();
 			if ( image ) {
 				image.onload = null;
 				image.onerror = null;
@@ -109,10 +110,11 @@
 					for ( let index = surface.layers.length - 1; index >= 0; index-- ) {
 						const layer = surface.layers[ index ];
 						if ( !layer.hoverOnly && layer.visible !== false && layer.visible !== 0 && layer.type !== 'group' ) {
-							drawLayer( layer );
+							const displayed = interaction ? interaction.appearance( layer ) : layer;
+							if ( displayed ) { drawLayer( displayed ); }
 						}
 					}
-					if ( onPaint ) { onPaint(); }
+					if ( onPaint ) { onPaint( interaction ); }
 				} catch ( error ) {
 					fail();
 				}
@@ -120,6 +122,9 @@
 			// Image layers and SVG shapes (emoji included) decode asynchronously; each decode redraws.
 			painter = new Renderer( context, { canvas, zoom: 1, onImageLoad: () => draw(),
 				baseWidth: surface.canvas.width, baseHeight: surface.canvas.height } );
+			if ( onPaint ) {
+				interaction = new window.Layers.InlineAppearance( painter, draw, surface.layers );
+			}
 			if ( hasSource ) {
 				image = new window.Image();
 				image.onload = draw;

@@ -509,7 +509,7 @@ class ApiLayersInfo extends ApiBase {
 					// LayerDataNormalizer.BOOLEAN_PROPERTIES; enforced by
 					// scripts/check-parallel-lists.js.
 					$booleanProps = [
-						'freeform', 'hoverOnly',
+						'freeform', 'hoverOnly', 'revealOnHover',
 						'visible', 'locked', 'shadow', 'glow', 'textShadow', 'preserveAspectRatio', 'hasArrow',
 						'expanded', 'isMultiPath', 'strokeOnly', 'showUnit', 'showBackground',
 						'arrowsInside', 'reflexAngle'

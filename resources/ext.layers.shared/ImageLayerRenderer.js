@@ -171,12 +171,20 @@
 			this._getImageElement( layer );
 		}
 
+		// Use the admitted pixels only, never a loading placeholder or shadow.
+		artworkPainter( layer ) {
+			const image = this._getImageElement( layer, true );
+			if ( !image?.complete || !image.naturalWidth ) { return null; }
+			return ctx => ctx.drawImage( image, 0, 0, layer.width, layer.height );
+		}
+
 		/** Get or create cached image element for a layer
 		 *
 		 * @param {Object} layer - Image layer
+		 * @param {boolean} [cachedOnly] Skip new decodes for hit testing
 		 * @return {HTMLImageElement|null} - Image element or null if not available
 		 */
-		_getImageElement( layer ) {
+		_getImageElement( layer, cachedOnly = false ) {
 			if ( layer.wikiImage ) {
 				return window.Layers.WikiImages?.get( layer.wikiImage ) || null;
 			}
@@ -202,6 +210,8 @@
 				this._imageCache.set( cacheKey, img );
 				return img;
 			}
+
+			if ( cachedOnly ) { return null; }
 
 			// Evict oldest entry if cache is full (LRU eviction)
 			if ( this._imageCache.size >= getDefaults().MAX_IMAGE_CACHE_SIZE ) {

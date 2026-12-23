@@ -1561,6 +1561,50 @@ describe( 'Toolbar', function () {
 			} );
 		} );
 
+		it.each( [
+			[ 0, 'image/png' ], [ 125, 'image/png' ], [ 255, 'image/jpeg' ]
+		] )( 'encodes resized pixels with alpha %d as %s', async ( alpha, type ) => {
+			const file = new File( [ 'test' ], 'ring.png', { type: 'image/png' } );
+			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/png;base64,' + 'a'.repeat( 100 ) );
+			toolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 2400, naturalHeight: 144 } );
+			const ctx = { drawImage: jest.fn(), getImageData: () => ( { data: [ 0, 0, 0, 255, 0, 0, 0, alpha ] } ) };
+			const get = jest.spyOn( HTMLCanvasElement.prototype, 'getContext' ).mockReturnValue( ctx );
+			const encode = jest.spyOn( HTMLCanvasElement.prototype, 'toDataURL' )
+				.mockImplementation( mime => 'data:' + mime + ';base64,abcd' );
+			try {
+				await toolbar.handleImageImport( file );
+				expect( ctx.drawImage ).toHaveBeenCalledWith( expect.anything(), 0, 0, 2048, 123 );
+				expect( toolbar.editor.stateManager.addLayer ).toHaveBeenCalledWith( expect.objectContaining( {
+					src: 'data:' + type + ';base64,abcd', originalWidth: 2400
+				} ) );
+			} finally {
+				get.mockRestore();
+				encode.mockRestore();
+			}
+		} );
+
+		it( 'refuses an encoded transparent file before placing it or saving history', async () => {
+			const file = new File( [ 'test' ], 'ring.png', { type: 'image/png' } );
+			const over = 'data:image/png;base64,' + 'a'.repeat( 1048576 );
+			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( over );
+			toolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 800, naturalHeight: 600 } );
+			const get = jest.spyOn( HTMLCanvasElement.prototype, 'getContext' ).mockReturnValue( {
+				drawImage: jest.fn(), getImageData: () => ( { data: [ 1, 2, 3, 0 ] } )
+			} );
+			const encode = jest.spyOn( HTMLCanvasElement.prototype, 'toDataURL' ).mockReturnValue( over );
+			const input = { current: () => true, place: jest.fn(), reportError: jest.fn() };
+			try {
+				await toolbar.handleImageImport( file, input );
+				expect( input.reportError ).toHaveBeenCalledWith( expect.stringMatching( /transparen/ ) );
+				expect( input.place ).not.toHaveBeenCalled();
+				expect( toolbar.editor.stateManager.addLayer ).not.toHaveBeenCalled();
+				expect( toolbar.editor.saveState ).not.toHaveBeenCalled();
+			} finally {
+				get.mockRestore();
+				encode.mockRestore();
+			}
+		} );
+
 		it( 'should reject files that are too large', async function () {
 			const largeFile = new File( [ new ArrayBuffer( 2 * 1024 * 1024 ) ], 'large.png', { type: 'image/png' } );
 			// Override size property for testing

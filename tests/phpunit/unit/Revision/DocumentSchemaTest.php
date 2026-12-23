@@ -450,6 +450,25 @@ class DocumentSchemaTest extends \MediaWikiUnitTestCase {
 		$this->assertSame( $canonical, $schema->canonicalize( $canonical ) );
 	}
 
+	public function testHoverAppearanceAndLinkedNotesRoundTrip(): void {
+		$schema = new DocumentSchema( new LayerLinkValidator( 'https?:\/\/',
+			static fn ( string $text ) => LayerLinkValidator::fallbackTitleCheck( $text ) ) );
+		$doc = self::fixture();
+		$doc->surfaces[0]->layers[0]->link = 'Help';
+		$doc->surfaces[0]->layers[0]->hoverText = 'Open help';
+		$doc->surfaces[0]->layers[] = [ 'type' => 'customShape', 'id' => 'symbol', 'shapeId' => 'valve',
+			'x' => 0, 'y' => 0, 'width' => 120, 'height' => 90, 'link' => 'Valve', 'hoverText' => 'Pressure',
+			'opacity' => 0.3, 'revealOnHover' => true, 'hoverOpacity' => 0.85 ];
+		$doc->surfaces[0]->layers[] = [ 'type' => 'rectangle', 'id' => 'closed', 'x' => 0, 'y' => 0,
+			'width' => 40, 'height' => 50, 'hoverText' => 'Inspect',
+			'hoverFillOpacity' => 0, 'hoverStrokeOpacity' => 1 ];
+		$doc->surfaces[0]->layers[] = [ 'type' => 'line', 'id' => 'open', 'x1' => 0, 'y1' => 1,
+			'x2' => 58, 'y2' => 67, 'link' => 'Pipe', 'hoverText' => 'Supply', 'hoverStrokeOpacity' => 0.42 ];
+		$canonical = $schema->canonicalize( json_encode( $doc ) );
+		$this->assertEquals( json_decode( json_encode( $doc ) ), json_decode( $canonical ) );
+		$this->assertSame( $canonical, $schema->canonicalize( $canonical ) );
+	}
+
 	/** @dataProvider provideInvalidShapeOptions */
 	public function testInvalidShapeOptionsAreRefused( array $layer ): void {
 		$doc = self::fixture();
@@ -463,6 +482,13 @@ class DocumentSchemaTest extends \MediaWikiUnitTestCase {
 		$path = [ 'type' => 'path', 'id' => 'shape',
 			'points' => [ [ 'x' => 0, 'y' => 0 ], [ 'x' => 3, 'y' => 3 ], [ 'x' => 8, 'y' => 8 ] ] ];
 		return [
+			'no target for paint' => [ $box + [ 'hoverFillOpacity' => 0.4 ] ],
+			'out of range' => [ $box + [ 'hoverText' => 'Valve', 'hoverFillOpacity' => 1.01 ] ],
+			'negative' => [ $box + [ 'hoverText' => 'Valve', 'hoverStrokeOpacity' => -0.1 ] ],
+			'null opacity' => [ $box + [ 'hoverText' => 'Valve', 'hoverFillOpacity' => null ] ],
+			'string opacity' => [ $box + [ 'hoverText' => 'Valve', 'hoverStrokeOpacity' => '0.5' ] ],
+			'wrong shape' => [ $box + [ 'hoverText' => 'Valve', 'hoverOpacity' => 0.5 ] ],
+			'reveal shape' => [ $box + [ 'hoverText' => 'Valve', 'revealOnHover' => true ] ],
 			'open path' => [ $path + [ 'hoverText' => 'Open' ] ],
 			'collinear' => [ $path + [ 'freeform' => true ] ],
 			'overlong' => [ $box + [ 'hoverText' => str_repeat( 'A', 501 ) ] ],
