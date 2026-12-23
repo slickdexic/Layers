@@ -1093,9 +1093,7 @@ class LayersEditor {
 		return layers.find( ( layer ) => layer.id === layerId );
 	}
 
-	// ============================================
 	// Revision Management - Delegate to RevisionManager
-	// ============================================
 
 	/**
 	 * Parse MediaWiki binary(14) timestamp format
@@ -1119,36 +1117,24 @@ class LayersEditor {
 		return new Date( Date.UTC( year, month, day, hour, minute, second ) );
 	}
 
-	/**
-	 * Build the revision selector dropdown
-	 */
 	buildRevisionSelector () {
 		if ( this.revisionManager ) {
 			this.revisionManager.buildRevisionSelector();
 		}
 	}
 
-	/**
-	 * Update the revision load button state
-	 */
 	updateRevisionLoadButton () {
 		if ( this.revisionManager ) {
 			this.revisionManager.updateRevisionLoadButton();
 		}
 	}
 
-	/**
-	 * Build and populate the named layer sets selector
-	 */
 	buildSetSelector () {
 		if ( this.revisionManager ) {
 			this.revisionManager.buildSetSelector();
 		}
 	}
 
-	/**
-	 * Update the new set button state
-	 */
 	updateNewSetButtonState () {
 		if ( this.revisionManager ) {
 			this.revisionManager.updateNewSetButtonState();

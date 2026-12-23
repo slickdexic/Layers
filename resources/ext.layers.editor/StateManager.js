@@ -377,14 +377,10 @@ class StateManager {
 	}
 
 	initializeState() {
-		// Initialize with default values
 		this.state.layers = [];
 		this.state.selectedLayerIds = [];
 		this.state.history = [];
 		this.state.historyIndex = -1;
-
-		// Save initial state to history for proper undo/redo
-		this.saveToHistory( 'initial' );
 	}
 
 	/**
@@ -419,7 +415,6 @@ class StateManager {
 			this._layersVersion++;
 		}
 
-		// Notify listeners of the change
 		this.notifyListeners( key, value, oldValue );
 	}
 
@@ -709,11 +704,9 @@ class StateManager {
 			}
 		}
 
-		// Clear lock state
 		this.isLocked = false;
 		this.lockStuckSince = null;
 
-		// Clear timeouts
 		if ( this.lockTimeout ) {
 			clearTimeout( this.lockTimeout );
 			this.lockTimeout = null;
@@ -770,7 +763,6 @@ class StateManager {
 		}
 		this.listeners[ key ].push( callback );
 
-		// Return unsubscribe function
 		return () => {
 			// Guard against destroyed state or missing key
 			if ( !this.listeners || !this.listeners[ key ] ) {
@@ -838,8 +830,6 @@ class StateManager {
 			};
 		} );
 
-		// Save state AFTER modification for proper undo/redo
-		this.saveToHistory( 'add-layer' );
 
 		return layer;
 	}
@@ -860,9 +850,6 @@ class StateManager {
 				isDirty: true
 			};
 		} );
-
-		// Save state AFTER modification for proper undo/redo
-		this.saveToHistory( 'remove-layer' );
 	}
 
 	updateLayer( layerId, updates ) {
@@ -885,9 +872,6 @@ class StateManager {
 				isDirty: true
 			};
 		} );
-
-		// Save state AFTER modification for proper undo/redo
-		this.saveToHistory( 'update-layer' );
 	}
 
 	getLayer( layerId ) {
@@ -983,7 +967,6 @@ class StateManager {
 			};
 		} );
 
-		this.saveToHistory( 'reorder-layer' );
 		return true;
 	}
 
@@ -1005,7 +988,6 @@ class StateManager {
 			};
 		} );
 
-		this.saveToHistory( 'move-layer-up' );
 		return true;
 	}
 
@@ -1027,7 +1009,6 @@ class StateManager {
 			};
 		} );
 
-		this.saveToHistory( 'move-layer-down' );
 		return true;
 	}
 
@@ -1050,7 +1031,6 @@ class StateManager {
 			};
 		} );
 
-		this.saveToHistory( 'bring-to-front' );
 		return true;
 	}
 
@@ -1073,7 +1053,6 @@ class StateManager {
 			};
 		} );
 
-		this.saveToHistory( 'send-to-back' );
 		return true;
 	}
 
@@ -1132,34 +1111,12 @@ class StateManager {
 		);
 	}
 
-	/**
-	 * History management
-	 *
-	 * NOTE: StateManager's internal history is DISABLED because LayersEditor
-	 * uses HistoryManager for undo/redo. StateManager.undo()/redo() are never
-	 * called in the codebase, so saveToHistory was wasting CPU cycles cloning
-	 * the entire layers array (including 500KB+ image data) on every change.
-	 *
-	 * Performance impact: Cloning a 1MB layer set 50 times = 50MB memory overhead.
-	 */
+	// Compatibility only. HistoryManager owns Undo and Redo, so avoid cloning
+	// the entire layer set (including embedded images) a second time.
 	saveToHistory( /* action */ ) {
-		// Disabled - HistoryManager handles undo/redo
-		// See comment above for rationale
 		return;
-
-		// Original code (kept for reference, unreachable):
-		// Remove any history after current index (for when we're not at the end)
-		// this.state.history = this.state.history.slice( 0, this.state.historyIndex + 1 );
-		// ... etc
 	}
 
-	// CORE-6 FIX: Removed dead undo(), redo(), restoreState() methods.
-	// HistoryManager handles all undo/redo functionality.
-	// See HistoryManager.js for the active implementation.
-
-	/**
-	 * Utility methods
-	 */
 	setDirty( isDirty ) {
 		this.set( 'isDirty', isDirty );
 	}
@@ -1190,11 +1147,8 @@ class StateManager {
 			this.state.allLayerSets = externalState.allLayerSets;
 		}
 
-		// Save initial state to history
-		this.saveToHistory( 'load-state' );
 		this.markClean();
 
-		// Notify listeners
 		this.notifyListeners( 'layers', this.state.layers );
 	}
 
