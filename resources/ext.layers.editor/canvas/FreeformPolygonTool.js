@@ -239,6 +239,7 @@
 			} else if ( e.pointerId === this.drag?.id && this.drag ) {
 				if ( e.type === 'pointercancel' ) {
 					this.points[ this.selected ] = this.drag.start;
+					this.changed = this.drag.wasChanged;
 				} else if ( distance( p, this.drag.pointer ) > 0 ) {
 					this.points[ this.selected ] = this.snap( p );
 					this.changed = true;
@@ -265,7 +266,7 @@
 			} );
 			if ( this.selected >= 0 ) {
 				this.canvas.setPointerCapture( id );
-				this.drag = { id, start: this.points[ this.selected ], pointer: p };
+				this.drag = { id, start: this.points[ this.selected ], pointer: p, wasChanged: this.changed };
 			} else {
 				const edge = closestEdge( this.points, p );
 				if ( edge && edge.distance <= reach ) {

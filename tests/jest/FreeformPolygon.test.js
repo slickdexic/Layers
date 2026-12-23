@@ -116,6 +116,27 @@ describe( 'Freeform polygon', () => {
 		expect( editor.addLayer.mock.calls[ 0 ][ 0 ].points.at( -1 ) ).toEqual( b );
 	} );
 
+	test.each( [ false, true ] )( 'cancelling a vertex drag preserves previous edits (%s) and skips empty history', edited => {
+		const tool = start( polygon() );
+		if ( edited ) {
+			down( b ); down( { x: 135, y: 115 }, 'pointerup' );
+		}
+		const previous = tool.points.slice();
+		const touch = ( type, x, y ) => tool.pointer( {
+			type, button: 0, pointerId: 2, pointerType: 'touch', clientX: x, clientY: y
+		} );
+		touch( 'pointerdown', a.x, a.y );
+		touch( 'pointermove', 25, 35 );
+		expect( tool.points ).not.toEqual( previous );
+		touch( 'pointercancel', 25, 35 );
+		expect( tool.points ).toEqual( previous );
+		tool.done.click();
+		expect( editor.updateLayer ).toHaveBeenCalledTimes( edited ? 1 : 0 );
+		if ( edited ) {
+			expect( editor.updateLayer.mock.calls[ 0 ][ 1 ].points ).toEqual( previous );
+		}
+	} );
+
 	test( 'dragging and inserting operate on a preview until Done', () => {
 		const layer = polygon(), tool = start( layer );
 		down( b ); down( { x: 140, y: 145 }, 'pointermove' ); down( { x: 140, y: 145 }, 'pointerup' );
