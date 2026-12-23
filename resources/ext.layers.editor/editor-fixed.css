@@ -1519,18 +1519,13 @@ body.layers-editor-open .mw-body-content {
 
 .layer-properties-form .compact-controls {
 	display: grid;
-	grid-template-columns: 56px 1fr;
+	grid-template-columns: max-content minmax( 0, 1fr );
 	gap: 8px;
 	align-items: center;
 }
 
-.layer-properties-form .compact-number {
+.layer-properties-form input.compact-number {
 	width: 56px;
-	height: 26px;
-	padding: 2px 6px;
-	font-size: 0.85em;
-	border: 1px solid #d0d0d0;
-	border-radius: 4px;
 	text-align: center;
 }
 
@@ -3654,7 +3649,7 @@ body.layers-resize-cursor {
 	}
 
 	html.skin-theme-clientpref-night .background-opacity-label {
-		color: var( --layers-text-muted );
+		color: var( --layers-text-primary );
 	}
 
 	/* Text input modal - must come before layer-properties-form for specificity */
@@ -4281,7 +4276,7 @@ body.layers-resize-cursor {
 	}
 
 	html.skin-theme-clientpref-os .background-opacity-label {
-		color: var( --layers-text-muted );
+		color: var( --layers-text-primary );
 	}
 
 	/* Text input modal - must come before layer-properties-form for specificity */

@@ -507,7 +507,6 @@
 
 		const opacityLabel = document.createElement( 'span' );
 		opacityLabel.className = 'background-opacity-label';
-		opacityLabel.style.cssText = 'font-size: 11px; color: #666; min-width: 32px; text-align: right;';
 		const currentOpacity = this.getBackgroundOpacity();
 		opacityLabel.textContent = Math.round( currentOpacity * 100 ) + '%';
 
