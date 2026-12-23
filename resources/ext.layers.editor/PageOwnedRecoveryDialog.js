@@ -163,8 +163,12 @@
 					}
 				};
 				const leaving = () => stopHistory( false );
+				// Firefox aborts the pending request before pagehide. A cancelled unload must keep the editor alive.
+				const navigating = event => { this.navigation = event; };
 				const finish = ( result ) => {
-					if ( !dialog.isConnected ) { return; }
+					if ( this.close !== close ) { return; }
+					window.removeEventListener( 'beforeunload', navigating );
+					this.navigation = null;
 					window.removeEventListener( 'pagehide', leaving );
 					this.finishHistory = null;
 					if ( result === null && onCancel ) { onCancel( Number( select.value ) ); }
@@ -178,12 +182,10 @@
 				select.addEventListener( 'change', update );
 				accept.addEventListener( 'click', () => {
 					if ( accept.disabled ) { return; }
-					if ( !historyKind || !stopHistory ) {
-						finish( decisions ? 'continue' : Number( select.value ) );
-						return;
-					}
+					if ( !historyKind || !stopHistory ) { return finish( decisions ? 'continue' : Number( select.value ) ); }
 					// Resolve the decision now, but keep native modality until draft protection starts.
-					this.finishHistory = this.close;
+					this.finishHistory = close;
+					window.addEventListener( 'beforeunload', navigating );
 					window.addEventListener( 'pagehide', leaving );
 					accept.disabled = discard.disabled = saved.disabled = true;
 					content.hidden = true;
@@ -216,9 +218,7 @@
 				// A repeated native dialog cancel can be non-cancelable in Chromium.
 				// Escape must back out of confirmation without closing recovery.
 				dialog.addEventListener( 'keydown', ( event ) => {
-					if ( event.key !== 'Escape' || event.defaultPrevented || event.isComposing ) {
-						return;
-					}
+					if ( event.key !== 'Escape' || event.defaultPrevented || event.isComposing ) { return; }
 					if ( event.repeat ) {
 						event.preventDefault();
 					} else if ( confirmingDiscard ) {
@@ -241,7 +241,7 @@
 				content.append( reminder, cancellation );
 				dialog.append( header, content, discardText, actions );
 				document.body.appendChild( dialog );
-				this.close = () => finish( decisions ? 'cancel' : null );
+				const close = this.close = () => finish( decisions ? 'cancel' : null );
 				update();
 				try {
 					dialog.addEventListener( 'close', () => { if ( dialog.isConnected ) { this.close?.(); } } );

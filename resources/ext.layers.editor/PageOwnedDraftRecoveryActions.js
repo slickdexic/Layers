@@ -158,9 +158,12 @@
 					await this.discardAndOpen( plan, scope, guard );
 					return null;
 				}
+				if ( this.dialog.finishHistory ) { lifecycle.historyBackup = plan.preflight; }
 				this.reviewed = record;
 				return index;
 			} catch ( error ) {
+				const navigation = this.dialog.navigation;
+				if ( navigation && !navigation.defaultPrevented && !navigation.returnValue ) { stopHistory( false ); }
 				if ( !this.disposed && !this.departing ) {
 					mw.notify( mw.msg( 'layers-page-draft-earlier-failed' ), { type: 'error' } );
 					this.cancel();

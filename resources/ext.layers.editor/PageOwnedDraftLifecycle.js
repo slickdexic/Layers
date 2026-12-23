@@ -271,9 +271,7 @@
 			this.ready = true;
 			for ( const key of keys ) {
 				this.unsubscribers.push( this.bridge.editor.stateManager.subscribe( key, () => {
-					if ( this.finalized || this.disposed ) {
-						return;
-					}
+					if ( this.finalized || this.disposed || this.historyBackup ) { return; }
 					clearTimeout( this.timer );
 					this.timer = setTimeout( () => this.flushDurably(), 1000 );
 				} ) );
@@ -497,13 +495,11 @@
 			const previous = this.flow && this.controller.getRecoveryScope();
 			let result;
 			try {
-				if ( !await this.flushDurably() ) {
-					throw new Error( 'layers-draft-storage-failed' );
-				}
+				// Recheck the original bytes while the modal owns input. A provisional writer looks like an unsaved edit on Cancel.
+				if ( this.historyBackup ) { await this.historyBackup(); }
+				else if ( !await this.flushDurably() ) { throw new Error( 'layers-draft-storage-failed' ); }
 				const revisionId = await resolveRevision();
-				if ( this.disposed ) {
-					throw new Error( 'layers-editor-session-unavailable' );
-				}
+				if ( this.disposed ) { throw new Error( 'layers-editor-session-unavailable' ); }
 				if ( this.review ) {
 					this.review.checked = false;
 					await this.review.verify( revisionId );
@@ -512,7 +508,8 @@
 				return result;
 			} finally {
 				if ( previous && result?.editorStateValid && !result.dirty ) { this.controller.confirmedAt = result.revisionId; }
-				const persisted = await this.flushDurably();
+				const persisted = ( !this.historyBackup || !!result ) && await this.flushDurably();
+				this.historyBackup = null;
 				// Retire only our own obsolete writer record after verifying its replacement.
 				if ( previous && persisted && result?.editorStateValid && result.revisionId > previous.baseRevisionId ) {
 					try {
@@ -532,7 +529,7 @@
 		/** Flush before disposing the bridge. */
 		dispose() {
 			if ( this.disposed ) { return; }
-			this.flush();
+			if ( !this.historyBackup ) { this.flush(); }
 			this.review?.release();
 			this.disposed = true;
 			if ( this.bridge.pdfCoordinator && this.bridge.pdfCoordinator.recoveryOperation ) {

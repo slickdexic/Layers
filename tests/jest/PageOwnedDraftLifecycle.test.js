@@ -49,6 +49,35 @@ describe( 'PageOwnedDraftLifecycle', () => {
 		expect( refresh.mock.results[ 3 ].value ).toEqual( [ false, true, true ] );
 	} );
 
+	it.each( [ 'cancel', 'changed', 'ready' ] )( 'rechecks saved history before any new backup on %s', async action => {
+		lifecycle.start();
+		const verify = jest.fn();
+		lifecycle.historyBackup = verify;
+		if ( action === 'changed' ) { verify.mockRejectedValueOnce( new Error( 'replaced' ) ); }
+		const read = jest.fn( () => {
+			listeners.layers();
+			jest.advanceTimersByTime( 1500 );
+			expect( controller.persist ).not.toHaveBeenCalled();
+			if ( action === 'cancel' ) { lifecycle.dispose(); }
+			return 13;
+		} );
+		const result = lifecycle.reconcile( read );
+		if ( action === 'ready' ) {
+			await expect( result ).resolves.toMatchObject( { draftPersisted: true } );
+			expect( controller.persist ).toHaveBeenCalledTimes( 1 );
+			listeners.layers();
+			jest.advanceTimersByTime( 1500 );
+			expect( controller.persist ).toHaveBeenCalledTimes( 2 );
+		} else {
+			await expect( result ).rejects.toThrow( action === 'cancel' ? 'layers-editor-session-unavailable' : 'replaced' );
+			expect( bridge.reconcile ).not.toHaveBeenCalled();
+			expect( controller.persist ).not.toHaveBeenCalled();
+		}
+		expect( verify ).toHaveBeenCalledTimes( 1 );
+		expect( read ).toHaveBeenCalledTimes( action === 'changed' ? 0 : 1 );
+		expect( lifecycle.historyBackup ).toBeNull();
+	} );
+
 	it( 'never refreshes a toolbar after disposal during a saved-page check', async () => {
 		await lifecycle.initialize();
 		const refresh = jest.fn();

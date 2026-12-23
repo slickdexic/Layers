@@ -401,6 +401,21 @@ async function savedSlides() {
 	return { ...state, key, pendingKey, pending, receipt };
 }
 
+test.each( [ false, true ] )( 'an aborted history read respects navigation, unload prevented = %s', async prevented => {
+	const { dialog, reader, actions, publisher } = await savedSlides();
+	const before = Array.from( records );
+	dialog.choose.mockImplementation( () => {
+		dialog.navigation = { defaultPrevented: prevented, returnValue: '' };
+		reader.api.get.mockRejectedValueOnce( new Error( 'aborted' ) );
+		return 0;
+	} );
+	await lifecycle.initialize();
+	expect( actions.cancel ).toHaveBeenCalledTimes( prevented ? 1 : 0 );
+	expect( lifecycle.disposed ).toBe( !prevented );
+	expect( publisher.publish ).not.toHaveBeenCalled();
+	expect( Array.from( records ) ).toEqual( before );
+} );
+
 test.each( [ 0, 'saved', null ] )( 'verified slide receipt keeps the saved choice %s and all backups', async choice => {
 	const { dialog, publisher, actions, target } = await savedSlides();
 	dialog.choose.mockResolvedValue( choice );
