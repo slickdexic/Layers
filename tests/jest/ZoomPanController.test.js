@@ -30,7 +30,7 @@ describe('ZoomPanController', () => {
         mockContainer.style.width = '1000px';
         mockContainer.style.height = '700px';
         mockContainer.style.padding = '20px';
-        Object.defineProperty(mockContainer, 'clientWidth', { value: 1000 });
+        Object.defineProperty(mockContainer, 'clientWidth', { value: 1000, writable: true });
         Object.defineProperty(mockContainer, 'clientHeight', { value: 700 });
         mockContainer.appendChild(mockCanvas);
 
@@ -91,6 +91,44 @@ describe('ZoomPanController', () => {
             expect(zoomPanController.maxZoom).toBe(5.0);
             expect(zoomPanController.isAnimatingZoom).toBe(false);
             expect(zoomPanController.zoomAnimationDuration).toBe(300);
+        });
+    });
+
+    describe('logical bounds during recovery', () => {
+        const StateManager = require('../../resources/ext.layers.editor/StateManager.js');
+
+        test('refits the display without invalidating a pending recovery on window resize', () => {
+            zoomPanController.resizeCanvas();
+            const bounds = mockCanvasManager.viewportBounds;
+            expect(bounds).toEqual({ x: 0, y: 0, width: 800, height: 600 });
+            const pending = StateManager.observeWorkingCopyObject(mockCanvasManager, false);
+            const original = mockCanvas.style.width;
+            const parent = mockCanvas.parentNode;
+            parent.clientWidth = 540;
+            zoomPanController.resizeCanvas();
+            expect(parseFloat(mockCanvas.style.width)).toBeLessThan(parseFloat(original));
+            expect(mockCanvasManager.viewportBounds).toBe(bounds);
+            parent.clientWidth = 1000;
+            zoomPanController.resizeCanvas();
+            expect(mockCanvas.style.width).toBe(original);
+            expect(() => StateManager.checkWorkingCopyObservation(pending)).not.toThrow();
+        });
+
+        test.each(['width', 'height', 'x', 'y'])('a changed %s invalidates the old bounds', field => {
+            zoomPanController.resizeCanvas();
+            const previous = mockCanvasManager.viewportBounds;
+            if (field === 'x' || field === 'y') {
+                previous[field] = 1;
+            } else {
+                mockCanvas[field] += 1;
+            }
+            const pending = StateManager.observeWorkingCopyObject(mockCanvasManager, false);
+            zoomPanController.resizeCanvas();
+            expect(mockCanvasManager.viewportBounds).not.toBe(previous);
+            expect(mockCanvasManager.viewportBounds).toEqual({
+                x: 0, y: 0, width: mockCanvas.width, height: mockCanvas.height
+            });
+            expect(() => StateManager.checkWorkingCopyObservation(pending)).toThrow();
         });
     });
 

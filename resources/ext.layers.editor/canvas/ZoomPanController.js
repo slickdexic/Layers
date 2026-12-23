@@ -82,7 +82,7 @@
 		}
 
 		resizeCanvas() {
-			const cm = this.manager, canvas = cm.canvas, v = this.viewport();
+			const cm = this.manager, canvas = cm.canvas, bounds = cm.viewportBounds, v = this.viewport();
 			if ( !v?.width || !v.height ) { return; }
 			this.stopAnimation();
 			const style = this.style( canvas ), n = key => parseFloat( style[ key ] ) || 0;
@@ -99,7 +99,10 @@
 				{ x: anchor.x * g.width, y: anchor.y * g.height }, v );
 			cm.panX = this.fitted ? v.x - g.x - g.width / 2 : pan.x;
 			cm.panY = this.fitted ? v.y - g.y - g.height / 2 : pan.y;
-			cm.viewportBounds = { x: 0, y: 0, width: canvas.width, height: canvas.height };
+			// History and selection checks rely on stable logical bounds across display-only resizes.
+			if ( bounds?.x !== 0 || bounds.y !== 0 || bounds.width !== canvas.width || bounds.height !== canvas.height ) {
+				cm.viewportBounds = { x: 0, y: 0, width: canvas.width, height: canvas.height };
+			}
 			this.updateCanvasTransform();
 		}
 
