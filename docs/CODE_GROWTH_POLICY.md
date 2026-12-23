@@ -415,3 +415,11 @@ Individual file limits are unchanged. Allow 3 KB of additional raw
 editor source and 8 KB in history for the controls and article behaviour.
 The shared renderer stays within 497 KB. Retain the configured image
 limits, timing targets and existing read-only and export boundaries.
+
+### December 22 · FEAT-8, UI-8/10, OPS-3/4
+
+The approved arrow targets reuse the canvas paths and preserve the 12/24
+CSS pixel minimum on narrow shafts. Handwritten JavaScript grew from
+120,944 to 120,992 lines. Allow 121,000 overall (+25) and 110 KB (+2)
+for history (109.6 KB measured). The renderer stays within its existing
+file and bundle limits. Editor, style and timing limits stay unchanged.

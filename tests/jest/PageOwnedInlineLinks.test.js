@@ -1,5 +1,7 @@
 'use strict';
 
+require( '../../resources/ext.layers.shared/ArrowGeometry.js' );
+require( '../../resources/ext.layers.shared/ArrowRenderer.js' );
 require( '../../resources/ext.layers.shared/LayerBounds.js' );
 require( '../../resources/ext.layers.shared/PolygonGeometry.js' );
 require( '../../resources/ext.layers.shared/FreeformGeometry.js' );
@@ -63,6 +65,49 @@ describe( 'Page-owned layer links in articles', () => {
 		mw.msg = oldMessage;
 		jest.restoreAllMocks();
 		root.remove();
+	} );
+
+	const arrow = { type: 'arrow', x1: 120, y1: 60, x2: 120, y2: 440, fill: '#00ff88',
+		stroke: '#000000', arrowSize: 30, tailWidth: 18, strokeWidth: 4 };
+
+	it.each( [ 'chevron', 'pointed', 'standard' ] )( 'traces both curved shaft edges and %s heads', arrowHeadType => {
+		bundle.surface.layers = [ layer( 'title', { ...arrow, controlX: 460, controlY: 170,
+			rotation: 38, arrowStyle: 'double', arrowHeadType, shadow: true } ) ];
+		show();
+		const [ anchor ] = links();
+		const path = anchor.querySelector( '.layers-inline-hit' ).getAttribute( 'd' );
+		expect( path.match( /Q/g ) ).toHaveLength( 2 );
+		expect( path ).toContain( 'L120 60' );
+		expect( path ).toContain( 'L120 440' );
+		expect( anchor.querySelector( '.layers-inline-halo' ).getAttribute( 'd' ) ).toBe( path );
+		const axis = anchor.querySelector( '.layers-inline-strip' ).getAttribute( 'd' );
+		expect( axis ).toMatch( /^M120 60L.*Q460 170 .*L120 440$/ );
+		expect( anchor.style.transform ).toBe( 'rotate(38deg)' );
+		const [ x, y, w, h ] = anchor.querySelector( 'svg' ).getAttribute( 'viewBox' ).split( ' ' ).map( Number );
+		expect( x + w / 2 ).toBeCloseTo( 120 );
+		expect( y + h / 2 ).toBeCloseTo( 250 );
+		expect( w ).toBeGreaterThan( 200 );
+	} );
+
+	it( 'keeps an unfilled arrow hollow and uses only the outline for the minimum width', () => {
+		bundle.surface.layers = [ layer( 'title', { ...arrow, fillOpacity: 0 } ) ];
+		show();
+		const [ anchor ] = links();
+		expect( anchor.classList.contains( 'layers-inline-hollow' ) ).toBe( true );
+		const ink = anchor.querySelector( '.layers-inline-ink' );
+		expect( ink.getAttribute( 'stroke-width' ) ).toBe( '4' );
+		expect( ink.getAttribute( 'stroke-linejoin' ) ).toBe( 'miter' );
+		expect( anchor.querySelector( '.layers-inline-strip' ).getAttribute( 'd' ) ).toBe( ink.getAttribute( 'd' ) );
+	} );
+
+	it( 'keeps a horizontal filled arrow reachable without a border and skips an unpainted arrow', () => {
+		bundle.surface.layers = [ layer( 'title', { ...arrow, x2: 500, y2: 60, stroke: 'none' } ),
+			layer( 'empty', { ...arrow, fill: 'none', strokeOpacity: 0 } ) ];
+		bundle.links.push( entry( 'empty' ) );
+		show();
+		expect( links() ).toHaveLength( 1 );
+		expect( links()[ 0 ].querySelector( '.layers-inline-ink' ) ).toBeNull();
+		expect( links()[ 0 ].querySelector( '.layers-inline-strip' ).getAttribute( 'd' ) ).toBe( 'M120 60L500 60' );
 	} );
 
 	it( 'keeps the top layer first in Tab order and above an overlapping target, exposing both destinations', () => {

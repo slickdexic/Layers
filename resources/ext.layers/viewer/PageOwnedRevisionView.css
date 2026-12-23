@@ -167,6 +167,11 @@ a.layers-inline-area .layers-inline-hit {
 	pointer-events: fill;
 }
 
+a.layers-inline-hollow .layers-inline-hit,
+a.layers-inline-area polyline.layers-inline-hit {
+	pointer-events: none;
+}
+
 .layers-inline-area {
 	--layers-highlight: #36c;
 }
@@ -192,10 +197,6 @@ a.layers-inline-area .layers-inline-hit {
 .layers-inline-area polyline {
 	stroke-linecap: round;
 	stroke-linejoin: round;
-}
-
-a.layers-inline-area polyline.layers-inline-hit {
-	pointer-events: none;
 }
 
 .layers-inline-area .layers-inline-ink,

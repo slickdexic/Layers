@@ -82,6 +82,41 @@
 		}
 	}
 
+	// The two shaft edges run in opposite directions. Average their actual
+	// attachment points, including the inset of chevron and double heads.
+	class ArrowOutline extends Outline {
+		quadraticCurveTo( cx, cy, x, y ) {
+			this.d += 'Q' + cx + ' ' + cy + ' ' + x + ' ' + y;
+			if ( !this.edge ) {
+				this.edge = [ this.x, this.y, cx, cy, x, y ];
+			} else {
+				const reverse = [ x, y, cx, cy, this.x, this.y ];
+				const [ ax, ay, mx, my, bx, by ] = this.edge.map( ( v, i ) => ( v + reverse[ i ] ) / 2 );
+				this.axis = 'L' + ax + ' ' + ay + 'Q' + mx + ' ' + my + ' ' + bx + ' ' + by;
+			}
+			this.x = x;
+			this.y = y;
+		}
+	}
+
+	function arrowBox( layer ) {
+		const trace = new ArrowOutline();
+		const renderer = new window.Layers.ArrowRenderer( null );
+		const Gradient = window.Layers.Renderers?.GradientRenderer;
+		if ( Gradient ) { renderer.setGradientRenderer( new Gradient( null ) ); }
+		const box = renderer.draw( layer, { trace } );
+		if ( !box || !trace.d ) { return null; }
+
+		// Match the canvas rotation pivot even for a very asymmetric curve.
+		const cx = ( layer.x1 + layer.x2 ) / 2, cy = ( layer.y1 + layer.y2 ) / 2;
+		const pad = ( box.ink || 0 ) / 2;
+		const dx = Math.max( cx - box.x, box.x + box.width - cx ) + pad;
+		const dy = Math.max( cy - box.y, box.y + box.height - cy ) + pad;
+		const axis = 'M' + layer.x1 + ' ' + layer.y1 + ( trace.axis || '' ) + 'L' + layer.x2 + ' ' + layer.y2;
+		return { x: cx - dx, y: cy - dy, width: dx * 2, height: dy * 2, ink: box.ink,
+			arrow: trace.d, hollow: !box.fill, strip: box.fill ? axis : trace.d, curved: !!trace.axis };
+	}
+
 	function svgElement( tag, attrs ) {
 		const node = document.createElementNS( 'http://www.w3.org/2000/svg', tag );
 		for ( const [ name, value ] of Object.entries( attrs ) ) {
@@ -91,6 +126,7 @@
 	}
 
 	function shape( layer, box ) {
+		if ( box.arrow ) { return svgElement( 'path', { d: box.arrow } ); }
 		if ( box.outline ) { return svgElement( 'path', { d: box.outline, 'fill-rule': 'evenodd' } ); }
 		if ( box.points ) { return svgElement( 'polyline', { points: box.points } ); }
 		const { x, y, width, height } = box;
@@ -146,14 +182,24 @@
 		} ) ) : [ shape( layer, box ) ];
 		if ( !paths[ 0 ] ) { return; }
 		anchor.classList.add( 'layers-inline-area' );
-		if ( box.points ) {
-			// The ink scales with the picture. The minimum target stays in CSS pixels.
-			const ink = paths[ 0 ].cloneNode(), strip = paths[ 0 ].cloneNode();
+		// The ink scales with the picture. The minimum target stays in CSS pixels.
+		if ( box.ink ) {
+			const ink = paths[ 0 ].cloneNode();
 			ink.setAttribute( 'stroke-width', box.ink );
+			if ( box.arrow ) {
+				ink.setAttribute( 'stroke-linejoin', box.curved ? 'round' : 'miter' );
+				ink.setAttribute( 'stroke-miterlimit', '10' );
+			}
 			ink.classList.add( 'layers-inline-ink' );
-			strip.classList.add( 'layers-inline-strip' );
-			svg.append( ink, strip );
+			svg.appendChild( ink );
 		}
+		if ( box.points || box.strip ) {
+			const strip = box.points ? paths[ 0 ].cloneNode() :
+				svgElement( 'path', { d: box.strip, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' } );
+			strip.classList.add( 'layers-inline-strip' );
+			svg.appendChild( strip );
+		}
+		if ( box.hollow ) { anchor.classList.add( 'layers-inline-hollow' ); }
 		for ( const path of paths ) {
 			const contrast = path.cloneNode();
 			contrast.classList.add( 'layers-inline-halo' );
@@ -172,7 +218,9 @@
 	function place( anchor, canvas, layer, fragments ) {
 		const bounds = window.Layers.Utils.LayerBounds;
 		let box;
-		if ( layer.type === 'line' || ( layer.type === 'path' && !layer.freeform ) ) {
+		if ( layer.type === 'arrow' ) {
+			box = arrowBox( layer );
+		} else if ( layer.type === 'line' || ( layer.type === 'path' && !layer.freeform ) ) {
 			box = strokeBox( layer );
 		} else {
 			box = layer.type === 'text' ? textBox( canvas.getContext( '2d' ), layer ) :

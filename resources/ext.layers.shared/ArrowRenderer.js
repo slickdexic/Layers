@@ -1,7 +1,6 @@
 /**
  * ArrowRenderer - Specialized arrow shape rendering
  *
- * Extracted from LayerRenderer.js to reduce file size and improve maintainability.
  * This module handles all arrow-related rendering including:
  * - Arrow vertex calculation (single, double, no head)
  * - Arrow head types (pointed, chevron, standard)
@@ -429,25 +428,11 @@
 			const arrowStyle = layer.arrowStyle || 'single';
 			const headType = layer.arrowHeadType || 'pointed';
 			const headScale = typeof layer.headScale === 'number' ? layer.headScale : 1.0;
-			// Keep the shaft proportional to the (already scale-adjusted) arrow head.
 			// An absolute floor here does not scale, so at small display sizes it would
 			// make the shaft wider than the shrunken head, degenerating the polygon into
 			// a "weird outline"; use a sub-pixel floor only to avoid a zero-width shaft.
 			const shaftWidth = Math.max( arrowSize * 0.4, strokeWidth * 1.5, 1 );
 			const halfShaft = shaftWidth / 2;
-
-			this.ctx.save();
-
-			const baseOpacity = typeof layer.opacity === 'number' ? layer.opacity : 1;
-
-			// Handle rotation around arrow center
-			if ( typeof layer.rotation === 'number' && layer.rotation !== 0 ) {
-				const centerX = ( x1 + x2 ) / 2;
-				const centerY = ( y1 + y2 ) / 2;
-				this.ctx.translate( centerX, centerY );
-				this.ctx.rotate( ( layer.rotation * Math.PI ) / 180 );
-				this.ctx.translate( -centerX, -centerY );
-			}
 
 			// Get tangent angles at endpoints
 			const startAngle = this.getBezierTangent( 0, x1, y1, cx, cy, x2, y2 );
@@ -584,6 +569,12 @@
 
 				ctx.closePath();
 			};
+
+			if ( opts.trace ) {
+				return this._trace( opts.trace, drawUnifiedArrowPath, hasFill, hasStroke && strokeWidth );
+			}
+			this._beginArrow( layer, x1, y1, x2, y2 );
+			const baseOpacity = typeof layer.opacity === 'number' ? layer.opacity : 1;
 
 			// Helper to build expanded path for spread shadow (includes heads)
 			const buildExpandedArrowPath = ( ctx, extraSpread ) => {
@@ -839,22 +830,40 @@
 			// proportion at small display sizes, so use a sub-pixel floor only.
 			const shaftWidth = Math.max( arrowSize * 0.4, strokeWidth * 1.5, 1 );
 
-			this.ctx.save();
-
-			const baseOpacity = typeof layer.opacity === 'number' ? layer.opacity : 1;
-			const spread = this.getShadowSpread( layer, shadowScale );
-
-			// Handle rotation
-			if ( typeof layer.rotation === 'number' && layer.rotation !== 0 ) {
-				const centerX = ( x1 + x2 ) / 2;
-				const centerY = ( y1 + y2 ) / 2;
-				this.ctx.translate( centerX, centerY );
-				this.ctx.rotate( ( layer.rotation * Math.PI ) / 180 );
-				this.ctx.translate( -centerX, -centerY );
-			}
-
 			const angle = Math.atan2( y2 - y1, x2 - x1 );
 			const perpAngle = angle + Math.PI / 2;
+
+			const vertices = this.buildArrowVertices(
+				x1, y1, x2, y2, angle, perpAngle, shaftWidth / 2,
+				arrowSize, arrowStyle, headType, headScale, tailWidth
+			);
+
+			// Helper to draw the arrow path
+			// Accepts ctx parameter for blur fill (where EffectsRenderer passes its own ctx)
+			const drawArrowPath = ( ctx ) => {
+				const targetCtx = ctx || this.ctx;
+				targetCtx.beginPath();
+				if ( vertices.length > 0 ) {
+					targetCtx.moveTo( vertices[ 0 ].x, vertices[ 0 ].y );
+					for ( let i = 1; i < vertices.length; i++ ) {
+						targetCtx.lineTo( vertices[ i ].x, vertices[ i ].y );
+					}
+					targetCtx.closePath();
+				}
+			};
+
+			const fillOpacity = clampOpacity( layer.fillOpacity );
+			const strokeOpacity = clampOpacity( layer.strokeOpacity );
+			const isBlurFill = layer.fill === 'blur';
+			const hasFill = this._hasFill( layer ) && fillOpacity > 0;
+			const hasStroke = layer.stroke && layer.stroke !== 'transparent' && layer.stroke !== 'none' && strokeOpacity > 0;
+
+			if ( opts.trace ) {
+				return this._trace( opts.trace, drawArrowPath, hasFill, hasStroke && strokeWidth );
+			}
+			this._beginArrow( layer, x1, y1, x2, y2 );
+			const baseOpacity = typeof layer.opacity === 'number' ? layer.opacity : 1;
+			const spread = this.getShadowSpread( layer, shadowScale );
 
 			// Shadow handling - always use drawSpreadShadow (consistent with ShapeRenderer)
 			if ( this.hasShadowEnabled( layer ) ) {
@@ -909,31 +918,6 @@
 			// Always clear shadow for actual drawing
 			this.clearShadow();
 
-			const vertices = this.buildArrowVertices(
-				x1, y1, x2, y2, angle, perpAngle, shaftWidth / 2,
-				arrowSize, arrowStyle, headType, headScale, tailWidth
-			);
-
-			// Helper to draw the arrow path
-			// Accepts ctx parameter for blur fill (where EffectsRenderer passes its own ctx)
-			const drawArrowPath = ( ctx ) => {
-				const targetCtx = ctx || this.ctx;
-				targetCtx.beginPath();
-				if ( vertices.length > 0 ) {
-					targetCtx.moveTo( vertices[ 0 ].x, vertices[ 0 ].y );
-					for ( let i = 1; i < vertices.length; i++ ) {
-						targetCtx.lineTo( vertices[ i ].x, vertices[ i ].y );
-					}
-					targetCtx.closePath();
-				}
-			};
-
-			const fillOpacity = clampOpacity( layer.fillOpacity );
-			const strokeOpacity = clampOpacity( layer.strokeOpacity );
-			const isBlurFill = layer.fill === 'blur';
-			const hasFill = this._hasFill( layer ) && fillOpacity > 0;
-			const hasStroke = layer.stroke && layer.stroke !== 'transparent' && layer.stroke !== 'none' && strokeOpacity > 0;
-
 			// Draw fill (blur fill or regular)
 			// Shadows are already handled above via drawSpreadShadow
 			if ( hasFill ) {
@@ -975,6 +959,26 @@
 			this.ctx.restore();
 		}
 
+		// Article links trace the exact unrotated path without painting or including shadows.
+		_trace( target, path, fill, ink ) {
+			if ( !fill && !ink ) { return null; }
+			path( target );
+			return { ...this._gradientBounds( path ), fill, ink };
+		}
+
+		_beginArrow( layer, x1, y1, x2, y2 ) {
+			this.ctx.save();
+
+			// Handle rotation around arrow center
+			if ( typeof layer.rotation === 'number' && layer.rotation !== 0 ) {
+				const centerX = ( x1 + x2 ) / 2;
+				const centerY = ( y1 + y2 ) / 2;
+				this.ctx.translate( centerX, centerY );
+				this.ctx.rotate( ( layer.rotation * Math.PI ) / 180 );
+				this.ctx.translate( -centerX, -centerY );
+			}
+		}
+
 		/**
 		 * Clean up resources
 		 */
@@ -986,10 +990,6 @@
 			this.gradientRenderer = null;
 		}
 	}
-
-	// ========================================================================
-	// Exports
-	// ========================================================================
 
 	// Primary export under Layers namespace
 	if ( typeof window !== 'undefined' ) {
