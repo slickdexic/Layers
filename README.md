@@ -1,19 +1,21 @@
 # Layers for MediaWiki
 
-## M4 trial for Layers 2.0
+## Layers 2.0.0-alpha.1
 
-**Before upgrading**, check the [shared report hold](docs/SHARED_REPORT_UPGRADE.md).
-Keep wikis that publish through `#layers_cargo_store` on their present build.
-The trial does not retract stored rows or cached results. Reading existing
-Cargo data and using ordinary SOP tables remain separate.
+**For new, private test wikis only.** Use synthetic content on MediaWiki
+1.44 or newer. Keep existing wikis on their current version, especially
+[shared report publishers](docs/SHARED_REPORT_UPGRADE.md). This alpha
+does not publish Layers reports to Cargo or withdraw older results.
 
-Use the [trial installation and upgrade steps](docs/RELEASE_NOTES_2_0_TRIAL.md)
-for `5d246bbd`. The owner review sites remain on `97b28f45`. Both report
-1.8.3, as does `v1.83`. Verify the exact commit. M4 acceptance is pending.
+[Download the alpha and checksum](https://github.com/slickdexic/Layers/releases/tag/v2.0.0-alpha.1)
+and follow the [fresh wiki guide](docs/TEST_DIAGRAM_LINKS.md). It covers
+installation, migration on an empty wiki and clickable diagram regions.
+The [M4 notes](docs/RELEASE_NOTES_2_0_TRIAL.md) describe an earlier build.
+
 Use [Insert Field](docs/WIKITEXT_USAGE.md#insert-a-page-field-in-text-v20-candidate)
 to display saved page values. Cargo and Page Forms are optional.
 
-## Search in Layers 1.8
+## Search in Layers
 
 After completed migration and search cleanup, MediaWiki's normal search includes
 eligible text from the current owning page's layer sets, including slides and
@@ -37,7 +39,7 @@ cleanup; an edit-only freeze is insufficient. Use the
 
 Add layers to **images and PDF pages**, or build **standalone slides** without a background file. A layer set belongs to its wiki page and file or slide. Saving creates a native revision of the owning page; uploaded originals remain separate.
 
-> **Version:** 1.8.3 (December 8, 2026) — page ownership and native revision history.
+> **Testing 2.0?** Follow the [fresh wiki setup](docs/TEST_DIAGRAM_LINKS.md#administrator-setup) through migration and search indexing before opening the editor.
 
 Layers 1.8 includes draft recovery, complete-PDF history restoration and accessibility improvements for the editor. It requires MediaWiki 1.44 or newer and the PHP and database versions required by that MediaWiki release. See the [1.8 release notes](docs/RELEASE_NOTES_1_8.md) and [GitHub Releases](https://github.com/slickdexic/Layers/releases).
 
@@ -47,7 +49,7 @@ Layers 1.8 includes draft recovery, complete-PDF history restoration and accessi
 
 | Task | Documentation |
 | --- | --- |
-| Install or upgrade | [Installation](wiki/Installation.md) |
+| Test this alpha | [Fresh wiki setup and diagram test](docs/TEST_DIAGRAM_LINKS.md) |
 | Make your first layer set or slide | [Quick start](wiki/Quick-Start-Guide.md) |
 | Review candidate readiness | [Release checklist](docs/MILESTONE_1_RELEASE_CHECKLIST.md) · [Release preparation](docs/RELEASE_PREPARATION.md) |
 | Embed content | [Wikitext syntax](wiki/Wikitext-Syntax.md) |
@@ -75,6 +77,10 @@ PDFs require working MediaWiki PDF thumbnails, normally through PdfHandler and i
 - Text, rich textboxes, callouts, shapes, arrows, freehand drawing, markers and dimensions.
 - Imported images, the built-in shape library and emoji picker.
 - Selection, resizing, rotation, alignment, grouping, style presets and undo/redo.
+- Links on individual layers. Select one shape in a page-owned layer set,
+  enter a wiki title in **Properties → Link** and Save. Readers can click
+  the shape or use Tab and Enter on the embedded media. Links stay inactive
+  in the editor and full-size viewer.
 - Named layer sets stored in native owner-page revisions after migration, with history, diffs and restoration. Legacy table retention settings do not prune native page history.
 - Inline overlays and a full-size viewer with Print and Download. Images/slides offer PNG first and an explicit PDF option; PDFs download as PDF only. Exports include saved layers.
 
@@ -82,32 +88,12 @@ See [Drawing tools](wiki/Drawing-Tools.md), [Keyboard shortcuts](wiki/Keyboard-S
 
 PDF page turns preserve pending work. The page-owned Save publishes the complete owner snapshot in one native page revision, including the PDF's members. A refusal keeps work unsaved; review recovery or conflict choices before continuing. Browser/device qualification and owner acceptance are tracked separately in the release checklist.
 
-## Installation summary
+## Installing this alpha
 
-From the wiki's `extensions` directory:
-
-```sh
-git clone https://github.com/slickdexic/Layers.git
-git -C Layers checkout --detach REVIEWED_COMMIT_OR_TAG
-```
-
-Replace `REVIEWED_COMMIT_OR_TAG` with the release or candidate selected for
-deployment. Check CI for that exact commit; the manifest version and a badge for
-another branch do not identify the tested candidate.
-
-In `LocalSettings.php`:
-
-```php
-wfLoadExtension( 'Layers' );
-```
-
-From the MediaWiki root:
-
-```sh
-php maintenance/run.php update
-```
-
-The updater creates/migrates `layer_sets`. Do not manually create tables from a documentation sample. Back up the database and uploads before upgrading. No Node/Composer developer toolchain is required just to load the committed extension assets. To move shared layer sets and slides into page history, follow the [upgrade guide](docs/UPGRADING.md).
+Use the [alpha installation guide](docs/TEST_DIAGRAM_LINKS.md) for a new
+test wiki. The release includes runtime assets. No Node.js or Composer
+development setup is required. Complete page history setup, including
+the empty migration, before testing the editor.
 
 `REL1_43` is the separate branch for MediaWiki 1.43; consult its own changelog and verify security backports. `REL1_39` is unmaintained. Do not treat a branch name as evidence of parity with `main`.
 
@@ -124,7 +110,9 @@ files can select different sets. To show a value from Cargo inside a
 layer, see the [template examples](docs/WIKITEXT_USAGE.md). Neither
 workflow requires publishing layer text into Cargo.
 
-The delivery order is **page ownership/history**, **MediaWiki text search**, **Cargo readiness**, **Cargo integration**, then **links from layer objects on wiki pages**. Later milestones do not delay the first. Existing Cargo gallery selection is preserved; broader Cargo and search acceptance is separate from the page-history candidate.
+MediaWiki search can find saved slide text without Cargo. The optional
+integration focuses on displaying supplied values and preserving layer set
+selection on gallery cards. See the [reporting limits](docs/SHARED_REPORT_UPGRADE.md).
 
 ## Validation and security
 

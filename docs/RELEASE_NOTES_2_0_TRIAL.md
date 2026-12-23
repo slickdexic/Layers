@@ -1,5 +1,9 @@
 # Layers 2.0 trial notes and installation
 
+> **Historical M4 instructions.** For [issue #69](https://github.com/slickdexic/Layers/issues/69),
+> use the [M6 diagram test](TEST_DIAGRAM_LINKS.md) on a new wiki.
+> The older checkout below predates clickable layer links.
+
 **December 19, 2026 · M4 · OPS-1/2/3, HIST-4/8, FEAT-9, CARGO-4, UI-3.**
 The [verified checkpoint](https://github.com/slickdexic/Layers/commit/551642f01ab15c5917f8568ef382411bd1cc8712)
 is for synthetic testing. A stable 2.0 tag, release archive and owner
@@ -38,7 +42,7 @@ switch a newer installation back to an older commit.
   and check selections on repeated Cargo gallery cards. Ordinary
   `#cargo_store` and `#layers_fields` remain available where configured.
   Shared report publication through `#layers_cargo_store` is on hold.
-  Clickable layer links are planned for M5.
+  This M4 snapshot predates the M5 link feature.
 
 ## Choose the right path before changing files
 

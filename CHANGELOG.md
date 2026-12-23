@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## [2.0.0-alpha.1] - 2026-12-23
+
+For new private test wikis only. Follow the [alpha guide](docs/TEST_DIAGRAM_LINKS.md).
+Existing wikis should stay on their current release.
+
+- Link parts of a diagram to wiki pages, sections or web addresses. Use a freeform polygon to outline an irregular region. Readers can click, tap or use the keyboard.
+- Insert read-only page fields into text and format their values. Cargo and Page Forms remain optional.
+- Transfer a selection between editors or PDF pages, import it from JSON, or paste a screenshot. Review unsaved changes and resolve overlapping edits.
+- Check the earlier shared versions of a migrated layer set from page history. Compare or restore a version on one owner.
+- Shared report publication through `#layers_cargo_store` remains on hold. The alpha does not retract older rows or cached output.
 
 - Migration keeps plain gallery cards plain and preserves layers that a separate embed made visible. Preview flags pages where a copy would unexpectedly show layers on another card.
 - Migration now finds shared layer sets beyond the first 50 template references and honours the selected PDF page even when the cover is blank. A full migration stops if it cannot verify the copies. Completed edits remain available for Undo after a late stop.

@@ -2,31 +2,17 @@
 
 **Layers is a MediaWiki extension, not a Docker-based application. Docker is only used for our development/test environment. Layers features must not require or provide Docker workers, host supervisors, PowerShell or .NET backends.**
 
-## Layers 2.0 integration trial
+## Layers 2.0.0-alpha.1
 
-The [tested integration commit](https://github.com/slickdexic/Layers/commit/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2)
-is `5d246bbd`. The separate owner review uses `97b28f45`. Both report
-manifest **1.8.3**. Confirm the commit before testing. No 2.0 release is published.
+Use a fresh, private test wiki with MediaWiki 1.44 or newer.
+[Download the prerelease and SHA256SUMS](https://github.com/slickdexic/Layers/releases/tag/v2.0.0-alpha.1)
+and follow the [fresh wiki setup and diagram test](https://github.com/slickdexic/Layers/blob/v2.0.0-alpha.1/docs/TEST_DIAGRAM_LINKS.md).
+Confirm **2.0.0-alpha.1** in Special:Version. Cargo and Page Forms are optional.
 
-Follow the [upgrade procedure](https://github.com/slickdexic/Layers/blob/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2/docs/UPGRADING.md).
-Before replacing any files on an existing installation, check the
-[shared report hold](https://github.com/slickdexic/Layers/blob/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2/docs/SHARED_REPORT_UPGRADE.md).
-Keep existing `#layers_cargo_store` publishers on their current code.
-Ordinary SOP tables using `#cargo_store` are separate. Cargo and Page
-Forms are optional.
-
-For a new synthetic test site, use these commands from the MediaWiki root.
-
-```sh
-git clone --no-checkout https://github.com/slickdexic/Layers.git extensions/Layers
-git -C extensions/Layers checkout --detach 5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2
-```
-
-Load `wfLoadExtension( 'Layers' );` once in `LocalSettings.php`. Run the
-updater, refresh links and drain jobs. Preview and complete the unscoped
-migration even on an empty installation. Verify completion and reindex
-before opening access. A previously migrated site keeps its migration
-record and skips content migration.
+Keep existing installations on their current version. The
+[shared report hold](https://github.com/slickdexic/Layers/blob/v2.0.0-alpha.1/docs/SHARED_REPORT_UPGRADE.md)
+applies to wikis that published through `#layers_cargo_store`.
+Ordinary SOP tables using `#cargo_store` are separate.
 
 ## Historical v1.8 instructions
 
