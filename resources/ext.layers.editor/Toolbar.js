@@ -138,11 +138,11 @@
 		 * Handle importing an image file as a layer
 		 *
 		 * @param {File} file - The image file to import
-		 * @param {Object} [input] Placement, error reporting and destination guard for drop or paste
+		 * @param {Object} [input] Drop or paste options
 		 * @return {Promise<void>}
 		 */
 		async handleImageImport( file, input ) {
-			const report = input?.reportError || ( message => mw.notify( message, { type: 'error' } ) );
+			const report = input?.reportError || window.Layers.SelectionTransfer.reportError;
 			const maxSize = ( typeof mw !== 'undefined' && mw.config ) ?
 				mw.config.get( 'wgLayersMaxImageBytes', 1048576 ) : 1048576;
 			const maxSizeKB = Math.round( maxSize / 1024 );
@@ -164,7 +164,7 @@
 				const img = await this.loadImage( dataUrl );
 				if ( current && !current() ) { return; }
 
-				// A data URL is ASCII. Its length, including the prefix, is the stored byte count.
+				// The ASCII data URL length includes the prefix.
 				const maxSide = mw.config.get( 'wgLayersMaxImportSide', 2048 ) || 2048;
 				const scale = Math.min( 1, maxSide / Math.max( img.naturalWidth, img.naturalHeight ) );
 				if ( scale < 1 || dataUrl.length > maxSize ) {
@@ -231,7 +231,7 @@
 				if ( typeof mw !== 'undefined' && mw.log && mw.log.error ) {
 					mw.log.error( '[Toolbar] Failed to import image:', error );
 				}
-				report( this.msg( 'layers-import-image-failed', 'Failed to import image' ) );
+				report( this.msg( 'layers-import-image-failed', 'Couldn’t add this image. Try another PNG, JPEG, GIF or WebP file.' ) );
 			}
 		}
 

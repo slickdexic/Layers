@@ -676,7 +676,7 @@
 	"layers-import-image-tooltip": "Tooltip for the import image button",
 	"layers-import-image-too-large": "Error shown when the selected image file exceeds the configured size limit ($wgLayersMaxImageBytes)",
 	"layers-import-image-invalid-type": "Error shown when the selected file is not a valid image type",
-	"layers-import-image-failed": "Error shown when importing an image fails",
+	"layers-import-image-failed": "Generic retry message when Layers cannot add an image from Import Image, Drop or Paste. PNG, JPEG, GIF and WebP are supported file formats.",
 	"layers-local-image-single": "Error for dragging or pasting multiple image files into the editor.",
 	"layers-transfer-export": "Menu command to download the selected layers as a JSON file.",
 	"layers-transfer-import": "Menu command and toolbar button for adding layers from a JSON file.",

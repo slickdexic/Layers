@@ -73,6 +73,7 @@ describe( 'Toolbar', function () {
 		} );
 
 		// Load Toolbar code using require for proper coverage tracking
+		require( '../../resources/ext.layers.editor/SelectionTransfer.js' );
 		Toolbar = require( '../../resources/ext.layers.editor/Toolbar.js' );
 	} );
 
@@ -1583,6 +1584,26 @@ describe( 'Toolbar', function () {
 			}
 		} );
 
+		it( 'announces a damaged picker file once behind the editor focus boundary', async () => {
+			const host = document.createElement( 'div' );
+			host.setAttribute( 'inert', '' );
+			host.innerHTML = '<div id="mw-notification-area"></div>';
+			document.body.appendChild( host );
+			const previous = window.layersAnnouncer;
+			window.layersAnnouncer = { announceError: jest.fn() };
+			try {
+				mw.notify.mockResolvedValue( undefined );
+				toolbar.readFileAsDataURL = jest.fn().mockRejectedValue( new Error( 'unreadable' ) );
+				await toolbar.handleImageImport( new File( [ 'bad' ], 'image.png', { type: 'image/png' } ) );
+				expect( mw.notify ).toHaveBeenCalledTimes( 1 );
+				expect( window.layersAnnouncer.announceError ).toHaveBeenCalledTimes( 1 );
+				expect( window.layersAnnouncer.announceError ).toHaveBeenCalledWith( mw.notify.mock.calls[ 0 ][ 0 ] );
+			} finally {
+				host.remove();
+				window.layersAnnouncer = previous;
+			}
+		} );
+
 		it( 'refuses an encoded transparent file before placing it or saving history', async () => {
 			const file = new File( [ 'test' ], 'ring.png', { type: 'image/png' } );
 			const over = 'data:image/png;base64,' + 'a'.repeat( 1048576 );
@@ -1615,7 +1636,7 @@ describe( 'Toolbar', function () {
 			expect( global.mw.notify ).toHaveBeenCalled();
 			// The message key or fallback text should be shown with error type
 			expect( global.mw.notify.mock.calls[ 0 ][ 0 ] ).toMatch( /too.large|import-image-too-large/i );
-			expect( global.mw.notify.mock.calls[ 0 ][ 1 ] ).toEqual( { type: 'error' } );
+			expect( global.mw.notify.mock.calls[ 0 ][ 1 ] ).toEqual( { type: 'error', classes: 'layers-local-image-error' } );
 		} );
 
 		it( 'should reject files with invalid type', async function () {
@@ -1625,7 +1646,7 @@ describe( 'Toolbar', function () {
 
 			expect( global.mw.notify ).toHaveBeenCalled();
 			expect( global.mw.notify.mock.calls[ 0 ][ 0 ] ).toMatch( /invalid|import-image-invalid/i );
-			expect( global.mw.notify.mock.calls[ 0 ][ 1 ] ).toEqual( { type: 'error' } );
+			expect( global.mw.notify.mock.calls[ 0 ][ 1 ] ).toEqual( { type: 'error', classes: 'layers-local-image-error' } );
 		} );
 
 		it( 'should accept valid PNG files', async function () {
@@ -1694,7 +1715,7 @@ describe( 'Toolbar', function () {
 
 			expect( global.mw.notify ).toHaveBeenCalled();
 			expect( global.mw.notify.mock.calls[ 0 ][ 0 ] ).toMatch( /fail|import-image-failed/i );
-			expect( global.mw.notify.mock.calls[ 0 ][ 1 ] ).toEqual( { type: 'error' } );
+			expect( global.mw.notify.mock.calls[ 0 ][ 1 ] ).toEqual( { type: 'error', classes: 'layers-local-image-error' } );
 		} );
 
 		it( 'should create layer with correct properties', async function () {
