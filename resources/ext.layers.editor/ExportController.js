@@ -128,8 +128,11 @@
 						return;
 					}
 
-					// Draw background if requested and available
-					// For PNG exports with hidden background, leave transparent
+					// JPEG has no alpha channel. Back even a visible, translucent image with white.
+					if ( format === 'jpeg' ) {
+						ctx.fillStyle = '#ffffff';
+						ctx.fillRect( 0, 0, exportWidth, exportHeight );
+					}
 					if ( includeBackground && canvasManager.backgroundImage ) {
 						const opacity = backgroundOpacity !== undefined ? backgroundOpacity : 1;
 						if ( opacity < 1 ) {
@@ -137,12 +140,7 @@
 						}
 						ctx.drawImage( canvasManager.backgroundImage, 0, 0, exportWidth, exportHeight );
 						ctx.globalAlpha = 1;
-					} else if ( format === 'jpeg' ) {
-						// JPEG doesn't support transparency, use white background
-						ctx.fillStyle = '#ffffff';
-						ctx.fillRect( 0, 0, exportWidth, exportHeight );
 					}
-					// For PNG with no background: leave transparent
 
 					// Draw all visible layers
 					const layers = this.editor.stateManager.get( 'layers' ) || [];

@@ -191,6 +191,26 @@ describe( 'ExportController', () => {
 			expect( blob ).toBeInstanceOf( Blob );
 		} );
 
+		it.each( [
+			[ 'jpeg', true, 1 ], [ 'jpeg', true, 0.5 ], [ 'jpeg', false, 1 ],
+			[ 'png', true, 0.5 ], [ 'png', false, 1 ]
+		] )( '%s with background visible=%s and opacity=%s paints in order', async ( format, visible, opacity ) => {
+			const ctx = document.createElement( 'canvas' ).getContext( '2d' );
+			const paint = [];
+			const manager = mockEditor.canvasManager;
+			mockEditor.stateManager.get.mockReturnValueOnce( visible ).mockReturnValueOnce( opacity );
+			ctx.fillRect.mockImplementation( ( ...rect ) => paint.push( [ ctx.fillStyle, ctx.globalAlpha, ...rect ] ) );
+			ctx.drawImage.mockImplementation( image => paint.push( [ image, ctx.globalAlpha ] ) );
+			manager.renderer.renderLayersToContext.mockImplementation( () => paint.push( [ 'layers', ctx.globalAlpha ] ) );
+			const result = await controller.exportAsImage( { format, scale: 2 } );
+			expect( result.type ).toBe( 'image/' + format );
+			expect( paint ).toEqual( [
+				...( format === 'jpeg' ? [ [ '#ffffff', 1, 0, 0, 1600, 1200 ] ] : [] ),
+				...( visible ? [ [ manager.backgroundImage, opacity ] ] : [] ),
+				[ 'layers', 1 ]
+			] );
+		} );
+
 		it( 'should respect scale option', async () => {
 			const canvas = document.createElement( 'canvas' );
 			await controller.exportAsImage( { scale: 2 } );
