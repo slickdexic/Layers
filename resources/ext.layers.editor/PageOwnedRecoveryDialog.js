@@ -10,9 +10,9 @@
 			this.close = null;
 		}
 
-		/** @param {Array} candidates Preview descriptors @return {Promise<number|Object|string|null>} */
-		choose( candidates ) {
-			return this._open( candidates, false );
+		/** Choose a draft. Only saved history can hold the modal through revalidation. */
+		choose( candidates, stopHistory ) {
+			return this._open( candidates, false, null, false, stopHistory );
 		}
 
 		/** Retain the cancelled choice so existing current-revision safeguards remain unchanged. */
@@ -30,8 +30,8 @@
 		/** Explicit intent only; the caller performs verified storage and navigation. */
 		decide( candidate ) { return this._open( [ candidate ], true, null, true ); }
 
-		/** @param {Array} candidates @param {boolean} confirm @return {Promise<number|Object|string|null>} @private */
-		_open( candidates, confirm, onCancel, decisions = false ) {
+		/** @private */
+		_open( candidates, confirm, onCancel, decisions = false, stopHistory ) {
 			this.dispose();
 			return new Promise( ( resolve ) => {
 				const earlier = Boolean( candidates[ 0 ]?.base );
@@ -162,20 +162,38 @@
 						focused.scrollIntoView?.( { block: 'nearest' } );
 					}
 				};
+				const leaving = () => stopHistory( false );
 				const finish = ( result ) => {
+					if ( !dialog.isConnected ) { return; }
+					window.removeEventListener( 'pagehide', leaving );
+					this.finishHistory = null;
 					if ( result === null && onCancel ) { onCancel( Number( select.value ) ); }
 					this.close = null;
 					window.removeEventListener( 'resize', revealFocus );
 					if ( dialog.open ) { dialog.close(); }
 					dialog.remove();
-					if ( priorFocus && priorFocus.isConnected ) {
-						priorFocus.focus();
-					}
+					if ( priorFocus?.isConnected ) { priorFocus.focus(); }
 					resolve( result );
 				};
 				select.addEventListener( 'change', update );
-				accept.addEventListener( 'click', () => { if ( !accept.disabled ) { finish( decisions ? 'continue' : Number( select.value ) ); } } );
+				accept.addEventListener( 'click', () => {
+					if ( accept.disabled ) { return; }
+					if ( !historyKind || !stopHistory ) {
+						finish( decisions ? 'continue' : Number( select.value ) );
+						return;
+					}
+					// Resolve the decision now, but keep native modality until draft protection starts.
+					this.finishHistory = this.close;
+					window.addEventListener( 'pagehide', leaving );
+					accept.disabled = discard.disabled = saved.disabled = true;
+					content.hidden = true;
+					title.tabIndex = -1;
+					title.focus();
+					intro.textContent = resume( 'history-restoring' );
+					resolve( 0 );
+				} );
 				const cancelAction = () => {
+					if ( this.finishHistory ) { stopHistory( true ); }
 					if ( confirmingDiscard ) {
 						confirmingDiscard = false; content.hidden = false; intro.hidden = false; discardText.hidden = true; accept.hidden = false;
 						discard.textContent = existing ? wording( 'discard' ) : this.message( 'layers-page-draft-dialog-discard-open' );
@@ -240,9 +258,7 @@
 
 		/** Cancel pending choices when the owning editor closes. */
 		dispose() {
-			if ( this.close ) {
-				this.close();
-			}
+			this.close?.();
 		}
 	}
 	window.Layers = window.Layers || {};

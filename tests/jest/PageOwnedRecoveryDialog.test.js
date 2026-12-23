@@ -143,6 +143,55 @@ describe( 'PageOwnedRecoveryDialog', () => {
 	} );
 
 
+	it.each( [ 'undo', 'redo', 'both' ] )( 'holds the %s decision until the restored editor is ready', async historyKind => {
+		const stop = jest.fn();
+		const result = view.choose( [ {
+			current: 10, savedAt: 45, historyKind, allowSaved: true, label: 'A', editorState: { layers: [] }
+		} ], stop );
+		const dialog = document.querySelector( 'dialog[open]' );
+		const proceed = dialog.querySelector( '.layers-page-recovery-primary' );
+		proceed.click();
+		expect( await result ).toBe( 0 );
+		expect( dialog.open ).toBe( true );
+		expect( dialog.contains( document.activeElement ) ).toBe( true );
+		const status = dialog.querySelector( '.layers-page-recovery-intro[aria-live="polite"]' );
+		expect( status.textContent ).toBe( 'layers-draft-resume-history-restoring' );
+		const observer = new MutationObserver( jest.fn() );
+		observer.observe( status, { childList: true } );
+		expect( dialog.querySelectorAll( 'button:enabled' ) ).toHaveLength( 1 );
+		for ( const button of dialog.querySelectorAll( 'button:disabled' ) ) { button.click(); }
+		expect( observer.takeRecords() ).toHaveLength( 0 );
+		observer.disconnect();
+		view.finishHistory();
+		expect( dialog.isConnected ).toBe( false );
+		expect( document.activeElement ).toBe( opener );
+		window.dispatchEvent( new Event( 'pagehide' ) );
+		expect( stop ).not.toHaveBeenCalled();
+	} );
+
+	it.each( [ 'cancel', 'escape', 'pagehide' ] )( 'abandons pending history on %s', async action => {
+		const stop = jest.fn();
+		const result = view.choose( [ {
+			current: 10, savedAt: 45, historyKind: 'undo', label: 'A', editorState: { layers: [] }
+		} ], stop );
+		const dialog = document.querySelector( 'dialog[open]' );
+		dialog.querySelector( '.layers-page-recovery-primary' ).click();
+		expect( await result ).toBe( 0 );
+		const late = view.finishHistory;
+		if ( action === 'pagehide' ) {
+			window.dispatchEvent( new Event( 'pagehide' ) );
+		} else if ( action === 'escape' ) {
+			dialog.dispatchEvent( new Event( 'cancel', { cancelable: true } ) );
+		} else {
+			dialog.querySelector( 'button:enabled' ).click();
+		}
+		late();
+		window.dispatchEvent( new Event( 'pagehide' ) );
+		expect( stop ).toHaveBeenCalledTimes( 1 );
+		expect( stop ).toHaveBeenCalledWith( action !== 'pagehide' );
+		expect( dialog.isConnected ).toBe( false );
+	} );
+
 	it.each( [ 'undo', 'redo', 'both' ] )( 'offers only local %s history and confirms discard', async historyKind => {
 		const choice = view.choose( [ { current: 10, savedAt: 45, historyKind, label: 'A', editorState: { layers: [] } } ] );
 		const dialog = document.querySelector( 'dialog' );

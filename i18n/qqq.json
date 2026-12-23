@@ -46,6 +46,7 @@
 	"layers-conflict-try": "Retry the comparison without saving.",
 	"layers-draft-resume-title": "Title of the prompt for an existing layer set with unsaved changes stored in the browser.",
 	"layers-draft-resume-history-title": "Prompt when only Undo or Redo history needs recovery for an already saved layer set.",
+	"layers-draft-resume-history-restoring": "Status announced while checking the saved revision and restoring local Undo and Redo history. The editor remains unavailable until recovery finishes.",
 	"layers-draft-resume-history-recover": "Button to restore local Undo or Redo history.",
 	"layers-draft-resume-history-discard": "Button to discard local editing history, also used to confirm.",
 	"layers-draft-resume-history-confirm": "Confirmation that discarding local editing history leaves the saved layer set intact.",

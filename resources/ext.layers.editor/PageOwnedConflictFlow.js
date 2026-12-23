@@ -103,6 +103,7 @@
 				const { plan } = error;
 				this.manager.hideSpinner();
 				this.status( 'layers-conflict-notice' );
+				this.manager.pageOwnedRecoveryActions?.dialog?.finishHistory?.();
 				const values = await this.dialog.choose( plan.items, reason !== 'review', error.validate );
 				if ( !values || this.disposed ) {
 					this.status( 'layers-conflict-notice', 'layers-conflict-review', () => this.check( 'review' ) );
@@ -153,7 +154,7 @@
 			} finally {
 				this.lock( false );
 				if ( !this.blocked ) { this.checkingRecovery = false; }
-				if ( recovery ) { recovery.setPdfBusy( false ); }
+				if ( recovery ) { recovery.setPdfBusy( false ); recovery.dialog?.finishHistory?.(); }
 			}
 		}
 

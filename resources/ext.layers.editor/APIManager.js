@@ -496,8 +496,10 @@
 				return recovery.finishSavedOpen( store );
 			}
 		} ).finally( () => {
-			// The asynchronous recovery check takes over the hold before initialization returns.
-			if ( !this.pageOwnedConflictFlow?.busy ) { recovery.setPdfBusy( false ); }
+			if ( !this.pageOwnedConflictFlow?.busy ) {
+				recovery.setPdfBusy( false );
+				recovery.dialog.finishHistory?.();
+			}
 		} ).then( () => state );
 	}
 

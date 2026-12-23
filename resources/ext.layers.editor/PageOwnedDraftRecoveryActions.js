@@ -29,7 +29,7 @@
 			this.departing = false;
 		}
 
-		// The dialog closes before the restore reads and the automatic version check finish.
+		// Keep PDF navigation guarded through restore reads and the automatic version check.
 		setPdfBusy( busy ) {
 			if ( this.disposed || this.manager.pageOwnedCreation || !this.manager.pageOwnedBridge?.pdfCoordinator ||
 				Boolean( this.pdfBusy ) === busy ) { return; }
@@ -130,12 +130,18 @@
 			await validate();
 			const historyKind = candidates.length === 1 && review.savedHistory( candidates[ 0 ] );
 			if ( allowSaved && !historyKind ) { throw failed(); }
+			const stopHistory = returnToPage => {
+				lifecycle.flow?.dispose();
+				lifecycle.dispose();
+				if ( returnToPage ) { this.cancel(); }
+				else { this.departing = true; }
+			};
 			const choice = await this.dialog.choose( candidates.map( item => ( {
 				...( historyKind ? { historyKind } : {} ),
 				...( historyKind && allowSaved ? { allowSaved } : {} ),
 				current: scope.baseRevisionId, savedAt: controller.reviewRecord( item )?.savedAt,
 				editorState: item.editorState, label: item.label ?? bridge.getName(), publicationBlocked: item.publicationBlocked
-			} ) ) );
+			} ) ), stopHistory );
 			if ( choice === null ) { this.cancel(); return null; }
 			if ( Number.isInteger( choice ) ) { this.setPdfBusy( true ); }
 			if ( choice === 'saved' && allowSaved && historyKind ) { await validate(); return null; }

@@ -46,6 +46,7 @@
 	"layers-conflict-try": "Try again",
 	"layers-draft-resume-title": "Recover unsaved changes?",
 	"layers-draft-resume-history-title": "Restore editing history?",
+	"layers-draft-resume-history-restoring": "Restoring editing history…",
 	"layers-draft-resume-history-recover": "Restore history",
 	"layers-draft-resume-history-discard": "Discard history",
 	"layers-draft-resume-history-confirm": "Discard this editing history? Your saved layers will stay the same.",

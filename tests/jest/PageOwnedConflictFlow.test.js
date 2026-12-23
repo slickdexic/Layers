@@ -28,6 +28,30 @@ beforeEach( () => {
 	flow = new Flow( manager );
 } );
 
+test.each( [ 'ready', 'refused', 'conflict' ] )( 'releases pending history at the %s handoff', async result => {
+	const dialog = {};
+	const finish = dialog.finishHistory = jest.fn( () => { dialog.finishHistory = null; } );
+	manager.pageOwnedRecoveryActions = { dialog, setPdfBusy: jest.fn() };
+	let complete;
+	check.mockImplementationOnce( () => new Promise( ( resolve, reject ) => {
+		complete = () => result === 'ready' ? resolve( ready ) :
+			reject( result === 'conflict' ? { plan: { items: [] } } : new Error() );
+	} ) );
+	choose.mockResolvedValueOnce( null );
+	const pending = flow.check( 'recover' );
+	expect( flow.busy ).toBe( true );
+	expect( finish ).not.toHaveBeenCalled();
+	complete();
+	await pending;
+	expect( finish ).toHaveBeenCalledTimes( 1 );
+	expect( flow.busy ).toBe( false );
+	expect( flow.blocked ).toBe( result !== 'ready' );
+	if ( result === 'conflict' ) {
+		expect( finish.mock.invocationCallOrder[ 0 ] ).toBeLessThan( choose.mock.invocationCallOrder[ 0 ] );
+	}
+	expect( save ).not.toHaveBeenCalled();
+} );
+
 test( 'automatic PDF verification holds navigation only through the read and retry', async () => {
 	const Actions = require( '../../resources/ext.layers.editor/PageOwnedDraftRecoveryActions.js' );
 	manager.editor = { refreshPageControls: jest.fn() };

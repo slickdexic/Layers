@@ -454,6 +454,7 @@
 				"layers-conflict-try",
 				"layers-draft-resume-title",
 				"layers-draft-resume-history-title",
+				"layers-draft-resume-history-restoring",
 				"layers-draft-resume-history-recover",
 				"layers-draft-resume-history-discard",
 				"layers-draft-resume-history-confirm",
