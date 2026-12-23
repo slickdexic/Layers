@@ -9,7 +9,8 @@
 	const gap = 8;
 
 	class InlineLinkLabel {
-		constructor( figure ) {
+		constructor( figure, changed ) {
+			this.changed = changed;
 			const label = this.element = document.createElement( 'span' );
 			label.className = 'layers-inline-destination';
 			label.setAttribute( 'aria-hidden', 'true' );
@@ -57,6 +58,7 @@
 			const label = this.element;
 			if ( anchor === this.anchor ) { return; }
 			this.anchor = anchor;
+			this.changed?.();
 			const box = anchor.getBoundingClientRect();
 			this.point = Number.isFinite( event?.clientX ) ?
 				{ x: event.clientX - box.left, y: event.clientY - box.top } : null;
@@ -119,6 +121,7 @@
 			window.removeEventListener( 'scroll', this.reposition, true );
 			window.removeEventListener( 'resize', this.reposition );
 			active = this.anchor = null;
+			this.changed?.();
 			this.inside = false;
 			this.element.hidePopover?.();
 			this.element.hidden = true;

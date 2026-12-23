@@ -423,3 +423,11 @@ CSS pixel minimum on narrow shafts. Handwritten JavaScript grew from
 120,944 to 120,992 lines. Allow 121,000 overall (+25) and 110 KB (+2)
 for history (109.6 KB measured). The renderer stays within its existing
 file and bundle limits. Editor, style and timing limits stay unchanged.
+
+### December 22 · FEAT-8, UI-8/10, SEC-5, OPS-3/4
+
+The approved personal mouse preference and hover continuity add 26
+handwritten JavaScript lines, bringing the total to 121,018. The
+ceiling increases by 25 to 121,025. Allow 111 KB (+1) for the history
+reader at 110.6 KB raw. The preference uses MediaWiki's existing user
+options. Style, renderer, editor and timing limits stay unchanged.

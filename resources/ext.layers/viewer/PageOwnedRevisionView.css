@@ -70,7 +70,7 @@
 	transform-origin: center;
 }
 
-.layers-inline-links a.layers-inline-link:is( :hover, :focus-visible ) {
+.layers-inline-links a.layers-inline-link:is( :hover, :focus-visible, .layers-inline-active ) {
 	outline: 2px solid #36c;
 	outline-offset: 1px;
 	box-shadow: 0 0 0 4px #fff;
@@ -81,7 +81,7 @@
 	outline-offset: 1px;
 }
 
-.layers-inline-links a.layers-inline-link.new:is( :hover, :focus-visible ) {
+.layers-inline-links a.layers-inline-link.new:is( :hover, :focus-visible, .layers-inline-active ) {
 	outline-style: solid;
 }
 
@@ -133,7 +133,7 @@
 	pointer-events: none;
 }
 
-.layers-inline-links a.layers-inline-area:is( :hover, :focus-visible, .new ),
+.layers-inline-links a.layers-inline-area:is( :hover, :focus-visible, .layers-inline-active, .new ),
 .layers-inline-links .layers-inline-note:focus-visible {
 	outline: 2px solid transparent;
 	box-shadow: none;
@@ -180,15 +180,15 @@ a.layers-inline-area polyline.layers-inline-hit {
 	--layers-highlight: #b32424;
 }
 
-.layers-inline-area:is( :hover, :focus-visible, .layers-inline-note--active ) .layers-inline-halo {
+.layers-inline-area:is( :hover, :focus-visible, .layers-inline-active ) .layers-inline-halo {
 	stroke: #fff;
 }
 
-.layers-inline-area:is( :hover, :focus-visible, .layers-inline-note--active ) .layers-inline-hit {
+.layers-inline-area:is( :hover, :focus-visible, .layers-inline-active ) .layers-inline-hit {
 	stroke: var( --layers-highlight );
 }
 
-.layers-inline-area.new:not( .layers-inline-hover-only, :hover, :focus-visible ) .layers-inline-hit {
+.layers-inline-area.new:not( .layers-inline-hover-only, :hover, :focus-visible, .layers-inline-active ) .layers-inline-hit {
 	stroke: var( --layers-highlight );
 	stroke-dasharray: 5 3;
 }

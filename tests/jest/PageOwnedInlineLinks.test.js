@@ -67,6 +67,75 @@ describe( 'Page-owned layer links in articles', () => {
 		root.remove();
 	} );
 
+	describe( 'reader pop-ups', () => {
+		let oldUser, oldPhrases;
+		beforeEach( () => {
+			oldUser = mw.user;
+			oldPhrases = window.Layers.Viewer.phraseLinks;
+			jest.useFakeTimers();
+			bundle.surface.layers[ 0 ].hoverText = 'Inspect the valve';
+		} );
+		afterEach( () => {
+			mw.user = oldUser;
+			window.Layers.Viewer.phraseLinks = oldPhrases;
+			jest.useRealTimers();
+		} );
+
+		it.each( [ false, 0, '0', '' ] )( 'keeps native mouse titles and keyboard labels separate (%j)', value => {
+			mw.user = { options: { get: jest.fn( () => value ) } };
+			show();
+			const [ a ] = links();
+			const label = root.querySelector( '.layers-inline-destination' );
+			const title = 'Inspect the valve\nPump#Section';
+			expect( mw.user.options.get ).toHaveBeenCalledWith( 'layers-link-popups' );
+			expect( a.title ).toBe( title );
+			a.dispatchEvent( new MouseEvent( 'mouseenter' ) );
+			expect( label.hidden ).toBe( true );
+			expect( a.classList.contains( 'layers-inline-active' ) ).toBe( true );
+			a.focus();
+			expect( a.hasAttribute( 'title' ) ).toBe( false );
+			expect( label.textContent ).toBe( title );
+			a.blur();
+			expect( label.hidden ).toBe( true );
+			expect( a.title ).toBe( title );
+			expect( a.getAttribute( 'aria-label' ) ).toContain( 'Pump#Section' );
+		} );
+
+		it( 'keeps the highlight and appearance on the label until the reader leaves both', () => {
+			const interaction = { activate: jest.fn() };
+			const overlay = new InlineLinks( canvas, bundle.surface, bundle.links, interaction );
+			dispose = () => overlay.dispose();
+			const [ a ] = links();
+			const label = overlay.label.element;
+			a.dispatchEvent( new MouseEvent( 'mouseenter' ) );
+			a.dispatchEvent( new MouseEvent( 'mouseleave', { relatedTarget: label } ) );
+			label.dispatchEvent( new MouseEvent( 'mouseenter' ) );
+			jest.advanceTimersByTime( 500 );
+			expect( interaction.activate ).toHaveBeenCalledTimes( 1 );
+			expect( interaction.activate ).toHaveBeenCalledWith( bundle.surface.layers[ 0 ] );
+			expect( a.classList.contains( 'layers-inline-active' ) ).toBe( true );
+			label.dispatchEvent( new MouseEvent( 'mouseleave' ) );
+			jest.advanceTimersByTime( 300 );
+			expect( a.classList.contains( 'layers-inline-active' ) ).toBe( false );
+			expect( interaction.activate ).toHaveBeenLastCalledWith( null );
+		} );
+
+		it( 'leaves an unlinked note readable and gives each phrase its own browser title', () => {
+			mw.user = { options: { get: () => '0' } };
+			bundle.surface.layers.push( layer( 'note', { link: undefined, hoverText: 'Caution' } ) );
+			bundle.surface.layers[ 0 ].type = 'textbox';
+			bundle.links.push( entry( 'title', { phrase: 'Manual' } ), { id: 'note', hover: true } );
+			window.Layers.Viewer.phraseLinks = () => [ { link: 'Manual',
+				rects: [ { x: 90, y: 120, width: 40, height: 14 } ] } ];
+			show();
+			expect( links()[ 0 ].title ).toBe( 'Manual' );
+			const note = root.querySelector( '.layers-inline-note' );
+			expect( note.hasAttribute( 'title' ) ).toBe( false );
+			note.focus();
+			expect( root.querySelector( '.layers-inline-destination' ).textContent ).toBe( 'Caution' );
+		} );
+	} );
+
 	const arrow = { type: 'arrow', x1: 120, y1: 60, x2: 120, y2: 440, fill: '#00ff88',
 		stroke: '#000000', arrowSize: 30, tailWidth: 18, strokeWidth: 4 };
 

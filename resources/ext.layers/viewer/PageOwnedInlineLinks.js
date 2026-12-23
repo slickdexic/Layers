@@ -381,23 +381,41 @@
 			}
 			if ( !this.items.length ) { return; }
 			if ( fileLink ) { this.restore = preserveFileLink( canvas, host, fileLink ); }
-			let hovered, focused, note;
-			const label = this.label = new window.Layers.Viewer.InlineLinkLabel( figure );
+			// Read a private user option only after the shared article reaches this reader.
+			const native = [ 0, '0', false, '' ].includes( mw.user?.options?.get( 'layers-link-popups' ) );
+			let hovered, focused, note, painted;
+			const current = () => note || hovered || focused;
+			const byAnchor = new Map( this.items.map( item => [ item.anchor, item ] ) );
+			const paint = () => {
+				// Keep the origin active across the gap and while reading the label.
+				const next = byAnchor.get( label.anchor ) || current();
+				if ( next === painted ) { return; }
+				painted?.anchor.classList.remove( 'layers-inline-active' );
+				painted = next;
+				painted?.anchor.classList.add( 'layers-inline-active' );
+				interaction?.activate( painted?.layer || null );
+			};
+			const label = this.label = new window.Layers.Viewer.InlineLinkLabel( figure, paint );
 			const describe = event => {
-				const current = note || hovered || focused;
-				interaction?.activate( current?.layer || null );
-				if ( current ) {
-					label.show( current.anchor, current.note, current.target,
-						current === focused && current !== hovered ? null : event );
+				const item = current();
+				if ( native && item === hovered && hovered && hovered !== focused ) {
+					label.hide();
+				} else if ( item ) {
+					label.show( item.anchor, item.note, item.target,
+						item === focused && item !== hovered ? null : event );
 				} else {
 					label.hide( event );
 				}
+				paint();
 			};
 			const notes = [];
 			this.items.forEach( ( item, index ) => {
 				const { anchor } = item;
 				// The first layer is painted last, but Tab should still reach it first.
 				anchor.style.zIndex = String( this.items.length - index );
+				const title = native && anchor.hasAttribute( 'href' ) ?
+					[ item.note, item.target ].filter( Boolean ).join( '\n' ) : '';
+				if ( title ) { anchor.title = title; }
 				if ( anchor.classList.contains( 'layers-inline-note' ) ) {
 					notes.push( item );
 				} else {
@@ -405,13 +423,20 @@
 					anchor.addEventListener( 'mouseleave', event => { hovered = null; describe( event ); } );
 				}
 				anchor.addEventListener( 'focus', () => {
-					note?.anchor.classList.remove( 'layers-inline-note--active' );
+					if ( title ) {
+						if ( !anchor.matches( ':focus-visible' ) ) { return; }
+						anchor.removeAttribute( 'title' );
+					}
 					note = null;
 					hovered = null;
 					focused = item;
 					describe();
 				} );
-				anchor.addEventListener( 'blur', event => { focused = null; describe( event ); } );
+				anchor.addEventListener( 'blur', event => {
+					if ( title ) { anchor.title = title; }
+					focused = null;
+					describe( event );
+				} );
 			} );
 			if ( notes.length ) {
 				// An unlinked note must never take a click away from the original file or another link.
@@ -419,9 +444,7 @@
 					const next = event.type === 'pointerleave' || event.target.closest( '.layers-inline-link, .layers-inline-destination' ) ? null :
 						notes.find( item => contains( item.anchor, event ) );
 					if ( next !== note ) {
-						note?.anchor.classList.remove( 'layers-inline-note--active' );
 						note = next;
-						note?.anchor.classList.add( 'layers-inline-note--active' );
 						describe( event );
 					}
 				};

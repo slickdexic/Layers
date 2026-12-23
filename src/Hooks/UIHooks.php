@@ -22,6 +22,20 @@ use MediaWiki\SpecialPage\SpecialPage;
 
 class UIHooks {
 	/**
+	 * Let readers choose native mouse tooltips without changing shared article output.
+	 * @param \MediaWiki\User\User $user
+	 * @param array &$preferences
+	 */
+	public function onGetPreferences( $user, &$preferences ): void {
+		$preferences['layers-link-popups'] = [
+			'type' => 'toggle',
+			'section' => 'rendering/files',
+			'label-message' => 'layers-link-popups',
+			'help-message' => 'layers-link-popups-help'
+		];
+	}
+
+	/**
 	 * Keep the legacy File-page tab until page-history migration is complete
 	 * @param mixed $sktemplate SkinTemplate or Skin
 	 * @param array &$links Navigation links bucket

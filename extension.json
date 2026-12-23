@@ -235,6 +235,9 @@
 		"layersLegacySearchRefresh": "MediaWiki\\Extension\\Layers\\Search\\LegacySearchRefreshJob",
 		"layersPageSearchRefresh": "MediaWiki\\Extension\\Layers\\Search\\PageSearchRefreshJob"
 	},
+	"DefaultUserOptions": {
+		"layers-link-popups": 1
+	},
 	"HookHandlers": {
 		"LayersLegacySearchRefresh": {
 			"class": "MediaWiki\\Extension\\Layers\\Search\\LegacySearchRefreshHooks"
@@ -275,6 +278,7 @@
 		"ListDefinedTags": "LayersHooks",
 		"FileDeleteComplete": [ "LayersHooks", "LayersLegacySearchRefresh" ],
 		"LocalFilePurgeThumbnails": "LayersLegacySearchRefresh",
+		"GetPreferences": "LayersUIHooks",
 		"ImagePageAfterImageLinks": "LayersUIHooks",
 		"LoadExtensionSchemaUpdates": "MediaWiki\\Extension\\Layers\\Database\\LayersSchemaManager::onLoadExtensionSchemaUpdates",
 		"MakeGlobalVariablesScript": "LayersHooks",
@@ -605,7 +609,7 @@
 		"ext.layers.history": {
 			"localBasePath": "resources",
 			"remoteExtPath": "Layers/resources",
-			"dependencies": [ "ext.layers.history.read", "jquery", "mediawiki.api", "ext.layers.render", "ext.layers.bounds", "ext.layers.viewer.core", "ext.layers.history.styles" ],
+			"dependencies": [ "ext.layers.history.read", "jquery", "mediawiki.api", "mediawiki.user", "ext.layers.render", "ext.layers.bounds", "ext.layers.viewer.core", "ext.layers.history.styles" ],
 			"scripts": [
 				"ext.layers.editor/PageOwnedSnapshotAdapter.js",
 				"ext.layers/viewer/PageOwnedRevisionView.js",
