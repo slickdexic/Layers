@@ -605,6 +605,7 @@
 	"layers-aria-layer-added": "Screen reader announcement when a layer is added to the layer list",
 	"layers-aria-layer-removed": "Screen reader announcement when a layer is removed from the layer list",
 	"layers-aria-layer-count": "Screen reader announcement for total layer count. $1 is the number of layers.",
+	"layers-aria-pdf-page-count": "Screen reader announcement when a PDF page change alters the number of layers. $1 is the destination page number. $2 is the number of layers on that page.",
 	"layers-aria-layer-reordered": "Screen reader announcement when a layer is reordered in the list",
 	"layers-aria-resized": "Screen-reader announcement after resizing the selection with the keyboard.",
 	"layers-aria-rotated": "Screen-reader announcement after rotating the selection with the keyboard.",

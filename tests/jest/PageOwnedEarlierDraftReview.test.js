@@ -349,6 +349,7 @@ test( 'a saved PDF must match on every page before offering editing history', ()
 		getStatus: () => ( { phase: 'ready', revisionId: 8, dirty: false, readOnly: false } ) };
 	const review = new Review( { bridge: { session, getLiveState: () => editorState },
 		controller: { getRecoveryScope: () => identity, listCandidates: () => [ 'a' ],
+			adapter: { toEditorState: ( data, id ) => ( { layers: data.surfaces.find( page => page.id === id ).layers } ) },
 			reviewRecord: () => ( { raw: JSON.stringify( { scope: identity } ) } ) } } );
 	const history = [ { layers: [] }, editorState, { layers: [] } ];
 	const pdf = { session: { temporary: [], admissions: [], sources: [], snapshot: clone( saved ) },
@@ -357,6 +358,13 @@ test( 'a saved PDF must match on every page before offering editing history', ()
 	expect( check() ).toBe( 'both' );
 	history.pop();
 	expect( check() ).toBe( 'undo' );
+	// The active page at Save can differ from the reopening anchor.
+	pdf.session.pdf = { activeSurfaceId: 'p2' };
+	expect( review.savedHistory( { publicationBlocked: false, label: 'A', editorState: { layers: [] },
+		wholePdfImportDraft: pdf } ) ).toBe( 'undo' );
+	history[ 0 ] = clone( editorState );
+	expect( check() ).toBeUndefined();
+	history[ 0 ] = { layers: [] };
 	for ( const change of [
 		page => { page.layers[ 0 ].fontSize++; },
 		page => { page.layers[ 1 ].x++; },

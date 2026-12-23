@@ -431,3 +431,14 @@ handwritten JavaScript lines, bringing the total to 121,018. The
 ceiling increases by 25 to 121,025. Allow 111 KB (+1) for the history
 reader at 110.6 KB raw. The preference uses MediaWiki's existing user
 options. Style, renderer, editor and timing limits stay unchanged.
+
+### December 23 · K124 · DATA-1, HIST-6, UI-3/7/8, OPS-3/4
+
+A confirmed PDF Save can include a page that started blank. Earlier
+backups need both halves of the blank record checked against the saved
+page and its original revision before recovery. The two capture paths
+now share that bookkeeping. The page-owned editor measures 1,007.9 KB
+raw. Allow 1,009 KB (+3). The layer panel reuses the existing live
+region and the main editor stays within 2,274 KB. Handwritten JavaScript
+grew from 121,005 to 121,049 lines. Increase the overall ceiling by 25
+to 121,050. Leave the per-file, reader and timing limits in place.

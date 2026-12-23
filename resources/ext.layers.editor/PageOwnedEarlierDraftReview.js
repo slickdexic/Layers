@@ -189,12 +189,15 @@
 				const record = controller.reviewRecord( item ), status = session.getStatus();
 				if ( !record || item.publicationBlocked !== false || status.phase !== 'ready' || status.readOnly ||
 					status.dirty || status.revisionId !== this.scope.baseRevisionId || controller.listCandidates().length !== 1 ||
-					!same( JSON.parse( record.raw ).scope, this.scope ) || !same( item.editorState, bridge.getLiveState() ) ) {
+					!same( JSON.parse( record.raw ).scope, this.scope ) ) {
 					return;
 				}
 				const saved = JSON.parse( session._savedJson ), target = session._selected( saved );
 				if ( !target || target.label !== item.label || target.id !== this.scope.surfaceId ) { return; }
 				const pdf = item.wholePdfImportDraft;
+				// A transfer can leave a different page active from the one used to reopen the set.
+				const anchor = pdf ? controller.adapter.toEditorState( saved, target.id ) : item.editorState;
+				if ( !same( anchor, bridge.getLiveState() ) ) { return; }
 				let timelines;
 				if ( pdf ) {
 					// inspectWholePdfDraft has validated all members, pins, timelines and their indices.
@@ -217,6 +220,8 @@
 					// External references require a fresh authorization during actual recovery.
 					if ( history.some( step => step.workingState?.importProvenance?.length ||
 						step.layers.some( layer => layer.wikiImage ) ) ) { return; }
+					if ( pdf && ![ historyIndex - 1, historyIndex + 1 ].some( i =>
+						history[ i ] && !same( history[ i ].layers, history[ historyIndex ].layers ) ) ) { continue; }
 					undo ||= historyIndex > 0;
 					redo ||= historyIndex >= 0 && historyIndex < history.length - 1;
 				}
@@ -284,7 +289,7 @@
 			if ( writers.length !== 1 ) { return false; }
 			const [ item ] = controller.describeCandidates( writers );
 			const record = controller.reviewRecord( item );
-			if ( !record?.confirmed || !record.savedAt || !this.savedHistory( item ) ) { return false; }
+			if ( !record?.confirmed || !record.savedAt || !item.workingCopyDraft || !this.savedHistory( item ) ) { return false; }
 			const draft = item.workingCopyDraft, target = this.session._selected( JSON.parse( this.session._savedJson ) );
 			if ( JSON.parse( record.raw ).phase !== 'ready' ||
 				!PageOwnedEarlierDraftReview.savedCheckpoint( draft, target ) ) { return false; }

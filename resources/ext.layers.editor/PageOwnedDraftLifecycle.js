@@ -183,7 +183,12 @@
 			if ( this.disposed || this.finalized || ( choice && choice.blocked ) ) { return; }
 			const records = choice ? choice.current : this.controller.listCandidates();
 			const candidates = earlier ? [ earlier.writer ] : Review?.pending && this.bridge.editor.apiManager?.pageOwnedRecoveryActions?.existing?.() ?
-				records.filter( id => Review.pending( this.controller, this.controller.describeCandidates( [ id ] )[ 0 ] ) ) : records;
+				records.filter( id => {
+					const [ item ] = this.controller.describeCandidates( [ id ] );
+					// A single verified receipt may still contain usable cross-page Undo history.
+					return Review.pending( this.controller, item ) || ( records.length === 1 &&
+						item.wholePdfImportDraft && new Review( this ).savedHistory( item ) );
+				} ) : records;
 			if ( records.length && !candidates.length ) { this.start(); return; }
 			if ( candidates.length ) {
 				const selected = candidates.length === 1 ? 0 :

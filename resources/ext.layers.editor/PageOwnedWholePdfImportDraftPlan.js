@@ -283,7 +283,7 @@
 		return input;
 	}
 	class PageOwnedWholePdfImportDraftPlan {
-		static prepare( input, expected ) {
+		static prepare( input, expected, verifyBlank ) {
 			try {
 				const data = clone( input ), current = clone( expected );
 				// MediaWiki can reorder object keys on read. Keep the trusted spelling for later scope checks.
@@ -311,6 +311,22 @@
 				if ( !same( data.session.snapshot.surfaces.filter( member => !selectedKey( member ) ),
 					current.snapshot.surfaces.filter( member => !selectedKey( member ) ) ) ) { throw unavailable(); }
 				validatePairRows( data.session.temporary, data.session.admissions );
+				// Older confirmed backups could retain the blank from before the first Save.
+				// Only normalize the detached copy, after checking both halves of the pair.
+				if ( verifyBlank ) {
+					const retired = new Set();
+					for ( const [ key, blank ] of data.session.temporary ) {
+						const savedPage = group.find( member => member.id === key );
+						if ( !savedPage ) { continue; }
+						const origin = data.session.admissions.find( row => row[ 0 ] === key )[ 1 ];
+						if ( origin.revisionId >= scope.baseRevisionId || ( !retired.size && !same( data.session.snapshot, base ) ) ||
+							!same( blank, origin.surface ) || !same( blank, { ...savedPage, layers: [] } ) ||
+							!verifyBlank( origin ) ) { throw unavailable(); }
+						retired.add( key );
+					}
+					data.session.temporary = data.session.temporary.filter( row => !retired.has( row[ 0 ] ) );
+					data.session.admissions = data.session.admissions.filter( row => !retired.has( row[ 0 ] ) );
+				}
 				if ( currentGroup.some( member => {
 					const original = group.find( item => item.id === member.id );
 					if ( original ) { return !same( fixed( original ), fixed( member ) ); }

@@ -706,6 +706,7 @@
 	"layers-aria-layer-added": "Layer added.",
 	"layers-aria-layer-removed": "Layer removed.",
 	"layers-aria-layer-count": "$1 layers total.",
+	"layers-aria-pdf-page-count": "Page $1. $2 {{PLURAL:$2|layer|layers}}.",
 	"layers-aria-layer-reordered": "Layer reordered.",
 	"layers-aria-resized": "Resized.",
 	"layers-aria-rotated": "Rotated.",

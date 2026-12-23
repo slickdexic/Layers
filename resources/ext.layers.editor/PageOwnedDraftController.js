@@ -155,7 +155,13 @@
 					Object.keys( scope ).some( key => envelope.scope[ key ] !== scope[ key ] ) ||
 					![ 'ready', 'saving', 'conflict', 'uncertain' ].includes( envelope.phase ) || typeof envelope.label !== 'string' ||
 					[ 'pdfDraft', 'pdfHistory', 'workingCopyDraft', 'creationOrigin' ].some( key => Object.hasOwn( envelope, key ) ) ) { throw this._error(); }
-				const draft = mode.Plan.prepare( envelope.wholePdfImportDraft, mode.application.captureDraftForStorage().session );
+				const retired = [];
+				const verifyBlank = envelope.confirmed === true && envelope.phase === 'ready' && ( origin => {
+					if ( this.bridge.session._pdfNativeId( origin ) !== origin.surface.id ) { return false; }
+					retired.push( origin );
+					return true;
+				} );
+				const draft = mode.Plan.prepare( envelope.wholePdfImportDraft, mode.application.captureDraftForStorage().session, verifyBlank );
 				const identity = draft.session.scope;
 				if ( identity.owner !== scope.owner || identity.baseRevisionId !== scope.baseRevisionId || identity.surfaceId !== scope.surfaceId ) { throw this._error(); }
 				const activeId = draft.session.pdf.activeSurfaceId, surface = draft.session.snapshot.surfaces.find( value => value.id === activeId ) ||
@@ -166,7 +172,7 @@
 				const candidate = { editorState, label: envelope.label, publicationBlocked: envelope.phase !== 'ready', wholePdfImportDraft: draft };
 				wholePdfMode( this );
 				wholePdfCandidates.set( candidate, { controller: this, mode, scope: JSON.stringify( scope ), writer: mode.store._readWriterId,
-					raw, draft: mode.Store.copyWorkingCopyValue( draft ), publicationBlocked: candidate.publicationBlocked } ); return candidate;
+					raw, retired, draft: mode.Store.copyWorkingCopyValue( draft ), publicationBlocked: candidate.publicationBlocked } ); return candidate;
 			} catch ( error ) { throw this._error(); }
 		}
 
@@ -190,7 +196,19 @@
 			const record = wholePdfSource( this, candidate );
 			if ( typeof assertCurrent !== 'function' ) { throw this._error(); }
 			const check = () => { wholePdfSource( this, candidate ); if ( assertCurrent() !== undefined ) { throw this._error(); } };
-			check(); const handle = await record.mode.application.prepareDraftRecovery( record.draft, check );
+			check();
+			const session = this.bridge.session, revisions = new Map();
+			for ( const origin of record.retired ) {
+				const revisionId = origin.revisionId;
+				if ( !revisions.has( revisionId ) ) {
+					const result = await session._reader.read( { owner: session._owner, revisionId } );
+					check();
+					if ( result.revisionId !== revisionId ) { throw this._error(); }
+					revisions.set( revisionId, result.snapshot );
+				}
+				session._pdfHistoricalOrigin( origin, revisions.get( revisionId ) );
+			}
+			const handle = await record.mode.application.prepareDraftRecovery( record.draft, check );
 			try {
 				check(); if ( hold || record.publicationBlocked ) { record.mode.application.holdDraftRecoveryPublication( handle ); }
 				wholePdfRecoveries.set( handle, { controller: this, candidate, record, check } ); return handle;

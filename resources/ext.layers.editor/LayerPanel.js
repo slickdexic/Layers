@@ -542,29 +542,29 @@
 				return;
 			}
 
-			// Track previous layer count for accessibility announcements
-			let previousLayerCount = ( this.editor.stateManager.get( 'layers' ) || [] ).length;
-
-			// Subscribe to layers changes
-			const unsubLayers = this.editor.stateManager.subscribe( 'layers', ( newLayers ) => {
-				const currentCount = ( newLayers || [] ).length;
-
-				// LOW-8 FIX: Announce layer count changes to screen readers
-				if ( currentCount !== previousLayerCount ) {
-					if ( currentCount > previousLayerCount ) {
-						this.announceToScreenReader(
-							this.msg( 'layers-aria-layer-added', 'Layer added. ' ) +
-							this.msg( 'layers-aria-layer-count', '$1 layers total', currentCount )
-						);
-					} else if ( currentCount < previousLayerCount ) {
-						this.announceToScreenReader(
-							this.msg( 'layers-aria-layer-removed', 'Layer removed. ' ) +
-							this.msg( 'layers-aria-layer-count', '$1 layers total', currentCount )
-						);
-					}
-					previousLayerCount = currentCount;
+			const editor = this.editor;
+			let count = ( editor.stateManager.get( 'layers' ) || [] ).length, page = editor.page;
+			const announce = next => {
+				const changedPage = page !== editor.page;
+				page = editor.page;
+				if ( next === count ) { return; }
+				const added = next > count;
+				count = next;
+				this.announceToScreenReader( changedPage ?
+					mw.msg( 'layers-aria-pdf-page-count', page, count ) :
+					( added ? this.msg( 'layers-aria-layer-added', 'Layer added. ' ) :
+						this.msg( 'layers-aria-layer-removed', 'Layer removed. ' ) ) +
+						this.msg( 'layers-aria-layer-count', '$1 layers total', count ) );
+			};
+			const unsubLayers = editor.stateManager.subscribe( 'layers', newLayers => {
+				// Legacy turns clear the previous list first. Read the final count and page together.
+				if ( editor.pendingPdfPage || editor.apiManager?.pageOwnedBridge?.pdfCoordinator?.turnPending ) {
+					queueMicrotask( () => {
+						if ( this.editor && !editor.isDestroyed ) { announce( editor.stateManager.get( 'layers' ).length ); }
+					} );
+				} else {
+					announce( ( newLayers || [] ).length );
 				}
-
 				this.renderLayerList();
 				this.updateCodePanel();
 			} );

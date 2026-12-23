@@ -92,6 +92,38 @@ describe( 'PageOwnedWholePdfImportDraftPlan', () => {
 		} finally { value.work.close(); }
 	} );
 
+	it( 'accepts only the exact redundant blank pair on a confirmed saved page', async () => {
+		const value = await setup();
+		try {
+			const expected = value.binding.captureImportDraft(), input = value.application.captureDraft();
+			const page = input.session.snapshot.surfaces.find( member => member.id === 'anchor' );
+			const blank = { ...copy( page ), layers: [] };
+			const origin = { revisionId: expected.scope.baseRevisionId - 1, surface: copy( blank ) };
+			input.session.temporary.push( [ page.id, blank ] );
+			input.session.admissions.push( [ page.id, origin ] );
+			const before = copy( input ), verify = jest.fn( () => true );
+			expect( () => Plan.prepare( input, expected ) ).toThrow();
+			expect( () => Plan.prepare( input, expected, () => false ) ).toThrow();
+			const result = Plan.prepare( input, expected, verify );
+			expect( verify ).toHaveBeenCalledWith( origin );
+			expect( result.session.temporary ).toEqual( [] );
+			expect( result.session.admissions ).toEqual( [] );
+			expect( input ).toEqual( before );
+			for ( const mutate of [
+				session => { session.temporary.push( session.temporary[ 0 ] ); },
+				session => { session.admissions.pop(); },
+				session => { session.admissions[ 0 ][ 1 ].revisionId++; },
+				session => { session.temporary[ 0 ][ 1 ].canvas.width++; },
+				session => { session.admissions[ 0 ][ 1 ].surface.source.page++; },
+				session => { session.snapshot.surfaces[ 0 ].label += ' changed'; }
+			] ) {
+				const altered = copy( input );
+				mutate( altered.session );
+				expect( () => Plan.prepare( altered, expected, verify ) ).toThrow();
+			}
+		} finally { value.work.close(); }
+	} );
+
 	it( 'returns a detached validated initial record', async () => {
 		const value = await setup();
 		try {

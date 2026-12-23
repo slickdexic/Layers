@@ -1731,6 +1731,7 @@
 				"layers-shortcut-rotate",
 				"layers-shortcut-restack",
 				"layers-aria-layer-count",
+				"layers-aria-pdf-page-count",
 				"layers-aria-layer-removed",
 				"layers-set-auto-created",
 				"layers-validation-star-points-invalid",

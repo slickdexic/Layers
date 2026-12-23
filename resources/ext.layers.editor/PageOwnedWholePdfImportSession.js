@@ -149,6 +149,22 @@
 		return witness;
 	}
 
+	function captureDraft( instance, forStorage ) {
+		try {
+			const state = active( instance ), witness = capture( instance, state, () => {}, forStorage ), scope = scopeOf( state );
+			const claims = claimsFor( state, scope );
+			// A confirmed page now belongs to the saved base, even if it started blank.
+			const stored = new Set( witness.base.surfaces.map( member => member.id ) );
+			const pending = ( [ id ] ) => !stored.has( id );
+			const result = copy( state, { version: 1, scope, snapshot: witness.snapshot, pdf: witness.pdfData,
+				context: witness.context, temporary: witness.maps[ 0 ].data.filter( pending ),
+				admissions: witness.maps[ 1 ].data.filter( pending ),
+				sources: claims ? claims.entries.map( entry => entry.citation ) : [],
+				admissionRevisions: originsFor( state, witness.snapshot, state.session._pdf.admissions ) } );
+			witness.check(); return result;
+		} catch ( error ) { throw unavailable(); }
+	}
+
 	function captureForStorage( instance, state, external ) {
 		return capture( instance, state, external, true );
 	}
@@ -679,30 +695,13 @@
 			pendingRenameModes.add( this );
 		}
 
-		/** Detached draft data only; serialized origins and citations grant no authority. */
 		/** Detached storage capture never enables mutation, publication or recovery. */
 		captureImportDraftForStorage() {
-			try {
-				const state = active( this ), witness = captureForStorage( this, state, () => {} ), scope = scopeOf( state );
-				const claims = claimsFor( state, scope );
-				const result = copy( state, { version: 1, scope, snapshot: witness.snapshot, pdf: witness.pdfData,
-					context: witness.context, temporary: witness.maps[ 0 ].data, admissions: witness.maps[ 1 ].data,
-					sources: claims ? claims.entries.map( entry => entry.citation ) : [],
-					admissionRevisions: originsFor( state, witness.snapshot, state.session._pdf.admissions ) } );
-				witness.check(); return result;
-			} catch ( error ) { throw unavailable(); }
+			return captureDraft( this, true );
 		}
 
 		captureImportDraft() {
-			try {
-				const state = active( this ), witness = capture( this, state, () => {} ), scope = scopeOf( state );
-				const claims = claimsFor( state, scope );
-				const result = copy( state, { version: 1, scope, snapshot: witness.snapshot, pdf: witness.pdfData,
-					context: witness.context, temporary: witness.maps[ 0 ].data, admissions: witness.maps[ 1 ].data,
-					sources: claims ? claims.entries.map( entry => entry.citation ) : [],
-					admissionRevisions: originsFor( state, witness.snapshot, state.session._pdf.admissions ) } );
-				witness.check(); return result;
-			} catch ( error ) { throw unavailable(); }
+			return captureDraft( this, false );
 		}
 
 		/** Prepare a private group checkpoint restore; preserve unrelated live work and selection. */
