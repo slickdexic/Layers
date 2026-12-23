@@ -1715,6 +1715,8 @@ class LayersEditor {
 	}
 
 	async performPageNavigation ( page ) {
+		const generation = ( this.pageNavigationGeneration || 0 ) + 1;
+		this.pageNavigationGeneration = generation;
 		const api = this.apiManager, navigator = pdfNavigator( api );
 		if ( navigator ) {
 			return navigator.turn( page );
@@ -1722,8 +1724,6 @@ class LayersEditor {
 		if ( !api || typeof api.loadLayers !== 'function' ) {
 			return this.reloadAtPage( page );
 		}
-		const generation = ( this.pageNavigationGeneration || 0 ) + 1;
-		this.pageNavigationGeneration = generation;
 		const isCurrent = () => !this.isDestroyed && this.pageNavigationGeneration === generation;
 		const previousPage = this.page, buffered = this.pageBuffer?.get( page );
 		const pdf = this.pageBuffer && /\.pdf$/i.test( this.filename ) && this.stateManager;

@@ -3315,6 +3315,22 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 			return inst;
 		}
 
+		test.each( [ 'creation', 'saved' ] )( 'invalidates pending file reads on a %s PDF round trip', async kind => {
+			const inst = navInstance( {} );
+			const turn = jest.fn( async page => {
+				inst.page = page;
+				return true;
+			} );
+			inst.apiManager = kind === 'creation' ?
+				{ pageOwnedCreation: { turn } } : { pageOwnedBridge: { pdfCoordinator: { turn } } };
+			inst.pageNavigationGeneration = 3;
+			await inst.performPageNavigation( 2 );
+			await inst.performPageNavigation( 1 );
+			expect( turn ).toHaveBeenCalledTimes( 2 );
+			expect( inst.page ).toBe( 1 );
+			expect( inst.pageNavigationGeneration ).toBe( 5 );
+		} );
+
 		test( 'requests the target page, not the page being left', async () => {
 			const inst = navInstance( { layers: [], imageUrl: '/thumb/page4.jpg' } );
 

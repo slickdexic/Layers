@@ -1481,6 +1481,7 @@
 				"layers-local-image-empty",
 				"layers-clipboard-unavailable",
 				"layers-clipboard-pdf-rate-limited",
+				"layers-import-image-changed",
 				"layers-local-image-changed",
 				"layers-local-image-name",
 				"layers-validation-type-required",

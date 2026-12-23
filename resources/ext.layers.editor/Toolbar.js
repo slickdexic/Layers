@@ -157,12 +157,12 @@
 				return;
 			}
 
+			const current = input?.current ||
+				this.editor?.canvasManager?.events?.localImages?.destinationGuard( 'layers-import-image-changed' );
 			try {
-				// Read file as base64 data URL
 				let dataUrl = await this.readFileAsDataURL( file );
-
-				// Load image to get dimensions
 				const img = await this.loadImage( dataUrl );
+				if ( current && !current() ) { return; }
 
 				// Client-side resize + re-encode for large images to reduce payload
 				try {
@@ -206,7 +206,6 @@
 					}
 				}
 
-				// Create a new image layer
 				const layer = {
 					id: 'image-' + Date.now() + '-' + Math.random().toString( 36 ).slice( 2, 9 ),
 					type: 'image',
@@ -226,26 +225,18 @@
 				};
 
 				if ( input ) {
-					if ( !input.current() ) { return; }
 					input.place( layer );
 					this.editor.addLayer( layer );
 					this.editor.canvasManager.redraw();
 					return;
 				}
-				// Add the layer via the editor's state management
-				if ( this.editor && this.editor.stateManager ) {
+				if ( this.editor?.stateManager ) {
 					this.editor.stateManager.addLayer( layer );
-					// Save to undo/redo history
-					if ( typeof this.editor.saveState === 'function' ) {
-						this.editor.saveState( 'Import image layer' );
-					}
-					// Trigger a redraw
-					if ( this.editor.canvasManager ) {
-						this.editor.canvasManager.redraw();
-					}
+					this.editor.saveState?.( 'Import image layer' );
+					this.editor.canvasManager?.redraw();
 				}
 			} catch ( error ) {
-				if ( input && !input.current() ) { return; }
+				if ( current && !current() ) { return; }
 				if ( typeof mw !== 'undefined' && mw.log && mw.log.error ) {
 					mw.log.error( '[Toolbar] Failed to import image:', error );
 				}

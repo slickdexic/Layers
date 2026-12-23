@@ -206,14 +206,16 @@ describe( 'Local images on the editable canvas', () => {
 		expect( editor.toolbar.handleImageImport ).not.toHaveBeenCalled();
 	} );
 
-	it.each( [
+	const changes = [
 		[ 'another PDF page', () => { editor.page = 2; } ],
 		[ 'page round trip', () => { editor.pageNavigationGeneration++; } ],
 		[ 'set round trip', () => { editor.layerSetManager._switchGeneration = 3; } ],
 		[ 'new set', () => { editor.stateManager.get.mockReturnValue( 'New set' ); } ],
 		[ 'read only', () => { editor.config = { pageOwned: { readOnly: true } }; } ],
 		[ 'new session', () => { editor.apiManager = { pageOwnedBridge: { session: { getStatus: () => null } } }; } ]
-	] )( 'rejects a late file after %s', async ( reason, change ) => {
+	];
+
+	it.each( changes )( 'rejects a late file after %s', async ( reason, change ) => {
 		const toolbar = Object.create( Toolbar.prototype );
 		editor.toolbar = toolbar;
 		toolbar.editor = editor;
@@ -225,6 +227,48 @@ describe( 'Local images on the editable canvas', () => {
 		await handler.mock.results[ 0 ].value;
 		expect( editor.addLayer ).not.toHaveBeenCalled();
 		expect( mw.notify ).toHaveBeenCalledWith( 'layers-local-image-changed', { type: 'error', classes: 'layers-local-image-error' } );
+	} );
+
+	it.each( changes )( 'refuses a late picker result after %s', async ( reason, change ) => {
+		const toolbar = Object.create( Toolbar.prototype );
+		toolbar.editor = editor;
+		cm.events = { localImages: input };
+		editor.stateManager.addLayer = jest.fn();
+		editor.saveState = jest.fn();
+		toolbar.readFileAsDataURL = async () => 'data:image/png;base64,AAAA';
+		toolbar.loadImage = async () => ( { naturalWidth: 80, naturalHeight: 40 } );
+		const pending = toolbar.handleImageImport( file );
+		change();
+		await pending;
+		expect( editor.stateManager.addLayer ).not.toHaveBeenCalled();
+		expect( editor.saveState ).not.toHaveBeenCalled();
+		expect( mw.notify ).toHaveBeenCalledTimes( 1 );
+		expect( mw.notify ).toHaveBeenCalledWith( 'layers-import-image-changed', { type: 'error', classes: 'layers-local-image-error' } );
+	} );
+
+	it.each( [ 'decode', 'failure', 'closed' ] )( 'guards picker completion during %s', async step => {
+		const toolbar = Object.create( Toolbar.prototype );
+		toolbar.editor = editor;
+		cm.events = { localImages: input };
+		editor.stateManager.addLayer = jest.fn();
+		toolbar.readFileAsDataURL = async () => 'data:image/png;base64,AAAA';
+		toolbar.loadImage = async () => {
+			if ( step === 'closed' ) {
+				input.destroy();
+			} else {
+				editor.pageNavigationGeneration++;
+			}
+			if ( step === 'failure' ) {
+				throw new Error( 'late failure' );
+			}
+			return { naturalWidth: 80, naturalHeight: 40 };
+		};
+		await toolbar.handleImageImport( file );
+		expect( editor.stateManager.addLayer ).not.toHaveBeenCalled();
+		expect( mw.notify ).toHaveBeenCalledTimes( step === 'closed' ? 0 : 1 );
+		if ( step !== 'closed' ) {
+			expect( mw.notify.mock.calls[ 0 ][ 0 ] ).toBe( 'layers-import-image-changed' );
+		}
 	} );
 
 	it( 'stops without a notice on close and detaches listeners', () => {

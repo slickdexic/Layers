@@ -693,6 +693,7 @@
 	"layers-clipboard-unavailable": "Shown if the live editor that supplied a Layers clipboard identifier is unavailable or the transfer is no longer authorized.",
 	"layers-clipboard-pdf-rate-limited": "Shown in the receiving editor when checking access to an unsaved PDF layer set reaches the editing rate limit in either tab. Keep both tabs open. After waiting, repeat Copy in the source and Paste in the destination.",
 	"layers-local-image-empty": "Shown when a canvas paste provides neither an image nor the last Copy or Cut from this open editor. Import Image is the existing toolbar action.",
+	"layers-import-image-changed": "Shown if the destination changes before an image chosen with the Import Image button finishes loading.",
 	"layers-local-image-changed": "Shown when the active editing destination changed before a dropped or pasted image finished loading.",
 	"layers-local-image-name": "Default layer name for a local image without a descriptive filename.",
 	"layers-set-name-label": "Label for the set name input field in the editor UI",

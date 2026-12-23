@@ -198,38 +198,39 @@
 			editor.layerPanel.announceToScreenReader( mw.msg( 'layers-paste-text-done' ) );
 		}
 
-		insert( files, point ) {
-			if ( !this.ready() ) {
-				return;
-			}
-			if ( files.length !== 1 ) {
-				report( 'layers-local-image-single' );
-				return;
-			}
+		// Capture before reading the file. Generations catch a trip away and back.
+		destinationGuard( message ) {
 			const { editor } = this.cm;
 			const { page, pageNavigationGeneration, stateManager } = editor;
 			const switchId = editor.layerSetManager?._switchGeneration;
 			const set = stateManager.get( 'currentSetName' );
 			const bridge = editor.apiManager?.pageOwnedBridge;
-			const area = this.visibleArea();
-			if ( !area ) { return; }
-			const { start, end } = area;
-			const current = () => {
-				if ( this.closed || editor.isDestroyed ) {
-					return false;
-				}
+			return () => {
+				if ( this.closed || editor.isDestroyed ) { return false; }
 				if ( !this.ready() || editor.canvasManager !== this.cm || editor.page !== page ||
 					editor.pageNavigationGeneration !== pageNavigationGeneration ||
 					editor.layerSetManager?._switchGeneration !== switchId ||
 					editor.apiManager?.pageOwnedBridge !== bridge || editor.stateManager !== stateManager ||
 					stateManager.get( 'currentSetName' ) !== set ) {
-					report( 'layers-local-image-changed' );
+					report( message );
 					return false;
 				}
 				return true;
 			};
-			editor.toolbar.handleImageImport( files[ 0 ], {
-				current, reportError: window.Layers.SelectionTransfer.reportError,
+		}
+
+		insert( files, point ) {
+			if ( !this.ready() ) { return; }
+			if ( files.length !== 1 ) {
+				report( 'layers-local-image-single' );
+				return;
+			}
+			const area = this.visibleArea();
+			if ( !area ) { return; }
+			const { start, end } = area;
+			this.cm.editor.toolbar.handleImageImport( files[ 0 ], {
+				current: this.destinationGuard( 'layers-local-image-changed' ),
+				reportError: window.Layers.SelectionTransfer.reportError,
 				place( layer ) {
 					const { originalWidth, originalHeight } = layer;
 					const w = end.x - start.x, h = end.y - start.y;
