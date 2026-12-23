@@ -2807,6 +2807,26 @@ describe( 'LayersLightbox edge cases', () => {
 			global.Image = originalImage;
 		} );
 
+		it.each( [
+			[ 'image', 'image/png', true ],
+			[ 'slide', 'image/png', false ],
+			[ 'pdf', 'image/png', false ],
+			[ 'image', 'image/jpeg', false ],
+			[ 'image', undefined, false ]
+		] )( 'preserves alpha only when saving a single image (%s, %s)', async ( kind, type, expected ) => {
+			const created = captureImages();
+			const lightbox = new LayersLightbox();
+			lightbox.isSlide = kind === 'slide';
+			lightbox.isPdf = kind === 'pdf';
+			MockLayersViewer.mockImplementationOnce( () => ( { renderFlattenedAsync: async () => null } ) );
+			const result = lightbox.flattenPage( '/images/sample.png', { layers: [] }, type );
+			created.img.onload();
+			await result;
+			expect( MockLayersViewer ).toHaveBeenCalledWith( expect.objectContaining( {
+				preserveImageAlpha: expected
+			} ) );
+		} );
+
 		it( 'should request CORS for a cross-origin image so the canvas is not tainted', () => {
 			const created = captureImages();
 			const lightbox = new LayersLightbox();

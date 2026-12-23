@@ -993,6 +993,7 @@
 				"layers-tool-polygon",
 				"layers-prop-hover-text",
 				"layers-prop-hover-focus",
+				"layers-prop-hover-layer",
 				"layers-prop-hover-image",
 				"layers-prop-hover-fill",
 				"layers-prop-hover-stroke",

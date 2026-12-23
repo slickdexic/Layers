@@ -487,12 +487,11 @@
 				}
 			}
 
-			// Always fill with white first to ensure consistent rendering with the editor.
-			// PNG images with transparency would otherwise blend with transparent pixels,
-			// producing different results than the editor (which uses a white canvas).
-			// This ensures blend modes like 'exclusion' look identical in editor and viewer.
-			this.ctx.fillStyle = '#ffffff';
-			this.ctx.fillRect( 0, 0, this.canvas.width, this.canvas.height );
+			// Preserve the editor's white backdrop for blend modes except on image PNG downloads.
+			if ( !this.config.preserveImageAlpha ) {
+				this.ctx.fillStyle = '#ffffff';
+				this.ctx.fillRect( 0, 0, this.canvas.width, this.canvas.height );
+			}
 
 			this.ctx.save();
 			this.ctx.globalAlpha = bgOpacity;

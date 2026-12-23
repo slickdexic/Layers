@@ -288,6 +288,7 @@
 	"layers-prop-line-width": "Property label for line width in pixels (used for dimension tool lines)",
 	"layers-prop-link": "Label for the target of an optional link on a single layer.",
 	"layers-prop-hover-focus": "Heading in layer Properties for optional appearance on hover or keyboard focus.",
+	"layers-prop-hover-layer": "Opacity of the entire linked layer on hover or focus, shown as a percentage.",
 	"layers-prop-hover-image": "Image or symbol opacity on hover or focus, shown as a percentage.",
 	"layers-prop-hover-fill": "Shape fill opacity on hover or focus, shown as a percentage.",
 	"layers-prop-hover-stroke": "Shape or line stroke opacity on hover or focus, shown as a percentage.",

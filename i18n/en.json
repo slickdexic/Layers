@@ -279,6 +279,7 @@
 	"layers-prop-line-width": "Line Width",
 	"layers-prop-link": "Link",
 	"layers-prop-hover-focus": "Hover and focus",
+	"layers-prop-hover-layer": "Layer opacity",
 	"layers-prop-hover-image": "Image opacity",
 	"layers-prop-hover-fill": "Fill opacity",
 	"layers-prop-hover-stroke": "Stroke opacity",

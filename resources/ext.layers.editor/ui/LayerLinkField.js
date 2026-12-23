@@ -39,9 +39,7 @@
 
 	function addLinkField( { layer, editor }, form, msg ) {
 		const config = editor.config;
-		if ( !config?.pageOwned || !types.has( layer.type ) ) {
-			return;
-		}
+		if ( !config?.pageOwned || !types.has( layer.type ) ) { return; }
 		const manager = editor.apiManager;
 		const bridge = manager?.pageOwnedBridge;
 		const editable = item => {
@@ -158,30 +156,30 @@
 			controls.number.dataset.hoverProp = prop;
 			sliders.push( { prop, normal, ...controls } );
 		};
-		if ( picture ) {
-			opacity( 'hoverOpacity', 'opacity', msg( 'layers-prop-hover-image', 'Image opacity' ) );
+		const openStroke = layer.type === 'line' || ( layer.type === 'path' && !closed );
+		if ( !closed && !openStroke ) {
+			opacity( 'hoverOpacity', 'opacity', picture ? msg( 'layers-prop-hover-image', 'Image opacity' ) :
+				msg( 'layers-prop-hover-layer', 'Layer opacity' ) );
 		}
-		if ( closed ) {
+		if ( closed || layer.type === 'arrow' ) {
 			opacity( 'hoverFillOpacity', 'fillOpacity', msg( 'layers-prop-hover-fill', 'Fill opacity' ) );
 		}
-		if ( closed || layer.type === 'line' || layer.type === 'path' ) {
+		if ( closed || openStroke || layer.type === 'arrow' ) {
 			opacity( 'hoverStrokeOpacity', 'strokeOpacity', msg( 'layers-prop-hover-stroke', 'Stroke opacity' ) );
 		}
-		if ( sliders.length ) {
-			reset.type = 'button';
-			reset.textContent = msg( 'layers-prop-hover-reset', 'Use normal appearance' );
-			reset.addEventListener( 'click', () => {
-				if ( !current() || panel.hidden || reset.disabled ) { return; }
-				editor.updateLayer( layer.id, {}, { resetHover: true, discrete: true } );
-				refresh();
-			} );
-			panel.append( reset );
-			panel.addEventListener( 'toggle', () => refresh() );
-			form.addEventListener( 'input', event => {
-				if ( panel.open && !row.contains( event.target ) ) { refresh(); }
-			} );
-			row.append( panel );
-		}
+		reset.type = 'button';
+		reset.textContent = msg( 'layers-prop-hover-reset', 'Use normal appearance' );
+		reset.addEventListener( 'click', () => {
+			if ( !current() || panel.hidden || reset.disabled ) { return; }
+			editor.updateLayer( layer.id, {}, { resetHover: true, discrete: true } );
+			refresh();
+		} );
+		panel.append( reset );
+		panel.addEventListener( 'toggle', () => refresh() );
+		form.addEventListener( 'input', event => {
+			if ( panel.open && !row.contains( event.target ) ) { refresh(); }
+		} );
+		row.append( panel );
 
 		refresh( layer );
 		row.addEventListener( 'input', ( event ) => {

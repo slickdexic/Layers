@@ -469,19 +469,46 @@ class DocumentSchemaTest extends \MediaWikiUnitTestCase {
 		$this->assertSame( $canonical, $schema->canonicalize( $canonical ) );
 	}
 
+	public function testWholeLayerHoverOpacityRoundTrips(): void {
+		$schema = new DocumentSchema( new LayerLinkValidator( 'https?:\/\/',
+			static fn ( string $text ) => LayerLinkValidator::fallbackTitleCheck( $text ) ) );
+		$doc = self::fixture();
+		$line = [ 'x1' => 0, 'y1' => 1, 'x2' => 58, 'y2' => 67 ];
+		$text = [ 'x' => 4, 'y' => 6, 'text' => 'Valve', 'width' => 90, 'height' => 30 ];
+		foreach ( [
+			'text' => $text, 'textbox' => $text, 'callout' => $text,
+			'arrow' => $line + [ 'hoverFillOpacity' => 0, 'hoverStrokeOpacity' => 1 ],
+			'marker' => [ 'x' => 8, 'y' => 9 ], 'dimension' => $line,
+			'angleDimension' => [ 'cx' => 20, 'cy' => 25, 'ax' => 10, 'ay' => 15, 'bx' => 12, 'by' => 30 ]
+		] as $type => $geometry ) {
+			$doc->surfaces[0]->layers[] = $geometry + [ 'id' => 'linked-' . $type, 'type' => $type,
+				'link' => 'Guide', 'opacity' => 0.4, 'hoverOpacity' => 0.9 ];
+		}
+		$result = $schema->canonicalize( json_encode( $doc ) );
+		$this->assertEquals( json_decode( json_encode( $doc ) ), json_decode( $result ) );
+	}
+
 	/** @dataProvider provideInvalidShapeOptions */
 	public function testInvalidShapeOptionsAreRefused( array $layer ): void {
+		$schema = new DocumentSchema( new LayerLinkValidator( 'https?:\/\/',
+			static fn ( string $text ) => LayerLinkValidator::fallbackTitleCheck( $text ) ) );
 		$doc = self::fixture();
 		$doc->surfaces[0]->layers[] = $layer;
 		$this->expectException( LossyLayerException::class );
-		( new DocumentSchema() )->canonicalize( json_encode( $doc ) );
+		$schema->canonicalize( json_encode( $doc ) );
 	}
 
 	public static function provideInvalidShapeOptions(): array {
+		$arrow = [ 'type' => 'arrow', 'id' => 'tip', 'x1' => 0, 'x2' => 50, 'y1' => 3, 'y2' => 72 ];
 		$box = [ 'type' => 'rectangle', 'id' => 'shape', 'x' => 4, 'y' => 3, 'width' => 24, 'height' => 50 ];
 		$path = [ 'type' => 'path', 'id' => 'shape',
 			'points' => [ [ 'x' => 0, 'y' => 0 ], [ 'x' => 3, 'y' => 3 ], [ 'x' => 8, 'y' => 8 ] ] ];
 		return [
+			'arrow without link' => [ $arrow + [ 'hoverOpacity' => 0.5 ] ],
+			'arrow out of range' => [ $arrow + [ 'link' => 'Guide', 'hoverOpacity' => 1.01 ] ],
+			'arrow reveal' => [ $arrow + [ 'link' => 'Guide', 'revealOnHover' => true ] ],
+			'arrow highlight' => [ $arrow + [ 'link' => 'Guide', 'hoverOnly' => true ] ],
+			'line fill' => [ [ 'type' => 'line', 'link' => 'Guide', 'hoverFillOpacity' => 1 ] + $arrow ],
 			'no target for paint' => [ $box + [ 'hoverFillOpacity' => 0.4 ] ],
 			'out of range' => [ $box + [ 'hoverText' => 'Valve', 'hoverFillOpacity' => 1.01 ] ],
 			'negative' => [ $box + [ 'hoverText' => 'Valve', 'hoverStrokeOpacity' => -0.1 ] ],

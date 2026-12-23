@@ -1403,13 +1403,22 @@ class ServerSideLayerValidator {
 		$closed = isset( $layer['freeform'] ) ||
 			in_array( $type, [ 'rectangle', 'circle', 'ellipse', 'polygon', 'star' ], true );
 		$picture = $type === 'image' || $type === 'customShape';
-		if ( ( isset( $layer['hoverOnly'] ) || isset( $layer['hoverFillOpacity'] ) ) && !$closed ) {
+		if ( isset( $layer['hoverOnly'] ) && !$closed ) {
 			return [ 'valid' => false, 'error' => 'This hover option requires a closed shape' ];
 		}
-		if ( isset( $layer['hoverStrokeOpacity'] ) && !$closed && $type !== 'path' && $type !== 'line' ) {
+		$fillable = $closed || $type === 'arrow';
+		if ( isset( $layer['hoverFillOpacity'] ) && !$fillable ) {
+			return [ 'valid' => false, 'error' => 'Hover fill requires a closed shape or arrow' ];
+		}
+		if ( isset( $layer['hoverStrokeOpacity'] ) && !$fillable && $type !== 'path' && $type !== 'line' ) {
 			return [ 'valid' => false, 'error' => 'Hover stroke requires a shape or line' ];
 		}
-		if ( ( isset( $layer['hoverOpacity'] ) || isset( $layer['revealOnHover'] ) ) && !$picture ) {
+		if ( isset( $layer['hoverOpacity'] ) && !$picture && !in_array( $type, [
+			'text', 'textbox', 'callout', 'arrow', 'marker', 'dimension', 'angleDimension'
+		], true ) ) {
+			return [ 'valid' => false, 'error' => 'Unsupported layer type for hover opacity' ];
+		}
+		if ( isset( $layer['revealOnHover'] ) && !$picture ) {
 			return [ 'valid' => false, 'error' => 'This hover option requires an image or symbol' ];
 		}
 		if ( !isset( $layer['link'] ) && !( $closed && isset( $layer['hoverText'] ) ) &&

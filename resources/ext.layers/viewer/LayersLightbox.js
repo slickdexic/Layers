@@ -1524,7 +1524,6 @@
 					resolve( result );
 				};
 				img.onload = () => {
-					// Hidden offscreen host so the viewer can build its canvas.
 					const host = document.createElement( 'div' );
 					host.style.position = 'absolute';
 					host.style.left = '-99999px';
@@ -1537,6 +1536,7 @@
 						viewer = new LayersViewer( {
 							container: host,
 							imageElement: img,
+							preserveImageAlpha: type === 'image/png' && !this.isSlide && !this.isPdf,
 							layerData: layerData
 						} );
 						// Wait for asynchronous layer images (SVG custom shapes,

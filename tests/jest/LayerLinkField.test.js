@@ -113,15 +113,20 @@ describe( 'Link in page-owned Properties', () => {
 		expect( selected() ).toEqual( { id: 'old', type, text: 'old', opacity: 0.4 } );
 	} );
 
-	test( 'linked text has a note but no opacity panel, and clearing the link removes both values', async () => {
+	test( 'linked text saves a note and opacity, and clearing the link removes both', async () => {
 		const input = field();
-		expect( input.form.querySelector( '.layers-prop-link details' ) ).toBeNull();
+		const panel = input.form.querySelector( '.layers-prop-link details' );
+		expect( panel.hidden ).toBe( true );
 		enter( input, 'Help' );
+		expect( panel.hidden ).toBe( false );
+		enter( panel.querySelector( '[data-hover-prop]' ), '75' );
 		enter( input.form.querySelector( '[data-prop="hoverText"]' ), 'Open help' );
 		c.publisher.publish.mockResolvedValue( { revisionId: 13 } );
 		await c.bridge.save();
 		const saved = JSON.parse( c.publisher.publish.mock.calls[ 0 ][ 0 ].snapshotJson );
-		expect( saved.surfaces[ 0 ].layers[ 0 ] ).toMatchObject( { link: 'Help', hoverText: 'Open help' } );
+		expect( saved.surfaces[ 0 ].layers[ 0 ] ).toMatchObject( {
+			link: 'Help', hoverText: 'Open help', hoverOpacity: 0.75
+		} );
 		select();
 		enter( field(), '' );
 		expect( selected() ).not.toHaveProperty( 'hoverText' );
@@ -147,6 +152,44 @@ describe( 'Link in page-owned Properties', () => {
 		expect( selected() ).not.toHaveProperty( 'hoverFillOpacity' );
 		expect( selected() ).not.toHaveProperty( 'hoverStrokeOpacity' );
 	} );
+
+	test.each( [ 'text', 'textbox', 'callout', 'arrow', 'marker', 'dimension', 'angleDimension' ] )(
+		'%s inherits normal appearance and preserves it through reset and unlink', type => {
+			c.store.set( 'layers', [ { ...selected(), type, opacity: 0.4 } ] );
+			const link = field();
+			const panel = link.form.querySelector( '.layers-prop-link details' );
+			expect( panel.hidden ).toBe( true );
+			enter( link, 'Guide' );
+			expect( panel.hidden ).toBe( false );
+			expect( panel.querySelector( 'input[type="checkbox"]' ) ).toBeNull();
+			const controls = panel.querySelectorAll( '[data-hover-prop]' );
+			expect( controls ).toHaveLength( type === 'arrow' ? 3 : 1 );
+			expect( controls[ 0 ].value ).toBe( '40' );
+			enter( controls[ 0 ], '90' );
+			const expected = { opacity: 0.4, hoverOpacity: 0.9, link: 'Guide' };
+			if ( type === 'arrow' ) {
+				enter( controls[ 1 ], '0' );
+				enter( controls[ 2 ], '60' );
+				Object.assign( expected, { hoverFillOpacity: 0, hoverStrokeOpacity: 0.6 } );
+			}
+			expect( selected() ).toMatchObject( expected );
+			panel.querySelector( 'button' ).click();
+			expect( controls[ 0 ].value ).toBe( '40' );
+			expect( selected().link ).toBe( 'Guide' );
+			expect( c.history.undo() ).toBe( true );
+			expect( selected() ).toMatchObject( expected );
+			select();
+			enter( field(), '' );
+			expect( selected().opacity ).toBe( 0.4 );
+			for ( const key of [ 'link', 'hoverOpacity', 'hoverFillOpacity', 'hoverStrokeOpacity' ] ) {
+				expect( selected() ).not.toHaveProperty( key );
+			}
+			expect( c.history.undo() ).toBe( true );
+			expect( selected() ).toMatchObject( expected );
+			expect( c.history.redo() ).toBe( true );
+			expect( selected() ).not.toHaveProperty( 'hoverOpacity' );
+		}
+	);
 
 	test.each( [ 'line', 'path' ] )( '%s gets stroke only and stale fields do nothing', type => {
 		c.store.set( 'layers', [ { ...selected(), type, link: 'Guide' } ] );

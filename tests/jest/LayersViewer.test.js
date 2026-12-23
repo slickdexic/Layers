@@ -2648,6 +2648,21 @@ describe( 'LayersViewer', () => {
 			expect( ctxSpy ).not.toHaveBeenCalled();
 		} );
 
+		test.each( [ true, false ] )( 'flatten with image alpha preserved = %s', preserveImageAlpha => {
+			const viewer = new window.LayersViewer( {
+				container: document.createElement( 'div' ),
+				imageElement: createImageWithStyle(),
+				layerData: { layers: [], backgroundOpacity: 0.5 },
+				preserveImageAlpha
+			} );
+			const fill = jest.spyOn( viewer.ctx, 'fillRect' ).mockClear();
+			const draw = jest.spyOn( viewer.ctx, 'drawImage' ).mockClear();
+			viewer.renderFlattened();
+			expect( fill ).toHaveBeenCalledTimes( preserveImageAlpha ? 0 : 1 );
+			expect( draw ).toHaveBeenCalledWith( viewer.imageElement, 0, 0, 800, 600 );
+			viewer.destroy();
+		} );
+
 		test( 'should clear canvas when background is hidden', () => {
 			const container = document.createElement( 'div' );
 			const imageElement = createImageWithStyle();
