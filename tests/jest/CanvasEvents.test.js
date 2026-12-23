@@ -1602,6 +1602,25 @@ describe( 'CanvasEvents', () => {
 			expect( mockCanvasManager.startDrawing ).toHaveBeenCalled();
 		} );
 
+		it.each( [ {}, { ctrlKey: true }, { metaKey: true } ] )(
+			'uses marker centre for move or modified selection, never resize %j', keys => {
+				mockCanvasManager.currentTool = 'pointer';
+				mockCanvasManager.getSelectedLayerId.mockReturnValue( 'layer1' );
+				mockCanvasManager.hitTestSelectionHandles.mockReturnValue( {
+					type: 'move', isMarker: true, layerId: 'layer1'
+				} );
+				canvasEvents.handleMouseDown( { clientX: 100, clientY: 200, button: 0, ...keys } );
+				const controller = mockCanvasManager.transformController;
+				expect( controller.startResize ).not.toHaveBeenCalled();
+				if ( keys.ctrlKey || keys.metaKey ) {
+					expect( controller.startDrag ).not.toHaveBeenCalled();
+					expect( mockCanvasManager.handleLayerSelection ).toHaveBeenCalledWith( { x: 100, y: 200 }, true );
+				} else {
+					expect( controller.startDrag ).toHaveBeenCalledWith( { x: 100, y: 200 } );
+				}
+			}
+		);
+
 		it( 'should handle arrowTip handle hit with marker flag', () => {
 			mockCanvasManager.currentTool = 'pointer';
 			mockCanvasManager.getSelectedLayerId.mockReturnValue( 'layer1' );

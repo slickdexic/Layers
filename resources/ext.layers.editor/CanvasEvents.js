@@ -247,15 +247,16 @@
 				return;
 			}
 
-			// Check for selection handle clicks first
+			const isCtrlClick = e.ctrlKey || e.metaKey;
 			if ( cm.currentTool === 'pointer' && cm.getSelectedLayerId && cm.getSelectedLayerId() ) {
 				const handleHit = cm.hitTestSelectionHandles( point );
-				if ( handleHit ) {
+				const markerMove = handleHit?.isMarker && handleHit.type === 'move';
+				if ( handleHit && !( markerMove && isCtrlClick ) ) {
 					const tc = cm.transformController;
-					if ( handleHit.type === 'rotate' ) {
-						if ( tc ) {
-							tc.startRotation( point );
-						}
+					if ( markerMove ) {
+						tc?.startDrag( point );
+					} else if ( handleHit.type === 'rotate' ) {
+						tc?.startRotation( point );
 					} else if ( handleHit.type === 'arrowTip' && handleHit.isMarker ) {
 						// Special handling for marker arrow tip - start arrow drag
 						if ( tc ) {
@@ -284,7 +285,7 @@
 				}
 			}
 
-			if ( cm.currentTool === 'pointer' && !e.ctrlKey && !e.metaKey &&
+			if ( cm.currentTool === 'pointer' && !isCtrlClick &&
 				cm.transformController?.groupTransform?.hit( point ) ) {
 				cm.transformController.startDrag( point );
 				return;
@@ -295,7 +296,6 @@
 			if ( cm.currentTool === 'zoom' ) {
 				cm.handleZoomClick( point, e );
 			} else if ( cm.currentTool === 'pointer' || cm.currentTool === 'marquee' ) {
-				const isCtrlClick = e.ctrlKey || e.metaKey;
 				let selectedLayer = null;
 				if ( cm.currentTool === 'pointer' ) {
 					selectedLayer = cm.handleLayerSelection( point, isCtrlClick );

@@ -1041,7 +1041,7 @@ class CanvasManager {
 					this.canvas.style.cursor = 'grab';
 					return;
 				}
-				if ( handleHit.type === 'angleDimensionText' ) {
+				if ( handleHit.type === 'angleDimensionText' || ( handleHit.isMarker && handleHit.type === 'move' ) ) {
 					this.canvas.style.cursor = 'move';
 					return;
 				}

@@ -2952,10 +2952,10 @@ describe( 'CanvasManager', () => {
 			expect( canvasManager.canvas.style.cursor ).toBe( 'grab' );
 		} );
 
-		it( 'should show move cursor on angleDimensionText handle', () => {
+		it.each( [ 'angleDimensionText', 'move' ] )( 'shows move cursor on %s handle', type => {
 			canvasManager.currentTool = 'pointer';
 			canvasManager.editor.stateManager.get.mockReturnValue( [ 'layer1' ] );
-			canvasManager.hitTestController.hitTestSelectionHandles = jest.fn( () => ( { type: 'angleDimensionText' } ) );
+			canvasManager.hitTestController.hitTestSelectionHandles = jest.fn( () => ( { type, isMarker: type === 'move' } ) );
 			canvasManager.updateCursor( { x: 100, y: 100 } );
 			expect( canvasManager.canvas.style.cursor ).toBe( 'move' );
 		} );
