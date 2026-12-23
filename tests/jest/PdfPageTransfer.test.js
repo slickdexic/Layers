@@ -91,6 +91,60 @@ describe( 'Page-owned PDF selection transfers', () => {
 		expect( layers[ 1 ].children ).toEqual( [ 'leaf' ] );
 	} );
 
+	describe( 'recovered PDF timelines', () => {
+		const clone = value => JSON.parse( JSON.stringify( value ) );
+		const history = layers => ( { historyIndex: 0, history: [ { layers } ], maxHistorySteps: 10 } );
+		let here, peer, local, other, command;
+		const plan = () => transfer.plan( editor, command, here, peer, local, other );
+
+		beforeEach( () => {
+			const line = { id: 'path', type: 'path', link: 'Station', points: [ { x: 1, y: 2 }, { x: 3, y: 4 } ] };
+			here = { layers: [ line, { id: 'keep', type: 'text', text: 'Stay' } ], canvas: action.canvas };
+			peer = { layers: [ { id: 'there', type: 'text', text: 'Other' } ], canvas: action.canvas };
+			local = history( clone( here.layers ) );
+			other = history( clone( peer.layers ) );
+			command = { ...action, ids: [ line.id ], layers: clone( here.layers ) };
+		} );
+
+		it.each( [ true, false ] )( 'accepts reordered properties on both pages and in the dialog (move %s)', async move => {
+			command.move = move;
+			command.layers[ 0 ].points[ 1 ] = { y: 4, x: 3 };
+			local.history[ 0 ].layers[ 0 ].points[ 0 ] = { y: 2, x: 1 };
+			other.history[ 0 ].layers[ 0 ] = { text: 'Other', type: 'text', id: 'there' };
+			const before = JSON.stringify( [ command, here, peer ] );
+			const pair = await plan();
+			expect( pair.next ).toEqual( move ? here.layers.slice( 1 ) : here.layers );
+			expect( pair.nextPeer ).toEqual( [ { ...here.layers[ 0 ], id: 'fresh' }, ...peer.layers ] );
+			expect( JSON.stringify( [ command, here, peer ] ) ).toBe( before );
+		} );
+
+		it( 'refuses a full destination without consuming either history', async () => {
+			peer.layers = Array.from( { length: 100 }, ( _, i ) => ( { id: 'note-' + i, type: 'text' } ) );
+			other = history( clone( peer.layers ) );
+			const before = clone( [ local, other ] );
+			await expect( plan() ).rejects.toMatchObject( { transferRefused: true } );
+			expect( [ local, other ] ).toEqual( before );
+		} );
+
+		it.each( [ 'link', 'position', 'type', 'points', 'layers', 'peer', 'property', 'array' ] )(
+			'refuses a real difference in %s before changing either history', async change => {
+				const layers = local.history[ 0 ].layers;
+				const point = layers[ 0 ].points[ 0 ];
+				if ( change === 'link' ) { command.layers[ 0 ].link = 'Other'; }
+				if ( change === 'position' ) { point.x++; }
+				if ( change === 'type' ) { point.x = '1'; }
+				if ( change === 'points' ) { layers[ 0 ].points.reverse(); }
+				if ( change === 'layers' ) { layers.reverse(); }
+				if ( change === 'peer' ) { other.history[ 0 ].layers[ 0 ].text = 'New'; }
+				if ( change === 'property' ) { delete point.x; point.z = 1; }
+				if ( change === 'array' ) { layers[ 0 ].points = { ...layers[ 0 ].points }; }
+				const before = clone( [ local, other ] );
+				await expect( plan() ).rejects.toMatchObject( { transferRefused: true } );
+				expect( [ local, other ] ).toEqual( before );
+			}
+		);
+	} );
+
 	it( 'does not offer commands on legacy, ordinary media or a single page', () => {
 		const add = jest.fn();
 		for ( const apiManager of [ {}, { pageOwnedBridge: {} }, { pageOwnedCreation: { transferred: true } } ] ) {

@@ -5,7 +5,7 @@
 	const msg = ( key, ...args ) => mw.msg( 'layers-pdf-transfer-' + key, ...args );
 	const fail = () => window.Layers.SelectionTransfer.refuse( 'layers-pdf-transfer-refused' );
 	const pending = new WeakSet();
-	const equal = ( a, b ) => JSON.stringify( a ) === JSON.stringify( b );
+	const equal = ( a, b ) => window.Layers.SelectionTransfer.equal( a, b );
 	const check = value => window.Layers.SelectionTransfer.check( value );
 	const different = ( a, b ) => a.width !== b.width || a.height !== b.height;
 

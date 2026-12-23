@@ -5,6 +5,19 @@
 	const limit = ( name, fallback ) => Number( window.mw?.config?.get?.( name ) ) || fallback;
 	const clone = layer => JSON.parse( JSON.stringify( layer ) );
 
+	// The server and browser can write the same JSON properties in different orders.
+	// Compare keys in place. Array indices still determine layer and point order.
+	function equal( a, b ) {
+		if ( a === b ) { return true; }
+		if ( !a || !b || typeof a !== 'object' || typeof b !== 'object' ) { return false; }
+		if ( Array.isArray( a ) !== Array.isArray( b ) || ( Array.isArray( a ) && a.length !== b.length ) ) {
+			return false;
+		}
+		const keys = Object.keys( a );
+		return keys.length === Object.keys( b ).length && keys.every( key =>
+			Object.prototype.hasOwnProperty.call( b, key ) && equal( a[ key ], b[ key ] ) );
+	}
+
 	function check( condition ) {
 		if ( !condition ) {
 			throw new Error( 'Invalid layer transfer' );
@@ -158,7 +171,7 @@
 		return { next, roots, copies };
 	}
 
-	const transfer = { select, remove, insert, fit, offset, refuse, reportError, check };
+	const transfer = { select, remove, insert, fit, offset, refuse, reportError, check, equal };
 	window.Layers = window.Layers || {};
 	window.Layers.SelectionTransfer = transfer;
 	if ( typeof module !== 'undefined' && module.exports ) {
