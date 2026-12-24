@@ -50,8 +50,8 @@
 			while ( i > 0 && runs[ i ].start > match.index ) { i--; }
 			const { node, start } = runs[ i ];
 			const offset = match.index - start;
-			const end = offset + match[ 0 ].length;
-			if ( end > node.length ) { continue; }
+			// The first fragment anchors the quantity even if a style splits its digits.
+			const end = Math.min( node.length, offset + match[ 0 ].length );
 			let span = node.parentNode;
 			if ( span === root || span.childNodes.length !== 1 || offset || end !== node.length ) {
 				if ( end < node.length ) { node.splitText( end ); }

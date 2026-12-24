@@ -263,6 +263,23 @@ describe( 'InlineTextEditor', () => {
 			expect( editor.getPendingTextContent().text ).toBe( text );
 		} );
 
+		test.each( [ [ '1', '2' ], [ '12', '.5' ], [ '12,', '5' ] ] )(
+			'anchors a number styled across %s and %s without merging the two runs',
+			( first, last ) => {
+				const text = 'ضغط ' + first + last + ' bar';
+				editor.startEditing( {
+					...textLayer, type: 'textbox', text,
+					richText: [ { text: 'ضغط ' + first }, { text: last, style: { color: 'red' } }, { text: ' bar' } ]
+				}, true );
+				const root = editor._getContentElement();
+				const anchor = root.querySelector( '[dir="ltr"]' );
+				expect( anchor.textContent ).toBe( first );
+				expect( anchor.nextSibling.textContent ).toBe( last );
+				expect( anchor.nextSibling.style.color ).toBe( 'red' );
+				expect( editor.getPendingTextContent().text ).toBe( text );
+			}
+		);
+
 		test( 'positions multiple decimal quantities without changing a code or a trailing number', () => {
 			const text = 'ضغط 12.5 bar, 21 °C, 12,4 kPa (FT-01) 17';
 			editor.startEditing( { ...textLayer, type: 'textbox', text }, true );
