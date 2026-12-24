@@ -90,6 +90,92 @@ describe( 'Reader text for one painted surface', () => {
 		}
 	} );
 
+	describe( 'Covered destinations and article print', () => {
+		const front = { id: 'front', type: 'rectangle' };
+		const painter = { setContext() {} };
+		const ink = window.Layers.Viewer.readerInk;
+		beforeEach( () => {
+			// Emulate a solid band on the first line only. Pixel proofs are
+			// tested separately with real masks and with transparent gaps.
+			jest.spyOn( ink, 'filter' ).mockImplementation( ( _, frame ) => {
+				for ( const row of frame.rows ) {
+					for ( const run of row.runs ) { run.covered = run.y === 30; }
+				}
+				return true;
+			} );
+		} );
+		afterEach( () => jest.restoreAllMocks() );
+
+		function check( layer, phrase, repeat = false ) {
+			const anchor = document.createElement( 'a' );
+			reader.begin( canvas, [ layer, front ], null, painter );
+			reader.select( canvas, layer );
+			reader.run( ctx, 'Retired', 20, 30, phrase );
+			if ( repeat ) { reader.run( ctx, 'Active', 20, 70, phrase ); }
+			reader.finish( canvas, [ { layer, anchor, phrase } ] );
+			return anchor.hidden;
+		}
+
+		it( 'hides covered whole text and covered phrases only when no occurrence remains', () => {
+			const box = { ...first, type: 'textbox' };
+			expect( check( first ) ).toBe( true );
+			expect( check( first, null, true ) ).toBe( false );
+			expect( check( box, 'Help' ) ).toBe( true );
+			expect( check( box, 'Help', true ) ).toBe( false );
+			expect( values() ).toEqual( [ 'Active' ] );
+		} );
+
+		it( 'preserves intentional hotspots and links to whole boxes and callouts', () => {
+			expect( check( { ...first, hoverOnly: true } ) ).toBe( false );
+			expect( check( { ...first, revealOnHover: true } ) ).toBe( false );
+			expect( check( { ...first, type: 'textbox' } ) ).toBe( false );
+			expect( check( second ) ).toBe( false );
+		} );
+
+		it( 'limits a print decision to an exact run on the measured layer and frame', () => {
+			const layers = [ first, front ];
+			reader.begin( canvas, layers, null, painter, true, { collect: [] } );
+			reader.select( canvas, first );
+			reader.run( ctx, 'Label', 20, 30 );
+			reader.run( ctx, 'Label', 20, 70 );
+			const omit = reader.printPlan( canvas );
+			expect( omit ).toHaveLength( 1 );
+			reader.begin( canvas, layers, null, painter, false, { omit } );
+			reader.select( canvas, first );
+			expect( reader.skipPrint( ctx, 'Label', 20, 30 ) ).toBe( true );
+			expect( reader.skipPrint( ctx, 'Label', 20, 70 ) ).toBe( false );
+			expect( reader.skipPrint( ctx, 'Other', 20, 30 ) ).toBe( false );
+			ctx.font = '20px Arial';
+			expect( reader.skipPrint( ctx, 'Label', 20, 30 ) ).toBe( false );
+			delete ctx.font;
+			reader.select( canvas, second );
+			expect( reader.skipPrint( ctx, 'Label', 20, 30 ) ).toBe( false );
+			reader.clear( canvas );
+			expect( reader.skipPrint( ctx, 'Label', 20, 30 ) ).toBe( false );
+		} );
+
+		it( 'only omits invisible strokes and fills in the actual print pass', () => {
+			reader.begin( canvas, [ first ], null, painter, false, { omit: [] } );
+			ctx.globalAlpha = 0;
+			expect( reader.skipPrint( ctx, 'A', 20, 30 ) ).toBe( true );
+			expect( reader.skipPrint( ctx, 'A', 20, 30, true ) ).toBe( true );
+			ctx.globalAlpha = 0.01;
+			expect( reader.skipPrint( ctx, 'A', 20, 30 ) ).toBe( false );
+			ctx.strokeStyle = 'rgba(0, 0, 0, 0)';
+			expect( reader.skipPrint( ctx, 'A', 20, 30, true ) ).toBe( true );
+			reader.clear( canvas );
+			expect( reader.skipPrint( ctx, 'A', 20, 30, true ) ).toBe( false );
+		} );
+
+		it( 'retains text without a reliable mask', () => {
+			reader.begin( canvas, [ first, front ], null, painter, true, { collect: [] } );
+			reader.select( canvas, first );
+			reader.run( ctx, 'Label', 20, 30 );
+			ink.filter.mockReturnValueOnce( false );
+			expect( reader.printPlan( canvas ) ).toEqual( [] );
+		} );
+	} );
+
 	it( 'honours listed visible rows before unlisted rows and ignores retired ids', () => {
 		const hidden = { ...first, visible: false, id: 'hidden' };
 		const layers = [ first, hidden, second ];

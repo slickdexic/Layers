@@ -12,7 +12,7 @@
 	// Return an idempotent disposer with activate() for paused inline slides.
 	function render( canvas, surface, onFailure, Renderer, fonts, source, paused = false, onPaint ) {
 		let painter = null, interaction = null;
-		let stopped = false, refresh = null;
+		let stopped = false, refresh = null, print = null;
 		let image = null;
 		const dispose = () => {
 			if ( stopped ) {
@@ -80,7 +80,7 @@
 				try {
 					window.Layers?.Viewer?.phraseLinks?.begin( canvas );
 					const reader = window.Layers?.Viewer?.layerText;
-					reader?.begin( canvas, surface.layers, surface.readingOrder, painter );
+					reader?.begin( canvas, surface.layers, surface.readingOrder, painter, false, print );
 					context.clearRect( 0, 0, canvas.width, canvas.height );
 					const background = surface.canvas;
 					const visible = background.backgroundVisible !== false && background.backgroundVisible !== 0;
@@ -129,7 +129,21 @@
 				image.onerror = fail;
 				image.src = source.url;
 			} else if ( paused ) {
-				dispose.activate = () => { paused = false; refresh = null; draw(); };
+				dispose.activate = printing => {
+					if ( stopped || !paused ) { return; }
+					if ( printing && window.Layers.Viewer.slideText && window.Layers.Viewer.layerText ) {
+						print = { omit: [] };
+						try {
+							print.omit = window.Layers.Viewer.slideText.measure(
+								canvas, surface, painter, fonts, null, true ) || [];
+						} catch ( error ) {
+							// Uncertain coverage must never prevent the actual print.
+						}
+					}
+					paused = false;
+					refresh = null;
+					try { draw(); } finally { print = null; }
+				};
 				dispose.prepareText = request => {
 					if ( !paused || stopped ) { return; }
 					refresh = request;

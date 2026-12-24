@@ -58,7 +58,7 @@
 
 	// Use the admitted renderer and its existing asset cache. No second read
 	// or per-slide bitmap. The same ink and clipping tests run at full paint.
-	function measure( canvas, surface, painter, fonts, refresh ) {
+	function measure( canvas, surface, painter, fonts, refresh, printing = false ) {
 		const { layerText, readerInk } = window.Layers.Viewer;
 		const ctx = readerInk.context( canvas );
 		if ( !ctx ) { return; }
@@ -69,7 +69,8 @@
 			ctx.clearRect( 0, 0, scratch.width, scratch.height );
 			ctx.direction = scratch.dir;
 			painter.setContext( ctx );
-			layerText.begin( scratch, surface.layers, surface.readingOrder, painter, true );
+			layerText.begin( scratch, surface.layers, surface.readingOrder, painter, true,
+				printing ? { collect: [] } : null );
 			for ( let i = surface.layers.length - 1; i >= 0; i-- ) {
 				const layer = surface.layers[ i ];
 				if ( !layer.hoverOnly && layer.visible !== false && layer.visible !== 0 && layer.type !== 'group' ) {
@@ -78,6 +79,9 @@
 						painter.drawLayer( layer );
 					}
 				}
+			}
+			if ( printing ) {
+				return fonts?.status === 'loading' ? [] : layerText.printPlan( scratch );
 			}
 			if ( fonts?.status === 'loading' ) {
 				layerText.clear( canvas );

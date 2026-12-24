@@ -26,7 +26,7 @@
 	},
 	{
 		"resourceModule": "ext.layers.render",
-		"maxSize": "500 KB",
+		"maxSize": "501 KB",
 		"note": "Renderers and fonts shared by viewers and editors."
 	},
 	{
@@ -46,12 +46,12 @@
 	},
 	{
 		"resourceModule": "ext.layers.history",
-		"maxSize": "115 KB",
+		"maxSize": "116 KB",
 		"note": "December 22 adds 1 KB for the reader preference and label hover continuity. December 22 adds 2 KB for approved curved and straight arrow targets. December 22 adds 8 KB for approved image and symbol contours, the accessible destination label and appearance integration. December 20 adds 1 KB for the approved image loading and failure controls. Page-owned reader and history, raw source bytes; protects the inline reader from unnoticed growth. M5 adds native anchors for authorized, visible layers in inline media, with geometry and teardown. December 19 adds 1 KB for open line and Pen link geometry. M5 reuses Canvas paths for native link targets and captures the positions of wrapped words at paint time."
 	},
 	{
 		"resourceModule": "ext.layers.viewer.core",
-		"maxSize": "193 KB",
+		"maxSize": "195 KB",
 		"note": "Viewer core, raw source bytes; loaded as a dependency of the page-owned reader."
 	},
 	{

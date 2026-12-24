@@ -1,5 +1,5 @@
 {
-	"totalLimit": 121702,
+	"totalLimit": 121780,
 	"largeFiles": {
 		"resources/ext.layers/viewer/LayersLightbox.js": 2402,
 		"resources/ext.layers/viewer/SlideController.js": 1203,
@@ -30,7 +30,7 @@
 		"resources/ext.layers.shared/ArrowRenderer.js": 1005,
 		"resources/ext.layers.shared/CalloutRenderer.js": 1003,
 		"resources/ext.layers.shared/LayerRenderer.js": 1006,
-		"resources/ext.layers.shared/TextBoxRenderer.js": 1150,
+		"resources/ext.layers.shared/TextBoxRenderer.js": 1160,
 		"resources/ext.layers.editor/canvas/SelectionRenderer.js": 1018
 	}
 }

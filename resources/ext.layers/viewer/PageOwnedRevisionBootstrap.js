@@ -54,15 +54,17 @@
 			stopped = true; clearHooks();
 			if ( cleanup ) { const release = cleanup; cleanup = null; release(); }
 		};
-		const start = () => {
+		const start = event => {
 			if ( stopped || started ) { return; }
 			started = true; clearHooks();
 			try {
-				if ( cleanup ) {
-					cleanup.activate();
+				const printing = event?.type === 'beforeprint';
+				if ( printing && !cleanup ) { cleanup = paint( true ); }
+				if ( cleanup?.activate ) {
+					cleanup.activate( printing );
 					return;
 				}
-				const release = paint();
+				const release = cleanup || paint();
 				if ( typeof release !== 'function' ) { failure(); return; }
 				if ( stopped ) { release(); } else { cleanup = release; }
 			} catch ( error ) { failure(); }

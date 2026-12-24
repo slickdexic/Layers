@@ -5,8 +5,8 @@
 	const frames = new WeakMap();
 	const groups = new WeakMap();
 
-	function begin( canvas, layers, order, painter, deferred = false ) {
-		frames.set( canvas, { order, painter, deferred, stack: [], layers: new Map( layers.map( l => [ l.id, l ] ) ), rows: [] } );
+	function begin( canvas, layers, order, painter, deferred = false, print = null ) {
+		frames.set( canvas, { order, painter, deferred, print, stack: [], layers: new Map( layers.map( l => [ l.id, l ] ) ), rows: [] } );
 	}
 
 	function select( canvas, layer, options ) {
@@ -102,7 +102,7 @@
 		}
 	}
 
-	function run( ctx, value, x, y ) {
+	function run( ctx, value, x, y, link ) {
 		const frame = frames.get( ctx.canvas );
 		const row = frame?.row;
 		if ( !row ) { return value; }
@@ -110,11 +110,43 @@
 			return '';
 		}
 		if ( frame.painter?.setContext && frame.layers.size > 1 && value.trim() ) {
-			return visibleText( ctx, row.box, value, x, y, row.runs );
+			const start = row.runs.length;
+			const text = visibleText( ctx, row.box, value, x, y, row.runs );
+			if ( link || frame.print?.collect ) {
+				const words = row.runs.slice( start ).filter( part => part.value.trim() );
+				if ( link ) {
+					for ( const word of words ) { word.link = link; }
+				}
+				if ( frame.print?.collect && words.length ) {
+					frame.print.collect.push( { layer: row.layer, value, x, y, font: ctx.font, words } );
+				}
+			}
+			return text;
 		}
 		const text = value.trim() ? visibleText( ctx, row.box, value, x, y ) : value;
 		if ( text ) { row.runs.push( { value: text, y } ); }
 		return text;
+	}
+
+	// A browser can record even an invisible fillText in its print PDF.
+	// Match only this synchronous print pass, with the exact layout from the probe.
+	function skipPrint( ctx, value, x, y, stroke = false ) {
+		const frame = frames.get( ctx.canvas );
+		if ( !frame?.print?.omit ) { return false; }
+		const color = stroke ? ctx.strokeStyle : ctx.fillStyle;
+		if ( ctx.globalAlpha === 0 || /^(transparent|rgba\(.*,\s*0\))$/.test( color ) ) { return true; }
+		if ( stroke ) { return false; }
+		const layer = frame.row?.layer;
+		return !!layer && !layer.shadow && !layer.textShadow && !layer.textStrokeWidth &&
+			frame.print.omit.some( call => call.layer === layer && call.value === value &&
+				call.x === x && call.y === y && call.font === ctx.font );
+	}
+
+	function printPlan( canvas ) {
+		const frame = frames.get( canvas );
+		frames.delete( canvas );
+		if ( window.Layers.Viewer.readerInk.filter( canvas, frame ) !== true ) { return []; }
+		return frame.print.collect.filter( call => call.words.every( word => word.covered ) );
 	}
 
 	function clear( canvas ) {
@@ -144,6 +176,17 @@
 			if ( !runs.length ) { continue; }
 			const links = Array.isArray( items ) ? items.filter( item =>
 				item.layer.id === layer.id && !item.anchor.hidden ) : [];
+			// Link placement is refreshed before each paint. Suppress only
+			// links whose complete text is proven behind opaque artwork.
+			for ( const item of links ) {
+				if ( item.layer.hoverOnly || item.layer.revealOnHover ||
+					( !item.phrase && layer.type !== 'text' ) ) { continue; }
+				const words = runs.filter( part => part.value.trim() &&
+					( !item.phrase || item.phrase === part.link ) );
+				if ( words.length && words.every( word => word.covered ) ) {
+					item.anchor.hidden = true;
+				}
+			}
 			const text = ink.line( runs );
 			if ( !text || links.some( item => !item.phrase &&
 				item.anchor.getAttribute( 'aria-label' )?.split( ' — ' )[ 0 ] === text ) ) { continue; }
@@ -162,5 +205,5 @@
 
 	window.Layers = window.Layers || {};
 	window.Layers.Viewer = window.Layers.Viewer || {};
-	window.Layers.Viewer.layerText = { begin, select, clip, run, finish, clear };
+	window.Layers.Viewer.layerText = { begin, select, clip, run, finish, clear, printPlan, skipPrint };
 }() );

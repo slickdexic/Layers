@@ -219,12 +219,15 @@
 
 		paintLine( line, method, x, y, styled = false ) {
 			const ctx = this.ctx;
+			const reader = globalThis.Layers?.Viewer?.layerText;
 			if ( !line.parts ) {
 				const layout = globalThis.Layers?.TextLayout;
 				const direction = ctx.direction;
 				if ( layout?.latinOnly( line.text ) ) { ctx.direction = 'ltr'; }
-				ctx[ method ]( layout?.shape( line.text ) ?? line.text, x, y );
-				if ( styled ) { globalThis.Layers?.Viewer?.layerText?.run( ctx, line.text, x, y ); }
+				if ( !reader?.skipPrint?.( ctx, line.text, x, y, method === 'strokeText' ) ) {
+					ctx[ method ]( layout?.shape( line.text ) ?? line.text, x, y );
+				}
+				if ( styled ) { reader?.run( ctx, line.text, x, y ); }
 				ctx.direction = direction;
 				return;
 			}
@@ -251,8 +254,10 @@
 						}
 					}
 				}
-				ctx[ method ]( part.text, x, y );
-				if ( styled ) { globalThis.Layers?.Viewer?.layerText?.run( ctx, part.text, x, y ); }
+				if ( !reader?.skipPrint?.( ctx, part.text, x, y, method === 'strokeText' ) ) {
+					ctx[ method ]( part.text, x, y );
+				}
+				if ( styled ) { reader?.run( ctx, part.text, x, y ); }
 				x += part.width;
 			}
 			ctx.restore();

@@ -522,6 +522,7 @@
 			const direction = this.ctx.direction;
 			if ( layout?.latinOnly( text ) ) { this.ctx.direction = 'ltr'; }
 			const painted = layout?.shape( text ) ?? text;
+			const reader = globalThis.Layers?.Viewer?.layerText;
 			if ( style.hasTextShadow ) {
 				this.ctx.shadowColor = style.textShadowColor;
 				this.ctx.shadowBlur = style.textShadowBlur;
@@ -539,7 +540,9 @@
 				this.ctx.lineWidth = style.textStrokeWidth;
 				this.ctx.lineJoin = 'round';
 				this.ctx.miterLimit = 2;
-				this.ctx.strokeText( painted, x, y );
+				if ( !reader?.skipPrint?.( this.ctx, text, x, y, true ) ) {
+					this.ctx.strokeText( painted, x, y );
+				}
 				// Re-enable shadow for fill
 				if ( style.hasTextShadow ) {
 					this.ctx.shadowColor = style.textShadowColor;
@@ -547,8 +550,10 @@
 			}
 
 			// Draw text fill
-			this.ctx.fillText( painted, x, y );
-			globalThis.Layers?.Viewer?.layerText?.run( this.ctx, text, x, y );
+			if ( !reader?.skipPrint?.( this.ctx, text, x, y ) ) {
+				this.ctx.fillText( painted, x, y );
+			}
+			reader?.run( this.ctx, text, x, y );
 			this.ctx.direction = direction;
 
 			// Clear shadow after line
@@ -855,6 +860,7 @@
 					( textStyle.hasTextStroke ? textStyle.textStrokeWidth : 0 );
 				const runStrokeColor = style.textStrokeColor || textStyle.textStrokeColor;
 
+				const reader = globalThis.Layers?.Viewer?.layerText;
 				if ( runStrokeWidth > 0 ) {
 					// Disable shadow for stroke
 					if ( textStyle.hasTextShadow ) {
@@ -864,7 +870,9 @@
 					this.ctx.lineWidth = runStrokeWidth;
 					this.ctx.lineJoin = 'round';
 					this.ctx.miterLimit = 2;
-					this.ctx.strokeText( textSlice, currentX, lineY );
+					if ( !reader?.skipPrint?.( this.ctx, textSlice, currentX, lineY, true ) ) {
+						this.ctx.strokeText( textSlice, currentX, lineY );
+					}
 					// Re-enable shadow for fill
 					if ( textStyle.hasTextShadow ) {
 						this.ctx.shadowColor = textStyle.textShadowColor;
@@ -906,8 +914,10 @@
 				}
 
 				// Draw the text
-				this.ctx.fillText( textSlice, currentX, lineY );
-				const visible = globalThis.Layers?.Viewer?.layerText?.run( this.ctx, textSlice, currentX, lineY ) ?? textSlice;
+				if ( !reader?.skipPrint?.( this.ctx, textSlice, currentX, lineY ) ) {
+					this.ctx.fillText( textSlice, currentX, lineY );
+				}
+				const visible = reader?.run( this.ctx, textSlice, currentX, lineY, style.link ) ?? textSlice;
 
 				// Measure and advance x position
 				const textWidth = this.ctx.measureText( textSlice ).width;

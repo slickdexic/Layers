@@ -494,3 +494,12 @@ word coverage check brings viewer core to 192.2 KB raw (193 KB limit).
 The slide queue brings the history module to 114.5 KB raw (115 KB
 limit). Both 120-item article tests still needed only two Layers
 reads. Other file and bundle limits stay in place.
+
+### December 23 · K141 · Covered links and printed instructions
+
+UI-3/4/9/10, SEC-2 and OPS-3/4. Reuse the measured word masks for
+the owner-approved link and browser print repairs. Allow 121,780
+handwritten lines, including 1,160 in TextBoxRenderer for precise
+phrase association and print checks on rich and plain runs. Viewer
+core measured 194.1 KB raw (195 KB limit), history 115.3 KB (116 KB)
+and render 500.3 KB (501 KB). No new dependency or asset is required.
