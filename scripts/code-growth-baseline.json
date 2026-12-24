@@ -1,7 +1,7 @@
 {
-	"totalLimit": 121789,
+	"totalLimit": 121826,
 	"largeFiles": {
-		"resources/ext.layers/viewer/LayersLightbox.js": 2402,
+		"resources/ext.layers/viewer/LayersLightbox.js": 2439,
 		"resources/ext.layers/viewer/SlideController.js": 1203,
 		"resources/ext.layers/viewer/ViewerManager.js": 1336,
 		"resources/ext.layers.editor/APIManager.js": 2076,

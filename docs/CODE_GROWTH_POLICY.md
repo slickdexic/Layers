@@ -510,3 +510,10 @@ UI-3/4/9 and OPS-3/4. Allow 121,789 handwritten lines for watching
 a new font load started by a decoded image or PDF. Each surface
 reuses its painter and tracks one readiness promise. The history
 bundle measured 115.6 KB raw. Keep all bundle and file limits.
+
+### December 24 · K143 · Refused viewer revisions
+
+SEC-2/4 and UI-3/4/9. Reuse the lightbox cleanup path for a definitive
+MediaWiki refusal and preserve the dialog and focus return. Allow
+121,826 handwritten lines, including 2,439 in LayersLightbox. Viewer
+core measures 195.5 KB raw (196 KB limit). Other budgets are unchanged.

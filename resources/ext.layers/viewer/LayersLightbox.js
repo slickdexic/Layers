@@ -153,6 +153,7 @@
 			// the correct page image + that page's layer set.
 			this.filename = config.filename;
 			this.pageOwned = config.pageOwned || null;
+			this._revisionUnavailable = false;
 			this.explicitEmpty = config.explicitEmpty === true;
 			this.opener = config.opener || document.activeElement;
 			this._sessionToken = ( this._sessionToken || 0 ) + 1;
@@ -232,7 +233,7 @@
 			const token = this._fetchToken = ( this._fetchToken || 0 ) + 1;
 			const current = () => this.isOpen && this.pageOwned === context &&
 				this._sessionToken === session && this._fetchToken === token;
-			return ( page === null ? context.read() : Promise.resolve( this._pageOwnedViewerData ) )
+			return ( page === null ? this.readRevision( context, current ) : Promise.resolve( this._pageOwnedViewerData ) )
 				.then( ( viewer ) => {
 					if ( !current() ) {
 						return null;
@@ -697,7 +698,7 @@
 		 * @private
 		 */
 		goToPage( targetPage ) {
-			if ( this.pageOwned && this._exporting ) {
+			if ( this._revisionUnavailable || ( this.pageOwned && this._exporting ) ) {
 				return;
 			}
 			const p = parseInt( targetPage, 10 );
@@ -970,6 +971,7 @@
 		 * @private
 		 */
 		printDocument() {
+			if ( this._revisionUnavailable ) { return; }
 			if ( this.pageOwned ) {
 				return this.exportPageOwned( 'print' );
 			}
@@ -1064,6 +1066,7 @@
 
 		/** Download an image or slide losslessly; PDF documents keep their complete PDF route. */
 		downloadPng() {
+			if ( this._revisionUnavailable ) { return; }
 			if ( this.isPdf ) {
 				return this.downloadPdf();
 			}
@@ -1152,6 +1155,7 @@
 		 * @private
 		 */
 		downloadPdf() {
+			if ( this._revisionUnavailable ) { return; }
 			if ( this.pageOwned ) {
 				return this.exportPageOwned( 'download' );
 			}
@@ -1252,7 +1256,7 @@
 			// A read started before a permission change can finish during composition.
 			const readCurrent = async () => {
 				requireCurrent();
-				const viewer = await context.read();
+				const viewer = await this.readRevision( context, current );
 				const opened = this._pageOwnedViewerData;
 				requireCurrent( !!opened && viewer.pageCount === opened.pageCount &&
 					JSON.stringify( viewer.pages ) === JSON.stringify( opened.pages ) &&
@@ -2063,10 +2067,13 @@
 		 * @private
 		 */
 		handleKeyDown( e ) {
+			if ( this._revisionUnavailable && e.key !== 'Escape' && e.key !== 'Tab' ) {
+				return;
+			}
 			if ( this.panController && this.panController.handleKeyDown( e ) ) {
 				return;
 			}
-			if ( ( this.pageOwned || this.explicitEmpty ) && e.key === 'Tab' ) {
+			if ( ( this.pageOwned || this.explicitEmpty || this._revisionUnavailable ) && e.key === 'Tab' ) {
 				const buttons = Array.from( this.overlay.querySelectorAll( 'button:not([disabled])' ) )
 					.filter( ( button ) => button.style.display !== 'none' && !button.closest( '[hidden]' ) );
 				const first = buttons[ 0 ];
@@ -2132,17 +2139,8 @@
 			}
 		}
 
-		/**
-		 * Close the lightbox
-		 * @param {boolean} [immediate=false] Skip animation and remove immediately
-		 */
-		close( immediate ) {
-			if ( !this.isOpen || !this.overlay ) {
-				return;
-			}
-
-			this.debugLog( 'Closing lightbox' );
-			const opener = ( this.pageOwned || this.explicitEmpty ) && this.opener;
+		/** Invalidate pending paints and exports before releasing the active document. */
+		releaseContent() {
 			this._sessionToken = ( this._sessionToken || 0 ) + 1;
 			if ( this.pageOwned ) {
 				this.pageOwned.dispose();
@@ -2166,18 +2164,8 @@
 
 			// Drop any hidden print document still attached to the page.
 			this.destroyPrintFrame();
-
-			// Remove event listeners
-			if ( this.boundKeyHandler ) {
-				document.removeEventListener( 'keydown', this.boundKeyHandler );
-				this.boundKeyHandler = null;
-			}
-
-			// Remove click handler from overlay (explicit cleanup for consistency)
-			if ( this.boundClickHandler && this.overlay ) {
-				this.overlay.removeEventListener( 'click', this.boundClickHandler );
-				this.boundClickHandler = null;
-			}
+			this._pageOwnedViewerData = null;
+			this._exporting = null;
 
 			// Remove zoom/pan listeners
 			if ( this.toolbarController ) {
@@ -2205,6 +2193,55 @@
 				this.boundPanEnd = null;
 			}
 			this.isPanning = false;
+		}
+
+		/**
+		 * Only an explicit mw.Api refusal for this read invalidates an open copy.
+		 * Local validation errors can have the same message as the API code.
+		 */
+		async readRevision( context, current ) {
+			try {
+				return await context.read();
+			} catch ( code ) {
+				if ( code === 'layers-revision-unavailable' && current() ) {
+					this._revisionUnavailable = true;
+					this.releaseContent();
+					this.pageCount = 1;
+					this.toolbar.remove();
+					this.imageWrapper.style.transform = '';
+					this.imageWrapper.style.cursor = '';
+					this.overlay.querySelector( '.layers-lightbox-close' ).focus();
+					this.showError( this.getMessage( 'layers-revision-unavailable',
+						'This Layers revision is unavailable.' ), true );
+				}
+				throw code;
+			}
+		}
+
+		/**
+		 * Close the lightbox
+		 * @param {boolean} [immediate=false] Skip animation and remove immediately
+		 */
+		close( immediate ) {
+			if ( !this.isOpen || !this.overlay ) {
+				return;
+			}
+
+			this.debugLog( 'Closing lightbox' );
+			const opener = ( this.pageOwned || this.explicitEmpty || this._revisionUnavailable ) && this.opener;
+			this.releaseContent();
+
+			// Remove event listeners
+			if ( this.boundKeyHandler ) {
+				document.removeEventListener( 'keydown', this.boundKeyHandler );
+				this.boundKeyHandler = null;
+			}
+
+			// Remove click handler from overlay (explicit cleanup for consistency)
+			if ( this.boundClickHandler && this.overlay ) {
+				this.overlay.removeEventListener( 'click', this.boundClickHandler );
+				this.boundClickHandler = null;
+			}
 
 			// Cancel any pending close timeout
 			if ( this.closeTimeoutId ) {

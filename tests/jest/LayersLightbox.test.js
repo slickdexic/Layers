@@ -143,6 +143,96 @@ describe( 'Page-owned lightbox integration', () => {
 		jest.spyOn( lightbox, 'renderViewer' ).mockImplementation( () => {} );
 		return { lightbox, context, viewer };
 	}
+	it.each( [ 'open', 'print', 'download', 'png' ] )( 'clears only an explicitly refused revision on %s', async mode => {
+		const { lightbox, context } = supplied();
+		const opener = document.createElement( 'button' );
+		document.body.appendChild( opener );
+		const refuse = () => context.read.mockRejectedValueOnce( 'layers-revision-unavailable' );
+		if ( mode === 'open' ) { refuse(); }
+		lightbox.open( { filename: 'Set', pageOwned: context, opener } );
+		await lightbox._loadPromise;
+		if ( mode !== 'open' ) {
+			lightbox.imageWrapper.innerHTML = '<img><canvas></canvas><span class="layers-reader-text">Old note</span>';
+			lightbox.viewer = { destroy: jest.fn() };
+			refuse();
+			await lightbox.exportPageOwned( mode );
+		}
+		const close = lightbox.overlay.querySelector( '.layers-lightbox-close' );
+		expect( lightbox.overlay.querySelectorAll( 'button' ) ).toHaveLength( 1 );
+		expect( document.activeElement ).toBe( close );
+		expect( lightbox.overlay.querySelectorAll( '[role="alert"]' ) ).toHaveLength( 1 );
+		expect( lightbox.overlay.querySelector( 'img,canvas,.layers-reader-text' ) ).toBeNull();
+		expect( lightbox._pageOwnedViewerData ).toBeNull();
+		expect( lightbox.viewer ).toBeFalsy();
+		lightbox.goToPage( 1 );
+		lightbox.printDocument();
+		lightbox.downloadPdf();
+		lightbox.downloadPng();
+		for ( const key of [ 'ArrowRight', '+', 'Tab' ] ) {
+			lightbox.handleKeyDown( { key, preventDefault: jest.fn() } );
+		}
+		expect( context.read ).toHaveBeenCalledTimes( mode === 'open' ? 1 : 2 );
+		expect( mockApi.get ).not.toHaveBeenCalled();
+		expect( document.activeElement ).toBe( close );
+		lightbox.close( true );
+		expect( context.dispose ).toHaveBeenCalledTimes( 1 );
+		expect( document.activeElement ).toBe( opener );
+		opener.remove();
+	} );
+
+	it.each( [ 'ratelimited', 'http', new Error( 'layers-revision-unavailable' ) ] )(
+		'preserves the open document on a temporary or local error (%s)', async error => {
+			const { lightbox, context } = supplied();
+			lightbox.open( { filename: 'Set', pageOwned: context } );
+			await lightbox._loadPromise;
+			context.read.mockRejectedValueOnce( error );
+			jest.spyOn( lightbox, 'showExportError' ).mockImplementation( () => {} );
+			await lightbox.exportPageOwned( 'print' );
+			expect( lightbox.showExportError ).toHaveBeenCalledTimes( 1 );
+			expect( context.dispose ).not.toHaveBeenCalled();
+			lightbox.goToPage( 3 );
+			await lightbox._loadPromise;
+			expect( lightbox.currentPage ).toBe( 3 );
+			expect( lightbox.renderViewer ).toHaveBeenCalledTimes( 2 );
+			lightbox.close( true );
+		}
+	);
+
+	it( 'never repaints an image that finishes decoding after the revision is refused', async () => {
+		const { lightbox, context } = supplied();
+		lightbox.renderViewer.mockRestore();
+		lightbox.open( { filename: 'Set', pageOwned: context } );
+		await lightbox._loadPromise;
+		const image = lightbox.imageWrapper.querySelector( 'img' );
+		context.read.mockRejectedValueOnce( 'layers-revision-unavailable' );
+		await lightbox.exportPageOwned( 'download' );
+		const alert = lightbox.imageWrapper.querySelector( '[role="alert"]' );
+		expect( alert ).not.toBeNull();
+		image.onload();
+		image.onerror();
+		expect( lightbox.imageWrapper.firstChild ).toBe( alert );
+		expect( lightbox.viewer ).toBeFalsy();
+		expect( lightbox.imageWrapper.querySelector( 'img,canvas,.layers-reader-text' ) ).toBeNull();
+		lightbox.close( true );
+	} );
+
+	it( 'ignores a delayed API refusal after a different document opens', async () => {
+		const { lightbox, context } = supplied();
+		let decline;
+		context.read.mockReturnValueOnce( new Promise( ( resolve, reject ) => { decline = reject; } ) );
+		lightbox.open( { filename: 'First', pageOwned: context } );
+		const pending = lightbox._loadPromise;
+		const next = supplied();
+		lightbox.open( { filename: 'Second', pageOwned: next.context } );
+		await lightbox._loadPromise;
+		decline( 'layers-revision-unavailable' );
+		await pending;
+		expect( lightbox.pageOwned ).toBe( next.context );
+		expect( next.context.dispose ).not.toHaveBeenCalled();
+		expect( lightbox.overlay.querySelector( '[role="alert"]' ) ).toBeNull();
+		lightbox.close( true );
+	} );
+
 	it( 'opens page 2, navigates exact empty pages and never calls the legacy API or redirect', async () => {
 		const { lightbox, context, viewer } = supplied();
 		lightbox.open( { filename: 'Set', pageOwned: context } );
