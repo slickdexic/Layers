@@ -39,7 +39,9 @@
 		let cleanup = surface.layers.some( l => l.type === 'image' || ( l.type === 'customShape' && l.svg ) ) ?
 			paint( true ) : null;
 		const host = canvas.closest( '.layers-bound-slide' ) || canvas.parentElement;
+		let cancelText;
 		const clearHooks = () => {
+			cancelText?.();
 			if ( observer ) {
 				try { observer.disconnect(); } catch ( error ) { /* A failed observer must not block painting. */ }
 				observer = null;
@@ -73,6 +75,13 @@
 			}, { rootMargin: '0px' } );
 			if ( started || stopped ) { clearHooks(); } else { observer.observe( canvas ); }
 		} catch ( error ) { start(); }
+		if ( !started && !stopped && window.requestAnimationFrame && window.Layers.Viewer.layerText &&
+			surface.layers.some( layer => [ 'text', 'textbox', 'callout' ].includes( layer.type ) ) ) {
+			cancelText = window.Layers.Viewer.slideText?.defer( canvas, host, request => {
+				cleanup = cleanup || paint( true );
+				cleanup?.prepareText?.( request );
+			} );
+		}
 		return dispose;
 	}
 	/**

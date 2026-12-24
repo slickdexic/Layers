@@ -12,13 +12,14 @@
 	// Return an idempotent disposer with activate() for paused inline slides.
 	function render( canvas, surface, onFailure, Renderer, fonts, source, paused = false, onPaint ) {
 		let painter = null, interaction = null;
-		let stopped = false;
+		let stopped = false, refresh = null;
 		let image = null;
 		const dispose = () => {
 			if ( stopped ) {
 				return;
 			}
 			stopped = true;
+			refresh = null;
 			interaction?.dispose();
 			window.Layers?.Viewer?.layerText?.clear( canvas );
 			if ( image ) {
@@ -79,7 +80,7 @@
 				try {
 					window.Layers?.Viewer?.phraseLinks?.begin( canvas );
 					const reader = window.Layers?.Viewer?.layerText;
-					reader?.begin( canvas, surface.layers, surface.readingOrder );
+					reader?.begin( canvas, surface.layers, surface.readingOrder, painter );
 					context.clearRect( 0, 0, canvas.width, canvas.height );
 					const background = surface.canvas;
 					const visible = background.backgroundVisible !== false && background.backgroundVisible !== 0;
@@ -117,7 +118,7 @@
 				}
 			};
 			// Image layers and SVG shapes (emoji included) decode asynchronously; each decode redraws.
-			painter = new Renderer( context, { canvas, zoom: 1, onImageLoad: () => draw(),
+			painter = new Renderer( context, { canvas, zoom: 1, onImageLoad: () => paused ? refresh?.() : draw(),
 				baseWidth: surface.canvas.width, baseHeight: surface.canvas.height } );
 			if ( onPaint ) {
 				interaction = new window.Layers.InlineAppearance( painter, draw, surface.layers );
@@ -128,7 +129,12 @@
 				image.onerror = fail;
 				image.src = source.url;
 			} else if ( paused ) {
-				dispose.activate = () => { paused = false; draw(); };
+				dispose.activate = () => { paused = false; refresh = null; draw(); };
+				dispose.prepareText = request => {
+					if ( !paused || stopped ) { return; }
+					refresh = request;
+					window.Layers.Viewer.slideText.measure( canvas, surface, painter, fonts, request );
+				};
 				for ( const layer of surface.layers ) {
 					if ( !layer.hoverOnly && layer.visible !== false && layer.visible !== 0 ) {
 						painter.prepareLayer( layer );

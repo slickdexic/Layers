@@ -1,6 +1,7 @@
 'use strict';
 
 require( '../../resources/ext.layers.shared/TextLayout.js' );
+require( '../../resources/ext.layers/viewer/ReaderInk.js' );
 require( '../../resources/ext.layers/viewer/LayerText.js' );
 const reader = window.Layers.Viewer.layerText;
 const render = require( '../../resources/ext.layers/viewer/PageOwnedRevisionRenderer.js' );

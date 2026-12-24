@@ -5,15 +5,14 @@
 	const frames = new WeakMap();
 	const groups = new WeakMap();
 
-	function begin( canvas, layers, order ) {
-		frames.set( canvas, { order, layers: new Map( layers.map( l => [ l.id, l ] ) ), rows: [] } );
+	function begin( canvas, layers, order, painter, deferred = false ) {
+		frames.set( canvas, { order, painter, deferred, stack: [], layers: new Map( layers.map( l => [ l.id, l ] ) ), rows: [] } );
 	}
 
-	function select( canvas, layer ) {
+	function select( canvas, layer, options ) {
 		const frame = frames.get( canvas );
 		if ( !frame ) { return; }
 		frame.row = null;
-		if ( ![ 'text', 'textbox', 'callout' ].includes( layer.type ) ) { return; }
 		const seen = new Set();
 		let current = layer;
 		while ( current ) {
@@ -22,7 +21,11 @@
 				return;
 			}
 			if ( !current.parentGroup ) {
+				const entry = { layer, options };
+				frame.stack.push( entry );
+				if ( ![ 'text', 'textbox', 'callout' ].includes( layer.type ) ) { return; }
 				frame.row = { layer, runs: [] };
+				entry.row = frame.row;
 				frame.rows.push( frame.row );
 				return;
 			}
@@ -39,7 +42,7 @@
 	// Canvas clipping and transforms do not affect measureText. Check the ink in
 	// local box coordinates first, then its transformed extent on the surface.
 	// Classify an ink rectangle as outside, crossing or inside the viewport.
-	function coverage( ctx, box, m, x, y ) {
+	function coverage( ctx, box, m, x, y, part ) {
 		const left = Math.max( x - m.actualBoundingBoxLeft, box ? box.x : -Infinity );
 		const top = Math.max( y - m.actualBoundingBoxAscent, box ? box.y : -Infinity );
 		const right = Math.min( x + m.actualBoundingBoxRight, box ? box.x + box.width : Infinity );
@@ -59,36 +62,55 @@
 			Math.abs( a * dy - b * dx ) >= Math.abs( a ) * h + Math.abs( b ) * w + det * ry ) {
 			return 0;
 		}
+		if ( part ) {
+			const x0 = Math.max( 0, Math.floor( dx + w - width ) );
+			const y0 = Math.max( 0, Math.floor( dy + h - height ) );
+			const x1 = Math.min( w * 2, Math.ceil( dx + w + width ) );
+			const y1 = Math.min( h * 2, Math.ceil( dy + h + height ) );
+			if ( x1 > x0 && y1 > y0 ) { part.bounds = [ x0, y0, x1 - x0, y1 - y0 ]; }
+		}
 		return Math.abs( dx ) + width <= w && Math.abs( dy ) + height <= h &&
 			left === x - m.actualBoundingBoxLeft && right === x + m.actualBoundingBoxRight &&
 			top === y - m.actualBoundingBoxAscent && bottom === y + m.actualBoundingBoxDescent ? 2 : 1;
 	}
 
-	function visibleText( ctx, box, value, x, y ) {
+	function visibleText( ctx, box, value, x, y, parts ) {
 		const m = ctx.measureText( value );
 		const visible = coverage( ctx, box, m, x, y );
 		if ( !visible ) { return ''; }
-		if ( visible === 2 || !/\S\s+\S/.test( value ) ) { return value; }
-
-		// Only edge-crossing runs need per-word measurements. Keep partially visible words.
+		if ( !parts && ( visible === 2 || !/\S\s+\S/.test( value ) ) ) { return value; }
+		if ( !/\s/.test( value ) ) {
+			const part = { value, y };
+			coverage( ctx, box, m, x, y, part );
+			parts.push( part );
+			return value;
+		}
 		const left = x - ( ctx.textAlign === 'center' ? m.width / 2 : ctx.textAlign === 'right' ? m.width : 0 );
 		ctx.save();
 		try {
 			ctx.textAlign = 'left';
 			const words = globalThis.Layers.TextLayout.words( ctx, value );
-			return words.filter( word => !word.text.trim() ||
-				coverage( ctx, box, ctx.measureText( word.text ), left + word.offset, y ) )
-				.map( word => word.text ).join( '' );
+			return words.filter( word => {
+				const part = { value: word.text, y };
+				if ( word.text.trim() && !coverage( ctx, box, ctx.measureText( word.text ),
+					left + word.offset, y, part ) ) { return false; }
+				parts?.push( part );
+				return true;
+			} ).map( word => word.text ).join( '' );
 		} finally {
 			ctx.restore();
 		}
 	}
 
 	function run( ctx, value, x, y ) {
-		const row = frames.get( ctx.canvas )?.row;
+		const frame = frames.get( ctx.canvas );
+		const row = frame?.row;
 		if ( !row ) { return value; }
 		if ( !value || !ctx.globalAlpha || /^(transparent|rgba\(.*,\s*0\))$/.test( ctx.fillStyle ) ) {
 			return '';
+		}
+		if ( frame.painter?.setContext && frame.layers.size > 1 && value.trim() ) {
+			return visibleText( ctx, row.box, value, x, y, row.runs );
 		}
 		const text = value.trim() ? visibleText( ctx, row.box, value, x, y ) : value;
 		if ( text ) { row.runs.push( { value: text, y } ); }
@@ -101,10 +123,12 @@
 		groups.delete( canvas );
 	}
 
-	function finish( canvas, items ) {
-		const frame = frames.get( canvas );
+	function finish( source, items, canvas = source ) {
+		const frame = frames.get( source );
+		frames.delete( source );
 		if ( !frame || !canvas.parentElement ) { clear( canvas ); return; }
-		frames.delete( canvas );
+		const ink = window.Layers.Viewer.readerInk;
+		if ( ink?.filter( canvas, frame ) === false && frame.deferred ) { clear( canvas ); return; }
 		const direction = canvas.dir || getComputedStyle( canvas ).direction;
 		const sign = direction === 'rtl' ? -1 : 1;
 		const order = new Map( ( frame.order || [] ).map( ( id, index ) => [ id, index ] ) );
@@ -120,13 +144,7 @@
 			if ( !runs.length ) { continue; }
 			const links = Array.isArray( items ) ? items.filter( item =>
 				item.layer.id === layer.id && !item.anchor.hidden ) : [];
-			let text = '', last;
-			for ( const part of runs ) {
-				// Keep the entire instruction here. A phrase link remains its own focusable action.
-				text += ( last !== part.y ? ' ' : '' ) + part.value;
-				last = part.y;
-			}
-			text = text.trim();
+			const text = ink.line( runs );
 			if ( !text || links.some( item => !item.phrase &&
 				item.anchor.getAttribute( 'aria-label' )?.split( ' — ' )[ 0 ] === text ) ) { continue; }
 			const line = document.createElement( 'span' );

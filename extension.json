@@ -614,6 +614,7 @@
 			"scripts": [
 				"ext.layers.editor/PageOwnedSnapshotAdapter.js",
 				"ext.layers/viewer/PageOwnedRevisionView.js",
+				"ext.layers/viewer/DeferredSlideText.js",
 				"ext.layers/viewer/PageOwnedRevisionRenderer.js",
 				"ext.layers/viewer/PageOwnedViewerAdapter.js",
 				"ext.layers/viewer/PageOwnedPdfCreationViewerAdapter.js",
@@ -638,6 +639,7 @@
 			"targets": [ "desktop", "mobile" ],
 			"dependencies": [ "jquery", "mediawiki.api", "mediawiki.util", "ext.layers.render", "ext.layers.viewer.core.styles" ],
 			"scripts": [
+				"viewer/ReaderInk.js",
 				"viewer/LayerText.js",
 				"LayersViewer.js",
 				"viewer/UrlParser.js",

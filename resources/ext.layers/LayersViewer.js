@@ -441,11 +441,10 @@
 			}
 
 			// Render layers from bottom to top so top-most (index 0 in editor) is drawn last.
-			reader?.begin( this.canvas, layers, this.layerData.readingOrder );
+			reader?.begin( this.canvas, layers, this.layerData.readingOrder, this.renderer );
 			try {
 				for ( let i = layers.length - 1; i >= 0; i-- ) {
-					reader?.select( this.canvas, layers[ i ] );
-					this.renderLayer( layers[ i ] );
+					this.renderLayer( layers[ i ], reader );
 				}
 				reader?.finish( this.canvas );
 			} catch ( error ) {
@@ -634,7 +633,7 @@
 		 *
 		 * @param {Object} layer - Layer data object
 		 */
-		renderLayer( layer ) {
+		renderLayer( layer, reader ) {
 			// Skip invisible layers
 			if ( layer.hoverOnly || layer.visible === false || layer.visible === 'false' || layer.visible === '0' || layer.visible === 0 ) {
 				return;
@@ -685,7 +684,9 @@
 			// Delegate rendering to the shared LayerRenderer
 			// Using scaled=true since we pre-scaled the coordinates
 			// shadowScale passed for any shape-specific shadow handling
-			this.renderer.drawLayer( L, { scaled: true, imageElement: this.imageElement, shadowScale: shadowScale } );
+			const options = { scaled: true, imageElement: this.imageElement, shadowScale };
+			reader?.select( this.canvas, L, options );
+			this.renderer.drawLayer( L, options );
 
 			// Restore to pre-layer state
 			this.ctx.restore();

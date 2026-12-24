@@ -484,3 +484,13 @@ text before focus. Keep fields and hard breaks separate and leave
 native selection, input and history alone. Allow the measured 121,447
 handwritten lines. The editor measured 2,277.1 KB raw, so allow 2,278 KB.
 The render bundle remains within 500 KB. Other ceilings are unchanged.
+
+### December 23 · K139 · Covered words and long procedures
+
+UI-3/4/8/9/10, SEC-2/4 and OPS-3/4. Allow 121,702 handwritten lines
+for the approved reader changes. Reuse the existing painter, its
+authorized inputs and a single temporary canvas for both paths. The
+word coverage check brings viewer core to 192.2 KB raw (193 KB limit).
+The slide queue brings the history module to 114.5 KB raw (115 KB
+limit). Both 120-item article tests still needed only two Layers
+reads. Other file and bundle limits stay in place.
