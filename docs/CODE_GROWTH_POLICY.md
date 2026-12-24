@@ -503,3 +503,10 @@ handwritten lines, including 1,160 in TextBoxRenderer for precise
 phrase association and print checks on rich and plain runs. Viewer
 core measured 194.1 KB raw (195 KB limit), history 115.3 KB (116 KB)
 and render 500.3 KB (501 KB). No new dependency or asset is required.
+
+### December 24 · K142 · Recheck linked words after font loading
+
+UI-3/4/9 and OPS-3/4. Allow 121,789 handwritten lines for watching
+a new font load started by a decoded image or PDF. Each surface
+reuses its painter and tracks one readiness promise. The history
+bundle measured 115.6 KB raw. Keep all bundle and file limits.

@@ -73,6 +73,16 @@
 					context.restore();
 				}
 			};
+			// Decoding a rendition can delay the first use of a typeface until
+			// the original fonts.ready has already resolved. Watch each new cycle once.
+			let watched;
+			const watchFonts = () => {
+				const ready = fonts?.ready;
+				if ( ready && ready !== watched ) {
+					watched = ready;
+					Promise.resolve( ready ).then( draw, fail );
+				}
+			};
 			const draw = () => {
 				if ( paused || stopped || ( hasSource && !( image.complete && image.naturalWidth > 0 ) ) ) {
 					return;
@@ -113,6 +123,7 @@
 					}
 					const items = onPaint && onPaint( interaction );
 					reader?.finish( canvas, items );
+					if ( fonts?.status === 'loading' ) { watchFonts(); }
 				} catch ( error ) {
 					fail();
 				}
@@ -157,9 +168,7 @@
 			} else {
 				draw();
 			}
-			if ( fonts && !stopped ) {
-				Promise.resolve( fonts.ready ).then( draw, fail );
-			}
+			if ( !stopped ) { watchFonts(); }
 		} catch ( error ) {
 			fail();
 		}

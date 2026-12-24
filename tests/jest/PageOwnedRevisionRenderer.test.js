@@ -166,6 +166,27 @@ describe( 'PageOwnedRevisionRenderer', () => {
 				expect( painter.drawLayer ).toHaveBeenCalledTimes( 2 );
 			} );
 
+			it.each( [ 'image', 'pdf' ] )( 'refreshes %s text once when decoding starts a later font load', async kind => {
+				surface.kind = kind;
+				const fonts = { ready: Promise.resolve(), status: 'loaded' };
+				const dispose = render( canvas, surface, failure, Renderer, fonts, { url: 'https://wiki.test/a.png' } );
+				await fonts.ready;
+				let finish;
+				const pending = new Promise( resolve => { finish = resolve; } );
+				painter.drawLayer.mockImplementation( () => {
+					fonts.status = 'loading';
+					fonts.ready = pending;
+				} );
+				load( images[ 0 ] );
+				load( images[ 0 ] );
+				expect( context.drawImage ).toHaveBeenCalledTimes( 2 );
+				finish();
+				await pending;
+				expect( context.drawImage ).toHaveBeenCalledTimes( 3 );
+				expect( failure ).not.toHaveBeenCalled();
+				dispose();
+			} );
+
 			it( 'waits for the rendition even when fonts are ready first', async () => {
 				const ready = Promise.resolve();
 				render( canvas, surface, failure, Renderer, { ready }, { url: 'https://wiki.test/a.png' } );
