@@ -84,6 +84,57 @@ describe( 'Reader text for one painted surface', () => {
 		expect( values() ).toEqual( [ 'Step' ] );
 	} );
 
+	describe( 'Native Find on wrapped slide instructions', () => {
+		const valuesAt = ( ys, multi = false ) => {
+			host.className = 'layers-bound-slide';
+			reader.begin( canvas, multi ? [ first, second ] : [ first ], null, { setContext() {} } );
+			reader.select( canvas, first );
+			for ( const [ i, y ] of ys.entries() ) {
+				reader.run( ctx, 'Word' + i, 25, y );
+			}
+			reader.finish( canvas );
+			return host.querySelector( '.layers-reader-text > span' );
+		};
+
+		it.each( [ false, true ] )( 'keeps a searchable space at each wrap, overlap checks %s', multi => {
+			const line = valuesAt( [ 27, 57, 102 ], multi );
+			expect( values() ).toEqual( [ 'Word0 Word1 Word2' ] );
+			expect( line.className ).toBe( 'layers-reader-wrapped' );
+			expect( line.style.top ).toBe( '15%' );
+			expect( line.childNodes[ 1 ].textContent ).toBe( ' ' );
+			expect( line.children[ 1 ].style.getPropertyValue( '--layers-line-gap' ) ).toBe( '20cqh' );
+			expect( line.children[ 2 ].style.getPropertyValue( '--layers-line-gap' ) ).toBe( '30cqh' );
+			expect( valuesAt( [ 27, 57, 102 ], multi ) ).toBe( line );
+		} );
+
+		it( 'keeps the first anchor when a rotation reverses the vertical order', () => {
+			const line = valuesAt( [ 102, 57, 27 ] );
+			expect( line.childElementCount ).toBe( 0 );
+			expect( line.style.top ).toBe( '65%' );
+			expect( values() ).toEqual( [ 'Word0 Word1 Word2' ] );
+		} );
+
+		it( 'omits a covered middle line and preserves the distance to the next visible line', () => {
+			const ink = window.Layers.Viewer.readerInk;
+			const filter = jest.spyOn( ink, 'filter' ).mockImplementation( ( _, frame ) => {
+				frame.rows[ 0 ].runs[ 1 ].covered = true;
+			} );
+			try {
+				const line = valuesAt( [ 27, 57, 102 ], true );
+				expect( values() ).toEqual( [ 'Word0 Word2' ] );
+				expect( line.children[ 1 ].style.getPropertyValue( '--layers-line-gap' ) ).toBe( '50cqh' );
+			} finally {
+				filter.mockRestore();
+			}
+		} );
+
+		it( 'leaves adjacent styled text on one line intact', () => {
+			const line = valuesAt( [ 27, 27 ] );
+			expect( line.childElementCount ).toBe( 0 );
+			expect( values() ).toEqual( [ 'Word0Word1' ] );
+		} );
+	} );
+
 	it( 'leaves non-slide search targets in their normal position', () => {
 		paint( [ [ first, 'Step' ] ] );
 		expect( host.querySelector( '.layers-reader-text--slide' ) ).toBeNull();

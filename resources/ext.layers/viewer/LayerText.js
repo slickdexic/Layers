@@ -123,10 +123,10 @@
 			}
 			return text;
 		}
-		// Without the overlap pass, keep the first painted bounds for Find.
-		const text = value.trim() ? visibleText( ctx, row.box, value, x, y, null, row.bounds ? null : row ) : value;
-		if ( text ) { row.runs.push( { value: text, y } ); }
-		return text;
+		const part = { value, y };
+		if ( value.trim() ) { part.value = visibleText( ctx, row.box, value, x, y, null, part ); }
+		if ( part.value ) { row.runs.push( part ); }
+		return part.value;
 	}
 
 	// A browser can record even an invisible fillText in its print PDF.
@@ -156,6 +156,43 @@
 		groups.delete( canvas );
 	}
 
+	// Keep a real space at each wrap so Find can match across lines.
+	// A block per line would split the search phrase in Chromium.
+	function positionText( line, runs, height, ink ) {
+		const visible = part => part.bounds && !part.covered;
+		const center = box => ( box[ 1 ] + box[ 3 ] / 2 ) * 100 / height;
+		const first = runs.find( visible );
+		if ( !first ) { return; }
+		let previous = center( first.bounds );
+		line.style.top = previous + '%';
+		if ( !runs.some( part => part.y !== first.y ) ) { return; }
+
+		const wrap = document.createDocumentFragment();
+		let start = 0;
+		for ( let i = 1; i <= runs.length; i++ ) {
+			if ( i < runs.length && runs[ i ].y === runs[ start ].y ) { continue; }
+			const row = runs.slice( start, i );
+			start = i;
+			const anchor = row.find( visible );
+			if ( !anchor ) { continue; }
+			const next = center( anchor.bounds );
+			const span = document.createElement( 'span' );
+			if ( wrap.firstChild ) {
+				if ( next <= previous ) { return; }
+				span.style.setProperty( '--layers-line-gap', ( next - previous ) + 'cqh' );
+				wrap.append( ' ' );
+			}
+			span.textContent = ink.line( row );
+			wrap.appendChild( span );
+			previous = next;
+		}
+		// Use the original text if spacing or coverage differs at a wrap.
+		if ( wrap.childElementCount > 1 && wrap.textContent === line.textContent ) {
+			line.className = 'layers-reader-wrapped';
+			line.replaceChildren( wrap );
+		}
+	}
+
 	function finish( source, items, canvas = source ) {
 		const frame = frames.get( source );
 		frames.delete( source );
@@ -175,7 +212,7 @@
 		group.dir = direction;
 		group.setAttribute( 'role', 'group' );
 		group.setAttribute( 'aria-label', mw.msg( 'layers-reader-text' ) );
-		for ( const { layer, runs, bounds } of frame.rows ) {
+		for ( const { layer, runs } of frame.rows ) {
 			if ( !runs.length ) { continue; }
 			const links = Array.isArray( items ) ? items.filter( item =>
 				item.layer.id === layer.id && !item.anchor.hidden ) : [];
@@ -195,13 +232,8 @@
 				item.anchor.getAttribute( 'aria-label' )?.split( ' — ' )[ 0 ] === text ) ) { continue; }
 			const line = document.createElement( 'span' );
 			line.textContent = text;
-			// Native Find scrolls to the text node. Use the first visible ink
-			// on this slide, including transforms and deferred canvas scaling.
 			if ( slide && source.height ) {
-				const box = bounds || runs.find( part => part.bounds && !part.covered )?.bounds;
-				if ( box ) {
-					line.style.top = ( box[ 1 ] + box[ 3 ] / 2 ) * 100 / source.height + '%';
-				}
+				positionText( line, runs, source.height, ink );
 			}
 			group.appendChild( line );
 		}

@@ -819,6 +819,24 @@
 	white-space: nowrap;
 }
 
+@media screen {
+	/* One unbroken inline span per painted line. Its line height scales
+	 * with the slide, without forcing layout during the paint pass. */
+	.layers-reader-text--slide > .layers-reader-wrapped {
+		container-type: size;
+		height: 100%;
+		overflow: visible;
+		white-space: normal;
+		font-size: 0.125rem;
+		line-height: 0.5;
+	}
+
+	.layers-reader-wrapped > span {
+		line-height: var( --layers-line-gap, 0.5 );
+		white-space: nowrap;
+	}
+}
+
 /* Only the active PDF page belongs to the modal reading order. */
 body:has( > .layers-lightbox-visible ) .layers-reader-text:not( .layers-lightbox-overlay * ) {
 	display: none;
