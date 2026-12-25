@@ -42,6 +42,33 @@
 	const hostOverlays = new WeakMap();
 
 	/**
+	 * One Escape handler also reaches hover-only controls when focus is elsewhere.
+	 * Keep no references to disconnected hosts and leave other shortcuts alone.
+	 *
+	 * @param {KeyboardEvent} event Keyboard event
+	 */
+	function dismissActions( event ) {
+		if ( event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
+			event.target.closest?.( 'input, textarea, select, [contenteditable], dialog, ' +
+				'[role="dialog"], [role="menu"], [role="textbox"], [aria-expanded="true"]' ) ) {
+			return;
+		}
+		for ( const bar of document.querySelectorAll( '.layers-viewer-overlay--visible' ) ) {
+			const host = bar.parentElement;
+			const viewer = hostOverlays.get( host );
+			if ( viewer && viewer.overlay === bar ) {
+				if ( bar.contains( document.activeElement ) ) {
+					host.focus( { preventScroll: true } );
+				}
+				if ( !bar.contains( document.activeElement ) ) {
+					viewer._hideOverlay( true );
+					bar.hidden = true;
+				}
+			}
+		}
+	}
+
+	/**
 	 * ViewerOverlay class - manages hover overlay for layered images
 	 */
 	class ViewerOverlay {
@@ -366,6 +393,11 @@
 			// Keyboard accessibility - show on focus within
 			this._listen( this.container, 'focusin', this.boundMouseEnter );
 			this._listen( this.container, 'focusout', this.boundFocusOut );
+			this._listen( this.container, 'keydown', ( event ) => {
+				if ( event.key === 'Tab' && !event.shiftKey && this.overlay.hidden ) {
+					this._showOverlay();
+				}
+			} );
 		}
 
 		/**
@@ -374,6 +406,8 @@
 		 */
 		_showOverlay() {
 			if ( this.overlay ) {
+				document.addEventListener( 'keydown', dismissActions );
+				this.overlay.hidden = false;
 				this.overlay.classList.add( 'layers-viewer-overlay--visible' );
 			}
 		}

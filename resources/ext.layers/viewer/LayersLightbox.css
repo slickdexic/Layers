@@ -345,6 +345,11 @@
 	}
 }
 
+/* Escape also dismisses the toolbar while focus remains on the media. */
+.layers-viewer-overlay[ hidden ] {
+	display: none;
+}
+
 /* Visible state */
 .layers-viewer-overlay--visible {
 	opacity: 1;

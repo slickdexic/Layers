@@ -76,6 +76,78 @@ describe( 'ViewerOverlay', () => {
 		delete global.mw;
 	} );
 
+	describe( 'Escape over article media', () => {
+		const key = ( name = 'Escape', options = {} ) => {
+			const event = new KeyboardEvent( 'keydown', {
+				key: name, bubbles: true, cancelable: true, ...options
+			} );
+			document.activeElement.dispatchEvent( event );
+			return event;
+		};
+		const mount = () => new ViewerOverlay( {
+			container, canEdit: true, onEdit: jest.fn(), onView: jest.fn()
+		} );
+
+		it( 'uncovers hovered content without moving focus and restores on re-entry', () => {
+			const { overlay } = mount();
+			container.dispatchEvent( new MouseEvent( 'mouseenter' ) );
+			expect( key().defaultPrevented ).toBe( false );
+			expect( overlay.hidden ).toBe( true );
+			expect( document.activeElement ).toBe( document.body );
+			container.dispatchEvent( new MouseEvent( 'mousemove' ) );
+			expect( overlay.hidden ).toBe( true );
+			container.dispatchEvent( new MouseEvent( 'mouseleave' ) );
+			container.dispatchEvent( new MouseEvent( 'mouseenter' ) );
+			expect( overlay.hidden ).toBe( false );
+		} );
+
+		it.each( [ 'edit', 'view' ] )( 'returns from %s to the host and allows Tab', ( action ) => {
+			const { overlay } = mount();
+			overlay.querySelector( '.layers-viewer-overlay-btn--' + action ).focus();
+			const focus = jest.spyOn( container, 'focus' );
+			key();
+			expect( focus ).toHaveBeenCalledWith( { preventScroll: true } );
+			expect( document.activeElement ).toBe( container );
+			expect( overlay.hidden ).toBe( true );
+			key();
+			expect( key( 'Tab' ).defaultPrevented ).toBe( false );
+			expect( overlay.hidden ).toBe( false );
+			expect( overlay.childElementCount ).toBe( 2 );
+		} );
+
+		it( 'keeps focus on a layer link and restores on a fresh visit', () => {
+			const link = document.createElement( 'a' );
+			link.href = '#valve';
+			container.appendChild( link );
+			const { overlay } = mount();
+			link.focus();
+			key();
+			expect( document.activeElement ).toBe( link );
+			expect( overlay.hidden ).toBe( true );
+			link.blur();
+			container.focus();
+			expect( overlay.hidden ).toBe( false );
+		} );
+
+		it( 'leaves typing, composition, consumed keys and dialogs alone', () => {
+			const { overlay } = mount();
+			for ( const node of [ 'input', 'dialog' ] ) {
+				const other = document.createElement( node );
+				other.tabIndex = 0;
+				document.body.appendChild( other );
+				other.focus();
+				container.dispatchEvent( new MouseEvent( 'mouseenter' ) );
+				key();
+				expect( overlay.hidden ).toBe( false );
+			}
+			container.focus();
+			key( 'Escape', { isComposing: true } );
+			container.addEventListener( 'keydown', e => e.preventDefault(), { once: true } );
+			key();
+			expect( overlay.hidden ).toBe( false );
+		} );
+	} );
+
 	describe( 'callback routing and lifecycle', () => {
 		let routing;
 		let originalLightbox;

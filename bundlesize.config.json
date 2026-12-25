@@ -36,8 +36,8 @@
 	},
 	{
 		"resourceModule": "ext.layers.viewer.core.styles",
-		"maxSize": "18.6 KB",
-		"note": "December 24 adds 0.4 KB for keeping wrapped instructions searchable as one phrase. December 24 adds 0.2 KB for positioning clipped Find targets inside their slide. Lightbox styles scheduled alongside the renderer."
+		"maxSize": "18.8 KB",
+		"note": "December 24 adds 0.2 KB so dismissed controls stay hidden with media focus. December 24 adds 0.4 KB for keeping wrapped instructions searchable as one phrase. December 24 adds 0.2 KB for positioning clipped Find targets inside their slide. Lightbox styles scheduled alongside the renderer."
 	},
 	{
 		"resourceModule": "ext.layers.history.read",
@@ -51,8 +51,8 @@
 	},
 	{
 		"resourceModule": "ext.layers.viewer.core",
-		"maxSize": "197.2 KB",
-		"note": "December 24 adds 1 KB for placing Find targets on individual lines. December 24 adds 0.2 KB for tracking visible ink bounds for native Find. December 24 adds 1 KB to clear the full-size view when MediaWiki refuses the open revision. Viewer core, raw source bytes; loaded as a dependency of the page-owned reader."
+		"maxSize": "198.4 KB",
+		"note": "December 24 adds 1.2 KB for Escape dismissal and keyboard return to article controls. December 24 adds 1 KB for placing Find targets on individual lines. December 24 adds 0.2 KB for tracking visible ink bounds for native Find. December 24 adds 1 KB to clear the full-size view when MediaWiki refuses the open revision. Viewer core, raw source bytes; loaded as a dependency of the page-owned reader."
 	},
 	{
 		"resourceModule": "ext.layers.modal",
