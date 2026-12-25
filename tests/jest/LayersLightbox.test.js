@@ -160,6 +160,29 @@ describe( 'Legacy PDF export integrity', () => {
 		box.close( true );
 	} );
 
+	it( 'separates fast legacy PDF speech from opening and drops a closed warning', async () => {
+		jest.useFakeTimers();
+		try {
+			const refuse = async () => {
+				mockApi.get.mockRejectedValueOnce( 'ratelimited' );
+				box.open( { filename: 'Valve.pdf', page: 2 } );
+				await box._loadPromise;
+				return box.overlay.querySelector( '[role=alert]' );
+			};
+			const first = await refuse();
+			expect( first.textContent ).toContain( 'layers-legacy-view-rate-limited' );
+			jest.advanceTimersByTime( 300 );
+			expect( first.getAttribute( 'aria-hidden' ) ).toBe( 'true' );
+			box.close( true );
+			const next = await refuse();
+			jest.advanceTimersByTime( 600 );
+			expect( first.getAttribute( 'aria-hidden' ) ).toBe( 'true' );
+			expect( next.hasAttribute( 'aria-hidden' ) ).toBe( false );
+		} finally {
+			jest.useRealTimers();
+		}
+	} );
+
 	it( 'disables output throughout opening and on a refused initial read', async () => {
 		mockApi.get.mockRejectedValueOnce( 'ratelimited' );
 		box.open( { filename: 'Valve.pdf', page: 2 } );

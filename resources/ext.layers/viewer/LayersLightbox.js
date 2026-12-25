@@ -148,8 +148,7 @@
 
 			this.debugLog( 'Opening lightbox for:', config.filename );
 
-			// Track viewing context so multi-page (PDF) navigation can reload
-			// the correct page image + that page's layer set.
+			// Keep the file and layer set together across PDF turns.
 			this.filename = config.filename;
 			this.pageOwned = config.pageOwned || null;
 			this._revisionUnavailable = false;
@@ -164,23 +163,17 @@
 			this.pageCount = 1;
 			this.isSlide = config.isSlide === true;
 
-			// Keep whatever the caller already resolved. Print and Download
-			// composite from this instead of re-fetching, which is what makes them
-			// work for slides — and, for anything else, guarantees the exported
-			// pages match what is on screen.
+			// Reuse supplied content for exports, including slides with no backing file.
 			this.presetImageUrl = config.imageUrl || null;
 			this.presetLayerData = config.layerData || null;
 
-			// Whether this file is a PDF. Client-side pdf.js rendering (crisp,
-			// native, in-wiki) is only attempted for PDFs; all other files use
-			// the server-provided page image.
+			// Only PDFs can use the client-side renderer.
 			this.isPdf = !this.isSlide && /\.pdf$/i.test( String( config.filename || '' ) );
 			if ( this.pageOwned ) {
 				this.isPdf = this.pageOwned.bundle.surface.kind === 'pdf';
 				this.isSlide = this.pageOwned.bundle.surface.kind === 'slide';
 			}
-			// Rebuild the pdf.js renderer (and its per-document cache) for this
-			// open() so switching files does not reuse a stale document.
+			// Drop the previous document's pdf.js cache.
 			this._pdfRendererResolved = false;
 
 			this.zoom = 1;
@@ -192,6 +185,7 @@
 			this.showLoading();
 
 			this.isOpen = true;
+			this._legacyPdfSpeechAt = this.isPdf && !this.pageOwned ? performance.now() + 600 : 0;
 			if ( this.pageOwned ) {
 				this._loadPromise = this.loadPageOwned( null );
 			} else if ( this.explicitEmpty ) {
@@ -2085,8 +2079,6 @@
 		}
 
 		/**
-		 * Show error message
-		 *
 		 * @param {string} message Error message
 		 * @param {boolean} [announce=false] Announce the error to assistive technology
 		 * @private
@@ -2100,13 +2092,14 @@
 			const error = document.createElement( 'div' );
 			error.className = 'layers-lightbox-error';
 			if ( announce ) {
-				this.announceError( error );
+				// Orca can merge a fast legacy PDF refusal with the opening toolbar.
+				this.announceError( error, this._legacyPdfSpeechAt - performance.now() );
 			}
 			this.imageWrapper.appendChild( error );
 			error.textContent = message;
 		}
 
-		announceError( error ) {
+		announceError( error, openingDelay = 0 ) {
 			// Separate speech from the returning dialog focus by one transition.
 			error.dir = 'auto';
 			error.setAttribute( 'role', 'alert' );
@@ -2115,7 +2108,7 @@
 				if ( this.isOpen && this.overlay?.contains( error ) ) {
 					error.removeAttribute( 'aria-hidden' );
 				}
-			}, 300 );
+			}, Math.max( 300, openingDelay ) );
 		}
 
 		/**
