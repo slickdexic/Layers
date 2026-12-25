@@ -131,21 +131,34 @@
 		 */
 		_build() {
 			this._controlGeneration = ( this._controlGeneration || 0 ) + 1;
-			// Clean up tracked listeners before destroying DOM
 			if ( this.eventTracker ) {
 				this.eventTracker.destroy();
 				const EventTracker = getEventTracker();
 				this.eventTracker = EventTracker ? new EventTracker() : null;
 			}
+			const active = document.activeElement;
+			const button = this.container.contains( active ) &&
+				[ '.gradient-preset-swatch', '.gradient-add-stop', '.gradient-stop-delete' ]
+					.find( ( selector ) => active.matches( selector ) );
+			const index = button && Array.from( this.container.querySelectorAll( button ) ).indexOf( active );
 			this.container.innerHTML = '';
 			this.container.className = 'gradient-editor';
 
-			// Fill type selector
 			this._buildFillTypeSelector();
 
-			// Gradient-specific controls (shown when gradient selected)
 			if ( this.fillType !== 'solid' ) {
 				this._buildGradientControls();
+			}
+			if ( button && document.activeElement === document.body ) {
+				// After removal focus the next colour, or the preceding one at the end.
+				const targets = this.container.querySelectorAll(
+					button === '.gradient-stop-delete' ? '.gradient-stop-color' : button
+				);
+				const target = targets[ Math.min( index, targets.length - 1 ) ];
+				if ( target ) {
+					target.focus();
+					target.scrollIntoView?.( { block: 'nearest', inline: 'nearest' } );
+				}
 			}
 		}
 
@@ -224,7 +237,6 @@
 			const presetContainer = document.createElement( 'div' );
 			presetContainer.className = 'gradient-preset-swatches';
 
-			// Get presets from GradientRenderer
 			const presets = this._getPresets();
 			const presetNames = Object.keys( presets );
 
@@ -304,7 +316,6 @@
 		 * @param {Object} preset - Preset gradient definition
 		 */
 		_applyPreset( preset ) {
-			// Clone the preset and ensure correct type
 			const cloned = this._cloneGradient( preset );
 			// Validate preset structure before applying
 			if ( !cloned || !Array.isArray( cloned.colors ) || cloned.colors.length < 2 ) {
@@ -598,11 +609,9 @@
 			this.fillType = newType;
 
 			if ( newType === 'solid' ) {
-				// Switching to solid - clear gradient
 				this.currentGradient = null;
 				this.onChange( { gradient: null } );
 			} else {
-				// Switching to gradient
 				if ( !this.currentGradient ) {
 					// Create default gradient using current fill color
 					const startColor = this.layer.fill || '#ffffff';

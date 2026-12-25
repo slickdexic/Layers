@@ -60,6 +60,69 @@ describe( 'GradientEditor', () => {
 		layer = null;
 	} );
 
+	describe( 'keyboard focus after rebuilding gradient buttons', () => {
+		let editor;
+		const controls = ( selector ) => container.querySelectorAll( '.gradient-' + selector );
+		const activate = ( selector, index = 0 ) => {
+			const button = controls( selector )[ index ];
+			button.focus();
+			button.click();
+		};
+
+		beforeEach( () => {
+			document.body.appendChild( container );
+			layer.gradient = {
+				type: 'linear',
+				colors: [ '#111111', '#222222', '#333333' ].map( ( color, i ) => ( { color, offset: i / 2 } ) )
+			};
+			editor = new GradientEditor( { layer, container, onChange } );
+		} );
+
+		afterEach( () => {
+			editor.destroy();
+			container.remove();
+		} );
+
+		it( 'keeps the chosen preset and repeated additions focused through the limit', () => {
+			activate( 'preset-swatch', 1 );
+			expect( document.activeElement ).toBe( controls( 'preset-swatch' )[ 1 ] );
+			activate( 'add-stop' );
+			for ( let i = 0; i < 8; i++ ) {
+				expect( document.activeElement ).toBe( controls( 'add-stop' )[ 0 ] );
+				document.activeElement.click();
+			}
+			expect( controls( 'stop-color' ) ).toHaveLength( 10 );
+			expect( document.activeElement ).toBe( controls( 'add-stop' )[ 0 ] );
+		} );
+
+		it.each( [
+			[ 0, 0, '#222222' ],
+			[ 1, 1, '#333333' ],
+			[ 2, 1, '#222222' ]
+		] )( 'moves from deleted stop %i to surviving colour %i', ( index, next, value ) => {
+			activate( 'stop-delete', index );
+			expect( document.activeElement ).toBe( controls( 'stop-color' )[ next ] );
+			expect( document.activeElement.value ).toBe( value );
+			expect( controls( 'stop-delete:disabled' ) ).toHaveLength( 2 );
+		} );
+
+		it( 'respects a focus change during the rebuild', () => {
+			const other = document.createElement( 'button' );
+			document.body.appendChild( other );
+			try {
+				const build = editor._buildGradientControls.bind( editor );
+				editor._buildGradientControls = () => {
+					build();
+					other.focus();
+				};
+				activate( 'add-stop' );
+				expect( document.activeElement ).toBe( other );
+			} finally {
+				other.remove();
+			}
+		} );
+	} );
+
 	describe( 'constructor', () => {
 		it( 'should initialize with solid fill type when no gradient', () => {
 			const editor = new GradientEditor( { layer, container, onChange } );
