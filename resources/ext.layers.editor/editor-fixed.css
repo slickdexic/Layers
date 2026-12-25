@@ -848,18 +848,18 @@ body.layers-editor-open .mw-body-content {
 
 /* Arrange Dropdown Menu */
 .arrange-dropdown-menu {
-	position: absolute;
-	top: 100%;
-	left: 0;
+	position: fixed;
+	box-sizing: border-box;
+	width: max-content;
 	z-index: 1000;
-	min-width: 220px;
-	margin-top: 2px;
+	min-width: min( 220px, 90vw );
 	padding: 4px 0;
 	border: 1px solid #a2a9b1;
 	border-radius: 4px;
 	background: #fff;
 	box-shadow: 0 2px 8px rgba( 0, 0, 0, 0.15 );
-	overflow: hidden;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
 }
 
 .dropdown-section {

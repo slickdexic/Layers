@@ -12,6 +12,7 @@
       <file>core/RetainedFileDeletionTest.php</file>
       <file>core/ApiLayersReadTest.php</file>
       <file>core/ApiLayersPublishTest.php</file>
+      <file>core/CopyFromListTest.php</file>
       <file>core/ActionApiReferenceTest.php</file>
       <file>core/PageOwnedHistoryHooksTest.php</file>
       <file>core/SharedLayerHistoryTest.php</file>

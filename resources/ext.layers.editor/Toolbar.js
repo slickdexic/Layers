@@ -1034,49 +1034,38 @@
 			const dropdownMenu = document.createElement( 'div' );
 			dropdownMenu.className = 'arrange-dropdown-menu';
 			dropdownMenu.setAttribute( 'role', 'menu' );
+			dropdownMenu.tabIndex = -1;
 			dropdownMenu.style.display = 'none';
 
 			const t = this.msg.bind( this );
 			const icons = this.getAlignmentIcons();
 
-			// Smart Guides toggle section
-			const snapSection = document.createElement( 'div' );
-			snapSection.className = 'dropdown-section';
-			const snapTitle = document.createElement( 'div' );
-			snapTitle.className = 'dropdown-section-title';
-			snapTitle.textContent = t( 'layers-snap-options', 'Snap Options' );
-			snapSection.appendChild( snapTitle );
+			const section = ( title ) => {
+				const group = document.createElement( 'div' );
+				group.className = 'dropdown-section';
+				const heading = document.createElement( 'div' );
+				heading.className = 'dropdown-section-title';
+				heading.textContent = title;
+				group.appendChild( heading );
+				if ( dropdownMenu.childElementCount ) {
+					dropdownMenu.appendChild( this.createDropdownSeparator() );
+				}
+				dropdownMenu.appendChild( group );
+				return group;
+			};
 
+			const snap = section( t( 'layers-snap-options', 'Snap Options' ) );
 			const smartGuidesItem = this.createDropdownToggleItem(
-				'smart-guides',
-				t( 'layers-smart-guides', 'Smart Guides' ),
-				t( 'layers-smart-guides-desc', 'Snap to other objects' ),
-				';',
-				false // Default off
+				'smart-guides', t( 'layers-smart-guides', 'Smart Guides' ),
+				t( 'layers-smart-guides-desc', 'Snap to other objects' ), ';', false
 			);
-			snapSection.appendChild( smartGuidesItem );
-
 			const canvasSnapItem = this.createDropdownToggleItem(
-				'canvas-snap',
-				t( 'layers-canvas-snap', 'Canvas Snap' ),
-				t( 'layers-canvas-snap-desc', 'Snap to canvas edges and center' ),
-				'\'',
-				true // Default on
+				'canvas-snap', t( 'layers-canvas-snap', 'Canvas Snap' ),
+				t( 'layers-canvas-snap-desc', 'Snap to canvas edges and center' ), '\'', true
 			);
-			snapSection.appendChild( canvasSnapItem );
-			dropdownMenu.appendChild( snapSection );
+			snap.append( smartGuidesItem, canvasSnapItem );
 
-			// Separator
-			dropdownMenu.appendChild( this.createDropdownSeparator() );
-
-			// Alignment section
-			const alignSection = document.createElement( 'div' );
-			alignSection.className = 'dropdown-section';
-			const alignTitle = document.createElement( 'div' );
-			alignTitle.className = 'dropdown-section-title';
-			alignTitle.textContent = t( 'layers-align-section', 'Align (2+ layers)' );
-			alignSection.appendChild( alignTitle );
-
+			const alignSection = section( t( 'layers-align-section', 'Align (2+ layers)' ) );
 			const alignItems = [
 				{ id: 'align-left', icon: icons.alignLeft, label: t( 'layers-align-left', 'Align Left' ) },
 				{ id: 'align-center-h', icon: icons.alignCenterH, label: t( 'layers-align-center-h', 'Align Center' ) },
@@ -1089,19 +1078,8 @@
 			alignItems.forEach( ( item ) => {
 				alignSection.appendChild( this.createDropdownActionItem( item, 'align' ) );
 			} );
-			dropdownMenu.appendChild( alignSection );
 
-			// Separator
-			dropdownMenu.appendChild( this.createDropdownSeparator() );
-
-			// Distribute section
-			const distSection = document.createElement( 'div' );
-			distSection.className = 'dropdown-section';
-			const distTitle = document.createElement( 'div' );
-			distTitle.className = 'dropdown-section-title';
-			distTitle.textContent = t( 'layers-distribute-section', 'Distribute (3+ layers)' );
-			distSection.appendChild( distTitle );
-
+			const distSection = section( t( 'layers-distribute-section', 'Distribute (3+ layers)' ) );
 			const distItems = [
 				{ id: 'distribute-h', icon: icons.distributeH, label: t( 'layers-distribute-h', 'Distribute Horizontally' ) },
 				{ id: 'distribute-v', icon: icons.distributeV, label: t( 'layers-distribute-v', 'Distribute Vertically' ) }
@@ -1110,7 +1088,6 @@
 			distItems.forEach( ( item ) => {
 				distSection.appendChild( this.createDropdownActionItem( item, 'distribute' ) );
 			} );
-			dropdownMenu.appendChild( distSection );
 
 			// Assemble dropdown
 			arrangeGroup.appendChild( triggerButton );
@@ -1174,35 +1151,12 @@
 			checkbox.dataset.toggle = id;
 			checkbox.className = 'dropdown-toggle-checkbox';
 
-			const iconSpan = document.createElement( 'span' );
-			iconSpan.className = 'dropdown-item-icon';
-
-			const contentSpan = document.createElement( 'span' );
-			contentSpan.className = 'dropdown-item-content';
-
-			const labelSpan = document.createElement( 'span' );
-			labelSpan.className = 'dropdown-item-label';
-			labelSpan.textContent = label;
-
-			const descSpan = document.createElement( 'span' );
-			descSpan.className = 'dropdown-item-desc';
-			descSpan.textContent = description;
-
-			contentSpan.appendChild( labelSpan );
-			contentSpan.appendChild( descSpan );
-
-			item.appendChild( checkbox );
-			item.appendChild( iconSpan );
-			item.appendChild( contentSpan );
-
-			// Only add shortcut if provided
+			const content = this.dropdownSpan( 'content' );
+			content.append( this.dropdownSpan( 'label', label ), this.dropdownSpan( 'desc', description ) );
+			item.append( checkbox, this.dropdownSpan( 'icon' ), content );
 			if ( shortcut ) {
-				const shortcutSpan = document.createElement( 'span' );
-				shortcutSpan.className = 'dropdown-item-shortcut';
-				shortcutSpan.textContent = shortcut;
-				item.appendChild( shortcutSpan );
+				item.appendChild( this.dropdownSpan( 'shortcut', shortcut ) );
 			}
-
 			return item;
 		}
 
@@ -1223,18 +1177,17 @@
 			item.dataset.align = config.id;
 			item.disabled = true; // Enabled based on selection
 
-			const iconSpan = document.createElement( 'span' );
-			iconSpan.className = 'dropdown-item-icon';
-			iconSpan.innerHTML = config.icon;
-
-			const labelSpan = document.createElement( 'span' );
-			labelSpan.className = 'dropdown-item-label';
-			labelSpan.textContent = config.label;
-
-			item.appendChild( iconSpan );
-			item.appendChild( labelSpan );
-
+			const icon = this.dropdownSpan( 'icon' );
+			icon.innerHTML = config.icon;
+			item.append( icon, this.dropdownSpan( 'label', config.label ) );
 			return item;
+		}
+
+		dropdownSpan( part, text = '' ) {
+			const span = document.createElement( 'span' );
+			span.className = 'dropdown-item-' + part;
+			span.textContent = text;
+			return span;
 		}
 
 		/**
@@ -1288,6 +1241,46 @@
 			};
 			this.addListener( trigger, 'keydown', dismiss );
 			this.addListener( menu, 'keydown', dismiss );
+			const fit = () => this.fitArrangeDropdown();
+			this.addListener( window, 'resize', fit );
+			this.addListener( this.container, 'scroll', fit );
+			if ( window.visualViewport ) {
+				this.addListener( window.visualViewport, 'resize', fit );
+				this.addListener( window.visualViewport, 'scroll', fit );
+			}
+		}
+
+		/** Fixed positioning escapes the narrow toolbar's scroll container without changing Tab order. */
+		fitArrangeDropdown() {
+			const menu = this.arrangeDropdownMenu;
+			if ( !menu || menu.style.display === 'none' ) {
+				return;
+			}
+			const anchor = this.alignmentGroup.getBoundingClientRect();
+			const view = window.visualViewport;
+			const x = ( view?.offsetLeft || 0 ) + 4;
+			const y = ( view?.offsetTop || 0 ) + 4;
+			const width = ( view?.width || window.innerWidth ) - 8;
+			const height = ( view?.height || window.innerHeight ) - 8;
+			menu.style.maxWidth = width + 'px';
+			const above = anchor.top - y - 2;
+			const below = y + height - anchor.bottom - 2;
+			const up = above > below && menu.scrollHeight + 2 > below;
+			menu.style.maxHeight = Math.min( height, up ? above : below ) + 'px';
+			const left = getComputedStyle( menu ).direction === 'rtl' ?
+				anchor.right - menu.offsetWidth : anchor.left;
+			menu.style.left = Math.max( x, Math.min( left, x + width - menu.offsetWidth ) ) + 'px';
+			const top = up ? anchor.top - menu.offsetHeight - 2 : anchor.bottom + 2;
+			menu.style.top = Math.max( y, Math.min( top, y + height - menu.offsetHeight ) ) + 'px';
+
+			// Resizing can shorten an already open menu. Scroll just this menu, never the canvas.
+			const active = document.activeElement;
+			if ( active !== menu && menu.contains( active ) ) {
+				const item = active.closest( '.dropdown-item' ).getBoundingClientRect();
+				const bounds = menu.getBoundingClientRect();
+				menu.scrollTop += Math.min( 0, item.top - bounds.top - 1 ) +
+					Math.max( 0, item.bottom - bounds.bottom + 1 );
+			}
 		}
 
 		/**
@@ -1308,6 +1301,8 @@
 			this.arrangeDropdownMenu.style.display = 'block';
 			this.arrangeDropdownTrigger.setAttribute( 'aria-expanded', 'true' );
 			this.arrangeDropdownTrigger.classList.add( 'active' );
+			this.arrangeDropdownMenu.scrollTop = 0;
+			this.fitArrangeDropdown();
 		}
 
 		/**

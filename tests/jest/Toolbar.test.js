@@ -1813,6 +1813,78 @@ describe( 'Toolbar', function () {
 			toolbar = new Toolbar( { container: container, editor: mockEditor } );
 		} );
 
+		describe( 'menu placement', () => {
+			const view = { width: 680, height: 390, offsetTop: 0, offsetLeft: 0 };
+			let previous, menu;
+
+			beforeEach( () => {
+				previous = Object.getOwnPropertyDescriptor( window, 'visualViewport' );
+				Object.defineProperty( window, 'visualViewport', { configurable: true, value: { ...view } } );
+				menu = toolbar.arrangeDropdownMenu;
+				Object.defineProperties( menu, {
+					offsetWidth: { value: 271 },
+					offsetHeight: { get: () => Math.min( 474, parseFloat( menu.style.maxHeight ) ) },
+					scrollHeight: { value: 472 }
+				} );
+				toolbar.alignmentGroup.getBoundingClientRect = jest.fn( () => ( {
+					left: 609, right: 672, top: 182, bottom: 226
+				} ) );
+			} );
+
+			afterEach( () => {
+				if ( previous ) {
+					Object.defineProperty( window, 'visualViewport', previous );
+				} else {
+					delete window.visualViewport;
+				}
+			} );
+
+			it( 'fits above a low trigger and returns below on resize without reparenting', () => {
+				toolbar.openArrangeDropdown();
+				expect( menu.style.left ).toBe( '405px' );
+				expect( menu.style.top ).toBe( '4px' );
+				expect( menu.style.maxHeight ).toBe( '176px' );
+				Object.assign( window.visualViewport, { width: 1360, height: 840 } );
+				window.dispatchEvent( new Event( 'resize' ) );
+				expect( menu.style.left ).toBe( '609px' );
+				expect( menu.style.top ).toBe( '228px' );
+				expect( menu.parentElement ).toBe( toolbar.alignmentGroup );
+			} );
+
+			it( 'aligns to the right in RTL and stays within the visible viewport after scrolling', () => {
+				menu.style.direction = 'rtl';
+				toolbar.openArrangeDropdown();
+				expect( menu.style.left ).toBe( '401px' );
+				Object.assign( window.visualViewport, { width: 360, offsetLeft: 50, offsetTop: 120 } );
+				toolbar.alignmentGroup.getBoundingClientRect.mockReturnValue( {
+					left: 211, right: 262, top: 185, bottom: 215
+				} );
+				container.dispatchEvent( new Event( 'scroll' ) );
+				expect( menu.style.left ).toBe( '54px' );
+				expect( menu.style.maxWidth ).toBe( '352px' );
+				expect( menu.style.top ).toBe( '217px' );
+			} );
+
+			it( 'scrolls only the open menu to keep the focused distribution command visible', () => {
+				toolbar.updateAlignmentButtons( 3 );
+				toolbar.openArrangeDropdown();
+				const last = menu.querySelector( '[data-align="distribute-v"]' );
+				last.focus();
+				menu.getBoundingClientRect = () => ( { top: 4, bottom: 180 } );
+				last.getBoundingClientRect = () => ( { top: 401, bottom: 433 } );
+				toolbar.fitArrangeDropdown();
+				expect( menu.scrollTop ).toBe( 254 );
+				expect( document.activeElement ).toBe( last );
+				last.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Escape', bubbles: true } ) );
+				expect( document.activeElement ).toBe( toolbar.arrangeDropdownTrigger );
+				toolbar.alignmentGroup.getBoundingClientRect.mockClear();
+				toolbar.fitArrangeDropdown();
+				expect( toolbar.alignmentGroup.getBoundingClientRect ).not.toHaveBeenCalled();
+				toolbar.openArrangeDropdown();
+				expect( menu.scrollTop ).toBe( 0 );
+			} );
+		} );
+
 		it( 'should toggle dropdown visibility', function () {
 			// First call should open
 			toolbar.toggleArrangeDropdown();
