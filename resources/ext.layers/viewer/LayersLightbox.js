@@ -135,15 +135,14 @@
 		 *   Print and Download must work purely from the supplied layer data.
 		 */
 		open( config ) {
-			// Cancel any pending close animation timeout to prevent it from
-			// destroying the overlay we're about to create (P3-111 race fix)
+			// Finish a pending fade before replacing its overlay. A closed viewer
+			// has already released its content and close() would return early.
 			if ( this.closeTimeoutId ) {
 				clearTimeout( this.closeTimeoutId );
 				this.closeTimeoutId = null;
+				this.overlay?.remove();
 			}
-
-			if ( this.isOpen || ( this.overlay && this.overlay.parentNode ) ) {
-				// Force synchronous close to prevent duplicate overlays
+			if ( this.isOpen ) {
 				this.close( true );
 			}
 

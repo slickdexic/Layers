@@ -2640,16 +2640,24 @@ describe( 'LayersLightbox', () => {
 describe( 'LayersLightbox edge cases', () => {
 	describe( 'multiple rapid opens', () => {
 		it( 'should handle rapid open/close cycles', () => {
+			jest.useFakeTimers();
 			const lightbox = new LayersLightbox();
-
-			// Rapidly open and close
-			for ( let i = 0; i < 5; i++ ) {
-				lightbox.open( { filename: `Test${ i }.jpg` } );
-				lightbox.close();
+			lightbox.fetchAndRender = jest.fn();
+			const overlays = () => document.querySelectorAll( '.layers-lightbox-overlay' );
+			try {
+				for ( let i = 0; i < 5; i++ ) {
+					lightbox.open( { filename: `Test${ i }.jpg` } );
+					expect( overlays() ).toHaveLength( 1 );
+					lightbox.close();
+					jest.advanceTimersByTime( 60 );
+				}
+				jest.advanceTimersByTime( 400 );
+				expect( lightbox.isOpen ).toBe( false );
+				expect( overlays() ).toHaveLength( 0 );
+			} finally {
+				lightbox.close( true );
+				jest.useRealTimers();
 			}
-
-			// Should end in closed state
-			expect( lightbox.isOpen ).toBe( false );
 		} );
 	} );
 
