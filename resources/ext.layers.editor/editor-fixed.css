@@ -4707,6 +4707,22 @@ html.skin-theme-clientpref-night .layers-inline-text-hint {
    Floating formatting toolbar for text editing
    ===================================================== */
 
+.layers-preview-ink ::highlight( layers-ink ) {
+	color: var( --layers-ink );
+}
+
+.layers-preview-ink ::selection,
+.layers-preview-ink::selection {
+	color: var( --layers-ink );
+	background: transparent;
+}
+
+.layers-text-toolbar button {
+	min-width: 24px;
+	min-height: 24px;
+	flex-shrink: 0;
+}
+
 .layers-text-toolbar {
 	position: absolute;
 	z-index: 10002;

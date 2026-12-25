@@ -45,6 +45,7 @@
 			// Callbacks
 			this.onFormat = options.onFormat || ( () => {} );
 			this.onSaveSelection = options.onSaveSelection || ( () => {} );
+			this.onPreview = options.onPreview || ( () => {} );
 			this.onFocusEditor = options.onFocusEditor || ( () => {} );
 			this.msg = options.msg || ( ( key, fallback ) => fallback );
 
@@ -161,7 +162,10 @@
 				}
 			} );
 
-			// Append to container
+			this.toolbarElement.addEventListener( 'focusin', ( e ) => {
+				this.onSaveSelection();
+				e.target.scrollIntoView?.( { block: 'nearest', inline: 'nearest' } );
+			} );
 			if ( this.containerElement ) {
 				this.containerElement.appendChild( this.toolbarElement );
 			}
@@ -258,6 +262,7 @@
 		 * Remove the toolbar from DOM and clean up
 		 */
 		destroy() {
+			this.onPreview( null );
 			this._stopDrag();
 
 			// Remove mousedown listener from drag handle to prevent memory leak
@@ -327,7 +332,9 @@
 				setTimeout( () => {
 					if ( this._isInteracting && document.activeElement !== select ) {
 						this._isInteracting = false;
-						this.onFocusEditor();
+						if ( this.toolbarElement && !this.toolbarElement.contains( document.activeElement ) ) {
+							this.onFocusEditor();
+						}
 					}
 				}, 100 );
 			} );
@@ -454,16 +461,11 @@
 
 			btn.addEventListener( 'click', ( e ) => {
 				e.preventDefault();
-				btn.classList.toggle( 'active' );
-
-				if ( format === 'bold' ) {
-					this.onFormat( 'fontWeight', btn.classList.contains( 'active' ) ? 'bold' : 'normal' );
-				} else if ( format === 'italic' ) {
-					this.onFormat( 'fontStyle', btn.classList.contains( 'active' ) ? 'italic' : 'normal' );
-				} else if ( format === 'underline' ) {
-					this.onFormat( 'underline', btn.classList.contains( 'active' ) );
-				} else if ( format === 'strikethrough' ) {
-					this.onFormat( 'strikethrough', btn.classList.contains( 'active' ) );
+				const enabled = btn.classList.toggle( 'active' );
+				if ( format === 'bold' || format === 'italic' ) {
+					this.onFormat( format === 'bold' ? 'fontWeight' : 'fontStyle', enabled ? format : 'normal' );
+				} else if ( format === 'underline' || format === 'strikethrough' ) {
+					this.onFormat( format, enabled );
 				}
 			} );
 
@@ -522,7 +524,7 @@
 			dropdownBtn.title = this.msg( 'layers-text-toolbar-highlight-color', 'Highlight color' );
 			dropdownBtn.style.fontSize = '8px';
 			dropdownBtn.style.padding = '0 2px';
-			dropdownBtn.style.minWidth = '12px';
+			dropdownBtn.style.minWidth = '24px';
 
 			const colorPickerStrings = this._getColorPickerStrings();
 			const ColorPickerDialog = window.Layers && window.Layers.UI && window.Layers.UI.ColorPickerDialog;
@@ -544,16 +546,16 @@
 						anchorElement: dropdownBtn,
 						onApply: ( newColor ) => {
 							currentColor = newColor;
-							btn.querySelector( 'span' ).style.backgroundColor = newColor;
+							swatch.style.backgroundColor = newColor;
 							this.onFormat( 'highlight', newColor );
 							this._isInteracting = false;
 							this.onFocusEditor();
 						},
 						onPreview: ( previewColor ) => {
-							btn.querySelector( 'span' ).style.backgroundColor = previewColor;
+							swatch.style.backgroundColor = previewColor;
 						},
 						onCancel: () => {
-							btn.querySelector( 'span' ).style.backgroundColor = currentColor;
+							swatch.style.backgroundColor = currentColor;
 							this._isInteracting = false;
 							this.onFocusEditor();
 						}
@@ -570,7 +572,7 @@
 
 					colorInput.addEventListener( 'change', () => {
 						currentColor = colorInput.value;
-						btn.querySelector( 'span' ).style.backgroundColor = currentColor;
+						swatch.style.backgroundColor = currentColor;
 						this.onFormat( 'highlight', currentColor );
 						this._isInteracting = false;
 						this.onFocusEditor();
@@ -680,38 +682,34 @@
 			const wrapper = document.createElement( 'div' );
 			wrapper.className = 'layers-text-toolbar-color-wrapper';
 
-			const currentColor = this.layer.color || this.layer.fill || '#000000';
+			let currentColor = this.layer.color || this.layer.fill || '#000000';
 			const ColorPickerDialog = window.Layers && window.Layers.UI && window.Layers.UI.ColorPickerDialog;
 			const colorPickerStrings = this._getColorPickerStrings();
 
 			let colorButton;
-			let storedColor = currentColor;
-
 			if ( ColorPickerDialog && typeof ColorPickerDialog.createColorButton === 'function' ) {
 				colorButton = ColorPickerDialog.createColorButton( {
 					color: currentColor,
 					strings: colorPickerStrings,
 					onClick: () => {
 						this.onSaveSelection();
-						const originalColor = storedColor;
 						this._isInteracting = true;
 
 						const dialog = new ColorPickerDialog( {
-							currentColor: storedColor,
+							currentColor: currentColor,
 							strings: colorPickerStrings,
 							anchorElement: colorButton,
 							onApply: ( newColor ) => {
-								storedColor = newColor;
+								this.onPreview( null );
+								currentColor = newColor;
 								this.onFormat( 'color', newColor );
 								ColorPickerDialog.updateColorButton( colorButton, newColor, colorPickerStrings );
 								this._isInteracting = false;
 								this.onFocusEditor();
 							},
-							onPreview: ( previewColor ) => {
-								this.onFormat( 'color', previewColor );
-							},
+							onPreview: this.onPreview,
 							onCancel: () => {
-								this.onFormat( 'color', originalColor );
+								this.onPreview( null );
 								this._isInteracting = false;
 								this.onFocusEditor();
 							}

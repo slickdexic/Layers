@@ -1434,24 +1434,24 @@ describe( 'RichTextToolbar', () => {
 			} );
 			toolbar.create();
 
+			toolbar.onPreview = jest.fn();
 			const colorBtn = toolbar.toolbarElement.querySelector( '.layers-text-toolbar-color-button' );
 			colorBtn.click();
 
 			expect( MockColorPickerDialog ).toHaveBeenCalled();
 
-			// Test onApply callback
 			const config = MockColorPickerDialog.mock.calls[ 0 ][ 0 ];
-			config.onApply( '#ff0000' );
+			config.onPreview( '#00ff00' );
+			expect( toolbar.onPreview ).toHaveBeenCalledWith( '#00ff00' );
+			config.onCancel();
+			expect( toolbar.onPreview ).toHaveBeenLastCalledWith( null );
+			expect( mockOnFormat ).not.toHaveBeenCalled();
+
+			colorBtn.click();
+			MockColorPickerDialog.mock.calls[ 1 ][ 0 ].onApply( '#ff0000' );
+			expect( mockOnFormat ).toHaveBeenCalledTimes( 1 );
 			expect( mockOnFormat ).toHaveBeenCalledWith( 'color', '#ff0000' );
 			expect( MockColorPickerDialog.updateColorButton ).toHaveBeenCalled();
-
-			// Test onPreview callback
-			config.onPreview( '#00ff00' );
-			expect( mockOnFormat ).toHaveBeenCalledWith( 'color', '#00ff00' );
-
-			// Test onCancel callback
-			config.onCancel();
-			expect( mockOnFormat ).toHaveBeenCalledWith( 'color', '#000000' );
 
 			delete window.Layers.UI;
 		} );

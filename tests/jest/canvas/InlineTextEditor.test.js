@@ -2461,7 +2461,7 @@ describe( 'InlineTextEditor - Additional edge cases', () => {
 		};
 
 		editor.startEditing( textboxLayer );
-		editor.editorElement.value = '';  // Empty text
+		editor._getContentElement().textContent = '';
 
 		const result = editor.finishEditing( true );
 
@@ -3058,6 +3058,30 @@ describe( 'InlineTextEditor - Rich text conversion methods', () => {
 			editor._applyFormatToSelection( 'strikethrough', true );
 
 			expect( execCommandMock ).toHaveBeenCalledWith( 'strikeThrough', false, null );
+		} );
+
+		test.each( [ 'color', 'highlight' ] )( 'relocks only selected fields if %s fails', ( property ) => {
+			const el = editor.editorElement;
+			const makeField = () => {
+				const span = document.createElement( 'span' );
+				span.dataset.layersField = 'v1:' + 'a'.repeat( 64 );
+				span.contentEditable = 'false';
+				span.textContent = '12 bar';
+				el.appendChild( span );
+				return span;
+			};
+			const included = makeField();
+			const excluded = makeField();
+			const range = window.getSelection().getRangeAt( 0 );
+			range.setEndAfter( included );
+			execCommandMock.mockImplementation( () => {
+				expect( included.contentEditable ).toBe( 'inherit' );
+				expect( excluded.contentEditable ).toBe( 'false' );
+				throw new Error( 'Failed format' );
+			} );
+			expect( () => editor._applyFormatToSelection( property, '#ff0000' ) ).toThrow( 'Failed format' );
+			expect( included.contentEditable ).toBe( 'false' );
+			expect( included.textContent ).toBe( '12 bar' );
 		} );
 
 		test( 'should apply color formatting using execCommand', () => {
@@ -3993,6 +4017,18 @@ describe( 'InlineTextEditor - branch coverage gaps', () => {
 			expect( layer.visible ).toBe( true );
 		} );
 
+		test( 'leaves original runs and history alone when markup did not change', () => {
+			const richText = [ { text: 'Hello', style: { color: '#DE780F' } } ];
+			const layer = { type: 'textbox', text: 'Hello', richText };
+			editor.startEditing( layer );
+			editor._previewInk( '#ff0000' );
+			expect( editor.getPendingTextContent().richText ).toEqual( richText );
+			editor._previewInk( null );
+			editor.finishEditing( true );
+			expect( layer.richText ).toEqual( richText );
+			expect( mockCanvasManager.saveState ).not.toHaveBeenCalled();
+		} );
+
 		test( 'should handle richText content change detection', () => {
 			const layer = {
 				type: 'textbox', text: 'Hello',
@@ -4000,6 +4036,7 @@ describe( 'InlineTextEditor - branch coverage gaps', () => {
 			};
 			editor.startEditing( layer );
 
+			editor._getContentElement().textContent = 'Modified';
 			// Mock htmlToRichText to return changed content
 			window.Layers.Canvas.RichTextConverter.htmlToRichText.mockReturnValueOnce(
 				[ { text: 'Modified', style: { fontStyle: 'italic' } } ]
@@ -4016,6 +4053,7 @@ describe( 'InlineTextEditor - branch coverage gaps', () => {
 			};
 			editor.startEditing( layer );
 
+			editor._getContentElement().textContent = '';
 			// Mock to return empty richText
 			window.Layers.Canvas.RichTextConverter.htmlToRichText.mockReturnValueOnce( [] );
 

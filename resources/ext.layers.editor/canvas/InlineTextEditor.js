@@ -236,6 +236,8 @@
 
 			// Create floating toolbar using RichTextToolbar
 			this._createToolbar();
+			// Preserve original run spelling (hex colours become RGB in the DOM).
+			this._initialRuns = this._isRichTextMode && JSON.stringify( this.getPendingTextContent() );
 
 			// Focus the editable element (wrapper for multiline, editorElement for input)
 			const editableEl = this._getEditableElement();
@@ -322,7 +324,7 @@
 				}
 
 				const { text: newText, richText: newRichText } = this.getPendingTextContent();
-				if ( this._isRichTextMode && wasTextbox ) {
+				if ( this._isRichTextMode && wasTextbox && newRichText !== this.originalRichText ) {
 					// Extract dominant fontSize from richText to update layer.fontSize
 					// This ensures the toolbar shows the correct value when re-editing
 					// Pass current layer.fontSize so runs without explicit fontSize
@@ -390,6 +392,7 @@
 			this.editingLayer = null;
 			this.originalText = '';
 			this.originalRichText = null;
+			this._initialRuns = null;
 			this._isRichTextMode = false;
 
 			// Notify canvas to restore normal mode
@@ -455,12 +458,6 @@
 
 		/**
 		 * Get the content element - the wrapper div for multiline or the editor element itself.
-		 * This is where the actual text content lives.
-		 *
-		 * Note: When the user types in a contentEditable div, the browser may place text
-		 * either inside the wrapper div or directly in the parent editorElement.
-		 * We need to check both locations and return the one with actual content.
-		 *
 		 * @private
 		 * @return {HTMLElement|null} The content element
 		 */
@@ -485,8 +482,6 @@
 
 		/**
 		 * Get the current pending text content from the editor without closing it.
-		 * This allows other property changes to preserve text during inline editing.
-		 *
 		 * @return {Object|null} Object with { text, richText } or null if not editing
 		 */
 		getPendingTextContent() {
@@ -508,10 +503,9 @@
 				newText = this.editorElement.value || '';
 			}
 
-			return {
-				text: newText,
-				richText: newRichText
-			};
+			const pending = { text: newText, richText: newRichText };
+			return this._initialRuns && JSON.stringify( pending ) === this._initialRuns ?
+				{ text: this.originalText, richText: this.originalRichText } : pending;
 		}
 
 		_writeContent( layer, text, richText ) {
@@ -552,6 +546,7 @@
 			this._removeToolbar();
 			this._removeEditor();
 			this._isRichTextMode = true;
+			this._initialRuns = null;
 			this.editingLayer.richText = runs;
 			this._notifyDraft();
 			this.editingLayer.text = runs.map( ( run ) => run.text ).join( '' );
@@ -1197,12 +1192,29 @@
 			return info;
 		}
 
+		// Paint only. Editing the DOM here leaks previews into drafts and native Undo.
+		_previewInk( color ) {
+			const el = this.editorElement;
+			const highlights = window.CSS?.highlights;
+			if ( this._ink && highlights?.get( 'layers-ink' ) === this._ink ) {
+				highlights.delete( 'layers-ink' );
+				this._ink = null;
+			}
+			if ( el ) {
+				if ( !this._isRichTextMode && this.editingLayer ) {
+					el.style.color = color || this.editingLayer.color || this.editingLayer.fill || '#000000';
+				}
+				el.style.setProperty( '--layers-ink', color || '' );
+				el.classList.toggle( 'layers-preview-ink', !!color );
+				if ( color && this._savedSelection && highlights && window.Highlight ) {
+					this._ink = new window.Highlight( this._savedSelection );
+					highlights.set( 'layers-ink', this._ink );
+				}
+			}
+		}
+
 		/**
 		 * Create the floating formatting toolbar
-		 *
-		 * Delegates to RichTextToolbar for toolbar creation and management.
-		 * This method was refactored as part of the God Class Reduction Initiative.
-		 *
 		 * @private
 		 */
 		_createToolbar() {
@@ -1235,11 +1247,12 @@
 					this._applyFormat( property, value );
 				},
 				onSaveSelection: () => this._saveSelection(),
+				onPreview: ( color ) => this._previewInk( color ),
 				onFocusEditor: () => {
 					const editableEl = this._getEditableElement();
-					if ( editableEl ) {
-						editableEl.focus();
-					}
+					editableEl?.focus();
+					this._restoreSelection();
+					this._clearSavedSelection();
 				},
 				msg: ( key, fallback ) => this._msg( key, fallback )
 			} );
@@ -1332,16 +1345,9 @@
 			// For multiline types, contentEditable is on the wrapper, not editorElement
 			if ( this._isRichTextMode ) {
 
-				// Format properties that can be applied to selection
-				const selectionFormats = [ 'fontWeight', 'fontStyle', 'color', 'underline',
-					'strikethrough', 'highlight', 'fontSize', 'fontFamily' ];
-
-				// Toggle formats use execCommand which works with cursor (no selection)
-				// These will set the typing state for future characters
-				const toggleFormats = [ 'fontWeight', 'fontStyle', 'underline', 'strikethrough',
-					'color', 'highlight' ];
-
-				if ( selectionFormats.includes( property ) ) {
+				const toggle = [ 'fontWeight', 'fontStyle', 'underline', 'strikethrough',
+					'color', 'highlight' ].includes( property );
+				if ( toggle || property === 'fontSize' || property === 'fontFamily' ) {
 					// Try to restore saved selection first (for toolbar interactions)
 					let hasSelection = false;
 					if ( this._savedSelection ) {
@@ -1355,17 +1361,8 @@
 							this.editorElement.contains( selection.anchorNode );
 					}
 
-					if ( hasSelection ) {
-						this._applyFormatToSelection( property, value );
-						// Clear saved selection after use
-						this._clearSavedSelection();
-						return;
-					}
-
-					// No selection (cursor only) - for toggle formats, still call
-					// _applyFormatToSelection. execCommand will set the typing state
-					// for future characters.
-					if ( toggleFormats.includes( property ) ) {
+					// Toggle formats also set the typing state at a collapsed caret.
+					if ( hasSelection || toggle ) {
 						this._applyFormatToSelection( property, value );
 						this._clearSavedSelection();
 						return;
@@ -1417,15 +1414,6 @@
 
 			// Update editor element style if applicable
 			if ( this.editorElement ) {
-				const styleMap = {
-					fontFamily: 'fontFamily',
-					fontSize: null, // Handled specially due to scaling
-					fontWeight: 'fontWeight',
-					fontStyle: 'fontStyle',
-					textAlign: 'textAlign',
-					color: 'color'
-				};
-
 				if ( property === 'fontSize' ) {
 					// Recalculate scaled size
 					this._positionEditor();
@@ -1448,8 +1436,8 @@
 					}
 					// Move cursor to end of content so it appears at the new position
 					this._moveCursorToEnd();
-				} else if ( styleMap[ property ] ) {
-					this.editorElement.style[ styleMap[ property ] ] = value;
+				} else if ( [ 'fontFamily', 'fontWeight', 'fontStyle', 'color' ].includes( property ) ) {
+					this.editorElement.style[ property ] = value;
 				}
 			}
 
@@ -1459,11 +1447,6 @@
 
 		/**
 		 * Apply formatting to selected text in contentEditable
-		 *
-		 * Uses document.execCommand for browser-native rich text editing.
-		 * This applies formatting only to the selected text, preserving
-		 * the rest of the content unchanged.
-		 *
 		 * @private
 		 * @param {string} property - Format property name
 		 * @param {*} value - Format value
@@ -1498,17 +1481,23 @@
 					document.execCommand( 'strikeThrough', false, null );
 					break;
 				case 'color':
-					document.execCommand( 'foreColor', false, value );
-					break;
 				case 'highlight': {
-					// Check if selection already has highlight - if so, toggle off
-					const formatInfo = this._getSelectionFormatInfo();
-					if ( formatInfo.backgroundColor ) {
-						// Remove highlight by setting to transparent
-						document.execCommand( 'hiliteColor', false, 'transparent' );
-					} else {
-						// Apply highlight
-						document.execCommand( 'hiliteColor', false, value );
+					// Browser commands skip noneditable fields in a mixed selection.
+					const ink = property === 'color';
+					const paint = !ink && this._getSelectionFormatInfo().backgroundColor ? 'transparent' : value;
+					const selection = window.getSelection();
+					const fields = Array.from( editableEl.querySelectorAll( '[data-layers-field]' ) )
+						.filter( ( field ) => !selection.isCollapsed && selection.getRangeAt( 0 ).intersectsNode( field ) );
+					// One synchronous native Undo item. Relock tokens even if formatting fails.
+					try {
+						for ( const field of fields ) {
+							field.contentEditable = 'inherit';
+						}
+						document.execCommand( ink ? 'foreColor' : 'hiliteColor', false, paint );
+					} finally {
+						for ( const field of fields ) {
+							field.contentEditable = 'false';
+						}
 					}
 					break;
 				}
@@ -1573,11 +1562,6 @@
 
 		/**
 		 * Remove font-size styling from all spans within a document fragment
-		 *
-		 * This prevents nested font-size issues when applying new font size
-		 * to text that already has font-size styling. Without this, the parser
-		 * would use the innermost (old) font-size value instead of the new one.
-		 *
 		 * @private
 		 * @param {DocumentFragment} fragment - Fragment containing content to clean
 		 */
@@ -1613,11 +1597,6 @@
 
 		/**
 		 * Move the cursor to the end of the content
-		 *
-		 * Used after alignment changes to ensure the cursor appears
-		 * at the new visual position. Without this, the cursor would
-		 * appear stuck at the original position until the user types.
-		 *
 		 * @private
 		 */
 		_moveCursorToEnd() {
@@ -1679,7 +1658,7 @@
 		 * @private
 		 */
 		_removeToolbar() {
-			// Use RichTextToolbar's destroy method if available
+			this._clearSavedSelection();
 			if ( this._toolbar && typeof this._toolbar.destroy === 'function' ) {
 				this._toolbar.destroy();
 				this._toolbar = null;
