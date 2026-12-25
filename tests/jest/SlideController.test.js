@@ -68,6 +68,7 @@ describe( 'SlideController', () => {
 		global.mw = mockMw;
 
 		// Load SlideController module
+		require( '../../resources/ext.layers/viewer/ViewerOverlay.js' );
 		SlideController = require( '../../resources/ext.layers/viewer/SlideController.js' );
 	} );
 
@@ -269,6 +270,33 @@ describe( 'SlideController', () => {
 	} );
 
 	describe( 'setupSlideOverlay', () => {
+		it.each( [ true, false ] )( 'restores keyboard access after Escape (edit: %s)', canEdit => {
+			const host = document.createElement( 'div' );
+			host.className = 'layers-slide-container';
+			document.body.appendChild( host );
+			const controller = new SlideController();
+			controller.canUserEdit = () => canEdit;
+			const key = name => document.activeElement.dispatchEvent(
+				new KeyboardEvent( 'keydown', { key: name, bubbles: true } )
+			);
+			for ( let i = 0; i < 2; i++ ) {
+				controller.setupSlideOverlay( host, { layers: [] } );
+				expect( host.tabIndex ).toBe( 0 );
+				const bar = host.querySelector( '.layers-slide-overlay' );
+				expect( bar.querySelectorAll( 'button' ) ).toHaveLength( canEdit ? 2 : 1 );
+				bar.querySelector( 'button' ).focus();
+				key( 'Escape' );
+				expect( document.activeElement ).toBe( host );
+				expect( bar.hidden ).toBe( true );
+				key( 'Tab' );
+				expect( bar.hidden ).toBe( false );
+				key( 'Escape' );
+				host.dispatchEvent( new MouseEvent( 'mouseenter' ) );
+				expect( bar.hidden ).toBe( false );
+				bar.remove();
+			}
+		} );
+
 		it( 'should create overlay with edit and view buttons when user can edit', () => {
 			mockMw.config.get.mockImplementation( ( key ) => {
 				if ( key === 'wgLayersCanEdit' ) {

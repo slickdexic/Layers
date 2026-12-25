@@ -346,7 +346,8 @@
 }
 
 /* Escape also dismisses the toolbar while focus remains on the media. */
-.layers-viewer-overlay[ hidden ] {
+.layers-viewer-overlay[ hidden ],
+.layers-slide-overlay[ hidden ] {
 	display: none;
 }
 
@@ -354,6 +355,12 @@
 .layers-viewer-overlay--visible {
 	opacity: 1;
 	visibility: visible;
+}
+
+/* Let the opener take focus during the fade. */
+:focus-within > .layers-viewer-overlay--visible,
+:focus-within > .layers-slide-overlay {
+	transition-property: opacity;
 }
 
 /* Action buttons - compact size for less visual intrusion */

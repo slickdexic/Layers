@@ -129,6 +129,21 @@ describe( 'ViewerOverlay', () => {
 			expect( overlay.hidden ).toBe( false );
 		} );
 
+		it( 'lets an open viewer handle Escape even with focus on its opener', () => {
+			const { overlay } = mount();
+			const opener = overlay.querySelector( '.layers-viewer-overlay-btn--view' );
+			opener.focus();
+			const viewer = document.createElement( 'div' );
+			viewer.className = 'layers-lightbox-overlay layers-lightbox-visible';
+			document.body.appendChild( viewer );
+			expect( key().defaultPrevented ).toBe( false );
+			expect( document.activeElement ).toBe( opener );
+			expect( overlay.hidden ).toBe( false );
+			viewer.classList.remove( 'layers-lightbox-visible' );
+			key();
+			expect( overlay.hidden ).toBe( true );
+		} );
+
 		it( 'leaves typing, composition, consumed keys and dialogs alone', () => {
 			const { overlay } = mount();
 			for ( const node of [ 'input', 'dialog' ] ) {
@@ -1248,6 +1263,7 @@ describe( 'ViewerOverlay', () => {
 			viewBtn.click();
 
 			expect( mockLightboxOpen ).toHaveBeenCalledWith( {
+				opener: viewBtn,
 				filename: 'Test_image.jpg',
 				setName: 'my-set',
 				page: 1,

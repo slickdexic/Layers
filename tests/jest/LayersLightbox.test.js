@@ -294,6 +294,42 @@ describe( 'Page-owned lightbox integration', () => {
 		lightbox.close( true ); expect( order ).toEqual( [ 'host', 'button' ] ); expect( document.activeElement ).toBe( opener );
 		host.remove();
 	} );
+	it.each( [ false, true ] )( 'keeps legacy viewer focus inside and returns on close (slide: %s)', ( slide ) => {
+		const opener = document.createElement( 'button' );
+		document.body.appendChild( opener );
+		const lightbox = new LayersLightbox();
+		lightbox.fetchAndRender = jest.fn();
+		lightbox.renderViewer = jest.fn();
+		try {
+			lightbox.open( { filename: 'Valve', opener, isSlide: slide,
+				...( slide ? { imageUrl: 'slide.png', layerData: { layers: [] } } : {} ) } );
+			const close = lightbox.overlay.querySelector( '.layers-lightbox-close' );
+			expect( document.activeElement ).toBe( close );
+			lightbox.handleKeyDown( { key: 'Tab', preventDefault: jest.fn() } );
+			expect( document.activeElement ).not.toBe( close );
+			expect( lightbox.overlay.contains( document.activeElement ) ).toBe( true );
+			lightbox.handleKeyDown( { key: 'Tab', shiftKey: true, preventDefault: jest.fn() } );
+			expect( document.activeElement ).toBe( close );
+			lightbox.handleKeyDown( { key: 'Escape', preventDefault: jest.fn() } );
+			expect( document.activeElement ).toBe( opener );
+		} finally {
+			lightbox.close( true );
+			opener.remove();
+		}
+	} );
+
+	it( 'does not restore focus to a removed legacy opener', () => {
+		const opener = document.createElement( 'button' );
+		document.body.appendChild( opener );
+		const lightbox = new LayersLightbox();
+		lightbox.fetchAndRender = jest.fn();
+		lightbox.open( { filename: 'Manual.pdf', opener } );
+		opener.remove();
+		const focus = jest.spyOn( opener, 'focus' );
+		lightbox.close( true );
+		expect( focus ).not.toHaveBeenCalled();
+	} );
+
 	it( 'does not return deferred focus to an old opener after reopening', async () => {
 		const { lightbox, context } = supplied();
 		const opener = document.createElement( 'button' ); document.body.append( opener );

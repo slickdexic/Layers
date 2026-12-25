@@ -1990,10 +1990,12 @@ describe( 'ViewerManager', () => {
 			} );
 
 			it( 'should delegate setupSlideOverlay to SlideController', () => {
+				require( '../../resources/ext.layers/viewer/ViewerOverlay.js' );
 				const container = document.createElement( 'div' );
 				const payload = { layers: [], isSlide: true };
 				const spy = jest.spyOn( manager._slideController, 'setupSlideOverlay' );
 				manager.setupSlideOverlay( container, payload );
+				expect( container.tabIndex ).toBe( 0 );
 				expect( spy ).toHaveBeenCalledWith( container, payload );
 			} );
 

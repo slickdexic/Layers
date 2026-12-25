@@ -40,6 +40,14 @@
 	 */
 	const SVG_NS = 'http://www.w3.org/2000/svg';
 	const hostOverlays = new WeakMap();
+	const slideBars = new WeakMap();
+
+	/** @param {Event} event Fresh hover, focus or forward Tab on a legacy slide */
+	function revealSlideActions( event ) {
+		if ( event.type !== 'keydown' || ( event.key === 'Tab' && !event.shiftKey ) ) {
+			slideBars.get( event.currentTarget ).hidden = false;
+		}
+	}
 
 	/**
 	 * One Escape handler also reaches hover-only controls when focus is elsewhere.
@@ -49,21 +57,27 @@
 	 */
 	function dismissActions( event ) {
 		if ( event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
+			document.querySelector( '.layers-lightbox-visible' ) ||
 			event.target.closest?.( 'input, textarea, select, [contenteditable], dialog, ' +
 				'[role="dialog"], [role="menu"], [role="textbox"], [aria-expanded="true"]' ) ) {
 			return;
 		}
-		for ( const bar of document.querySelectorAll( '.layers-viewer-overlay--visible' ) ) {
+		for ( const bar of document.querySelectorAll( '.layers-viewer-overlay--visible, .layers-slide-overlay' ) ) {
 			const host = bar.parentElement;
 			const viewer = hostOverlays.get( host );
-			if ( viewer && viewer.overlay === bar ) {
-				if ( bar.contains( document.activeElement ) ) {
-					host.focus( { preventScroll: true } );
-				}
-				if ( !bar.contains( document.activeElement ) ) {
+			const slide = slideBars.get( host ) === bar;
+			if ( slide ? !host.contains( document.activeElement ) && !host.matches( ':hover' ) :
+				viewer?.overlay !== bar ) {
+				continue;
+			}
+			if ( bar.contains( document.activeElement ) ) {
+				host.focus( { preventScroll: true } );
+			}
+			if ( !bar.contains( document.activeElement ) ) {
+				if ( !slide ) {
 					viewer._hideOverlay( true );
-					bar.hidden = true;
 				}
+				bar.hidden = true;
 			}
 		}
 	}
@@ -72,6 +86,24 @@
 	 * ViewerOverlay class - manages hover overlay for layered images
 	 */
 	class ViewerOverlay {
+		/**
+		 * Legacy slides use CSS for hover and their own edit and view actions.
+		 * Reuse the Escape handler and allow toolbar replacement on repaint.
+		 *
+		 * @param {HTMLElement} bar Existing slide toolbar
+		 */
+		static bindSlideActions( bar ) {
+			const host = bar.parentElement;
+			slideBars.set( host, bar );
+			if ( host.tabIndex < 0 ) {
+				host.tabIndex = 0;
+			}
+			for ( const type of [ 'mouseenter', 'focusin', 'keydown' ] ) {
+				host.addEventListener( type, revealSlideActions );
+			}
+			document.addEventListener( 'keydown', dismissActions );
+		}
+
 		/**
 		 * Create a ViewerOverlay instance
 		 * @param {Object} config Configuration options
@@ -239,7 +271,7 @@
 				}
 				e.preventDefault();
 				e.stopPropagation();
-				this._handleViewClick();
+				this._handleViewClick( this._pdfClickTarget.tabIndex >= 0 ? this._pdfClickTarget : this.container );
 			};
 			this._listen( this._pdfClickTarget, 'click', this._boundPdfClick );
 		}
@@ -620,6 +652,7 @@
 			if ( typeof window !== 'undefined' && window.Layers &&
 				window.Layers.lightbox ) {
 				window.Layers.lightbox.open( {
+					opener,
 					filename: this.filename,
 					setName: this.setname,
 					page: this.page,

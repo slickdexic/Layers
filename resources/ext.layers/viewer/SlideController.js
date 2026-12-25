@@ -817,11 +817,12 @@
 			viewBtn.addEventListener( 'click', ( e ) => {
 				e.preventDefault();
 				e.stopPropagation();
-				this.handleSlideViewClick( container, payload );
+				this.handleSlideViewClick( container, payload, viewBtn );
 			} );
 
 			overlay.appendChild( viewBtn );
 			container.appendChild( overlay );
+			window.Layers.Viewer.Overlay.bindSlideActions( overlay );
 
 			this.debugLog( 'Slide overlay created for:', container.getAttribute( 'data-slide-name' ),
 				'canEdit:', canEdit );
@@ -859,8 +860,9 @@
 		 * @private
 		 * @param {HTMLElement} container Slide container element
 		 * @param {Object} payload Layer data payload (initial, may be stale)
+		 * @param {HTMLElement} [opener] Original View full size button
 		 */
-		handleSlideViewClick( container, payload ) {
+		handleSlideViewClick( container, payload, opener ) {
 			const slideName = container.getAttribute( 'data-slide-name' );
 			this.debugLog( 'Slide view clicked:', slideName );
 
@@ -885,6 +887,7 @@
 			const lightbox = new LightboxClass( { debug: this.debug } );
 			// P2-211 FIX: Use actual background visibility/opacity from payload
 			lightbox.open( {
+				opener,
 				filename: slideName,
 				isSlide: true,
 				imageUrl: dataUrl,

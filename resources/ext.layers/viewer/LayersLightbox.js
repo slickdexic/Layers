@@ -194,7 +194,6 @@
 			this.isOpen = true;
 			if ( this.pageOwned ) {
 				this._loadPromise = this.loadPageOwned( null );
-				this.overlay.querySelector( '.layers-lightbox-close' ).focus();
 			} else if ( this.explicitEmpty ) {
 				this.isPdf = false;
 				this.isSlide = config.kind === 'slide';
@@ -216,7 +215,6 @@
 				} else {
 					this.showError( this.getMessage( 'layers-page-history-render-failed', 'Failed to load layer data' ) );
 				}
-				this.overlay.querySelector( '.layers-lightbox-close' ).focus();
 			} else if ( config.layerData && config.imageUrl ) {
 				this.renderViewer( config.imageUrl, config.layerData );
 			} else {
@@ -224,7 +222,7 @@
 				this.fetchAndRender( config.filename, config.setName, this.currentPage );
 			}
 
-			this.isOpen = true;
+			this.overlay.querySelector( '.layers-lightbox-close' ).focus();
 		}
 
 		loadPageOwned( page, targetWidth = 1600 ) {
@@ -2073,7 +2071,7 @@
 			if ( this.panController && this.panController.handleKeyDown( e ) ) {
 				return;
 			}
-			if ( ( this.pageOwned || this.explicitEmpty || this._revisionUnavailable ) && e.key === 'Tab' ) {
+			if ( e.key === 'Tab' && this.overlay ) {
 				const buttons = Array.from( this.overlay.querySelectorAll( 'button:not([disabled])' ) )
 					.filter( ( button ) => button.style.display !== 'none' && !button.closest( '[hidden]' ) );
 				const first = buttons[ 0 ];
@@ -2228,7 +2226,8 @@
 			}
 
 			this.debugLog( 'Closing lightbox' );
-			const opener = ( this.pageOwned || this.explicitEmpty || this._revisionUnavailable ) && this.opener;
+			const opener = this.opener;
+			this.opener = null;
 			this.releaseContent();
 
 			// Remove event listeners
@@ -2278,8 +2277,8 @@
 			}
 
 			this.isOpen = false;
-			if ( opener && opener.isConnected ) {
-				const controls = opener.closest( '.layers-viewer-overlay' );
+			if ( opener && opener !== document.body && opener.isConnected ) {
+				const controls = opener.closest( '.layers-viewer-overlay, .layers-slide-overlay' );
 				if ( controls && controls.parentElement ) {
 					controls.parentElement.focus();
 				}
@@ -2338,6 +2337,7 @@
 						this.open( {
 							filename: filename,
 							setName: setName,
+							opener: trigger,
 							page: triggerPage > 1 ? triggerPage : 1,
 							layerData: layerData
 						} );
