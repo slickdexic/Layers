@@ -249,37 +249,16 @@ class ColorPickerDialog {
 	 * @return {Object} Position with top and left properties
 	 */
 	calculatePosition () {
-		const defaultPos = { top: 100, left: 100 };
-
-		if ( !this.anchorElement ) {
-			return defaultPos;
-		}
-
-		const rect = this.anchorElement.getBoundingClientRect();
-		const dialogHeight = 420;
-		const dialogWidth = 300;
-
-		let top = rect.bottom + 5;
-		let left = rect.left;
-
-		// Ensure dialog stays within viewport
-		const maxTop = window.innerHeight - dialogHeight;
-		const maxLeft = window.innerWidth - dialogWidth;
-
-		if ( top > maxTop ) {
-			top = rect.top - dialogHeight - 5;
-		}
-		if ( left > maxLeft ) {
-			left = maxLeft;
-		}
-		if ( left < 10 ) {
-			left = 10;
-		}
-		if ( top < 10 ) {
-			top = 10;
-		}
-
-		return { top: Math.floor( top ), left: Math.floor( left ) };
+		const rect = this.anchorElement?.getBoundingClientRect() || { left: 100, bottom: 95, top: 100 };
+		const height = this.dialog?.offsetHeight || 420;
+		const maxTop = window.innerHeight - height - 10;
+		const maxLeft = window.innerWidth - ( this.dialog?.offsetWidth || 300 ) - 10;
+		const above = rect.top - height - 5;
+		const top = rect.bottom + 5 > maxTop && above >= 10 ? above : rect.bottom + 5;
+		return {
+			top: Math.max( 10, Math.floor( Math.min( top, maxTop ) ) ),
+			left: Math.max( 10, Math.floor( Math.min( rect.left, maxLeft ) ) )
+		};
 	}
 
 	/**
@@ -289,22 +268,17 @@ class ColorPickerDialog {
 	createDialogDOM () {
 		const strings = this.strings;
 
-		// Overlay
 		const overlay = document.createElement( 'div' );
 		overlay.className = 'color-picker-overlay';
 		overlay.setAttribute( 'role', 'presentation' );
 		overlay.setAttribute( 'aria-hidden', 'true' );
 
-		// Dialog container
 		const dialog = document.createElement( 'div' );
 		dialog.className = 'color-picker-dialog';
 		dialog.setAttribute( 'role', 'dialog' );
 		dialog.setAttribute( 'aria-modal', 'true' );
 		dialog.setAttribute( 'tabindex', '-1' );
 
-		const pos = this.calculatePosition();
-		dialog.style.top = pos.top + 'px';
-		dialog.style.left = pos.left + 'px';
 
 		const dialogId = 'layers-color-picker-' + Math.random().toString( 36 ).slice( 2 );
 
@@ -443,11 +417,9 @@ class ColorPickerDialog {
 		// Sync hex input to color picker (with validation)
 		this.hexInput.addEventListener( 'input', () => {
 			const value = this.hexInput.value.trim();
-			// Auto-add # if user types without it
 			if ( value.length > 0 && !value.startsWith( '#' ) ) {
 				this.hexInput.value = '#' + value;
 			}
-			// Validate hex format
 			if ( /^#[0-9A-Fa-f]{6}$/i.test( this.hexInput.value ) ) {
 				this.selectedColor = this.hexInput.value.toLowerCase();
 				this.customInput.value = this.selectedColor;
@@ -460,10 +432,8 @@ class ColorPickerDialog {
 			}
 		} );
 
-		// Final validation on blur
 		this.hexInput.addEventListener( 'blur', () => {
 			if ( this.hexInput.value.length > 0 && !/^#[0-9A-Fa-f]{6}$/i.test( this.hexInput.value ) ) {
-				// Reset to current valid color
 				this.hexInput.value = this.selectedColor !== 'none' ? this.selectedColor : '';
 				this.hexInput.classList.remove( 'color-picker-hex-input--invalid' );
 			}
@@ -474,7 +444,6 @@ class ColorPickerDialog {
 		inputSection.appendChild( inputRow );
 		dialog.appendChild( inputSection );
 
-		// Action buttons
 		const buttonContainer = document.createElement( 'div' );
 		buttonContainer.className = 'color-picker-actions';
 
@@ -493,7 +462,6 @@ class ColorPickerDialog {
 		okBtn.className = 'color-picker-btn color-picker-btn--primary';
 		okBtn.textContent = strings.apply;
 		okBtn.addEventListener( 'click', () => {
-			// Save custom color if it's new
 			if ( this.selectedColor !== 'none' && this.selectedColor !== this.currentColor ) {
 				this.saveCustomColor( this.selectedColor );
 			}
@@ -570,18 +538,26 @@ class ColorPickerDialog {
 
 		document.body.appendChild( this.overlay );
 		document.body.appendChild( this.dialog );
+		this.reposition = () => {
+			const pos = this.calculatePosition();
+			this.dialog.style.top = pos.top + 'px';
+			this.dialog.style.left = pos.left + 'px';
+			const active = document.activeElement;
+			if ( this.dialog.contains( active ) ) {
+				active.scrollIntoView?.( { block: 'nearest', inline: 'nearest' } );
+			}
+		};
+		this.reposition();
+		window.addEventListener( 'resize', this.reposition );
 
 		this.setupKeyboardHandlers();
 
-		// Register cleanup for external management
 		this.registerCleanup( this.close.bind( this ) );
 
-		// Update anchor element aria state if provided
 		if ( this.anchorElement ) {
 			this.anchorElement.setAttribute( 'aria-expanded', 'true' );
 		}
 
-		// Focus first focusable element
 		const focusable = this.dialog.querySelectorAll( 'button, input' );
 		if ( focusable.length ) {
 			focusable[ 0 ].focus();
@@ -594,7 +570,7 @@ class ColorPickerDialog {
 	 * Close the color picker dialog
 	 */
 	close () {
-		// Remove event listeners
+		window.removeEventListener( 'resize', this.reposition );
 		if ( this.escapeHandler ) {
 			document.removeEventListener( 'keydown', this.escapeHandler );
 			this.escapeHandler = null;
@@ -605,7 +581,6 @@ class ColorPickerDialog {
 			this.focusTrapHandler = null;
 		}
 
-		// Remove DOM elements
 		if ( this.overlay && this.overlay.parentNode ) {
 			this.overlay.parentNode.removeChild( this.overlay );
 		}
@@ -613,12 +588,10 @@ class ColorPickerDialog {
 			this.dialog.parentNode.removeChild( this.dialog );
 		}
 
-		// Update anchor element aria state
 		if ( this.anchorElement ) {
 			this.anchorElement.setAttribute( 'aria-expanded', 'false' );
 		}
 
-		// Restore focus
 		if ( this.previouslyFocused && typeof this.previouslyFocused.focus === 'function' ) {
 			this.previouslyFocused.focus();
 		}
@@ -688,14 +661,12 @@ class ColorPickerDialog {
 	}
 }
 
-	// Export to window.Layers namespace (preferred)
 	if ( typeof window !== 'undefined' ) {
 		window.Layers = window.Layers || {};
 		window.Layers.UI = window.Layers.UI || {};
 		window.Layers.UI.ColorPickerDialog = ColorPickerDialog;
 	}
 
-	// Node.js/CommonJS export for testing
 	if ( typeof module !== 'undefined' && module.exports ) {
 		module.exports = ColorPickerDialog;
 	}

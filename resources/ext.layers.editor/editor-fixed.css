@@ -2553,6 +2553,9 @@ body.layers-editor-open .mw-body-content {
 	padding: 12px;
 	box-shadow: 0 8px 32px rgba( 0, 0, 0, 0.4 );
 	width: 260px;
+	max-width: calc( 100vw - 48px );
+	max-height: calc( 100vh - 48px );
+	overflow: auto;
 	z-index: 1000001;
 }
 
@@ -3928,7 +3931,7 @@ body.layers-resize-cursor {
 	}
 
 	html.skin-theme-clientpref-night .color-picker-section-title {
-		color: var( --layers-text-muted );
+		color: var( --layers-text-primary );
 	}
 
 	html.skin-theme-clientpref-night .color-picker-swatch-btn,
@@ -4555,7 +4558,7 @@ body.layers-resize-cursor {
 	}
 
 	html.skin-theme-clientpref-os .color-picker-section-title {
-		color: var( --layers-text-muted );
+		color: var( --layers-text-primary );
 	}
 
 	html.skin-theme-clientpref-os .color-picker-swatch-btn,

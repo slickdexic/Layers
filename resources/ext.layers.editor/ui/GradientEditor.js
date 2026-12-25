@@ -38,12 +38,7 @@
 	 * @return {Function|null} EventTracker constructor
 	 */
 	function getEventTracker() {
-		if ( typeof window !== 'undefined' &&
-			window.Layers &&
-			window.Layers.EventTracker ) {
-			return window.Layers.EventTracker;
-		}
-		return null;
+		return window.Layers?.EventTracker || null;
 	}
 
 	/**
@@ -480,6 +475,8 @@
 			colorInput.type = 'color';
 			colorInput.value = stop.color || '#000000';
 			colorInput.className = 'gradient-stop-color';
+			const name = ( key, fallback ) => msg( key, fallback ).replace( '$1', String( index + 1 ) );
+			colorInput.setAttribute( 'aria-label', name( 'layers-gradient-stop-color', 'Color for stop $1' ) );
 			this._addListener( colorInput, 'input', ( e ) => {
 				this._updateColorStop( index, 'color', e.target.value );
 			} );
@@ -491,9 +488,12 @@
 			offsetInput.max = 100;
 			offsetInput.value = Math.round( ( stop.offset || 0 ) * 100 );
 			offsetInput.className = 'gradient-stop-offset';
+			offsetInput.setAttribute( 'aria-label', name( 'layers-gradient-stop-position', 'Position of color stop $1' ) );
+			offsetInput.setAttribute( 'aria-valuetext', offsetInput.value + '%' );
 			this._addListener( offsetInput, 'input', ( e ) => {
 				const offset = parseInt( e.target.value, 10 ) / 100;
 				offsetValue.textContent = e.target.value + '%';
+				offsetInput.setAttribute( 'aria-valuetext', offsetValue.textContent );
 				this._updateColorStop( index, 'offset', offset );
 			} );
 
@@ -507,6 +507,7 @@
 			deleteButton.className = 'gradient-stop-delete';
 			deleteButton.textContent = '×';
 			deleteButton.title = msg( 'layers-gradient-remove-stop', 'Remove color stop' );
+			deleteButton.setAttribute( 'aria-label', name( 'layers-gradient-stop-delete', 'Remove color stop $1' ) );
 			deleteButton.disabled = totalStops <= 2;
 			this._addListener( deleteButton, 'click', () => {
 				this._removeColorStop( index );
@@ -634,7 +635,11 @@
 				this.onFillTypeChange();
 			}
 
-			this._build(); // Rebuild UI
+			const focused = document.activeElement === e.target;
+			this._build();
+			if ( focused && document.activeElement === document.body ) {
+				this.container.querySelector( '.gradient-type-select' ).focus();
+			}
 		}
 
 		/**

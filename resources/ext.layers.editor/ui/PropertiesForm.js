@@ -13,23 +13,17 @@
 	 * @return {number}
 	 */
 	function getIntegerEpsilon() {
-		if ( window.Layers && window.Layers.MathUtils && window.Layers.MathUtils.MATH ) {
-			return window.Layers.MathUtils.MATH.INTEGER_EPSILON;
-		}
-		// Fallback if MathUtils not loaded
-		return 1e-9;
+		return window.Layers?.MathUtils?.MATH?.INTEGER_EPSILON ?? 1e-9;
 	}
 
-	// Import UI components (available from Layers namespace or legacy global)
-	const ColorPickerDialog = ( window.Layers && window.Layers.UI && window.Layers.UI.ColorPickerDialog ) ||
-		window.ColorPickerDialog;
+	const ColorPickerDialog = window.Layers?.UI?.ColorPickerDialog || window.ColorPickerDialog;
 
 	/**
 	 * Get PropertyBuilders from namespace (lazy loaded)
 	 * @return {Object|null}
 	 */
 	function getPropertyBuilders() {
-		return ( window.Layers && window.Layers.UI && window.Layers.UI.PropertyBuilders ) || null;
+		return window.Layers?.UI?.PropertyBuilders || null;
 	}
 
 	/**
@@ -45,8 +39,7 @@
 	 * @return {string}
 	 */
 	function msg( key, fallback ) {
-		// Delegate to MessageHelper singleton if available
-		if ( window.layersMessages && typeof window.layersMessages.get === 'function' ) {
+		if ( typeof window.layersMessages?.get === 'function' ) {
 			return window.layersMessages.get( key, fallback );
 		}
 		return fallback || '';
@@ -228,7 +221,6 @@
 		const safeOnChange = function ( value ) {
 			try {
 				if ( typeof opts.onChange === 'function' ) {
-					// Call onChange synchronously to ensure proper state updates
 					opts.onChange( value );
 				}
 			} catch ( error ) {
@@ -425,38 +417,36 @@
 		const labelEl = document.createElement( 'label' );
 		labelEl.textContent = opts.label;
 
-		// Use extracted ColorPickerDialog component if available
 		let colorButton;
 		if ( ColorPickerDialog && typeof ColorPickerDialog.createColorButton === 'function' ) {
 			colorButton = ColorPickerDialog.createColorButton( {
 				color: opts.value,
 				strings: colorPickerStrings,
 				onClick: function () {
-					const originalColor = opts.value; // Store for cancel restoration
 					const dialog = new ColorPickerDialog( {
 						currentColor: opts.value,
 						strings: colorPickerStrings,
 						anchorElement: colorButton,
 						registerCleanup: registerCleanup,
 						onApply: function ( newColor ) {
+							if ( opts.isCurrent && !opts.isCurrent() ) {
+								return;
+							}
+							if ( newColor === opts.value || ( /^#[a-f0-9]+$/i.test( newColor ) && newColor.toLowerCase() === opts.value?.toLowerCase() ) ) {
+								opts.onCancel?.();
+								return;
+							}
 							opts.onChange( newColor );
-							opts.value = newColor; // Update for next dialog open
+							opts.value = newColor;
 							ColorPickerDialog.updateColorButton( colorButton, newColor, colorPickerStrings );
 						},
-						onPreview: function ( previewColor ) {
-							// Apply preview to selected layer
-							opts.onChange( previewColor );
-						},
-						onCancel: function () {
-							// Restore original color on cancel
-							opts.onChange( originalColor );
-						}
+						onPreview: opts.onPreview,
+						onCancel: opts.onCancel
 					} );
 					dialog.open();
 				}
 			} );
 		} else {
-			// Fallback: create basic color button
 			colorButton = document.createElement( 'button' );
 			colorButton.type = 'button';
 			colorButton.className = 'color-display-button';
@@ -467,7 +457,6 @@
 			colorButton.style.cursor = 'pointer';
 			colorButton.style.marginLeft = '8px';
 
-			// Set initial color
 			if ( !opts.value || opts.value === 'none' || opts.value === 'transparent' ) {
 				colorButton.style.background = 'repeating-linear-gradient(45deg, #ff0000 0, #ff0000 4px, transparent 4px, transparent 8px)';
 			} else {
@@ -475,7 +464,6 @@
 			}
 			colorButton.title = opts.value || colorPickerStrings.transparent;
 
-			// Simple color input fallback
 			colorButton.addEventListener( 'click', function () {
 				const input = document.createElement( 'input' );
 				input.type = 'color';
@@ -662,7 +650,36 @@
 			return PropertiesForm.addSelect( opts, layer.id, currentSectionBody || form );
 		};
 
+		const ownerConfig = editor.config;
 		const addColorPicker = function ( opts ) {
+			const key = opts.property || opts.prop;
+			opts.isCurrent = () => !editor._closeCompleted && editor.config === ownerConfig &&
+				( !editor.layerPanel?.propertiesPanel || editor.layerPanel.propertiesPanel.contains( form ) );
+			// Paint a copy. Only Apply may change the live layer, history or draft.
+			opts.onPreview = ( color ) => {
+				const layers = editor.stateManager?.get( 'layers' );
+				if ( !opts.isCurrent() || !editor.canvasManager?.redraw || !Array.isArray( layers ) ) {
+					return;
+				}
+				editor.canvasManager.redraw( layers.map( ( item ) => {
+					if ( item.id !== layer.id ) {
+						return item;
+					}
+					const highlight = key === 'highlightColor';
+					if ( highlight || key === 'color' ) {
+						const base = highlight && !item.richText?.length ?
+							{ richText: [ { text: item.text } ] } : item;
+						const change = Builders._textStyleChange( base, { [ highlight ? 'backgroundColor' : key ]: color } );
+						return highlight ? { ...item, richText: change.richText } : { ...item, ...change };
+					}
+					return { ...item, [ key ]: color };
+				} ) );
+			};
+			opts.onCancel = () => {
+				if ( opts.isCurrent() ) {
+					editor.canvasManager?.redraw?.();
+				}
+			};
 			return PropertiesForm.addColorPicker( opts, registerCleanup, currentSectionBody || form );
 		};
 
@@ -671,16 +688,16 @@
 		};
 
 		// Refresh dependent fields before the next Tab, while the same form owns the change.
-		const refreshEffect = ( input ) => {
+		const refreshEffect = ( input, selector ) => {
 			const panel = editor.layerPanel;
-			if ( !panel || !panel.updatePropertiesPanel || ( panel.propertiesPanel && !panel.propertiesPanel.contains( form ) ) ) {
+			if ( !panel?.updatePropertiesPanel || ( panel.propertiesPanel && !panel.propertiesPanel.contains( form ) ) ) {
 				return;
 			}
-			const focused = document.activeElement === input;
+			const focused = input && document.activeElement === input;
 			panel.updatePropertiesPanel( layer.id );
 			if ( focused && document.activeElement === document.body ) {
-				const replacement = document.getElementById( input.id );
-				if ( replacement && panel.propertiesPanel && panel.propertiesPanel.contains( replacement ) ) {
+				const replacement = selector ? panel.propertiesPanel?.querySelector( selector ) : document.getElementById( input.id );
+				if ( replacement && panel.propertiesPanel?.contains( replacement ) ) {
 					replacement.focus( { preventScroll: true } );
 				}
 			}
@@ -690,10 +707,8 @@
 			return PropertiesForm.addSliderInput( opts, layer.id, currentSectionBody || form );
 		};
 
-		// Build context object for PropertyBuilders
 		const ctx = { layer, editor, addSection, addInput, addSelect, addColorPicker, addCheckbox, addSliderInput };
 
-		// Get PropertyBuilders (if loaded)
 		const Builders = getPropertyBuilders();
 
 		// Special handling for folder/group layers - they don't have transform/appearance properties
@@ -835,9 +850,6 @@
 				break;
 		}
 
-		// Appearance section
-		// Hide for: image layers, SVG symbols (layer.svg), multi-path shapes (layer.paths), dimension layers, and marker layers
-		// These have baked-in colors, don't use fill at all, or have their own color controls.
 		// Basic path shapes (layer.path without layer.svg) still use configurable stroke/fill.
 		const hasBakedInColors = layer.svg || ( layer.paths && Array.isArray( layer.paths ) );
 		if ( layer.type !== 'image' && layer.type !== 'dimension' && layer.type !== 'angleDimension' && layer.type !== 'marker' && !hasBakedInColors ) {
@@ -847,7 +859,6 @@
 				addInput( { label: t( 'layers-prop-stroke-width', 'Stroke Width' ), type: 'number', value: layer.strokeWidth || 1, min: 0, max: 100, step: 1, onChange: function ( v ) { const val = Math.max( 0, Math.min( 100, parseInt( v, 10 ) ) ); editor.updateLayer( layer.id, { strokeWidth: val } ); } } );
 			}
 			addSliderInput( { label: t( 'layers-prop-stroke-opacity', 'Stroke Opacity' ), value: ( layer.strokeOpacity != null ) ? Math.round( layer.strokeOpacity * 100 ) : 100, min: 0, max: 100, step: 1, onChange: function ( v ) { editor.updateLayer( layer.id, { strokeOpacity: v / 100 } ); } } );
-			// Fill controls for shapes that use fill (lines are stroke-only, but arrows support fill)
 			if ( layer.type !== 'line' ) {
 				// Blur fill checkbox (mutually exclusive with color fill)
 				const isBlurFill = layer.fill === 'blur';
@@ -872,19 +883,13 @@
 				if ( isBlurFill ) {
 					addInput( { label: t( 'layers-prop-blur-radius', 'Blur Radius' ), type: 'number', value: layer.blurRadius || BLUR_DEFAULTS.BLUR_RADIUS, min: BLUR_DEFAULTS.BLUR_MIN, max: BLUR_DEFAULTS.BLUR_MAX, step: 1, onChange: function ( v ) { const br = Math.max( BLUR_DEFAULTS.BLUR_MIN, Math.min( BLUR_DEFAULTS.BLUR_MAX, parseInt( v, 10 ) || BLUR_DEFAULTS.BLUR_RADIUS ) ); editor.updateLayer( layer.id, { blurRadius: br } ); } } );
 				}
-				// Gradient/Color fill (only shown when blur fill is disabled)
 				if ( !isBlurFill ) {
-					// Use GradientEditor component for full gradient support
-					const GradientEditor = ( typeof window !== 'undefined' && window.Layers && window.Layers.UI && window.Layers.UI.GradientEditor ) ?
-						window.Layers.UI.GradientEditor : null;
+					const GradientEditor = window.Layers?.UI?.GradientEditor;
 
 					if ( GradientEditor ) {
-						// Create container for gradient editor
 						const gradientContainer = document.createElement( 'div' );
 						gradientContainer.className = 'property-field property-field--wide';
 
-						// Create gradient editor instance
-						const ownerConfig = editor.config;
 						let refreshTimer;
 						const gradientFingerprint = value => JSON.stringify( value, ( key, item ) => {
 							if ( !item || typeof item !== 'object' || Array.isArray( item ) ) { return item; }
@@ -909,29 +914,24 @@
 							container: gradientContainer,
 							isCurrent: isCurrent,
 							onChange: function ( updates ) {
-								// When gradient changes, update layer
-								if ( updates.gradient ) {
+								if ( updates.gradient !== undefined ) {
 									editor.updateLayer( layer.id, { gradient: updates.gradient } );
-								} else if ( updates.gradient === null ) {
-									// Switching to solid - remove gradient property
-									editor.updateLayer( layer.id, { gradient: null } );
 								}
 								const layers = editor.stateManager && editor.stateManager.get( 'layers' );
 								const current = Array.isArray( layers ) && layers.find( item => item.id === layer.id );
 								expectedGradient = gradientFingerprint( current ? current.gradient : updates.gradient );
 							},
 							onFillTypeChange: function () {
-								// Refresh properties panel when switching between solid/gradient
 								clearTimeout( refreshTimer );
 								refreshTimer = setTimeout( function () {
-									if ( isCurrent() && editor.layerPanel && typeof editor.layerPanel.updatePropertiesPanel === 'function' ) {
-										editor.layerPanel.updatePropertiesPanel( layer.id );
+									if ( isCurrent() ) {
+										const selector = '.gradient-type-select';
+										refreshEffect( gradientContainer.querySelector( selector ), selector );
 									}
 								}, 0 );
 							}
 						} );
 
-						// Store instance for cleanup (optional)
 						gradientContainer._gradientEditor = gradientEditorInstance;
 						if ( registerCleanup ) {
 							registerCleanup( () => {
@@ -942,13 +942,9 @@
 
 						form.appendChild( gradientContainer );
 
-						// Show solid color picker only when not using gradient
-						if ( !layer.gradient ) {
-							addColorPicker( { label: t( 'layers-prop-fill-color', 'Fill Color' ), value: layer.fill, property: 'fill', onChange: function ( newColor ) { editor.updateLayer( layer.id, { fill: newColor } ); } } );
-						}
-					} else {
-						// Fallback: simple color picker if GradientEditor not available
-						addColorPicker( { label: t( 'layers-prop-fill-color', 'Fill Color' ), value: layer.fill, property: 'fill', onChange: function ( newColor ) { editor.updateLayer( layer.id, { fill: newColor } ); } } );
+					}
+					if ( !GradientEditor || !layer.gradient ) {
+						addColorPicker( { label: t( 'layers-prop-fill-color', 'Fill Color' ), value: layer.fill, property: 'fill', onChange: ( fill ) => editor.updateLayer( layer.id, { fill } ) } );
 					}
 				}
 				addSliderInput( { label: t( 'layers-prop-fill-opacity', 'Fill Opacity' ), value: ( layer.fillOpacity != null ) ? Math.round( layer.fillOpacity * 100 ) : 100, min: 0, max: 100, step: 1, onChange: function ( v ) { editor.updateLayer( layer.id, { fillOpacity: v / 100 } ); } } );
@@ -1006,14 +1002,12 @@
 		return form;
 	};
 
-	// Export to window.Layers namespace (preferred)
 	if ( typeof window !== 'undefined' ) {
 		window.Layers = window.Layers || {};
 		window.Layers.UI = window.Layers.UI || {};
 		window.Layers.UI.PropertiesForm = PropertiesForm;
 	}
 
-	// Node.js/Jest compatibility
 	if ( typeof module !== 'undefined' && module.exports ) {
 		module.exports = PropertiesForm;
 	}
