@@ -524,8 +524,12 @@
 		labelEl.setAttribute( 'for', inputId );
 		const input = document.createElement( 'input' );
 		input.type = 'checkbox';
-		// Support both 'checked' and 'value' properties for backward compatibility
 		input.checked = !!( opts.checked !== undefined ? opts.checked : opts.value );
+		input.addEventListener( 'focus', () => {
+			if ( input.matches( ':focus-visible' ) && wrapper.scrollIntoView ) {
+				wrapper.scrollIntoView( { block: 'nearest', inline: 'nearest' } );
+			}
+		} );
 		input.id = inputId;
 		input.addEventListener( 'change', function () {
 			opts.onChange( input.checked );
@@ -646,7 +650,6 @@
 		const t = msg;
 		let currentSectionBody = null;
 
-		// Helper functions for this form
 		const addSection = function ( title, type ) {
 			currentSectionBody = PropertiesForm.addSection( title, type, form );
 		};
@@ -665,6 +668,22 @@
 
 		const addCheckbox = function ( opts ) {
 			return PropertiesForm.addCheckbox( opts, layer.id, currentSectionBody || form );
+		};
+
+		// Refresh dependent fields before the next Tab, while the same form owns the change.
+		const refreshEffect = ( input ) => {
+			const panel = editor.layerPanel;
+			if ( !panel || !panel.updatePropertiesPanel || ( panel.propertiesPanel && !panel.propertiesPanel.contains( form ) ) ) {
+				return;
+			}
+			const focused = document.activeElement === input;
+			panel.updatePropertiesPanel( layer.id );
+			if ( focused && document.activeElement === document.body ) {
+				const replacement = document.getElementById( input.id );
+				if ( replacement && panel.propertiesPanel && panel.propertiesPanel.contains( replacement ) ) {
+					replacement.focus( { preventScroll: true } );
+				}
+			}
 		};
 
 		const addSliderInput = function ( opts ) {
@@ -832,15 +851,12 @@
 			if ( layer.type !== 'line' ) {
 				// Blur fill checkbox (mutually exclusive with color fill)
 				const isBlurFill = layer.fill === 'blur';
-				addCheckbox( { label: t( 'layers-prop-blur-fill', 'Blur Fill' ), value: isBlurFill, onChange: function ( checked ) {
+				const blurFill = addCheckbox( { label: t( 'layers-prop-blur-fill', 'Blur Fill' ), value: isBlurFill, onChange: function ( checked ) {
 					if ( checked ) {
-						// Enable blur fill - store current fill color and set fill to 'blur'
 						const updates = { fill: 'blur' };
-						// Store the current fill color for restoration later (only if it's a valid color)
 						if ( layer.fill && layer.fill !== 'blur' && layer.fill !== 'transparent' && layer.fill !== 'none' ) {
 							updates._previousFill = layer.fill;
 						} else if ( !layer._previousFill ) {
-							// If no previous fill stored and current is not a color, default to transparent
 							updates._previousFill = 'transparent';
 						}
 						if ( typeof layer.blurRadius === 'undefined' ) {
@@ -848,18 +864,11 @@
 						}
 						editor.updateLayer( layer.id, updates );
 					} else {
-						// Disable blur fill - restore to previous fill color or transparent
 						const restoredFill = layer._previousFill || 'transparent';
 						editor.updateLayer( layer.id, { fill: restoredFill } );
 					}
-					// Refresh properties panel to show/hide blur radius and fill color picker
-					setTimeout( function () {
-						if ( editor.layerPanel && typeof editor.layerPanel.updatePropertiesPanel === 'function' ) {
-							editor.layerPanel.updatePropertiesPanel( layer.id );
-						}
-					}, 0 );
+					refreshEffect( blurFill );
 				} } );
-				// Blur radius (only shown when blur fill is enabled)
 				if ( isBlurFill ) {
 					addInput( { label: t( 'layers-prop-blur-radius', 'Blur Radius' ), type: 'number', value: layer.blurRadius || BLUR_DEFAULTS.BLUR_RADIUS, min: BLUR_DEFAULTS.BLUR_MIN, max: BLUR_DEFAULTS.BLUR_MAX, step: 1, onChange: function ( v ) { const br = Math.max( BLUR_DEFAULTS.BLUR_MIN, Math.min( BLUR_DEFAULTS.BLUR_MAX, parseInt( v, 10 ) || BLUR_DEFAULTS.BLUR_RADIUS ) ); editor.updateLayer( layer.id, { blurRadius: br } ); } } );
 				}
@@ -968,31 +977,22 @@
 		], onChange: function ( v ) { editor.updateLayer( layer.id, { blendMode: v } ); } } );
 		// Shadow controls - not available for dimension/angleDimension layers (shadows not supported)
 		if ( layer.type !== 'dimension' && layer.type !== 'angleDimension' ) {
-			addCheckbox( { label: t( 'layers-effect-shadow', 'Drop Shadow' ), value: !!layer.shadow, onChange: function ( checked ) {
+			const shadow = addCheckbox( { label: t( 'layers-effect-shadow', 'Drop Shadow' ), value: !!layer.shadow, onChange: function ( checked ) {
 				const updates = { shadow: !!checked };
 				if ( checked ) {
 					if ( !layer.shadowColor ) {
 						updates.shadowColor = '#000000';
 					}
-					if ( typeof layer.shadowBlur === 'undefined' ) {
-						updates.shadowBlur = 8;
-					}
-					if ( typeof layer.shadowOffsetX === 'undefined' ) {
-						updates.shadowOffsetX = 2;
-					}
-					if ( typeof layer.shadowOffsetY === 'undefined' ) {
-						updates.shadowOffsetY = 2;
+					const defaults = { shadowBlur: 8, shadowOffsetX: 2, shadowOffsetY: 2 };
+					for ( const key of Object.keys( defaults ) ) {
+						if ( layer[ key ] === undefined ) {
+							updates[ key ] = defaults[ key ];
+						}
 					}
 				}
 				editor.updateLayer( layer.id, updates );
-				// Refresh properties panel to show/hide shadow settings
-				setTimeout( function () {
-					if ( editor.layerPanel && typeof editor.layerPanel.updatePropertiesPanel === 'function' ) {
-						editor.layerPanel.updatePropertiesPanel( layer.id );
-					}
-				}, 0 );
+				refreshEffect( shadow );
 			} } );
-			// Only show shadow settings when shadow is enabled
 			if ( layer.shadow ) {
 				addInput( { label: t( 'layers-effect-shadow-color', 'Shadow Color' ), type: 'color', value: layer.shadowColor || '#000000', onChange: function ( v ) { editor.updateLayer( layer.id, { shadowColor: v } ); } } );
 				addInput( { label: t( 'layers-effect-shadow-blur', 'Shadow Size' ), type: 'number', value: typeof layer.shadowBlur === 'number' ? layer.shadowBlur : 8, min: 0, max: 64, step: 1, onChange: function ( v ) { const s = Math.max( 0, Math.min( 64, parseInt( v, 10 ) || 0 ) ); editor.updateLayer( layer.id, { shadowBlur: s } ); } } );

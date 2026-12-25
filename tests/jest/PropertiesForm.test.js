@@ -2772,6 +2772,71 @@ describe( 'PropertiesForm', () => {
 		} );
 	} );
 
+	describe( 'keyboard focus in Properties', () => {
+		const layer = { id: 'rect', type: 'rectangle', width: 80, height: 40, fill: '#123456' };
+		let panel, render;
+		beforeEach( () => {
+			panel = document.createElement( 'div' );
+			document.body.appendChild( panel );
+			render = jest.fn( () => {
+				panel.replaceChildren( PropertiesForm.create( layer, mockEditor, registerCleanup ) );
+			} );
+			mockEditor.layerPanel = { propertiesPanel: panel, updatePropertiesPanel: render };
+			render();
+			render.mockClear();
+		} );
+
+		afterEach( () => {
+			panel.remove();
+		} );
+
+		test.each( [ 'Blur Fill', 'Drop Shadow' ] )( 'retains focus when rebuilding %s', ( label ) => {
+			const box = Array.from( panel.querySelectorAll( 'input[type="checkbox"]' ) )
+				.find( ( input ) => input.labels[ 0 ].textContent === label );
+			box.focus();
+			box.click();
+			expect( render ).toHaveBeenCalledWith( layer.id );
+			expect( box.isConnected ).toBe( false );
+			expect( document.activeElement ).toBe( document.getElementById( box.id ) );
+			expect( mockEditor.updateLayer ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		test( 'keeps focus outside Properties when a dialog opens during refresh', () => {
+			const outside = document.createElement( 'button' );
+			document.body.appendChild( outside );
+			try {
+				const box = panel.querySelector( 'input[type="checkbox"]' );
+				const rebuild = render.getMockImplementation();
+				render.mockImplementationOnce( () => {
+					rebuild();
+					outside.focus();
+				} );
+				box.focus();
+				box.click();
+				jest.runOnlyPendingTimers();
+				expect( document.activeElement ).toBe( outside );
+			} finally {
+				outside.remove();
+			}
+		} );
+
+		test( 'does not rebuild a stale form after a selection change', () => {
+			const box = panel.querySelector( 'input[type="checkbox"]' );
+			mockEditor.updateLayer.mockImplementationOnce( () => panel.replaceChildren() );
+			box.focus();
+			box.click();
+			jest.runOnlyPendingTimers();
+			expect( render ).not.toHaveBeenCalled();
+		} );
+
+		test( 'reveals the checkbox and label together with minimal scrolling', () => {
+			const box = panel.querySelector( 'input[type="checkbox"]' );
+			box.parentElement.scrollIntoView = jest.fn();
+			box.focus();
+			expect( box.parentElement.scrollIntoView ).toHaveBeenCalledWith( { block: 'nearest', inline: 'nearest' } );
+		} );
+	} );
+
 	describe( 'blur fill panel refresh', () => {
 		test( 'should call layerPanel.updatePropertiesPanel after blur fill toggle', () => {
 			jest.useFakeTimers();
