@@ -51,7 +51,7 @@
 	},
 	{
 		"resourceModule": "ext.layers.viewer.core",
-		"maxSize": "199.5 KB",
+		"maxSize": "199.8 KB",
 		"note": "December 24 adds 1.1 KB for legacy keyboard access and the open viewer guard. December 24 adds 1.2 KB for Escape dismissal and keyboard return to article controls. December 24 adds 1 KB for placing Find targets on individual lines. December 24 adds 0.2 KB for tracking visible ink bounds for native Find. December 24 adds 1 KB to clear the full-size view when MediaWiki refuses the open revision. Viewer core, raw source bytes; loaded as a dependency of the page-owned reader."
 	},
 	{

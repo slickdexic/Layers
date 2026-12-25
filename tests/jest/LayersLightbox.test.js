@@ -198,6 +198,40 @@ describe( 'Page-owned lightbox integration', () => {
 		}
 	);
 
+	it.each( [ 'stay', 'close', 'reopen' ] )( 'separates the refusal alert from focus on Close (%s)', async action => {
+		jest.useFakeTimers();
+		const { lightbox, context } = supplied();
+		try {
+			lightbox.open( { filename: 'First', pageOwned: context } );
+			await lightbox._loadPromise;
+			lightbox.printBtn.focus();
+			lightbox.imageWrapper.textContent = 'Old note';
+			context.read.mockRejectedValueOnce( 'layers-revision-unavailable' );
+			await lightbox.exportPageOwned( 'print' );
+			const alert = lightbox.overlay.querySelector( '[role="alert"]' );
+			expect( alert.textContent ).toBe( 'msg:layers-revision-unavailable' );
+			expect( alert.hidden ).toBe( false );
+			expect( lightbox.overlay.textContent ).not.toContain( 'Old note' );
+			expect( document.activeElement ).toBe( lightbox.overlay.querySelector( '.layers-lightbox-close' ) );
+			expect( alert.getAttribute( 'aria-hidden' ) ).toBe( 'true' );
+			if ( action !== 'stay' ) {
+				lightbox.close();
+			}
+			if ( action === 'reopen' ) {
+				lightbox.open( { filename: 'Second', pageOwned: supplied().context } );
+				await lightbox._loadPromise;
+			}
+			jest.advanceTimersByTime( 300 );
+			expect( alert.hasAttribute( 'aria-hidden' ) ).toBe( action !== 'stay' );
+			if ( action === 'reopen' ) {
+				expect( lightbox.overlay.querySelector( '[role="alert"]' ) ).toBeNull();
+			}
+		} finally {
+			lightbox.close( true );
+			jest.useRealTimers();
+		}
+	} );
+
 	it( 'never repaints an image that finishes decoding after the revision is refused', async () => {
 		const { lightbox, context } = supplied();
 		lightbox.renderViewer.mockRestore();

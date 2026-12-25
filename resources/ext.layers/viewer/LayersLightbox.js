@@ -2051,7 +2051,15 @@
 			const error = document.createElement( 'div' );
 			error.className = 'layers-lightbox-error';
 			if ( announce ) {
+				// Keep the message visible immediately. Separate its announcement
+				// from the dialog focus event by one viewer transition.
 				error.setAttribute( 'role', 'alert' );
+				error.setAttribute( 'aria-hidden', 'true' );
+				setTimeout( () => {
+					if ( this.isOpen && this.imageWrapper?.contains( error ) ) {
+						error.removeAttribute( 'aria-hidden' );
+					}
+				}, 300 );
 			}
 			this.imageWrapper.appendChild( error );
 			error.textContent = message;
@@ -2204,10 +2212,12 @@
 					this._revisionUnavailable = true;
 					this.releaseContent();
 					this.pageCount = 1;
-					this.toolbar.remove();
+					// Keep focus in the dialog when removing the active export button.
+					this.imageWrapper.replaceChildren();
+					this.overlay.querySelector( '.layers-lightbox-close' ).focus();
 					this.imageWrapper.style.transform = '';
 					this.imageWrapper.style.cursor = '';
-					this.overlay.querySelector( '.layers-lightbox-close' ).focus();
+					this.toolbar.remove();
 					this.showError( this.getMessage( 'layers-revision-unavailable',
 						'This Layers revision is unavailable.' ), true );
 				}
