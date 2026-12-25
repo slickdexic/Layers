@@ -83,6 +83,13 @@ class PageHistoryAccess {
 	public function read( Title $owner, int $revisionId, Authority $authority,
 		?int $expectedPageId = null
 	): LayersDocumentContent {
+		return $this->readWithRevision( $owner, $revisionId, $authority, $expectedPageId )[0];
+	}
+
+	/** @return array{LayersDocumentContent,RevisionRecord} Authorized slot and its exact parent record. */
+	public function readWithRevision( Title $owner, int $revisionId, Authority $authority,
+		?int $expectedPageId = null
+	): array {
 		if ( $revisionId < 1 || !$owner->canExist() || !$authority->authorizeRead( 'read', $owner ) ) {
 			throw new \DomainException( 'layers-revision-unavailable' );
 		}
@@ -109,7 +116,7 @@ class PageHistoryAccess {
 			$this->lastReadableContent &&
 			$this->lastReadableOwner === $ownerId && $this->lastReadableRevision === $revisionId &&
 			$this->lastReadableContent->getText() === $content->getText() ) {
-			return $this->lastReadableContent;
+			return [ $this->lastReadableContent, $revision ];
 		}
 		if ( !$content->isReadable() ) {
 			throw new \DomainException( 'layers-revision-unavailable' );
@@ -119,7 +126,7 @@ class PageHistoryAccess {
 			$this->lastReadableOwner = $ownerId;
 			$this->lastReadableRevision = $revisionId;
 		}
-		return $content;
+		return [ $content, $revision ];
 	}
 
 	/**

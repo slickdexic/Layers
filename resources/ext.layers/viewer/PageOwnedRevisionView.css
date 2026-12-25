@@ -229,3 +229,12 @@ a.layers-inline-area polyline.layers-inline-hit {
 		display: none;
 	}
 }
+
+.layers-copy-source a,
+.layers-adoption-info a,
+a.layers-history-view-link,
+/* stylelint-disable-next-line selector-max-id -- match the skin history rule for Undo only */
+#pagehistory a.layers-history-undo-link,
+a.layers-shared-history-link {
+	text-decoration: underline;
+}

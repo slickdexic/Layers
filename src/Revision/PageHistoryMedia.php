@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace MediaWiki\Extension\Layers\Revision;
 
 use MediaWiki\Content\WikitextContent;
+use MediaWiki\Context\IContextSource;
 use MediaWiki\Extension\Layers\Fields\PageFieldDiscovery;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Permissions\Authority;
@@ -28,7 +29,7 @@ final class PageHistoryMedia {
 			$services->getTitleFactory() );
 	}
 
-	/** Called only after PageDrawingDiff admitted the exact revision and its parent. */
+	/** Call only with a surface from the authorized revision. */
 	public function describe( \stdClass $surface, RevisionRecord $revision ): array {
 		$result = [ 'kind' => $surface->kind ];
 		try {
@@ -47,6 +48,31 @@ final class PageHistoryMedia {
 			// A failed optional lookup must never suppress a history action or disclose the source.
 		}
 		return $result;
+	}
+
+	/** No pin details or page number when the upload is no longer visible. */
+	public function copyMedia( \stdClass $surface, RevisionRecord $revision ): array {
+		$media = $this->describe( $surface, $revision );
+		if ( $media['kind'] === 'pdf' && isset( $media['parent'] ) ) {
+			$media['page'] = $surface->source->page;
+		}
+		return $media;
+	}
+
+	/** Plain display text only. The client and confirmation escape this at their respective sinks. */
+	public static function copyDescription( IContextSource $context, array $media ): string {
+		if ( !isset( $media['parent'] ) ) {
+			return $context->msg( match ( $media['kind'] ) {
+				'image' => 'layers-copy-image',
+				'pdf' => 'layers-copy-pdf',
+				'slide' => 'layers-page-history-slide'
+			} )->text();
+		}
+		if ( $media['kind'] === 'pdf' ) {
+			return $context->msg( 'layers-copy-pdf-page', $media['parent'] )->numParams( $media['page'] )->text();
+		}
+		return $context->msg( $media['kind'] === 'image' ? 'layers-page-history-image' :
+			'layers-page-history-named-slide', $media['parent'] )->text();
 	}
 
 	/** Recover only names whose normalized hash matches the saved scope. Never expand today's templates. */

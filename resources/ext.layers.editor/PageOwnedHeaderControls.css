@@ -153,11 +153,12 @@
 	padding: 1rem;
 	overflow: auto;
 	border-radius: 2px;
-	background: #fff;
-	color: #202122;
+	background: var( --background-color-base, #fff );
+	color: var( --color-base, #202122 );
 }
 
 .layers-page-copy-dialog h2 {
+	color: inherit;
 	margin: 0 0 0.75rem;
 	font-size: 1.125em;
 }
@@ -169,21 +170,21 @@
 	padding: 0.25rem 0.5rem;
 	border: 1px solid #72777d;
 	border-radius: 2px;
-	background: #fff;
-	color: #202122;
+	background: var( --background-color-base, #fff );
+	color: var( --color-base, #202122 );
 	font: inherit;
 }
 
 .layers-page-copy-status {
 	margin: 0.5rem 0;
-	color: #54595d;
+	color: var( --color-subtle, #54595d );
 }
 
 .layers-page-copy-unsaved {
 	margin: 0 0 0.5rem;
 	padding: 0.5rem;
 	border: 1px solid #edab00;
-	background: #fef6e7;
+	background: var( --background-color-warning-subtle, #fef6e7 );
 }
 
 .layers-page-copy-results {
@@ -195,16 +196,17 @@
 .layers-page-copy-results a {
 	display: block;
 	padding: 0.5rem;
-	color: #36c;
+	color: var( --color-progressive, #36c );
+	overflow-wrap: anywhere;
 }
 
 .layers-page-copy-results a:hover,
 .layers-page-copy-results a:focus-visible {
-	background: #eaf3ff;
+	background: var( --background-color-progressive-subtle, #eaf3ff );
 }
 
 .layers-page-copy-dialog .layers-page-drawing-rename {
-	color: #202122;
+	color: var( --color-base, #202122 );
 }
 
 .layers-page-drawing-copy {

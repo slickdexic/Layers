@@ -89,28 +89,53 @@
 			try {
 				this.createOverlay();
 				this.createDialog();
-				this.renderContent();
 
 				document.body.appendChild( this.overlay );
 				document.body.appendChild( this.dialog );
 
-				// Focus first tab button
-				const firstTab = this.dialog.querySelector( '.layers-help-tab' );
-				if ( firstTab ) {
-					firstTab.focus();
-				}
-
-				// Setup keyboard handling
-				this.handleKeydown = ( e ) => {
-					if ( e.key === 'Escape' ) {
-						this.close();
-					}
-				};
-				document.addEventListener( 'keydown', this.handleKeydown );
+				this.opener = document.activeElement;
+				this.dialog.querySelector( '[aria-selected="true"]' ).focus();
+				this.handleKeydown = ( e ) => this.onKey( e );
+				this.dialog.addEventListener( 'keydown', this.handleKeydown );
 			} catch ( error ) {
 				if ( typeof mw !== 'undefined' && mw.log ) {
 					mw.log.error( '[HelpDialog] show() error:', error );
 				}
+			}
+		}
+
+		/** Contain shortcuts in Help. Firefox can stop native scrolling after a few pixels. */
+		onKey( e ) {
+			e.stopPropagation();
+			if ( e.key === 'Escape' ) {
+				e.preventDefault();
+				this.close();
+				return;
+			}
+			const tabs = Array.from( this.dialog.querySelectorAll( '.layers-help-tab' ) );
+			const close = this.dialog.querySelector( '.layers-help-close' );
+			const index = tabs.indexOf( e.target );
+			if ( e.key === 'Tab' ) {
+				if ( e.shiftKey ? e.target === close : e.target === this.contentArea ) {
+					e.preventDefault();
+					( e.shiftKey ? this.contentArea : close ).focus();
+				}
+			} else if ( e.target === this.contentArea && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey ) {
+				const panel = this.contentArea;
+				const step = Math.max( 1, panel.clientHeight - 32 );
+				const offsets = { PageDown: panel.scrollTop + step, PageUp: panel.scrollTop - step,
+					Home: 0, End: panel.scrollHeight };
+				if ( typeof offsets[ e.key ] === 'number' ) {
+					e.preventDefault();
+					panel.scrollTop = offsets[ e.key ];
+				}
+			} else if ( index >= 0 && [ 'ArrowLeft', 'ArrowRight', 'Home', 'End' ].includes( e.key ) ) {
+				e.preventDefault();
+				const rtl = getComputedStyle( e.target ).direction === 'rtl';
+				const step = ( e.key === 'ArrowRight' ) !== rtl ? 1 : -1;
+				const next = { Home: 0, End: tabs.length - 1 }[ e.key ] ?? ( index + step + tabs.length ) % tabs.length;
+				this.switchTab( tabs[ next ].dataset.tab );
+				tabs[ next ].focus();
 			}
 		}
 
@@ -136,7 +161,6 @@
 			this.dialog.setAttribute( 'aria-modal', 'true' );
 			this.dialog.setAttribute( 'aria-label', this.getMessage( 'layers-help-title', 'Layers Editor Help' ) );
 
-			// Header with title and close button
 			const header = document.createElement( 'div' );
 			header.className = 'layers-help-header';
 
@@ -154,9 +178,9 @@
 
 			this.dialog.appendChild( header );
 
-			// Tab bar
 			const tabBar = document.createElement( 'div' );
 			tabBar.className = 'layers-help-tabs';
+			tabBar.tabIndex = -1;
 			tabBar.setAttribute( 'role', 'tablist' );
 
 			const tabs = [
@@ -168,10 +192,10 @@
 
 			tabs.forEach( ( tab ) => {
 				const btn = document.createElement( 'button' );
-				btn.className = 'layers-help-tab' + ( tab.id === this.activeTab ? ' active' : '' );
+				btn.className = 'layers-help-tab';
 				btn.setAttribute( 'role', 'tab' );
-				btn.setAttribute( 'aria-selected', tab.id === this.activeTab );
-				btn.setAttribute( 'aria-controls', 'layers-help-panel-' + tab.id );
+				btn.id = 'layers-help-tab-' + tab.id;
+				btn.setAttribute( 'aria-controls', 'layers-help-instructions' );
 				btn.dataset.tab = tab.id;
 				btn.textContent = tab.label;
 				btn.addEventListener( 'click', () => this.switchTab( tab.id ) );
@@ -180,10 +204,13 @@
 
 			this.dialog.appendChild( tabBar );
 
-			// Content area
 			this.contentArea = document.createElement( 'div' );
 			this.contentArea.className = 'layers-help-content';
+			this.contentArea.id = 'layers-help-instructions';
+			this.contentArea.tabIndex = 0;
+			this.contentArea.setAttribute( 'role', 'tabpanel' );
 			this.dialog.appendChild( this.contentArea );
+			this.switchTab( this.activeTab );
 		}
 
 		/**
@@ -193,16 +220,13 @@
 		 */
 		switchTab( tabId ) {
 			this.activeTab = tabId;
-
-			// Update tab buttons
-			const tabs = this.dialog.querySelectorAll( '.layers-help-tab' );
-			tabs.forEach( ( tab ) => {
+			this.dialog.querySelectorAll( '.layers-help-tab' ).forEach( ( tab ) => {
 				const isActive = tab.dataset.tab === tabId;
+				tab.tabIndex = isActive ? 0 : -1;
 				tab.classList.toggle( 'active', isActive );
 				tab.setAttribute( 'aria-selected', isActive );
 			} );
 
-			// Re-render content
 			this.renderContent();
 		}
 
@@ -215,24 +239,15 @@
 
 			const panel = document.createElement( 'div' );
 			panel.className = 'layers-help-panel';
-			panel.setAttribute( 'role', 'tabpanel' );
+			this.contentArea.scrollTop = 0;
+			this.contentArea.setAttribute( 'aria-labelledby', 'layers-help-tab-' + this.activeTab );
 			panel.id = 'layers-help-panel-' + this.activeTab;
 
-			switch ( this.activeTab ) {
-				case 'overview':
-					this.renderOverview( panel );
-					break;
-				case 'tools':
-					this.renderTools( panel );
-					break;
-				case 'shortcuts':
-					this.renderShortcuts( panel );
-					break;
-				case 'tips':
-					this.renderTips( panel );
-					break;
-			}
-
+			const render = {
+				overview: this.renderOverview, tools: this.renderTools,
+				shortcuts: this.renderShortcuts, tips: this.renderTips
+			}[ this.activeTab ];
+			render?.call( this, panel );
 			this.contentArea.appendChild( panel );
 		}
 
@@ -608,21 +623,12 @@
 		 * Close the help dialog
 		 */
 		close() {
-			if ( this.handleKeydown ) {
-				document.removeEventListener( 'keydown', this.handleKeydown );
-				this.handleKeydown = null;
-			}
-
-			if ( this.overlay && this.overlay.parentNode ) {
-				this.overlay.parentNode.removeChild( this.overlay );
-			}
-			if ( this.dialog && this.dialog.parentNode ) {
-				this.dialog.parentNode.removeChild( this.dialog );
-			}
-
-			this.overlay = null;
-			this.dialog = null;
-			this.contentArea = null;
+			this.dialog?.removeEventListener( 'keydown', this.handleKeydown );
+			this.overlay?.remove();
+			this.dialog?.remove();
+			this.handleKeydown = this.overlay = this.dialog = this.contentArea = null;
+			this.opener?.focus();
+			this.opener = null;
 		}
 
 		/**

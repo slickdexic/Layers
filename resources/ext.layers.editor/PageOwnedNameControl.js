@@ -75,6 +75,7 @@
 			try {
 				const current = this.options.getName();
 				const entered = await this.options.prompt( {
+					rename: true,
 					title: this.options.message( 'layers-page-drawing-rename-title' ),
 					message: this.options.message( 'layers-page-drawing-rename-prompt' ),
 					defaultValue: current,

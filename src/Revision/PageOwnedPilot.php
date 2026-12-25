@@ -1279,20 +1279,39 @@ class PageOwnedPilot {
 	 * @param int $limit
 	 * @param Authority $authority
 	 * @param bool $forImport Include image/slide matching metadata for working-copy Import only
+	 * @param bool $picker Include authorized parent descriptions in the editor picker
 	 * @return array[] title, pageId, revisionId and drawings of each page
 	 */
 	public function searchDrawings( string $search, int $pageId, int $limit, Authority $authority,
-		bool $forImport = false
+		bool $forImport = false, bool $picker = false
 	): array {
 		try {
 			$this->assertCopyScope( $pageId, $authority );
 		} catch ( PublicationException $e ) {
 			return [];
 		}
+		$list = $forImport ? 'getImportSourceSelections' : ( $picker ? 'getCopySources' : 'getHistorySurfaces' );
 		return ( new DrawingCatalog( $this->services->getConnectionProvider(), $this->services->getSlotRoleStore(),
-			$this->services->getTitleFactory(), [ $this,
-				$forImport ? 'getImportSourceSelections' : 'getHistorySurfaces' ] ) )
+			$this->services->getTitleFactory(), [ $this, $list ] ) )
 			->search( $search, $pageId, $limit, $authority );
+	}
+
+	/** Resolve all picker labels from one authorized snapshot per page. */
+	public function getCopySources( \MediaWiki\Title\Title $owner, int $revisionId, Authority $authority ): array {
+		if ( !$this->scope->includes( $owner ) || $owner->hasFragment() || $revisionId > 2147483647 ) {
+			return [];
+		}
+		$access = new PageHistoryAccess( $this->services->getRevisionLookup() );
+		[ $content, $revision ] = $access->readWithRevision( $owner, $revisionId, $authority );
+		$media = new PageHistoryMedia( $this->services, $owner, $authority );
+		$rows = [];
+		foreach ( json_decode( $content->getText(), false, 64, JSON_THROW_ON_ERROR )->surfaces as $surface ) {
+			if ( in_array( $surface->kind, [ 'slide', 'image', 'pdf' ], true ) ) {
+				$rows[] = [ 'id' => $surface->id, 'label' => $surface->label ?? '', 'kind' => $surface->kind,
+					'media' => $media->copyMedia( $surface, $revision ) ];
+			}
+		}
+		return $rows;
 	}
 
 	/**
@@ -1356,7 +1375,8 @@ class PageOwnedPilot {
 	): array {
 		$this->assertCopyScope( $pageId, $authority );
 		return $this->newDrawingCopy()->previewFromList( $pageId, $revisionId, $sourcePageId, $sourceSurfaceId,
-			$sourceRevisionId, $authority );
+			$sourceRevisionId, $authority, fn ( $owner, $surface, $revision ) =>
+				( new PageHistoryMedia( $this->services, $owner, $authority ) )->copyMedia( $surface, $revision ) );
 	}
 
 	/**

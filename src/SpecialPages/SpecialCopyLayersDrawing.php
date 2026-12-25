@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\SpecialPages;
 
+use MediaWiki\Extension\Layers\Revision\PageHistoryMedia;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
 use MediaWiki\Extension\Layers\Revision\PublicationException;
 use MediaWiki\Html\Html;
@@ -61,7 +62,7 @@ class SpecialCopyLayersDrawing extends SpecialPage {
 		$this->requireNamedUser();
 		$out = $this->getOutput();
 		$out->setRobotPolicy( 'noindex,nofollow' );
-		$out->addModuleStyles( 'mediawiki.codex.messagebox.styles' );
+		$out->addModuleStyles( [ 'mediawiki.codex.messagebox.styles', 'ext.layers.history.styles' ] );
 		$selection = $this->readSelection( $subPage );
 		if ( !$selection ) {
 			$out->addHTML( Html::errorBox( $this->msg( 'layers-copy-unavailable-generic' )->parse() ) );
@@ -83,6 +84,15 @@ class SpecialCopyLayersDrawing extends SpecialPage {
 		}
 		/** @var Title $owner */
 		$owner = $preview['owner'];
+		$intro = isset( $preview['media'] ) ?
+			$this->msg( 'layers-copy-selected' )->plaintextParams( $preview['sourceLabel'],
+				PageHistoryMedia::copyDescription( $this->getContext(), $preview['media'] ) ) :
+			$this->msg( 'layers-copy-intro' )->plaintextParams( $preview['label'] );
+		$intro->params( $preview['source']->getPrefixedText() )
+			->numParams( $preview['sourceRevision'] )->params( $owner->getPrefixedText() );
+		if ( isset( $preview['media'] ) ) {
+			$intro->plaintextParams( $preview['label'] );
+		}
 		$form = HTMLForm::factory( 'codex', [
 			'note' => [
 				'type' => 'text',
@@ -97,12 +107,8 @@ class SpecialCopyLayersDrawing extends SpecialPage {
 			->setSubmitTextMsg( 'layers-copy-submit' )
 			->showCancel()
 			->setCancelTarget( $owner )
-			->setPreHtml( $this->msg( 'layers-copy-intro' )
-				->plaintextParams( $preview['label'] )
-				->params( $preview['source']->getPrefixedText() )
-				->numParams( $preview['sourceRevision'] )
-				->params( $owner->getPrefixedText() )
-				->parseAsBlock() )
+			->setPreHtml( Html::rawElement( 'div', [ 'class' => 'layers-copy-source' ],
+				$intro->parseAsBlock() ) )
 			->setSubmitCallback( function ( array $data ) use ( $selection, $owner ) {
 				return $this->copy( $selection, $owner, (string)$data['note'] );
 			} );

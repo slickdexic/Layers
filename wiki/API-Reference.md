@@ -99,12 +99,12 @@ List other pages' current layer sets that the editor may copy into the page bein
 
 | Parameter | Type | Default / range | Notes |
 | --- | --- | --- | --- |
-| `purpose` | copy, import | copy | Select the source list for copying or Import. |
+| `purpose` | copy, picker, import | copy | Select the source list for copying or Import. |
 | `search` | string | Empty; up to 255 bytes | Start of a page title, optionally with a namespace. Empty lists the pages edited last. |
 | `exclude` | integer | 0 | ID of the page being edited, whose own layer sets are not listed. |
 | `limit` | limit | 10; min 1; max 20 | Maximum pages to list. |
 
-Each page in `layersdrawings.pages` has `title`, `pageid`, `revid` and `drawings` (`id`, `label`, `kind`). The copy itself is confirmed on `Special:CopyLayersDrawing` with `pageid`, `sourcepage`, `sourcesurface` and `sourcerev`, which copies with a POST and the user's edit token.
+Each page in `layersdrawings.pages` has `title`, `pageid`, `revid` and `drawings` (`id`, `label`, `kind`). With `purpose=picker`, each layer set also includes `media`, a localized description that omits inaccessible filenames. The copy itself is confirmed on `Special:CopyLayersDrawing` with `pageid`, `sourcepage`, `sourcesurface` and `sourcerev`, which copies with a POST and the user's edit token.
 
 ### layerspdfexport — POST + CSRF
 
@@ -248,7 +248,7 @@ beside each display `title`, native `pageid` and exact `revid`. Each image/slide
 member has `id`, `label`, `kind`, `canvas` (`width`, `height`) and `fileTitle`
 (`null` for slides). It returns no layer payload or application permission.
 
-The default `purpose=copy` retains the existing response shape. Both modes
+The default `purpose=copy` retains the existing response shape. All three modes
 retain native editor access checks, source visibility, rate limiting and private
 zero-age CLI cache policy. Final HTTP/session headers require separate testing.
 

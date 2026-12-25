@@ -870,7 +870,7 @@ body.layers-editor-open .mw-body-content {
 	padding: 4px 12px;
 	font-size: 0.75em;
 	font-weight: 600;
-	color: #72777d;
+	color: #54595d;
 	text-transform: uppercase;
 	letter-spacing: 0.5px;
 }
@@ -930,7 +930,7 @@ body.layers-editor-open .mw-body-content {
 
 .dropdown-item-shortcut {
 	font-size: 0.75em;
-	color: #72777d;
+	color: #54595d;
 	padding: 1px 4px;
 	background: #f0f0f0;
 	border-radius: 2px;
@@ -960,7 +960,7 @@ body.layers-editor-open .mw-body-content {
 
 .dropdown-item-desc {
 	font-size: 0.75em;
-	color: #72777d;
+	color: #54595d;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -2936,6 +2936,15 @@ body.layers-resize-cursor {
 	background: #2980b9;
 }
 
+.layers-rename-dialog .layers-btn-primary {
+	background: #36c;
+	color: #fff;
+}
+
+.layers-rename-dialog .layers-btn-primary:hover {
+	background: #3056a9;
+}
+
 /* ==========================================================================
    Keyboard Shortcuts Dialog
    ========================================================================== */
@@ -3476,7 +3485,7 @@ body.layers-resize-cursor {
 	}
 
 	html.skin-theme-clientpref-night .dropdown-section-title {
-		color: var( --layers-text-muted );
+		color: var( --layers-text-secondary );
 	}
 
 	html.skin-theme-clientpref-night .dropdown-separator {
@@ -3492,12 +3501,12 @@ body.layers-resize-cursor {
 	}
 
 	html.skin-theme-clientpref-night .dropdown-item-shortcut {
-		color: var( --layers-text-muted );
+		color: var( --layers-text-secondary );
 		background: var( --layers-bg-tertiary );
 	}
 
 	html.skin-theme-clientpref-night .dropdown-item-desc {
-		color: var( --layers-text-muted );
+		color: var( --layers-text-secondary );
 	}
 
 	/* Layer Panel */
@@ -4117,7 +4126,7 @@ body.layers-resize-cursor {
 	}
 
 	html.skin-theme-clientpref-os .dropdown-section-title {
-		color: var( --layers-text-muted );
+		color: var( --layers-text-secondary );
 	}
 
 	html.skin-theme-clientpref-os .dropdown-separator {
@@ -4133,12 +4142,12 @@ body.layers-resize-cursor {
 	}
 
 	html.skin-theme-clientpref-os .dropdown-item-shortcut {
-		color: var( --layers-text-muted );
+		color: var( --layers-text-secondary );
 		background: var( --layers-bg-tertiary );
 	}
 
 	html.skin-theme-clientpref-os .dropdown-item-desc {
-		color: var( --layers-text-muted );
+		color: var( --layers-text-secondary );
 	}
 
 	/* Layer Panel */

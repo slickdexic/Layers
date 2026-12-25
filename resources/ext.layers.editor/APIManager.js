@@ -478,7 +478,8 @@
 				if ( header && classes.PageOwnedCopyPicker && ownPageId ) {
 					this.pageOwnedCopyPicker = new classes.PageOwnedCopyPicker( {
 						search: ( text ) => this.api.get( {
-							action: 'layersdrawings', search: text, exclude: ownPageId, format: 'json', formatversion: 2
+							action: 'layersdrawings', purpose: 'picker', search: text, exclude: ownPageId,
+							format: 'json', formatversion: 2
 						} ).then( ( data ) => data.layersdrawings.pages ),
 						copyUrl: ( page, drawing ) => mw.util.getUrl( 'Special:CopyLayersDrawing', {
 							pageid: ownPageId, sourcepage: page.pageid, sourcesurface: drawing.id, sourcerev: page.revid

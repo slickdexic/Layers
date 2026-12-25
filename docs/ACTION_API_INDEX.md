@@ -57,8 +57,8 @@ running test installation.
   [publication constraints](PAGE_OWNED_API_GUIDE.md#publish-the-complete-owner-snapshot).
   Preserve unrelated surfaces. Keep the draft on a conflict.
 - `layersdrawings` lists eligible source pages for a signed-in editor with
-  `editlayers`. Choose `purpose=copy` (default) or `purpose=import`.
-  Neither result authorizes a Save.
+  `editlayers`. Choose `purpose=copy` (default), `purpose=picker` for localized media
+  descriptions, or `purpose=import`. Listing never authorizes a Save.
 - The two PDF creation actions prepare the viewer or a specific editor page
   for a saved embed that has no layer set yet. Use the exact occurrence and base
   from the editor. See [empty PDF viewing](PDF_CREATION_VIEWER.md).

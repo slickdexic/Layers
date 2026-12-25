@@ -7,6 +7,7 @@ namespace MediaWiki\Extension\Layers\Api;
 use MediaWiki\Api\ApiBase;
 use MediaWiki\Api\ApiMain;
 use MediaWiki\Api\ApiResult;
+use MediaWiki\Extension\Layers\Revision\PageHistoryMedia;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
 use MediaWiki\Extension\Layers\Security\RateLimiter;
 
@@ -44,7 +45,7 @@ class ApiLayersDrawings extends ApiBase {
 		$forImport = $params['purpose'] === 'import';
 		$pages = [];
 		foreach ( $this->pilot->searchDrawings( $params['search'], $params['exclude'], $params['limit'],
-			$this->getAuthority(), $forImport ) as $page ) {
+			$this->getAuthority(), $forImport, $params['purpose'] === 'picker' ) as $page ) {
 			$drawings = [];
 			foreach ( $page['drawings'] as $drawing ) {
 				$entry = [ 'id' => (string)$drawing['id'], 'label' => (string)$drawing['label'],
@@ -52,6 +53,9 @@ class ApiLayersDrawings extends ApiBase {
 				if ( $forImport ) {
 					$entry['canvas'] = $drawing['canvas'];
 					$entry['fileTitle'] = $drawing['fileTitle'];
+				}
+				if ( isset( $drawing['media'] ) ) {
+					$entry['media'] = PageHistoryMedia::copyDescription( $this->getContext(), $drawing['media'] );
 				}
 				$drawings[] = $entry;
 			}
@@ -70,7 +74,7 @@ class ApiLayersDrawings extends ApiBase {
 	/** @inheritDoc */
 	public function getAllowedParams() {
 		return [
-			'purpose' => [ self::PARAM_TYPE => [ 'copy', 'import' ], self::PARAM_DFLT => 'copy' ],
+			'purpose' => [ self::PARAM_TYPE => [ 'copy', 'import', 'picker' ], self::PARAM_DFLT => 'copy' ],
 			'search' => [ self::PARAM_TYPE => 'string', self::PARAM_DFLT => '', self::PARAM_MAX_BYTES => 255 ],
 			'exclude' => [ self::PARAM_TYPE => 'integer', self::PARAM_DFLT => 0, self::PARAM_MIN => 0,
 				self::PARAM_MAX => 2147483647 ],

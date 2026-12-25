@@ -57,6 +57,7 @@ class SpecialAdoptLayersDrawing extends SpecialPage {
 		$this->checkReadOnly();
 		$this->requireNamedUser();
 		$out = $this->getOutput();
+		$out->addModuleStyles( 'ext.layers.history.styles' );
 		$out->setRobotPolicy( 'noindex,nofollow' );
 		$out->addModuleStyles( 'mediawiki.codex.messagebox.styles' );
 		$selection = $this->readSelection( $subPage );
@@ -93,13 +94,13 @@ class SpecialAdoptLayersDrawing extends SpecialPage {
 			->setSubmitTextMsg( 'layers-adopt-submit' )
 			->showCancel()
 			->setCancelTarget( $owner )
-			->setPreHtml( $this->msg( 'layers-adopt-intro' )
+			->setPreHtml( '<div class="layers-adoption-info">' . $this->msg( 'layers-adopt-intro' )
 				->plaintextParams( $preview['label'], $preview['setName'] )
 				->numParams( $preview['revision'] )
 				->params( $owner->getPrefixedText() )
 				->parseAsBlock() . ( $preview['file'] ?
 				$this->msg( 'layers-adopt-file-version' )->params( $preview['file']->getPrefixedText() )
-					->parseAsBlock() : '' ) )
+					->parseAsBlock() : '' ) . '</div>' )
 			->setSubmitCallback( function ( array $data ) use ( $selection, $owner ) {
 				return $this->adopt( $selection, $owner, (string)$data['summary'] );
 			} );
@@ -142,7 +143,8 @@ class SpecialAdoptLayersDrawing extends SpecialPage {
 		$key = self::MESSAGES[$code] ?? 'layers-adopt-unavailable';
 		$out = $this->getOutput();
 		if ( $owner && $this->getAuthority()->definitelyCan( 'read', $owner ) ) {
-			$out->addHTML( Html::errorBox( $this->msg( $key, $owner->getPrefixedText() )->parse() ) );
+			$out->addHTML( Html::errorBox( Html::rawElement( 'div', [ 'class' => 'layers-adoption-info' ],
+				$this->msg( $key, $owner->getPrefixedText() )->parse() ) ) );
 			$out->addReturnTo( $owner );
 		} else {
 			$out->addHTML( Html::errorBox( $this->msg( 'layers-adopt-unavailable-generic' )->parse() ) );

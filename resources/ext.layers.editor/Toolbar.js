@@ -1167,11 +1167,9 @@
 		createDropdownToggleItem( id, label, description, shortcut, checked ) {
 			const item = document.createElement( 'label' );
 			item.className = 'dropdown-item dropdown-toggle-item';
-			item.setAttribute( 'role', 'menuitemcheckbox' );
-			item.setAttribute( 'aria-checked', String( checked ) );
-
 			const checkbox = document.createElement( 'input' );
 			checkbox.type = 'checkbox';
+			checkbox.setAttribute( 'role', 'menuitemcheckbox' );
 			checkbox.checked = checked;
 			checkbox.dataset.toggle = id;
 			checkbox.className = 'dropdown-toggle-checkbox';
@@ -1267,37 +1265,36 @@
 					this.executeAlignmentAction( actionItem.dataset.align );
 					// Don't close - user might want multiple operations
 				}
-				// Toggle items use <label> wrapping <input>, so native click
-				// handles checkbox toggle and fires the change event automatically.
-				// No manual toggle needed here — doing so would double-toggle.
+				// Native label clicks already toggle the checkboxes.
 			} );
 
 			// Handle toggle changes
 			this.addListener( menu, 'change', ( e ) => {
 				if ( e.target.dataset.toggle === 'smart-guides' ) {
 					this.setSmartGuidesEnabled( e.target.checked );
-					e.target.closest( '.dropdown-toggle-item' ).setAttribute( 'aria-checked', String( e.target.checked ) );
 				} else if ( e.target.dataset.toggle === 'canvas-snap' ) {
 					this.setCanvasSnapEnabled( e.target.checked );
-					e.target.closest( '.dropdown-toggle-item' ).setAttribute( 'aria-checked', String( e.target.checked ) );
 				}
 			} );
 
-			// Keyboard navigation
-			this.addListener( menu, 'keydown', ( e ) => {
-				if ( e.key === 'Escape' ) {
+			// Enter leaves focus on the trigger. Consume only the first Escape.
+			const dismiss = ( e ) => {
+				if ( e.key === 'Escape' && menu.style.display !== 'none' ) {
+					e.preventDefault();
+					e.stopPropagation();
 					this.closeArrangeDropdown();
 					trigger.focus();
 				}
-			} );
+			};
+			this.addListener( trigger, 'keydown', dismiss );
+			this.addListener( menu, 'keydown', dismiss );
 		}
 
 		/**
 		 * Toggle the arrange dropdown open/closed
 		 */
 		toggleArrangeDropdown() {
-			const isOpen = this.arrangeDropdownMenu.style.display !== 'none';
-			if ( isOpen ) {
+			if ( this.arrangeDropdownMenu.style.display !== 'none' ) {
 				this.closeArrangeDropdown();
 			} else {
 				this.openArrangeDropdown();
@@ -1358,10 +1355,6 @@
 		updateSmartGuidesButton( enabled ) {
 			if ( this.smartGuidesToggle ) {
 				this.smartGuidesToggle.checked = enabled;
-				const item = this.smartGuidesToggle.closest( '.dropdown-toggle-item' );
-				if ( item ) {
-					item.setAttribute( 'aria-checked', String( enabled ) );
-				}
 			}
 		}
 
@@ -1373,10 +1366,6 @@
 		updateCanvasSnapButton( enabled ) {
 			if ( this.canvasSnapToggle ) {
 				this.canvasSnapToggle.checked = enabled;
-				const item = this.canvasSnapToggle.closest( '.dropdown-toggle-item' );
-				if ( item ) {
-					item.setAttribute( 'aria-checked', String( enabled ) );
-				}
 			}
 		}
 

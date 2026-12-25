@@ -176,7 +176,8 @@
 					const item = document.createElement( 'li' );
 					const link = document.createElement( 'a' );
 					link.href = this.options.copyUrl( page, drawing );
-					link.textContent = this.options.message( 'layers-page-copy-result', drawing.label, page.title );
+					const label = [ drawing.label, drawing.media ].filter( Boolean ).join( ' ' );
+					link.textContent = this.options.message( 'layers-page-copy-result', label, page.title );
 					item.appendChild( link );
 					list.appendChild( item );
 					count++;

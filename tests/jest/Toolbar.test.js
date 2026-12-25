@@ -1876,10 +1876,12 @@ describe( 'Toolbar', function () {
 			expect( toolbar.smartGuidesToggle.checked ).toBe( true );
 		} );
 
-		it( 'should update aria-checked on toggle item', function () {
+		it( 'exposes only the native checkbox as a menu control', function () {
 			toolbar.updateSmartGuidesButton( true );
 			const item = toolbar.smartGuidesToggle.closest( '.dropdown-toggle-item' );
-			expect( item.getAttribute( 'aria-checked' ) ).toBe( 'true' );
+			expect( item.getAttribute( 'role' ) ).toBeNull();
+			expect( toolbar.smartGuidesToggle.getAttribute( 'role' ) ).toBe( 'menuitemcheckbox' );
+			expect( toolbar.smartGuidesToggle.checked ).toBe( true );
 		} );
 
 		it( 'should not throw if smartGuidesToggle missing', function () {
@@ -4054,11 +4056,22 @@ describe( 'Toolbar', function () {
 
 			checkbox.dispatchEvent( new Event( 'change', { bubbles: true } ) );
 			expect( snapSpy ).toHaveBeenCalledWith( true );
-			expect( toggleItem.getAttribute( 'aria-checked' ) ).toBe( 'true' );
+			expect( toggleItem.hasAttribute( 'aria-checked' ) ).toBe( false );
+		} );
+
+		it( 'consumes Escape on the trigger exactly while Arrange is open', () => {
+			const press = () => trigger.dispatchEvent( new KeyboardEvent( 'keydown', {
+				key: 'Escape', bubbles: true, cancelable: true
+			} ) );
+			menu.style.display = 'block';
+			expect( press() ).toBe( false );
+			expect( menu.style.display ).toBe( 'none' );
+			expect( press() ).toBe( true );
 		} );
 
 		it( 'should close dropdown on Escape key', () => {
 			const closeSpy = jest.spyOn( testToolbar, 'closeArrangeDropdown' );
+			menu.style.display = 'block';
 			const focusSpy = jest.spyOn( trigger, 'focus' );
 			menu.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Escape', bubbles: true } ) );
 			expect( closeSpy ).toHaveBeenCalled();
@@ -4113,7 +4126,7 @@ describe( 'Toolbar', function () {
 			expect( () => testToolbar.updateSmartGuidesButton( true ) ).not.toThrow();
 		} );
 
-		it( 'should update toggle and aria-checked', () => {
+		it( 'updates the native state without a duplicate wrapper state', () => {
 			const testContainer = document.createElement( 'div' );
 			const testToolbar = new Toolbar( {
 				editor: mockEditor,
@@ -4128,7 +4141,7 @@ describe( 'Toolbar', function () {
 
 			testToolbar.updateSmartGuidesButton( true );
 			expect( checkbox.checked ).toBe( true );
-			expect( item.getAttribute( 'aria-checked' ) ).toBe( 'true' );
+			expect( item.hasAttribute( 'aria-checked' ) ).toBe( false );
 		} );
 	} );
 
@@ -4143,7 +4156,7 @@ describe( 'Toolbar', function () {
 			expect( () => testToolbar.updateCanvasSnapButton( false ) ).not.toThrow();
 		} );
 
-		it( 'should update toggle and aria-checked', () => {
+		it( 'updates the native state without a duplicate wrapper state', () => {
 			const testContainer = document.createElement( 'div' );
 			const testToolbar = new Toolbar( {
 				editor: mockEditor,
@@ -4158,7 +4171,7 @@ describe( 'Toolbar', function () {
 
 			testToolbar.updateCanvasSnapButton( false );
 			expect( checkbox.checked ).toBe( false );
-			expect( item.getAttribute( 'aria-checked' ) ).toBe( 'false' );
+			expect( item.hasAttribute( 'aria-checked' ) ).toBe( false );
 		} );
 	} );
 

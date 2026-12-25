@@ -495,6 +495,10 @@
 				const input = document.createElement( 'input' );
 				input.type = 'text';
 				input.className = 'layers-modal-input';
+				if ( options.rename ) {
+					dialog.classList.add( 'layers-rename-dialog' );
+					input.setAttribute( 'aria-label', options.message );
+				}
 				input.placeholder = options.placeholder || '';
 				input.value = options.defaultValue || '';
 				dialog.appendChild( input );

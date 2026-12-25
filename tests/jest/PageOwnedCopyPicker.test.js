@@ -43,6 +43,18 @@ describe( 'PageOwnedCopyPicker', () => {
 		return picker;
 	}
 
+	it( 'distinguishes equal names by parent as plain text, in server order', async () => {
+		const drawings = [ '(PDF “A.pdf”, page 2)', '(image “<i>.png”)' ].map( ( media, id ) =>
+			( { id, label: 'Valve', media } ) );
+		options.search.mockResolvedValue( [ { ...pages[ 0 ], drawings } ] );
+		await opened();
+		const links = document.querySelectorAll( '.layers-page-copy-results a' );
+		expect( Array.from( links, ( a ) => a.textContent ) ).toEqual(
+			drawings.map( ( x ) => 'layers-page-copy-result|Valve ' + x.media + '|Pump manual' ) );
+		expect( links[ 1 ].children ).toHaveLength( 0 );
+		expect( links[ 1 ].getAttribute( 'href' ) ).toBe( '/copy?p=7&d=1' );
+	} );
+
 	it( 'rejects missing callbacks and a bad mount target', () => {
 		expect( () => new Picker( { ...options, search: null } ) ).toThrow( 'layers-invalid-copy-picker' );
 		expect( () => new Picker( options ).mount( null ) ).toThrow( 'layers-invalid-mount-target' );

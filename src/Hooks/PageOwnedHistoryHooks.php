@@ -123,6 +123,9 @@ class PageOwnedHistoryHooks implements PageHistoryLineEndingHook, HistoryToolsHo
 						'owner' => $owner->getPrefixedDBkey(), 'revid' => $revisionId, 'surface' => $surface['id']
 					] ) . self::mediaSuffix( $historyAction, $surface );
 			}
+			if ( $extra !== '' ) {
+				$historyAction->getOutput()->addModuleStyles( 'ext.layers.history.styles' );
+			}
 			$s .= $extra;
 			foreach ( $surfaces as $surface ) {
 				if ( preg_match( '/^m[0-9a-f]{24}$/D', $surface['id'] ) ) {

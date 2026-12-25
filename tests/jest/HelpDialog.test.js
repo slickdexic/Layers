@@ -121,7 +121,7 @@ describe( 'HelpDialog', () => {
 
 			// Simulate Escape
 			const closeSpy = jest.spyOn( dialog, 'close' );
-			dialog.handleKeydown( { key: 'Escape' } );
+			dialog.dialog.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Escape' } ) );
 			expect( closeSpy ).toHaveBeenCalled();
 		} );
 
@@ -129,7 +129,7 @@ describe( 'HelpDialog', () => {
 			const dialog = new HelpDialog();
 			dialog.show();
 			const closeSpy = jest.spyOn( dialog, 'close' );
-			dialog.handleKeydown( { key: 'Enter' } );
+			dialog.dialog.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Enter' } ) );
 			expect( closeSpy ).not.toHaveBeenCalled();
 		} );
 
@@ -264,6 +264,41 @@ describe( 'HelpDialog', () => {
 		} );
 	} );
 
+	it( 'uses one tab stop, exposes the scroll panel and returns to the opener', () => {
+		const opener = document.createElement( 'button' );
+		document.body.appendChild( opener );
+		opener.focus();
+		const dialog = new HelpDialog();
+		dialog.show();
+		const press = ( key ) => document.activeElement.dispatchEvent(
+			new KeyboardEvent( 'keydown', { key, bubbles: true, cancelable: true } ) );
+		press( 'ArrowRight' );
+		expect( dialog.activeTab ).toBe( 'tools' );
+		const tab = document.activeElement;
+		const panel = dialog.contentArea;
+		expect( tab.tabIndex ).toBe( 0 );
+		expect( panel.getAttribute( 'aria-labelledby' ) ).toBe( tab.id );
+		expect( document.getElementById( tab.getAttribute( 'aria-controls' ) ) ).toBe( panel );
+		expect( panel.tabIndex ).toBe( 0 );
+		panel.focus();
+		Object.defineProperty( panel, 'scrollHeight', { value: 1900 } );
+		Object.defineProperty( panel, 'clientHeight', { value: 340 } );
+		expect( press( 'PageDown' ) ).toBe( false );
+		expect( panel.scrollTop ).toBe( 308 );
+		press( 'PageUp' );
+		expect( panel.scrollTop ).toBe( 0 );
+		expect( press( 'End' ) ).toBe( false );
+		expect( panel.scrollTop ).toBe( 1900 );
+		press( 'Home' );
+		expect( panel.scrollTop ).toBe( 0 );
+		expect( dialog.activeTab ).toBe( 'tools' );
+		press( 'Tab' );
+		expect( document.activeElement.className ).toBe( 'layers-help-close' );
+		press( 'Escape' );
+		expect( document.activeElement ).toBe( opener );
+		opener.remove();
+	} );
+
 	describe( 'renderContent', () => {
 		it( 'should render overview panel by default', () => {
 			const dialog = new HelpDialog();
@@ -271,7 +306,7 @@ describe( 'HelpDialog', () => {
 
 			const panel = dialog.contentArea.querySelector( '.layers-help-panel' );
 			expect( panel ).not.toBeNull();
-			expect( panel.getAttribute( 'role' ) ).toBe( 'tabpanel' );
+			expect( dialog.contentArea.getAttribute( 'role' ) ).toBe( 'tabpanel' );
 			expect( panel.id ).toBe( 'layers-help-panel-overview' );
 		} );
 
@@ -428,7 +463,7 @@ describe( 'HelpDialog', () => {
 			dialog.show();
 			expect( dialog.handleKeydown ).not.toBeNull();
 
-			const removeListenerSpy = jest.spyOn( document, 'removeEventListener' );
+			const removeListenerSpy = jest.spyOn( dialog.dialog, 'removeEventListener' );
 			dialog.close();
 			expect( removeListenerSpy ).toHaveBeenCalledWith( 'keydown', expect.any( Function ) );
 			expect( dialog.handleKeydown ).toBeNull();

@@ -136,14 +136,15 @@ class PageDrawingCopy {
 	 * @param string $sourceSurfaceId
 	 * @param int $sourceRevisionId The source revision the list showed
 	 * @param Authority $authority
+	 * @param callable|null $describe Resolve display metadata for the confirmation only
 	 * @return array owner and source Titles, label and source revision
 	 * @throws PublicationException
 	 */
 	public function previewFromList( int $pageId, int $revisionId, int $sourcePageId, string $sourceSurfaceId,
-		int $sourceRevisionId, Authority $authority
+		int $sourceRevisionId, Authority $authority, ?callable $describe = null
 	): array {
 		$prepared = $this->prepareFromList( $pageId, $revisionId, $sourcePageId, $sourceSurfaceId,
-			$sourceRevisionId, $authority );
+			$sourceRevisionId, $authority, $describe );
 		unset( $prepared['document'] );
 		return $prepared;
 	}
@@ -183,11 +184,12 @@ class PageDrawingCopy {
 	 * @param string $sourceSurfaceId
 	 * @param int $sourceRevisionId
 	 * @param Authority $authority
+	 * @param callable|null $describe Resolve display metadata for the confirmation only
 	 * @return array
 	 * @throws PublicationException
 	 */
 	private function prepareFromList( int $pageId, int $revisionId, int $sourcePageId, string $sourceSurfaceId,
-		int $sourceRevisionId, Authority $authority
+		int $sourceRevisionId, Authority $authority, ?callable $describe = null
 	): array {
 		if ( $sourcePageId < 1 || $sourcePageId === $pageId || $sourceRevisionId < 1 ||
 			$sourceRevisionId > 2147483647 || !preg_match( '/^[A-Za-z0-9_.:-]{1,80}$/D', $sourceSurfaceId )
@@ -206,8 +208,9 @@ class PageDrawingCopy {
 				throw new \InvalidArgumentException();
 			}
 			// Objects, not arrays: an empty JSON object in a layer must stay an object in the copy.
-			$source = json_decode( $this->access->read( $title, $sourceRevisionId, $authority, $sourcePageId )
-				->getText(), false, 64, JSON_THROW_ON_ERROR );
+			[ $content, $record ] = $this->access->readWithRevision( $title, $sourceRevisionId, $authority,
+				$sourcePageId );
+			$source = json_decode( $content->getText(), false, 64, JSON_THROW_ON_ERROR );
 		} catch ( \DomainException | \InvalidArgumentException | \JsonException $e ) {
 			throw new PublicationException( 'layers-copy-source-unavailable' );
 		}
@@ -224,8 +227,13 @@ class PageDrawingCopy {
 		$label = DrawingName::unused( DrawingName::normalize( (string)$copy->label ) ?? 'Copy', $taken );
 		$document->surfaces = array_merge( $document->surfaces,
 			self::copySet( $source->surfaces, $copy, $pageId, $revisionId, $label ) );
-		return [ 'owner' => $owner, 'source' => $title, 'label' => $label, 'sourceRevision' => $sourceRevisionId,
+		$result = [ 'owner' => $owner, 'source' => $title, 'label' => $label, 'sourceRevision' => $sourceRevisionId,
 			'document' => JsonSnapshotCodec::encode( $document ) ];
+		if ( $describe ) {
+			$result['sourceLabel'] = $copy->label ?? '';
+			$result['media'] = $describe( $title, $copy, $record );
+		}
+		return $result;
 	}
 
 	/**

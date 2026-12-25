@@ -98,6 +98,8 @@ class CopyFromListTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$surfaceId = $this->pilot->searchDrawings( 'Copy pick s', $targetId, 10, $this->actor )[0]['drawings'][0]['id'];
 
 		$preview = $this->pilot->previewListCopy( $targetId, $base, $sourceId, $surfaceId, $sourceRev, $this->actor );
+		$this->assertSame( 'Welcome Slide', $preview['sourceLabel'] );
+		$this->assertSame( [ 'kind' => 'slide' ], $preview['media'] );
 		$this->assertSame( [ 'Welcome Slide 2', $sourceRev ], [ $preview['label'], $preview['sourceRevision'] ],
 			'the target already has a drawing of that name' );
 		$this->assertSame( $base, $this->latest( $target ), 'a preview writes nothing' );
@@ -151,6 +153,12 @@ class CopyFromListTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		[ $target ] = $this->pageWithDrawing( 'Copy api target' );
 		$result = $this->doApiRequest( [ 'action' => 'layersdrawings', 'search' => 'Copy api s',
 			'exclude' => $target->getArticleID() ], null, false, $this->actor )[0]['layersdrawings']['pages'];
+		$picker = $this->doApiRequest( [ 'action' => 'layersdrawings', 'purpose' => 'picker',
+			'search' => 'Copy api s', 'exclude' => $target->getArticleID() ], null, false, $this->actor )[0];
+		$entry = $picker['layersdrawings']['pages'][0]['drawings'][0];
+		$this->assertArrayHasKey( 'media', $entry );
+		unset( $entry['media'] );
+		$this->assertSame( $result[0]['drawings'][0], $entry );
 		$this->assertSame( [ $source->getPrefixedText(), $source->getArticleID() ],
 			[ $result[0]['title'], $result[0]['pageid'] ] );
 		$this->assertSame( [ 'Welcome Slide', 'slide' ],
@@ -182,7 +190,8 @@ class CopyFromListTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$params = [ 'pageid' => (string)$target->getArticleID(), 'sourcepage' => (string)$source->getArticleID(),
 			'sourcesurface' => $surfaceId, 'sourcerev' => (string)$sourceRev ];
 		$html = $run( $params );
-		$this->assertStringContainsString( 'Welcome Slide 2', $html );
+		$this->assertStringContainsString( '“Welcome Slide” (slide)', $html );
+		$this->assertStringContainsString( 'named “Welcome Slide 2”', $html );
 		$this->assertStringContainsString( 'name="revid" type="hidden" value="' . $this->latest( $target ) . '"',
 			$html );
 		$this->assertStringContainsString( 'name="sourcesurface" type="hidden" value="' . $surfaceId . '"', $html );
