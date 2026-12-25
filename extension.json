@@ -681,6 +681,8 @@
 				"layers-wiki-image-export",
 				"layers-page-history-render-failed",
 				"layers-pdf-view-rate-limited",
+				"layers-legacy-view-rate-limited",
+				"layers-legacy-pdf-incomplete",
 				"layers-revision-unavailable",
 				"layers-link-viewer-title",
 				"layers-export-pdf-failed",

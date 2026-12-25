@@ -153,6 +153,7 @@
 			this.filename = config.filename;
 			this.pageOwned = config.pageOwned || null;
 			this._revisionUnavailable = false;
+			this._pdfReady = false;
 			this.explicitEmpty = config.explicitEmpty === true;
 			this.opener = config.opener || document.activeElement;
 			this._sessionToken = ( this._sessionToken || 0 ) + 1;
@@ -173,7 +174,7 @@
 			// Whether this file is a PDF. Client-side pdf.js rendering (crisp,
 			// native, in-wiki) is only attempted for PDFs; all other files use
 			// the server-provided page image.
-			this.isPdf = /\.pdf$/i.test( String( config.filename || '' ) );
+			this.isPdf = !this.isSlide && /\.pdf$/i.test( String( config.filename || '' ) );
 			if ( this.pageOwned ) {
 				this.isPdf = this.pageOwned.bundle.surface.kind === 'pdf';
 				this.isSlide = this.pageOwned.bundle.surface.kind === 'slide';
@@ -214,11 +215,11 @@
 				} else {
 					this.showError( this.getMessage( 'layers-page-history-render-failed', 'Failed to load layer data' ) );
 				}
-			} else if ( config.layerData && config.imageUrl ) {
+			} else if ( config.layerData && config.imageUrl && !this.isPdf ) {
 				this.renderViewer( config.imageUrl, config.layerData );
 			} else {
 				// Fetch via API
-				this.fetchAndRender( config.filename, config.setName, this.currentPage );
+				this._loadPromise = this.fetchAndRender( config.filename, config.setName, this.currentPage );
 			}
 
 			this.overlay.querySelector( '.layers-lightbox-close' ).focus();
@@ -486,6 +487,11 @@
 		 * @private
 		 */
 		fetchAndRender( filename, setName, page ) {
+			if ( this.isPdf ) {
+				this._pdfReady = false;
+				this.clearPdfWarning();
+				this.updateToolbar();
+			}
 			this._fetchToken = ( this._fetchToken || 0 ) + 1;
 			const token = this._fetchToken;
 			// Invalidate PDF upgrades as soon as navigation starts.
@@ -520,6 +526,13 @@
 				}
 
 				const layersInfo = data.layersinfo;
+				if ( this.isPdf ) {
+					if ( !Number.isSafeInteger( layersInfo.pageCount ) || layersInfo.pageCount < requestedPage ||
+						layersInfo.page !== requestedPage ) {
+						throw new Error( 'Unknown PDF page count' );
+					}
+					this._pdfReady = !layersInfo.pageCountUnknown;
+				}
 
 				// Track multi-page context reported by the server so the paging
 				// controls know the total page count and which page we are on.
@@ -571,6 +584,15 @@
 					return;
 				}
 				this.debugLog( 'API error:', error );
+				if ( this.isPdf ) {
+					this._pdfReady = false;
+					this.updateToolbar();
+				}
+				if ( error === 'ratelimited' && !this.isSlide ) {
+					this.showError( this.getMessage( 'layers-legacy-view-rate-limited',
+						'Too many requests. Close the viewer and try again in a minute.' ), true );
+					return;
+				}
 				this.showError( 'Failed to load layer data' );
 			} );
 		}
@@ -695,7 +717,7 @@
 		 * @private
 		 */
 		goToPage( targetPage ) {
-			if ( this._revisionUnavailable || ( this.pageOwned && this._exporting ) ) {
+			if ( this._revisionUnavailable || ( ( this.pageOwned || this.isPdf ) && this._exporting ) ) {
 				return;
 			}
 			const p = parseInt( targetPage, 10 );
@@ -709,7 +731,7 @@
 			if ( this.pageOwned ) {
 				this._loadPromise = this.loadPageOwned( p );
 			} else {
-				this.fetchAndRender( this.filename, this.setName, p );
+				this._loadPromise = this.fetchAndRender( this.filename, this.setName, p );
 			}
 		}
 
@@ -734,6 +756,14 @@
 					.replace( '$2', String( this.pageCount ) );
 				this.prevBtn.disabled = this.currentPage <= 1;
 				this.nextBtn.disabled = this.currentPage >= this.pageCount;
+			}
+			if ( this.isPdf && !this.pageOwned ) {
+				this.printBtn.disabled = !this._pdfReady || !!this._exporting;
+				this.downloadBtn.disabled = this.printBtn.disabled;
+				if ( this._exporting ) {
+					this.prevBtn.disabled = true;
+					this.nextBtn.disabled = true;
+				}
 			}
 			if ( this.toolbarController ) {
 				this.toolbarController.update();
@@ -949,67 +979,50 @@
 			}
 		}
 
-		/**
-		 * Print the full marked-up document.
-		 *
-		 * Every page is composited client-side (background raster + layer overlay
-		 * flattened onto one canvas via the shared renderer, so all layer types
-		 * render correctly) and printed from a self-contained hidden document.
-		 *
-		 * Printing a purpose-built document rather than the wiki page is what
-		 * keeps the output clean: browsers draw their URL/date/"page x of y"
-		 * furniture in the page margin box, so only a document that can declare
-		 * `@page { margin: 0 }` can suppress them — and this stylesheet cannot
-		 * declare that globally without also zeroing the margins of every normal
-		 * article print. If client-side compositing is not possible (e.g. a
-		 * cross-origin, tainted canvas) it falls back to the server-side PDF.
-		 *
-		 * @return {Promise|undefined} Resolves once printing has been triggered.
-		 * @private
-		 */
+		/** Print the composed pages in a separate document with zero page margins. */
 		printDocument() {
+			return this.exportDocument( 'print' );
+		}
+
+		/** Keep the original server fallback for non-PDF media only. */
+		exportDocument( mode ) {
 			if ( this._revisionUnavailable ) { return; }
 			if ( this.pageOwned ) {
-				return this.exportPageOwned( 'print' );
+				return this.exportPageOwned( mode );
 			}
 			if ( this.explicitEmpty ) {
-				return this.exportEmpty( 'print' );
+				return this.exportEmpty( mode );
 			}
 			if ( !this.filename ) {
 				return;
 			}
-			const btn = this.printBtn;
-			const original = btn ? btn.textContent : '';
-			const restore = () => {
+			if ( this.isPdf ) {
+				return this.exportLegacyPdf( mode );
+			}
+			const print = mode === 'print';
+			const btn = print ? this.printBtn : this.downloadBtn;
+			const original = btn && btn.textContent;
+			if ( btn ) {
+				btn.disabled = true;
+				btn.textContent = this.getMessage( 'layers-lightbox-print-preparing', 'Preparing pages…' );
+			}
+			const count = Math.max( 1, parseInt( this.pageCount, 10 ) || 1 );
+			const pages = Array.from( { length: count }, ( _, index ) => print ?
+				this.composePageDataUrl( index + 1 ) : this.composePage( index + 1, 'image/jpeg', 0.92 ) );
+			const fallback = () => print ? this.printViaServer() : this.downloadViaServer();
+			return Promise.all( pages ).finally( () => {
 				if ( btn ) {
 					btn.disabled = false;
 					btn.textContent = original;
 				}
-			};
-			if ( btn ) {
-				btn.disabled = true;
-				btn.textContent = this.getMessage(
-					'layers-lightbox-print-preparing', 'Preparing pages…'
-				);
-			}
-
-			const pageCount = Math.max( 1, parseInt( this.pageCount, 10 ) || 1 );
-			const tasks = [];
-			for ( let p = 1; p <= pageCount; p++ ) {
-				tasks.push( this.composePageDataUrl( p ) );
-			}
-
-			return Promise.all( tasks ).then( ( images ) => {
-				const valid = images.filter( ( src ) => !!src );
-				restore();
-				if ( valid.length === 0 ) {
-					return this.printViaServer();
+			} ).then( ( results ) => {
+				if ( print ) {
+					const images = results.filter( Boolean );
+					return images.length ? this.printImages( images ) : fallback();
 				}
-				this.printImages( valid );
-			} ).catch( () => {
-				restore();
-				return this.printViaServer();
-			} );
+				const blob = this.buildPdfBlob( results );
+				return blob ? this.saveBlob( blob, this.exportFileName() ) : fallback();
+			} ).catch( fallback );
 		}
 
 		exportEmpty( mode ) {
@@ -1137,65 +1150,9 @@
 			}
 		}
 
-		/**
-		 * Download the full marked-up document as a PDF.
-		 *
-		 * The pages are composited client-side and wrapped in a PDF here rather
-		 * than taken from the server export, so that Download and Print produce
-		 * the same output. The server draws layers with ImageMagick primitives
-		 * and silently omits every layer type without one — custom shapes, emoji,
-		 * image layers, gradients, rich text — so its PDF can be missing exactly
-		 * the annotations the user came for. It remains the fallback for when
-		 * client-side compositing is impossible (e.g. a tainted canvas).
-		 *
-		 * @return {Promise|undefined} Resolves once the download has started.
-		 * @private
-		 */
+		/** Download the full marked-up document as a PDF. */
 		downloadPdf() {
-			if ( this._revisionUnavailable ) { return; }
-			if ( this.pageOwned ) {
-				return this.exportPageOwned( 'download' );
-			}
-			if ( this.explicitEmpty ) {
-				return this.exportEmpty( 'download' );
-			}
-			if ( !this.filename ) {
-				return;
-			}
-			const btn = this.downloadBtn;
-			const original = btn ? btn.textContent : '';
-			const restore = () => {
-				if ( btn ) {
-					btn.disabled = false;
-					btn.textContent = original;
-				}
-			};
-			if ( btn ) {
-				btn.disabled = true;
-				btn.textContent = this.getMessage(
-					'layers-lightbox-print-preparing', 'Preparing pages…'
-				);
-			}
-
-			const pageCount = Math.max( 1, parseInt( this.pageCount, 10 ) || 1 );
-			const tasks = [];
-			for ( let p = 1; p <= pageCount; p++ ) {
-				// JPEG because PDF can embed it verbatim via /DCTDecode; PNG would
-				// need a deflate pass that not every supported browser can do.
-				tasks.push( this.composePage( p, 'image/jpeg', 0.92 ) );
-			}
-
-			return Promise.all( tasks ).then( ( composited ) => {
-				restore();
-				const blob = this.buildPdfBlob( composited );
-				if ( !blob ) {
-					return this.downloadViaServer();
-				}
-				this.saveBlob( blob, this.exportFileName() );
-			} ).catch( () => {
-				restore();
-				return this.downloadViaServer();
-			} );
+			return this.exportDocument( 'download' );
 		}
 
 		/**
@@ -1227,6 +1184,81 @@
 				}
 			} );
 			return pages.length ? PdfBuilder.build( pages ) : null;
+		}
+
+		/** Export every page of a legacy PDF, or leave the current view intact. */
+		exportLegacyPdf( mode ) {
+			if ( !this._pdfReady || this._exporting ) {
+				return this._exporting;
+			}
+			const session = this._sessionToken;
+			const current = () => this.isOpen && session === this._sessionToken;
+			const count = this.pageCount;
+			const print = mode === 'print';
+			const button = print ? this.printBtn : this.downloadBtn;
+			const label = button.textContent;
+			const active = document.activeElement;
+			this.clearPdfWarning();
+			button.textContent = this.getMessage( 'layers-lightbox-print-preparing', 'Preparing pages…' );
+			const prepare = async () => {
+				const pages = [];
+				// Bound memory to one working canvas. A legitimate blank page
+				// has an image too. Never filter missing entries out of a PDF.
+				for ( let page = 1; page <= count; page++ ) {
+					const entry = await this.composePage( page, print ? 'image/png' : 'image/jpeg', 0.92, count );
+					if ( !current() ) {
+						return;
+					}
+					if ( !entry?.src ) {
+						throw new Error( 'Missing PDF page' );
+					}
+					if ( !print ) {
+						await this.validatePageOwnedEncoding( entry );
+						if ( !current() ) {
+							return;
+						}
+					}
+					pages.push( entry );
+				}
+				if ( print ) {
+					return this.printImages( pages.map( ( entry ) => entry.src ), current );
+				}
+				const blob = this.buildPdfBlob( pages, true );
+				if ( !blob ) {
+					throw new Error( 'Missing PDF' );
+				}
+				this.saveBlob( blob, this.exportFileName() );
+			};
+			this._exporting = prepare().catch( () => {
+				if ( current() ) {
+					this.showPdfWarning();
+				}
+			} ).finally( () => {
+				if ( current() ) {
+					this._exporting = null;
+					button.textContent = label;
+					this.updateToolbar();
+					if ( document.activeElement === document.body && this.overlay.contains( active ) ) {
+						active.focus();
+					}
+				}
+			} );
+			this.updateToolbar();
+			return this._exporting;
+		}
+
+		clearPdfWarning() {
+			this.overlay.querySelector( '.layers-lightbox-pdf-warning' )?.remove();
+		}
+
+		showPdfWarning() {
+			const warning = document.createElement( 'div' );
+			warning.className = 'layers-lightbox-pdf-warning';
+			warning.textContent = this.getMessage( 'layers-legacy-pdf-incomplete',
+				'Couldn’t prepare all PDF pages. Try again in a minute.' );
+			this.overlay.appendChild( warning );
+			this.announceError( warning );
+			setTimeout( () => warning.remove(), 10000 );
 		}
 
 		exportPageOwned( mode ) {
@@ -1416,11 +1448,13 @@
 		 * @param {number} page 1-based page number
 		 * @param {string} [type='image/png'] Canvas encoding MIME type
 		 * @param {number} [quality] Encoder quality for lossy types
+		 * @param {number} [expectedCount] Require this exact legacy PDF length and page number.
 		 * @return {Promise<Object|null>} `{ src, width, height }`, or null if the
 		 *   page cannot be composited client-side.
 		 * @private
 		 */
-		composePage( page, type, quality ) {
+		composePage( page, type, quality, expectedCount ) {
+			const session = this._sessionToken;
 			if ( this.explicitEmpty && ( page > 1 || !this.presetImageUrl || !this.presetLayerData ) ) {
 				return Promise.resolve( null );
 			}
@@ -1428,7 +1462,7 @@
 			// slides above all — are composited straight from it. A slide is
 			// identified by name, not by a File: title, so asking layersinfo for
 			// it would return nothing and every page would come back null.
-			if ( page <= 1 && this.presetImageUrl && this.presetLayerData ) {
+			if ( !expectedCount && page <= 1 && this.presetImageUrl && this.presetLayerData ) {
 				return this.flattenPage(
 					this.presetImageUrl, this.presetLayerData, type, quality
 				);
@@ -1451,7 +1485,8 @@
 
 			return api.get( params ).then( ( data ) => {
 				const info = data && data.layersinfo;
-				if ( !info ) {
+				if ( !info || ( expectedCount && ( session !== this._sessionToken ||
+					info.pageCountUnknown || info.page !== page || info.pageCount !== expectedCount || !info.imageUrl ) ) ) {
 					return null;
 				}
 				const imageUrl = info.imageUrl || this.resolveFullImageUrl( this.filename );
@@ -1496,7 +1531,7 @@
 		 * @private
 		 */
 		flattenPage( imageUrl, layerData, type, quality ) {
-			const strict = !!this.pageOwned;
+			const strict = !!this.pageOwned || this.isPdf;
 			layerData = this.withPageFields( layerData );
 			const LayersViewer = getClass( 'Viewer.LayersViewer', 'LayersViewer' ) ||
 				( window.Layers && window.Layers.Viewer );
@@ -1641,6 +1676,9 @@
 			const win = frame.contentWindow;
 			if ( !win ) {
 				this.destroyPrintFrame();
+				if ( isCurrent && !recheck ) {
+					throw new Error( 'Missing print frame' );
+				}
 				this.showExportError();
 				return;
 			}
@@ -1650,12 +1688,15 @@
 			doc.close();
 
 			const triggerPrint = () => {
-				if ( isCurrent && ( !isCurrent() || this.printFrame !== frame ||
+				if ( isCurrent && ( !isCurrent() || this.printFrame !== frame || doc.images.length !== images.length ||
 					Array.from( doc.images ).some( ( image ) => !image.complete || image.naturalWidth < 1 ) ) ) {
 					if ( this.printFrame === frame ) {
 						this.destroyPrintFrame();
 					}
 					if ( isCurrent() ) {
+						if ( !recheck ) {
+							throw new Error( 'Incomplete print frame' );
+						}
 						this.showExportError();
 					}
 					return;
@@ -1664,7 +1705,11 @@
 					win.focus();
 					win.print();
 				} catch ( e ) {
-					// Printing is best-effort; a blocked dialog must not throw.
+					if ( isCurrent && !recheck ) {
+						this.destroyPrintFrame();
+						throw e;
+					}
+					// Other print paths retain their best-effort behaviour.
 				}
 				// The frame has to outlive the (modal, but asynchronous in some
 				// browsers) print dialog, so tear it down on afterprint with a
@@ -2019,6 +2064,10 @@
 
 			img.onerror = () => {
 				if ( this.isOpen && this.imageWrapper && img.parentNode === this.imageWrapper ) {
+					if ( this.isPdf && !this.pageOwned ) {
+						this._pdfReady = false;
+						this.updateToolbar();
+					}
 					this.showError( 'Failed to load image' );
 				}
 			};
@@ -2051,18 +2100,22 @@
 			const error = document.createElement( 'div' );
 			error.className = 'layers-lightbox-error';
 			if ( announce ) {
-				// Keep the message visible immediately. Separate its announcement
-				// from the dialog focus event by one viewer transition.
-				error.setAttribute( 'role', 'alert' );
-				error.setAttribute( 'aria-hidden', 'true' );
-				setTimeout( () => {
-					if ( this.isOpen && this.imageWrapper?.contains( error ) ) {
-						error.removeAttribute( 'aria-hidden' );
-					}
-				}, 300 );
+				this.announceError( error );
 			}
 			this.imageWrapper.appendChild( error );
 			error.textContent = message;
+		}
+
+		announceError( error ) {
+			// Separate speech from the returning dialog focus by one transition.
+			error.dir = 'auto';
+			error.setAttribute( 'role', 'alert' );
+			error.setAttribute( 'aria-hidden', 'true' );
+			setTimeout( () => {
+				if ( this.isOpen && this.overlay?.contains( error ) ) {
+					error.removeAttribute( 'aria-hidden' );
+				}
+			}, 300 );
 		}
 
 		/**

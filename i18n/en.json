@@ -156,6 +156,8 @@
 	"layers-page-restore-unavailable": "This version of the layer set cannot be restored. Nothing was saved.",
 	"layers-page-history-caption": "Page $1, revision $2 — $3",
 	"layers-page-history-render-failed": "This saved layer set could not be displayed.",
+	"layers-legacy-view-rate-limited": "Too many requests. Close the viewer and try again in a minute.",
+	"layers-legacy-pdf-incomplete": "Couldn’t prepare all PDF pages. Try again in a minute.",
 	"layers-pdf-view-rate-limited": "The PDF viewing limit has been reached. Close the viewer, wait a moment, then try again.",
 	"@metadata": {
 		"authors": [

@@ -547,6 +547,22 @@
 }
 
 /* Error message */
+.layers-lightbox-pdf-warning {
+	position: absolute;
+	bottom: calc( 84px + env( safe-area-inset-bottom, 0px ) );
+	inset-inline: 1rem;
+	margin: auto;
+	width: fit-content;
+	max-width: 32em;
+	padding: 0.75em 1em;
+	border-radius: 4px;
+	background: #202122;
+	color: #fff;
+	pointer-events: none;
+	text-align: center;
+	z-index: 1002;
+}
+
 .layers-lightbox-error {
 	color: #ff6b6b;
 	font-size: 1em;

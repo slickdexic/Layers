@@ -353,6 +353,13 @@ class ApiLayersInfo extends ApiBase {
 		// Expose page context so multi-page (PDF) clients can render a navigator.
 		$result['page'] = $page;
 		$result['pageCount'] = $pageCount;
+		// The navigation helper defaults to one for missing metadata.
+		// Preserve navigation but never certify that as a complete PDF.
+		if ( $pageCount === 1 && strtolower( pathinfo( $normalizedName, PATHINFO_EXTENSION ) ) === 'pdf' &&
+			( !method_exists( $file, 'pageCount' ) || (int)$file->pageCount() !== 1 )
+		) {
+			$result['pageCountUnknown'] = true;
+		}
 
 		// Which pages of the document already carry annotations. Without this the
 		// navigator can only say "page 3 of 40" and the user has to open all 40 to

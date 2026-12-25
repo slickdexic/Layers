@@ -134,6 +134,150 @@ afterEach( () => {
 	}
 } );
 
+describe( 'Legacy PDF export integrity', () => {
+	let box;
+	const info = ( page, pageCount = 3 ) => ( {
+		layersinfo: { page, pageCount, imageUrl: 'page-' + page + '.jpg' }
+	} );
+	const open = async () => {
+		mockApi.get.mockResolvedValueOnce( info( 2 ) );
+		box.open( { filename: 'Valve.pdf', page: 2 } );
+		await box._loadPromise;
+	};
+
+	beforeEach( () => {
+		box = new LayersLightbox();
+		jest.spyOn( box, 'preparePageImageUrl' ).mockResolvedValue( null );
+		jest.spyOn( box, 'printViaServer' ).mockImplementation( () => {} );
+		jest.spyOn( box, 'downloadViaServer' ).mockImplementation( () => {} );
+		jest.spyOn( box, 'saveBlob' ).mockImplementation( () => {} );
+		jest.spyOn( box, 'flattenPage' ).mockImplementation( async ( src ) => ( { src } ) );
+		jest.spyOn( box, 'validatePageOwnedEncoding' ).mockResolvedValue();
+		jest.spyOn( box, 'buildPdfBlob' ).mockReturnValue( { size: 5 } );
+	} );
+
+	afterEach( () => {
+		box.close( true );
+	} );
+
+	it( 'disables output throughout opening and on a refused initial read', async () => {
+		mockApi.get.mockRejectedValueOnce( 'ratelimited' );
+		box.open( { filename: 'Valve.pdf', page: 2 } );
+		expect( box.downloadBtn.disabled ).toBe( true );
+		await box._loadPromise;
+		expect( box.printBtn.disabled ).toBe( true );
+		await box.printDocument();
+		await box.downloadPdf();
+		expect( mockApi.get ).toHaveBeenCalledTimes( 1 );
+		expect( box.overlay.querySelector( '[role=alert]' ).textContent ).toContain( 'layers-legacy-view-rate-limited' );
+	} );
+
+	it.each( [ 'printDocument', 'downloadPdf' ] )( '%s refuses a missing page, then retries all three', async method => {
+		await open();
+		const print = jest.spyOn( box, 'printImages' ).mockResolvedValue();
+		box.zoom = 2;
+		mockApi.get.mockResolvedValueOnce( info( 1 ) ).mockRejectedValueOnce( 'ratelimited' );
+		await box[ method ]();
+		expect( box.currentPage ).toBe( 2 );
+		expect( box.zoom ).toBe( 2 );
+		expect( box.overlay.querySelectorAll( '[role=alert]' ) ).toHaveLength( 1 );
+		expect( box.printBtn.disabled ).toBe( false );
+		expect( box.saveBlob ).not.toHaveBeenCalled();
+		expect( print ).not.toHaveBeenCalled();
+		expect( box.downloadViaServer ).not.toHaveBeenCalled();
+		expect( box.printViaServer ).not.toHaveBeenCalled();
+		box.flattenPage.mockClear();
+		mockApi.get.mockImplementation( async ( params ) => info( params.page || 1 ) );
+		await box[ method ]();
+		expect( box.flattenPage.mock.calls.map( ( call ) => call[ 0 ] ) )
+			.toEqual( [ 'page-1.jpg', 'page-2.jpg', 'page-3.jpg' ] );
+		expect( box.overlay.querySelector( '[role=alert]' ) ).toBeNull();
+		if ( method === 'printDocument' ) {
+			expect( print.mock.calls[ 0 ][ 0 ] ).toHaveLength( 3 );
+		} else {
+			expect( box.buildPdfBlob ).toHaveBeenCalledWith( expect.any( Array ), true );
+			expect( box.saveBlob ).toHaveBeenCalledTimes( 1 );
+		}
+	} );
+
+	it.each( [ info( 2 ), info( 1, 1 ), info( 1, 0 ), { layersinfo: {} } ] )(
+		'refuses mismatched or unknown metadata on a required page %#', async response => {
+			await open();
+			mockApi.get.mockResolvedValueOnce( response );
+			await box.downloadPdf();
+			expect( box.flattenPage ).not.toHaveBeenCalled();
+			expect( box.saveBlob ).not.toHaveBeenCalled();
+			expect( box.downloadViaServer ).not.toHaveBeenCalled();
+		}
+	);
+
+	it( 'does not mistake the navigation fallback for a real single-page PDF', async () => {
+		const response = info( 1, 1 );
+		response.layersinfo.pageCountUnknown = true;
+		mockApi.get.mockResolvedValueOnce( response );
+		box.open( { filename: 'Valve.pdf' } );
+		await box._loadPromise;
+		expect( box.imageWrapper.querySelector( 'img' ) ).not.toBeNull();
+		expect( box.downloadBtn.disabled ).toBe( true );
+		expect( box.printBtn.disabled ).toBe( true );
+	} );
+
+	it( 'disables export through a turn and a failed response', async () => {
+		await open();
+		expect( box.downloadBtn.disabled ).toBe( false );
+		mockApi.get.mockRejectedValueOnce( 'ratelimited' );
+		box.goToPage( 3 );
+		expect( box.printBtn.disabled ).toBe( true );
+		await box._loadPromise;
+		await box.downloadPdf();
+		expect( mockApi.get ).toHaveBeenCalledTimes( 2 );
+		expect( box.downloadBtn.disabled ).toBe( true );
+	} );
+
+	it( 'stops if the final required JPEG fails to decode', async () => {
+		await open();
+		mockApi.get.mockImplementation( async ( params ) => info( params.page || 1 ) );
+		box.validatePageOwnedEncoding.mockResolvedValueOnce().mockResolvedValueOnce()
+			.mockRejectedValueOnce( new Error( 'bad jpeg' ) );
+		await box.downloadPdf();
+		expect( box.validatePageOwnedEncoding ).toHaveBeenCalledTimes( 3 );
+		expect( box.buildPdfBlob ).not.toHaveBeenCalled();
+		expect( box.saveBlob ).not.toHaveBeenCalled();
+		expect( box.downloadViaServer ).not.toHaveBeenCalled();
+		expect( box.overlay.querySelectorAll( '[role=alert]' ) ).toHaveLength( 1 );
+	} );
+
+	it( 'destroys the print frame if a composed page fails to load', async () => {
+		await open();
+		mockApi.get.mockImplementation( async ( params ) => info( params.page || 1 ) );
+		jest.spyOn( box, 'whenImagesReady' ).mockResolvedValue();
+		await box.printDocument();
+		expect( box.whenImagesReady ).toHaveBeenCalledTimes( 1 );
+		expect( document.querySelector( '.layers-print-frame' ) ).toBeNull();
+		expect( box.overlay.querySelectorAll( '[role=alert]' ) ).toHaveLength( 1 );
+		expect( box.printViaServer ).not.toHaveBeenCalled();
+	} );
+
+	it( 'ignores a previous document finishing during a new session', async () => {
+		await open();
+		let finish;
+		mockApi.get.mockReturnValueOnce( new Promise( ( resolve ) => {
+			finish = resolve;
+		} ) );
+		const exporting = box.downloadPdf();
+		expect( box.printBtn.disabled ).toBe( true );
+		box.goToPage( 1 );
+		expect( box.currentPage ).toBe( 2 );
+		box.open( { filename: 'Other.png', imageUrl: 'other.jpg', layerData: { layers: [] } } );
+		finish( info( 1 ) );
+		await exporting;
+		expect( box.flattenPage ).not.toHaveBeenCalled();
+		expect( box.saveBlob ).not.toHaveBeenCalled();
+		expect( box.overlay.querySelector( '[role=alert]' ) ).toBeNull();
+		expect( box.downloadBtn.disabled ).toBe( false );
+	} );
+} );
+
 describe( 'Page-owned lightbox integration', () => {
 	function supplied() {
 		const viewer = { initialPage: 2, pageCount: 3, pages: [], source: { url: '/exact', exactVersion: true } };
@@ -1440,7 +1584,7 @@ describe( 'LayersLightbox', () => {
 		it( 'should composite every page client-side and print them', async () => {
 			const lightbox = new LayersLightbox();
 			lightbox.createOverlay();
-			lightbox.filename = 'Doc.pdf';
+			lightbox.filename = 'Doc.tif';
 			lightbox.pageCount = 3;
 
 			jest.spyOn( lightbox, 'composePageDataUrl' ).mockImplementation(
@@ -1465,7 +1609,7 @@ describe( 'LayersLightbox', () => {
 		it( 'should fall back to the server export when no page composites', async () => {
 			const lightbox = new LayersLightbox();
 			lightbox.createOverlay();
-			lightbox.filename = 'Doc.pdf';
+			lightbox.filename = 'Doc.tif';
 			lightbox.pageCount = 2;
 
 			jest.spyOn( lightbox, 'composePageDataUrl' )
@@ -1484,7 +1628,7 @@ describe( 'LayersLightbox', () => {
 		it( 'should fall back to the server export on client-side error', async () => {
 			const lightbox = new LayersLightbox();
 			lightbox.createOverlay();
-			lightbox.filename = 'Doc.pdf';
+			lightbox.filename = 'Doc.tif';
 			lightbox.pageCount = 1;
 
 			jest.spyOn( lightbox, 'composePageDataUrl' )
@@ -1500,7 +1644,7 @@ describe( 'LayersLightbox', () => {
 		it( 'downloadPdf should build the PDF from client-composited pages', async () => {
 			const lightbox = new LayersLightbox();
 			lightbox.createOverlay();
-			lightbox.filename = 'Somepdf.pdf';
+			lightbox.filename = 'Somepdf.tif';
 			lightbox.pageCount = 2;
 			jest.spyOn( lightbox, 'composePage' ).mockImplementation(
 				() => Promise.resolve( {
@@ -1525,7 +1669,7 @@ describe( 'LayersLightbox', () => {
 		it( 'downloadPdf should fall back to the server when nothing composites', async () => {
 			const lightbox = new LayersLightbox();
 			lightbox.createOverlay();
-			lightbox.filename = 'Somepdf.pdf';
+			lightbox.filename = 'Somepdf.tif';
 			lightbox.pageCount = 1;
 			jest.spyOn( lightbox, 'composePage' ).mockResolvedValue( null );
 			const serverSpy = jest.spyOn( lightbox, 'downloadViaServer' )
