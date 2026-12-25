@@ -1,24 +1,4 @@
-/**
- * InlineTextEditor - Canvas-based inline text editing
- *
- * Enables direct text editing on the canvas by overlaying a transparent HTML
- * textarea that matches the text layer's exact position, size, and styling.
- * This provides a true in-place editing experience where:
- * - Double-click a text layer to edit directly in place
- * - The editor is nearly invisible - you edit the text as it appears on canvas
- * - Use standard text selection and cursor positioning
- * - Move/resize the layer using selection handles (not the editor)
- * - Press Escape to cancel, Enter (or Ctrl+Enter for textbox) to save
- *
- * Rich text support (v1.5.37+):
- * - For textbox/callout layers, uses ContentEditable for mixed formatting
- * - Select text and use toolbar to apply bold, italic, underline, colors
- * - Formatting is preserved per-text-run in richText property
- *
- * @module ext.layers.editor.canvas.InlineTextEditor
- * @since 1.5.13
- * @version 1.5.37 - Add rich text formatting support
- */
+/** Inline editing with native text selection and layer-level Apply or Cancel. */
 ( function () {
 	'use strict';
 
@@ -127,16 +107,7 @@
 		 * @return {boolean} True if layer supports inline editing
 		 */
 		canEdit( layer ) {
-			if ( !layer ) {
-				return false;
-			}
-
-			// Check if layer is locked
-			if ( layer.locked ) {
-				return false;
-			}
-
-			return layer.type === 'text' || layer.type === 'textbox' || layer.type === 'callout';
+			return !!layer && !layer.locked && [ 'text', 'textbox', 'callout' ].includes( layer.type );
 		}
 
 		/**
@@ -959,27 +930,14 @@
 		 * @private
 		 */
 		_handleBlur() {
-			// Use setTimeout to allow click events and toolbar interactions to process first.
-			// 250ms gives dropdowns/color pickers enough time to set their interaction flags
-			// before this handler checks them (was 150ms, causing race with 100ms toolbar opens).
+			// Allow the toolbar or a picker to take focus before committing.
 			if ( this._blurTimeout ) {
 				clearTimeout( this._blurTimeout );
 			}
 			this._blurTimeout = setTimeout( () => {
-				// Don't finish editing if we're interacting with the toolbar or a dialog
-				// Check both the local flag and the toolbar instance
-				const toolbarInteracting = this._isToolbarInteraction ||
-					( this._toolbar && this._toolbar.isInteracting() );
-				if ( toolbarInteracting ) {
-					// Don't reset the flag here - let the control that set it reset it
-					return;
-				}
-				// Check if focus moved to toolbar
-				if ( this.toolbarElement && this.toolbarElement.contains( document.activeElement ) ) {
-					return;
-				}
-				// Check if a color picker dialog is open
-				if ( document.querySelector( '.color-picker-dialog' ) || document.querySelector( '.layers-field-picker' ) ) {
+				if ( this._isToolbarInteraction || this._toolbar?.isInteracting() ||
+					this.toolbarElement?.contains( document.activeElement ) ||
+					document.querySelector( '.color-picker-dialog, .layers-field-picker' ) ) {
 					return;
 				}
 				if ( this.isEditing ) {
@@ -1348,18 +1306,9 @@
 				const toggle = [ 'fontWeight', 'fontStyle', 'underline', 'strikethrough',
 					'color', 'highlight' ].includes( property );
 				if ( toggle || property === 'fontSize' || property === 'fontFamily' ) {
-					// Try to restore saved selection first (for toolbar interactions)
-					let hasSelection = false;
-					if ( this._savedSelection ) {
-						hasSelection = this._restoreSelection();
-					}
-
-					// If no saved selection, check current selection
-					if ( !hasSelection ) {
-						const selection = window.getSelection();
-						hasSelection = selection && !selection.isCollapsed &&
-							this.editorElement.contains( selection.anchorNode );
-					}
+					const selection = window.getSelection();
+					const hasSelection = this._restoreSelection() || ( selection && !selection.isCollapsed &&
+						this.editorElement.contains( selection.anchorNode ) );
 
 					// Toggle formats also set the typing state at a collapsed caret.
 					if ( hasSelection || toggle ) {
@@ -1381,34 +1330,14 @@
 			const layerId = this.editingLayer.id;
 			const isTextbox = this._isMultilineType( this.editingLayer );
 
-			// Build changes object including the format change
-			// Also preserve the editing state (hidden text for textbox, hidden layer for text)
-			// to prevent the layer from rendering with original text while editing
-			const changes = { [ property ]: value };
-
-			if ( isTextbox ) {
-				// Keep text AND richText cleared during inline editing
-				// This prevents double rendering (canvas + HTML overlay)
-				changes.text = '';
-				changes.richText = null;
-			} else {
-				// Keep simple text layers hidden during inline editing
-				changes.visible = false;
-			}
-
-			// Use editor.updateLayer() to properly persist the change through StateManager
-			// This ensures the change is saved when the document is saved
-			const editor = this.canvasManager && this.canvasManager.editor;
-			if ( editor && typeof editor.updateLayer === 'function' ) {
+			// Only the editable DOM should paint text until the layer edit is complete.
+			const changes = isTextbox ? { text: '', richText: null } : { visible: false };
+			changes[ property ] = value;
+			const editor = this.canvasManager?.editor;
+			if ( typeof editor?.updateLayer === 'function' ) {
 				editor.updateLayer( layerId, changes );
-
-				// Refresh our reference to the layer since updateLayer creates a new object
-				const updatedLayer = editor.getLayerById ? editor.getLayerById( layerId ) : null;
-				if ( updatedLayer ) {
-					this.editingLayer = updatedLayer;
-				}
+				this.editingLayer = editor.getLayerById?.( layerId ) || this.editingLayer;
 			} else {
-				// Fallback: direct update (won't persist properly but at least shows on canvas)
 				this.editingLayer[ property ] = value;
 			}
 
@@ -1501,60 +1430,30 @@
 					}
 					break;
 				}
-				case 'fontSize': {
-					// Apply SCALED font size for display, store UNSCALED value in data attr
-					const selection = window.getSelection();
-					if ( selection.rangeCount > 0 && !selection.isCollapsed ) {
-						const range = selection.getRangeAt( 0 );
-						const span = document.createElement( 'span' );
-						// Scale the font size for display, but store original value
-						// Ensure _displayScale is valid (default to 1 if not)
-						const scale = ( this._displayScale && this._displayScale > 0 ) ? this._displayScale : 1;
-						const scaledValue = value * scale;
-
-						// Use setProperty with important to override inherited styles
-						span.style.setProperty( 'font-size', scaledValue + 'px', 'important' );
-						span.dataset.fontSize = value; // Store unscaled value for parsing
-
-						// Extract contents first so we can clean up nested font-size styling
-						const fragment = range.extractContents();
-
-						// Remove font-size styling from any spans within to prevent nesting issues
-						// This ensures the new fontSize takes precedence over old ones
-						this._removeFontSizeFromFragment( fragment );
-
-						span.appendChild( fragment );
-						range.insertNode( span );
-
-						// Update selection to be inside the new span
-						selection.removeAllRanges();
-						const newRange = document.createRange();
-						newRange.selectNodeContents( span );
-						selection.addRange( newRange );
-					}
-					break;
-				}
+				case 'fontSize':
 				case 'fontFamily': {
 					const selection = window.getSelection();
-					if ( selection.rangeCount > 0 && !selection.isCollapsed ) {
-						const range = selection.getRangeAt( 0 );
-						const span = document.createElement( 'span' );
-						// Use setProperty with important to override inherited styles
+					if ( !selection.rangeCount || selection.isCollapsed ) { return; }
+					const range = selection.getRangeAt( 0 );
+					const span = document.createElement( 'span' );
+					const fragment = range.extractContents();
+					if ( property === 'fontSize' ) {
+						const scale = this._displayScale > 0 ? this._displayScale : 1;
+						span.style.setProperty( 'font-size', value * scale + 'px', 'important' );
+						span.dataset.fontSize = value;
+						this._removeFontSizeFromFragment( fragment );
+					} else {
 						span.style.setProperty( 'font-family', value, 'important' );
-						try {
-							range.surroundContents( span );
-						} catch {
-							// If selection crosses element boundaries, extract and wrap
-							const fragment = range.extractContents();
-							span.appendChild( fragment );
-							range.insertNode( span );
+						for ( const child of fragment.querySelectorAll( 'span, font' ) ) {
+							child.style.removeProperty( 'font-family' );
+							child.removeAttribute( 'face' );
 						}
-						// Update selection to be inside the new span
-						selection.removeAllRanges();
-						const newRange = document.createRange();
-						newRange.selectNodeContents( span );
-						selection.addRange( newRange );
 					}
+					span.append( fragment );
+					range.insertNode( span );
+					range.selectNodeContents( span );
+					selection.removeAllRanges();
+					selection.addRange( range );
 					break;
 				}
 			}
@@ -1570,28 +1469,10 @@
 				return;
 			}
 
-			// Find all spans with font-size styling within the fragment
-			const spans = fragment.querySelectorAll( 'span' );
-			for ( const span of spans ) {
-				// Remove font-size from inline style
-				if ( span.style.fontSize ) {
-					span.style.removeProperty( 'font-size' );
-				}
-
-				// Remove data-font-size attribute
-				if ( span.dataset.fontSize ) {
-					delete span.dataset.fontSize;
-				}
-
-				// If span now has no style or data attributes, unwrap it
-				// (only if it's just a font-size wrapper with no other styles)
-				if ( span.style.length === 0 && span.attributes.length === 0 ) {
-					// Move all children out of span
-					while ( span.firstChild ) {
-						span.parentNode.insertBefore( span.firstChild, span );
-					}
-					span.remove();
-				}
+			for ( const span of fragment.querySelectorAll( 'span' ) ) {
+				span.style.removeProperty( 'font-size' );
+				delete span.dataset.fontSize;
+				if ( !span.attributes.length ) { span.replaceWith( ...span.childNodes ); }
 			}
 		}
 

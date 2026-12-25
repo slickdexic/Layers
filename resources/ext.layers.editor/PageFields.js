@@ -70,6 +70,17 @@
 		return { ...layer, ...style, richText, text: richText.map( ( run ) => run?.text ).join( '' ) };
 	}
 
+	// Keep the first and last enabled controls in the native modal's tab cycle.
+	function cycle( event ) {
+		if ( event.key !== 'Tab' ) { return; }
+		const controls = event.currentTarget.querySelectorAll( 'input, select:not([hidden]), button:enabled' );
+		const first = controls[ 0 ], last = controls[ controls.length - 1 ];
+		if ( event.target === ( event.shiftKey ? first : last ) ) {
+			event.preventDefault();
+			( event.shiftKey ? last : first ).focus();
+		}
+	}
+
 	function pick( current, done, context ) {
 		const dialog = node( 'dialog', null, 'layers-field-picker' );
 		const heading = msg( current ? 'change' : 'insert' );
@@ -117,6 +128,7 @@
 		};
 		search.oninput();
 		dialog.onkeydown = ( event ) => {
+			cycle( event );
 			event.stopPropagation();
 			if ( event.key === 'Escape' ) {
 				event.preventDefault();
@@ -267,6 +279,73 @@
 		} );
 	}
 
+	const fieldAt = target => ( target.nodeType === Node.TEXT_NODE ? target.parentElement : target )
+		.closest?.( '[data-layers-field]' );
+
+	// cloneContents omits formatting shared by both ends of a selection.
+	function styledCopy( el, range ) {
+		const copy = range.cloneContents();
+		let parent = range.commonAncestorContainer;
+		if ( parent.nodeType === Node.TEXT_NODE ) { parent = parent.parentElement; }
+		while ( parent && parent !== el && parent.tagName !== 'DIV' ) {
+			const outer = parent.cloneNode( false );
+			outer.append( copy );
+			copy.append( outer );
+			parent = parent.parentElement;
+		}
+		return copy;
+	}
+
+	// Use one browser edit so Undo also retains the preceding typing group.
+	// Rebuild only trusted run markup. Never send editor HTML to insertHTML.
+	function replace( el, range, key, value, scale ) {
+		const converter = window.Layers.Canvas?.RichTextConverter;
+		if ( !el.isContentEditable || !converter || !document.execCommand ) { return false; }
+		const wrap = node( 'span' );
+		const insert = key === 'fieldRef';
+		if ( insert ) {
+			wrap.dataset.layersField = value;
+			wrap.contentEditable = 'false';
+			wrap.textContent = lookup( value ).display;
+		} else {
+			const start = fieldAt( range.startContainer ), end = fieldAt( range.endContainer );
+			if ( start ) { range.setStartBefore( start ); }
+			if ( end ) { range.setEndAfter( end ); }
+			wrap.append( styledCopy( el, range ) );
+			const runs = converter.htmlToRichText( wrap.innerHTML, scale );
+			if ( runs.every( run => ( run.style?.[ key ] || '' ) === value ) ) { return true; }
+			for ( const run of runs ) {
+				run.style = { ...run.style, [ key ]: value };
+			}
+			wrap.innerHTML = converter.richTextToHtml( runs, scale );
+			for ( const field of wrap.querySelectorAll( '[data-layers-field]' ) ) {
+				field.textContent = lookup( field.dataset.layersField ).display;
+			}
+			if ( key === 'link' && !value ) { wrap.dataset.layersLink = ''; }
+		}
+		// A browser Redo can resurrect a previous marker.
+		for ( const old of el.querySelectorAll( '[data-layers-edit]' ) ) {
+			delete old.dataset.layersEdit;
+		}
+		wrap.dataset.layersEdit = '';
+		const selection = window.getSelection();
+		selection.removeAllRanges();
+		selection.addRange( range );
+		if ( !document.execCommand( 'insertHTML', false, wrap.outerHTML ) ) { return false; }
+		const added = el.querySelector( '[data-layers-edit]' );
+		if ( added ) {
+			delete added.dataset.layersEdit;
+			range.selectNodeContents( added );
+			if ( insert ) {
+				range.setStartAfter( added );
+				range.collapse( true );
+			}
+			selection.removeAllRanges();
+			selection.addRange( range );
+		}
+		return true;
+	}
+
 	function inline( editing ) {
 		const editor = editing.canvasManager?.editor;
 		const el = editing._getEditableElement();
@@ -281,6 +360,56 @@
 		for ( const span of el.querySelectorAll( '[data-layers-field]' ) ) {
 			span.textContent = lookup( span.dataset.layersField ).display;
 		}
+		// Firefox can place the caret inside a noneditable field after End.
+		const current = ( arrow ) => {
+			const sel = window.getSelection();
+			if ( !sel.rangeCount || !el.contains( sel.anchorNode ) || !el.contains( sel.focusNode ) ) {
+				return null;
+			}
+			const range = sel.getRangeAt( 0 ).cloneRange();
+			const first = fieldAt( range.startContainer );
+			const last = fieldAt( range.endContainer );
+			if ( first && range.collapsed ) {
+				const before = arrow ? ( arrow === 'ArrowLeft' ) !== ( getComputedStyle( first ).direction === 'rtl' ) :
+					sel.anchorOffset === 0;
+				range.selectNode( first );
+				range.collapse( before );
+				select( range );
+			} else {
+				if ( first ) { range.setStartBefore( first ); }
+				if ( last ) { range.setEndAfter( last ); }
+			}
+			return range;
+		};
+		// Keep a local bookmark when Tab moves through the font size input.
+		let saved;
+		el.onkeydown = event => {
+			if ( !event.isComposing ) {
+				saved = event.key === 'Tab' ? current() : null;
+				if ( !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey &&
+					[ 'ArrowLeft', 'ArrowRight' ].includes( event.key ) ) {
+					const sel = window.getSelection();
+					const back = ( event.key === 'ArrowLeft' ) !== ( getComputedStyle( el ).direction === 'rtl' );
+					const next = sel.anchorNode?.childNodes[ sel.anchorOffset - Number( back ) ];
+					if ( sel.isCollapsed && next?.dataset?.layersField && el.contains( next ) ) {
+						event.preventDefault();
+						sel.collapse( sel.anchorNode, sel.anchorOffset + ( back ? -1 : 1 ) );
+					}
+				}
+			}
+		};
+		el.onkeyup = event => {
+			if ( !event.isComposing && [ 'ArrowLeft', 'ArrowRight' ].includes( event.key ) ) {
+				current( event.key );
+			}
+		};
+		el.onbeforeinput = event => {
+			if ( !event.isComposing && event.inputType?.startsWith( 'insert' ) ) { current(); }
+		};
+		el.onfocus = () => {
+			saved = null;
+		};
+		const bookmark = () => current() || ( saved && el.contains( saved.commonAncestorContainer ) ? saved : null );
 		el.ondblclick = ( e ) => {
 			if ( e.target.dataset.layersField ) {
 				e.preventDefault();
@@ -297,18 +426,7 @@
 				return;
 			}
 			const range = sel.getRangeAt( 0 );
-			const copy = range.cloneContents();
-			// cloneContents omits shared ancestors, including the link on a partial word.
-			let node = range.commonAncestorContainer;
-			if ( node.nodeType === Node.TEXT_NODE ) {
-				node = node.parentElement;
-			}
-			while ( node && node !== el && node.tagName === 'SPAN' ) {
-				const span = node.cloneNode( false );
-				span.append( ...copy.childNodes );
-				copy.append( span );
-				node = node.parentElement;
-			}
+			const copy = styledCopy( el, range );
 			const linked = !!copy.querySelector( '[data-layers-link]' );
 			const boundCopy = !!copy.querySelector( '[data-layers-field]' );
 			if ( linked || boundCopy ) {
@@ -351,9 +469,7 @@
 			if ( !ready( editor ) ) {
 				return;
 			}
-			const selection = window.getSelection();
-			const range = el.contains( selection.anchorNode ) && el.contains( selection.focusNode ) ?
-				selection.getRangeAt( 0 ).cloneRange() : null;
+			const range = bookmark();
 			const { selectionStart, selectionEnd } = el;
 			// Only an existing link identifies a step. A shared photo cannot.
 			const origins = new Set( Array.from( el.querySelectorAll( '[data-layers-field]' ),
@@ -373,7 +489,7 @@
 					}
 					return;
 				}
-				if ( ref ) {
+				if ( ref && !replace( el, range, 'fieldRef', ref ) ) {
 					const span = node( 'span', lookup( ref ).display );
 					span.dataset.layersField = ref;
 					span.contentEditable = 'false';
@@ -388,7 +504,7 @@
 		} );
 		action.onmousedown = ( e ) => e.preventDefault();
 		editing.toolbarElement.append( action );
-		window.Layers.Editor.phraseControl?.( editing, el, () => ready( editor ) );
+		window.Layers.Editor.phraseControl?.( editing, el, () => ready( editor ), bookmark );
 		editing.toolbarElement.classList.add( 'layers-field-toolbar' );
 		editing._toolbar?.position();
 	}
@@ -399,6 +515,10 @@
 			return false;
 		}
 		const range = selection.getRangeAt( 0 );
+		if ( !range.collapsed && el.contains( range.commonAncestorContainer ) &&
+			( property === 'fontSize' || property === 'fontFamily' ) && replace( el, range, property, value, scale ) ) {
+			return true;
+		}
 		const span = range.startContainer.childNodes[ range.startOffset ];
 		if ( range.startContainer !== range.endContainer || range.endOffset !== range.startOffset + 1 ||
 			!span?.dataset?.layersField || !el.contains( span ) ) {
@@ -426,5 +546,5 @@
 	}
 
 	window.Layers.Editor = window.Layers.Editor || {};
-	window.Layers.Editor.PageFields = { preview, bound, lookup, toolbar, properties, inline, format };
+	window.Layers.Editor.PageFields = { preview, bound, lookup, toolbar, properties, inline, format, cycle, replace };
 }() );

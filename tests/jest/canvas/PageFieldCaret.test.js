@@ -60,6 +60,84 @@ describe( 'Mixed page fields in the inline editor', () => {
 		document.body.replaceChildren();
 	} );
 
+	test.each( [ [ 0, 0 ], [ 3, 1 ], [ 15, 1 ] ] )( 'keeps the caret outside a read-only value at offset %i', ( offset, index ) => {
+		content.replaceChildren( content.querySelector( '[data-layers-field]' ) );
+		selection.collapse( content.firstChild.firstChild, offset );
+		content.dispatchEvent( new InputEvent( 'beforeinput', { inputType: 'insertText' } ) );
+		expect( selection.anchorNode ).toBe( content );
+		expect( selection.anchorOffset ).toBe( index );
+	} );
+
+	test( 'Tab through size to the picker restores the word and wraps focus at either end', () => {
+		selection.setBaseAndExtent( content.lastChild, 4, content.lastChild, 10 );
+		key( 'Tab' );
+		selection.removeAllRanges();
+		toolbar.querySelector( 'button' ).click();
+		const search = document.activeElement;
+		search.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Tab', shiftKey: true, bubbles: true } ) );
+		expect( document.activeElement ).toBe( document.querySelector( 'dialog footer button:last-child' ) );
+		key( 'Tab' );
+		expect( document.activeElement ).toBe( search );
+		key( 'Escape' );
+		expect( selection.toString() ).toBe( 'target' );
+	} );
+
+	test( 'one native font edit covers existing styles and inert fields, without replaying unrelated markup', () => {
+		Object.defineProperty( content, 'isContentEditable', { value: true } );
+		const original = document.execCommand;
+		document.execCommand = jest.fn( ( command, flag, html ) => {
+			const range = selection.getRangeAt( 0 );
+			range.deleteContents();
+			range.insertNode( range.createContextualFragment( html ) );
+			return true;
+		} );
+		try {
+			const text = document.createElement( 'span' );
+			text.style.fontFamily = 'Roboto';
+			text.dataset.layersLink = 'Valve inspection';
+			text.title = 'ignored';
+			text.textContent = 'valve';
+			content.prepend( text );
+			selection.selectAllChildren( content );
+			expect( fields.format( content, 'fontFamily', 'Verdana', 1 ) ).toBe( true );
+			expect( document.execCommand ).toHaveBeenCalledTimes( 1 );
+			expect( content.querySelector( '[title]' ) ).toBeNull();
+			const runs = Converter.htmlToRichText( content.innerHTML );
+			expect( runs.every( run => run.style.fontFamily === 'Verdana' ) ).toBe( true );
+			expect( runs[ 0 ].style.link ).toBe( 'Valve inspection' );
+			expect( runs.find( run => run.fieldRef ) ).toEqual( {
+				...inlet, style: { ...inlet.style, fontFamily: 'Verdana' }
+			} );
+			expect( content.textContent ).toContain( '137 kilopascals' );
+			fields.format( content, 'fontFamily', 'Verdana', 1 );
+			expect( document.execCommand ).toHaveBeenCalledTimes( 1 );
+		} finally {
+			document.execCommand = original;
+		}
+	} );
+
+	test( 'one left arrow crosses the entire read-only value even if Firefox stops inside it', () => {
+		const field = content.querySelector( '[data-layers-field]' );
+		selection.collapse( field.firstChild, 14 );
+		content.dispatchEvent( new KeyboardEvent( 'keyup', { key: 'ArrowLeft' } ) );
+		expect( selection.anchorNode ).toBe( content );
+		expect( content.childNodes[ selection.anchorOffset ] ).toBe( field );
+		key( 'ArrowRight' );
+		expect( content.childNodes[ selection.anchorOffset - 1 ] ).toBe( field );
+		key( 'ArrowLeft' );
+		expect( content.childNodes[ selection.anchorOffset ] ).toBe( field );
+	} );
+
+	test( 'a picker selection ending inside a field replaces it as one reference', () => {
+		const field = content.querySelector( '[data-layers-field]' );
+		selection.setBaseAndExtent( field.firstChild, 1, field.firstChild, 3 );
+		toolbar.querySelector( 'button' ).click();
+		document.querySelector( 'dialog select' ).value = outlet.fieldRef;
+		key( 'Enter' );
+		expect( Converter.htmlToRichText( content.innerHTML ) ).toEqual( [ start[ 0 ], outlet, start[ 2 ] ] );
+		expect( content.textContent ).toBe( 'From 8 bar to target.' );
+	} );
+
 	function chooseOutlet() {
 		const tail = content.lastChild;
 		selection.setBaseAndExtent( tail, 4, tail, 10 );

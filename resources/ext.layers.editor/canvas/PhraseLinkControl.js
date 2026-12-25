@@ -49,17 +49,16 @@
 		return el;
 	}
 
-	function phraseControl( editing, el, ready ) {
+	function phraseControl( editing, el, ready, bookmark ) {
 		if ( editing.editingLayer?.type !== 'textbox' ) {
 			return;
 		}
 		const action = button( 'layers-prop-link', () => {
 			const selection = window.getSelection();
-			if ( !ready() || !selection.rangeCount || selection.isCollapsed ||
-				!el.contains( selection.anchorNode ) || !el.contains( selection.focusNode ) ) {
+			const range = bookmark ? bookmark() : selection.rangeCount && selection.getRangeAt( 0 ).cloneRange();
+			if ( !ready() || !range || range.collapsed || !el.contains( range.commonAncestorContainer ) ) {
 				return;
 			}
-			const range = selection.getRangeAt( 0 ).cloneRange();
 			const parts = pieces( el, range );
 			if ( !parts.length ) {
 				return;
@@ -83,6 +82,7 @@
 			footer.append( button( 'layers-cancel', () => dialog.close() ), remove, submit );
 			dialog.append( label, help, footer );
 			dialog.onkeydown = event => {
+				window.Layers.Editor.PageFields.cycle( event );
 				event.stopPropagation();
 				if ( event.key === 'Enter' && event.target === input && !event.isComposing ) {
 					event.preventDefault();
@@ -98,7 +98,11 @@
 				clearTimeout( editing._blurTimeout );
 				el.focus();
 				if ( dialog.returnValue ) {
-					apply( parts, dialog.returnValue === 'remove' ? '' : input.value.trim(), range );
+					const target = dialog.returnValue === 'remove' ? '' : input.value.trim();
+					if ( window.Layers.Editor.PageFields.replace( el, range, 'link', target, editing._displayScale ) ) {
+						return;
+					}
+					apply( parts, target, range );
 					el.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 				}
 				selection.removeAllRanges();

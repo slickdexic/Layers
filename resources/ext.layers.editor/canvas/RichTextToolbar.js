@@ -361,21 +361,24 @@
 			input.title = this.msg( 'layers-text-toolbar-size', 'Font size' );
 
 			// Apply the current input value as a font-size format change.
-			const applySize = () => {
+			const applySize = ( event ) => {
 				const size = Math.max( 8, Math.min( 1000, parseInt( input.value, 10 ) || 16 ) );
 				input.value = size;
-				this._isInteracting = true; // Keep interacting during format apply
+				this._isInteracting = true;
 				this.onFormat( 'fontSize', size );
-				// Delay clearing isInteracting to allow DOM update
 				setTimeout( () => {
 					this._isInteracting = false;
 					this.onFocusEditor();
+					// Chromium shares Undo with numeric inputs. Retire the committed
+					// keystrokes without replacing the control or its listeners.
+					if ( event && input.parentNode === group && document.activeElement !== input ) {
+						input.remove();
+						group.insertBefore( input, incBtn );
+					}
 				}, 50 );
 			};
 
-			// Custom stepper buttons. The native number-input spinner renders
-			// inconsistently (its up arrow is clipped in the compact toolbar), so
-			// we hide it (see CSS) and provide our own accessible −/+ controls.
+			// Use compact steppers instead of the clipped native spinner.
 			const makeStep = ( label, delta, title ) => {
 				const btn = document.createElement( 'button' );
 				btn.type = 'button';
@@ -403,21 +406,13 @@
 			const incBtn = makeStep( '+', 1,
 				this.msg( 'layers-text-toolbar-size-increase', 'Increase font size' ) );
 
-			input.addEventListener( 'mousedown', () => {
-				this._isInteracting = true;
-				this.onSaveSelection();
-			} );
-
-			// Handle input event (fires when using +/- buttons or typing)
-			input.addEventListener( 'input', () => {
-				this._isInteracting = true;
-			} );
-
+			for ( const type of [ 'mousedown', 'input', 'focus' ] ) {
+				input.addEventListener( type, () => {
+					this._isInteracting = true;
+					if ( type === 'mousedown' ) { this.onSaveSelection(); }
+				} );
+			}
 			input.addEventListener( 'change', applySize );
-
-			input.addEventListener( 'focus', () => {
-				this._isInteracting = true;
-			} );
 
 			input.addEventListener( 'blur', () => {
 				// Delay clearing isInteracting to allow change event to process
@@ -430,10 +425,7 @@
 			label.className = 'layers-text-toolbar-size-label';
 			label.textContent = 'px';
 
-			group.appendChild( decBtn );
-			group.appendChild( input );
-			group.appendChild( incBtn );
-			group.appendChild( label );
+			group.append( decBtn, input, incBtn, label );
 
 			return group;
 		}
