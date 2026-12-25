@@ -46,6 +46,7 @@ Save a layer revision for an image/PDF page or standalone slide.
 | --- | --- | --- | --- |
 | `filename` | string | Not declared in metadata | Uploaded file title; a File: prefix is accepted. Use slidename instead for slides. |
 | `slidename` | string | Not declared in metadata | Standalone slide name, without the Slide: storage prefix. |
+| `createonly` | boolean | Omitted | Include with `slidename` to create a slide using the configured initial set. An existing slide returns `slideexists`. Omit for edits. |
 | `data` | string | Not declared in metadata | JSON string; see payload example below. Required by layerssave. |
 | `setname` | string | Not declared in metadata | Explicit set name. Omission selects the current set on applicable paths; do not assume a literal default set. |
 | `page` | integer | 1; min 1 | 1-based source PDF page; images use page 1. Not a wiki page ID. |

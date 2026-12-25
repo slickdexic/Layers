@@ -115,7 +115,11 @@ reconciliation result. Never infer success from a later unrelated edit.
 | `layerslist` | GET | — | `continue`, `limit`, `offset`, `prefix`, `sort` |
 | `layerspdfexport` | POST | `filename`, `token` | `setname`, `width` |
 | `layersrename` | POST | `newname`, `oldname`, `token` | `allpages`, `filename`, `page`, `slidename` |
-| `layerssave` | POST | `data`, `token` | `filename`, `page`, `setname`, `slidename` |
+| `layerssave` | POST | `data`, `token` | `createonly`, `filename`, `page`, `setname`, `slidename` |
+
+Before migration, send `createonly=1` with `slidename` to create a slide
+using the configured initial layer set. An existing slide returns
+`slideexists`. Omit the flag when editing an existing slide.
 
 For uploaded media use the file title. For a standalone slide use its
 slide name where supported. After migration completion the three legacy
