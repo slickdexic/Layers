@@ -156,6 +156,18 @@ class LayersDatabase {
 				$maxSets = (int)$this->config->get( 'LayersMaxNamedSets' );
 				$imgNameLookup = $this->buildImageNameLookup( $normalizedImgName );
 
+				// Both slide creation forms reserve revision 1 of the configured seed set.
+				// The unique index resolves simultaneous first inserts. A retry must
+				// never advance to revision 2, even under snapshot isolation.
+				$createOnly = !empty( $imgMetadata['createOnly'] );
+				if ( $createOnly && $dbw->selectField(
+					'layer_sets', 'ls_id', [ 'ls_img_name' => $imgNameLookup, 'ls_img_sha1' => $sha1 ],
+					__METHOD__, [ 'FOR UPDATE' ]
+				) ) {
+					$dbw->endAtomic( __METHOD__ );
+					return 0;
+				}
+
 				// Check if this specific set already exists (with lock)
 				$setExistsCount = $dbw->selectField(
 					'layer_sets',
@@ -193,7 +205,8 @@ class LayersDatabase {
 					}
 				}
 
-				$revision = $this->getNextRevisionForSet( $normalizedImgName, $sha1, $setName, $dbw, $page );
+				$revision = $createOnly ? 1 :
+					$this->getNextRevisionForSet( $normalizedImgName, $sha1, $setName, $dbw, $page );
 				$timestamp = $dbw->timestamp();
 
 				$dataStructure = [

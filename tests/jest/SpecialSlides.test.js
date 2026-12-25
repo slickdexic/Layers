@@ -69,6 +69,7 @@ function setupGlobals() {
 	global.jQuery = global.$;
 
 	global.mw = {
+		msg: ( key ) => key,
 		Api: jest.fn( () => mockApi ),
 		config: {
 			get: jest.fn( ( key ) => {
@@ -123,11 +124,14 @@ function setupGlobals() {
 				getValue() { return ''; }
 			},
 			NumberInputWidget: class MockNumberInputWidget {
+				constructor() { this.$input = mockEl; }
 				getValue() { return 800; }
 			},
 			DropdownWidget: class MockDropdownWidget {
+				constructor() { this.$label = mockEl; }
 				getMenu() {
 					return {
+						$element: mockEl,
 						selectItemByData: jest.fn(),
 						findSelectedItem: () => ( { getData: () => '800x600' } ),
 						on: jest.fn()
@@ -888,6 +892,40 @@ describe( 'SpecialSlides', () => {
 
 	// â"€â"€ CreateSlideDialog â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
+	it( 'submits the direct form once and preserves custom values after a competing save', async () => {
+		const form = document.createElement( 'form' );
+		form.id = 'layers-slide-create-form';
+		form.innerHTML = '<input id="slide-name" value="Example">' +
+			'<input name="canvas-size" type="radio" value="custom" checked>' +
+			'<input name="canvas-size" type="radio" value="800x600">' +
+			'<input id="custom-width" value="960"><input id="custom-height" value="540">' +
+			'<input id="slide-background" type="color"><input id="slide-background-text" value="#cce5ff">' +
+			'<button type="submit" disabled></button>';
+		document.body.appendChild( form );
+		try {
+			global.$.Deferred = () => ( { reject: ( err ) => ( { promise: () => Promise.reject( err ) } ) } );
+			mockApi.postWithToken.mockRejectedValue( 'slideexists' );
+			jest.isolateModules( () => require( '../../resources/ext.layers.slides/SpecialSlides.js' ) );
+			const ready = global.$.mock.calls.find( ( call ) => typeof call[ 0 ] === 'function' )[ 0 ];
+			ready();
+			const submit = () => form.dispatchEvent( new Event( 'submit', { cancelable: true } ) );
+			expect( submit() ).toBe( false );
+			expect( submit() ).toBe( false );
+			await flushPromises();
+			expect( mockApi.postWithToken ).toHaveBeenCalledTimes( 1 );
+			const request = mockApi.postWithToken.mock.calls[ 0 ][ 1 ];
+			expect( request ).toMatchObject( { createonly: 1, slidename: 'Example' } );
+			expect( JSON.parse( request.data ) ).toMatchObject( {
+				canvasWidth: 960, canvasHeight: 540, backgroundColor: '#cce5ff'
+			} );
+			expect( mw.notify ).toHaveBeenCalledWith( 'special-slides-name-taken', { type: 'error' } );
+			expect( form.querySelector( 'button' ).disabled ).toBe( false );
+			expect( form.querySelector( '#slide-background-text' ).value ).toBe( '#cce5ff' );
+		} finally {
+			form.remove();
+		}
+	} );
+
 	describe( 'CreateSlideDialog', () => {
 		it( 'should be exported', () => {
 			expect( typeof CreateSlideDialog ).toBe( 'function' );
@@ -938,8 +976,10 @@ describe( 'SpecialSlides', () => {
 			it( 'size select callback should show custom layout for custom option', () => {
 				const menuOnCalls = [];
 				global.OO.ui.DropdownWidget = class {
+					constructor() { this.$label = mockEl; }
 					getMenu() {
 						return {
+							$element: mockEl,
 							selectItemByData: jest.fn(),
 							findSelectedItem: () => ( { getData: () => '800x600' } ),
 							on: jest.fn( ( event, cb ) => { menuOnCalls.push( { event, cb } ); } )
@@ -970,8 +1010,10 @@ describe( 'SpecialSlides', () => {
 			beforeEach( () => {
 				const menuOnCalls = [];
 				global.OO.ui.DropdownWidget = class {
+					constructor() { this.$label = mockEl; }
 					getMenu() {
 						return {
+							$element: mockEl,
 							selectItemByData: jest.fn(),
 							findSelectedItem: () => ( { getData: () => '800x600' } ),
 							on: jest.fn( ( event, cb ) => { menuOnCalls.push( { event, cb } ); } )
@@ -1024,14 +1066,14 @@ describe( 'SpecialSlides', () => {
 			it( 'should save slide with preset dimensions on valid name', async () => {
 				dialog.nameInput.getValue = () => 'my-slide';
 				dialog.backgroundInput.getValue = () => '#ffffff';
-				mockApi.postWithToken.mockResolvedValue( {} );
+				mockApi.postWithToken.mockResolvedValue( { layerssave: { success: 1 } } );
 
 				const process = dialog.getActionProcess( 'create' );
 				await process.fn();
 
 				expect( mockApi.postWithToken ).toHaveBeenCalledWith( 'csrf', expect.objectContaining( {
 					action: 'layerssave',
-					slidename: 'my-slide'
+					slidename: 'my-slide', createonly: 1
 				} ) );
 				expect( dialog.close ).toHaveBeenCalledWith( { action: 'create', slideName: 'my-slide' } );
 			} );
@@ -1046,7 +1088,7 @@ describe( 'SpecialSlides', () => {
 				dialog.customWidthInput.getValue = () => '1024';
 				dialog.customHeightInput.getValue = () => '768';
 				dialog.backgroundInput.getValue = () => '#000000';
-				mockApi.postWithToken.mockResolvedValue( {} );
+				mockApi.postWithToken.mockResolvedValue( { layerssave: { success: 1 } } );
 
 				const process = dialog.getActionProcess( 'create' );
 				await process.fn();
@@ -1056,6 +1098,19 @@ describe( 'SpecialSlides', () => {
 				expect( data.canvasWidth ).toBe( 1024 );
 				expect( data.canvasHeight ).toBe( 768 );
 				expect( data.backgroundColor ).toBe( '#000000' );
+			} );
+
+			it.each( [ 'slideexists', 'unconfirmed' ] )( 'keeps the dialog open on %s', async ( failure ) => {
+				global.$.Deferred = () => ( { reject: ( err ) => ( { promise: () => Promise.reject( err ) } ) } );
+				dialog.nameInput.getValue = () => 'my-slide';
+				if ( failure === 'slideexists' ) {
+					mockApi.postWithToken.mockRejectedValue( failure );
+				} else {
+					mockApi.postWithToken.mockResolvedValue( {} );
+				}
+				const result = dialog.getActionProcess( 'create' ).fn();
+				await expect( result ).rejects.toBeInstanceOf( OO.ui.Error );
+				expect( dialog.close ).not.toHaveBeenCalled();
 			} );
 
 			it( 'should handle save failure', async () => {
@@ -1080,7 +1135,7 @@ describe( 'SpecialSlides', () => {
 			it( 'should default background to #ffffff when empty', async () => {
 				dialog.nameInput.getValue = () => 'slide1';
 				dialog.backgroundInput.getValue = () => '';
-				mockApi.postWithToken.mockResolvedValue( {} );
+				mockApi.postWithToken.mockResolvedValue( { layerssave: { success: 1 } } );
 
 				const process = dialog.getActionProcess( 'create' );
 				await process.fn();

@@ -53,6 +53,7 @@ beforeAll( () => {
 
 	// Mock MediaWiki API - return our mock API instance
 	window.mw = {
+		msg: ( key ) => key,
 		Api: jest.fn( () => mockApi ),
 		config: {
 			get: jest.fn( ( key ) => {
@@ -353,9 +354,9 @@ describe( 'Page-owned lightbox integration', () => {
 			lightbox.open( { filename: 'Set', pageOwned: context } );
 			await lightbox._loadPromise;
 			context.read.mockRejectedValueOnce( error );
-			jest.spyOn( lightbox, 'showExportError' ).mockImplementation( () => {} );
+			jest.spyOn( lightbox, 'showExportWarning' ).mockImplementation( () => {} );
 			await lightbox.exportPageOwned( 'print' );
-			expect( lightbox.showExportError ).toHaveBeenCalledTimes( 1 );
+			expect( lightbox.showExportWarning ).toHaveBeenCalledTimes( 1 );
 			expect( context.dispose ).not.toHaveBeenCalled();
 			lightbox.goToPage( 3 );
 			await lightbox._loadPromise;
@@ -555,13 +556,13 @@ describe( 'Page-owned lightbox integration', () => {
 			loading();
 		} ) );
 		jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
-		jest.spyOn( lightbox, 'showExportError' ).mockImplementation( () => {} );
+		jest.spyOn( lightbox, 'showExportWarning' ).mockImplementation( () => {} );
 		const exporting = lightbox.downloadPdf();
 		await started;
 		const next = supplied(); lightbox.open( { filename: 'Next', pageOwned: next.context } ); await lightbox._loadPromise;
 		if ( fail ) { reject( new Error( 'private' ) ); } else { complete( { imageUrl: 'old', layerData: { layers: [] } } ); }
 		await exporting;
-		expect( lightbox.saveBlob ).not.toHaveBeenCalled(); expect( lightbox.showExportError ).not.toHaveBeenCalled();
+		expect( lightbox.saveBlob ).not.toHaveBeenCalled(); expect( lightbox.showExportWarning ).not.toHaveBeenCalled();
 		expect( lightbox.filename ).toBe( 'Next' ); expect( mockApi.postWithToken ).not.toHaveBeenCalled();
 		lightbox.close( true );
 	} );
@@ -586,6 +587,68 @@ describe( 'Page-owned lightbox integration', () => {
 		expect( lightbox.printBtn.disabled ).toBe( false ); expect( lightbox.downloadBtn.disabled ).toBe( false );
 		lightbox.close( true );
 	} );
+	it( 'announces only the current export warning without moving focus off Retry', async () => {
+		const { lightbox, context } = supplied();
+		lightbox.open( { filename: 'Set', pageOwned: context } );
+		await lightbox._loadPromise;
+		context.read.mockRejectedValue( 'ratelimited' );
+		jest.useFakeTimers();
+		try {
+			lightbox.printBtn.focus();
+			await lightbox.printDocument();
+			const first = lightbox.overlay.querySelector( '[aria-live=assertive]' );
+			expect( first.querySelector( '[aria-hidden=true]' ) ).not.toBeNull();
+			await lightbox.printDocument();
+			const second = lightbox.overlay.querySelector( '[aria-live=assertive]' );
+			expect( first.isConnected ).toBe( false );
+			expect( second.hasAttribute( 'role' ) ).toBe( false );
+			jest.advanceTimersByTime( 300 );
+			expect( first.querySelector( '[aria-hidden=true]' ) ).not.toBeNull();
+			expect( second.querySelector( '[aria-hidden=true]' ) ).toBeNull();
+			expect( document.activeElement ).toBe( lightbox.printBtn );
+			jest.advanceTimersByTime( 9700 );
+			expect( second.isConnected ).toBe( false );
+		} finally {
+			jest.useRealTimers();
+			lightbox.close( true );
+		}
+	} );
+	it.each( [ true, false ] )( 'keeps the specific wiki image error in the viewer (limited %s)', async ( limited ) => {
+		const { lightbox, context } = supplied();
+		const previous = window.Layers.WikiImages;
+		try {
+			lightbox.open( { filename: 'Set', pageOwned: context } );
+			await lightbox._loadPromise;
+			window.Layers.WikiImages = { has: () => false, warning: () => 'Image limit' };
+			context.loadPage.mockResolvedValue( { incomplete: true, failures: { limited } } );
+			await lightbox.downloadPdf();
+			const warning = lightbox.overlay.querySelector( '[aria-live=assertive]' );
+			expect( warning.textContent ).toBe( limited ? 'Image limit' : 'layers-wiki-image-export' );
+			lightbox.close( true );
+			expect( warning.isConnected ).toBe( false );
+		} finally {
+			window.Layers.WikiImages = previous;
+			lightbox.close( true );
+		}
+	} );
+	it.each( [ 'png', 'download', 'print' ] )( 'shows one rate warning inside the viewer for %s', async ( mode ) => {
+		const { lightbox, context } = supplied();
+		lightbox.open( { filename: 'Set', pageOwned: context } );
+		await lightbox._loadPromise;
+		context.read.mockRejectedValue( 'ratelimited' );
+		const warnings = () => lightbox.overlay.querySelectorAll( '[aria-live=assertive]' );
+		await lightbox.exportPageOwned( mode );
+		expect( warnings() ).toHaveLength( 1 );
+		const action = mode === 'download' ? 'pdf' : mode;
+		expect( warnings()[ 0 ].textContent ).toBe( 'layers-viewer-' + action + '-limited' );
+		const again = lightbox.exportPageOwned( mode );
+		expect( warnings() ).toHaveLength( 0 );
+		await again;
+		expect( warnings() ).toHaveLength( 1 );
+		lightbox.goToPage( 1 );
+		expect( warnings() ).toHaveLength( 0 );
+		lightbox.close( true );
+	} );
 	it.each( [ 'png', 'download', 'print' ] )( 'withholds %s when access changes during composition', async ( mode ) => {
 		const { lightbox, context, viewer } = supplied();
 		if ( mode === 'png' ) {
@@ -595,7 +658,7 @@ describe( 'Page-owned lightbox integration', () => {
 		lightbox.open( { filename: 'Set', pageOwned: context } );
 		await lightbox._loadPromise;
 		const save = jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
-		const error = jest.spyOn( lightbox, mode === 'png' ? 'showPngExportError' : 'showExportError' )
+		const error = jest.spyOn( lightbox, 'showExportWarning' )
 			.mockImplementation( () => {} );
 		jest.spyOn( lightbox, 'flattenPage' ).mockResolvedValue( { src: 'jpeg', width: 10, height: 20 } );
 		jest.spyOn( lightbox, 'validatePageOwnedEncoding' ).mockResolvedValue();
@@ -628,7 +691,7 @@ describe( 'Page-owned lightbox integration', () => {
 		jest.spyOn( lightbox, 'validatePageOwnedEncoding' ).mockResolvedValue();
 		jest.spyOn( lightbox, 'buildPdfBlob' ).mockReturnValue( new Blob( [ 'pdf' ] ) );
 		const save = jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
-		const error = jest.spyOn( lightbox, 'showExportError' ).mockImplementation( () => {} );
+		const error = jest.spyOn( lightbox, 'showExportWarning' ).mockImplementation( () => {} );
 		context.read.mockResolvedValueOnce( viewer ).mockResolvedValueOnce( { ...viewer, pages: [ { page: 1 } ] } );
 		await lightbox.downloadPdf();
 		expect( save ).not.toHaveBeenCalled();
@@ -643,11 +706,11 @@ describe( 'Page-owned lightbox integration', () => {
 		jest.spyOn( lightbox, 'validatePageOwnedEncoding' ).mockResolvedValue();
 		jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
 		jest.spyOn( lightbox, 'buildPdfBlob' ).mockReturnValue( new Blob( [ 'pdf' ] ) );
-		jest.spyOn( lightbox, 'showExportError' ).mockImplementation( () => {} );
+		jest.spyOn( lightbox, 'showExportWarning' ).mockImplementation( () => {} );
 		await lightbox.downloadPdf();
 		expect( lightbox.saveBlob ).not.toHaveBeenCalled(); expect( lightbox.buildPdfBlob ).not.toHaveBeenCalled();
 		expect( mockApi.postWithToken ).not.toHaveBeenCalled();
-		expect( lightbox.showExportError ).toHaveBeenCalledTimes( 1 );
+		expect( lightbox.showExportWarning ).toHaveBeenCalledTimes( 1 );
 		expect( lightbox.downloadBtn.disabled ).toBe( false );
 		lightbox.close( true );
 	} );
@@ -674,7 +737,7 @@ describe( 'Page-owned lightbox integration', () => {
 		jest.spyOn( lightbox, 'flattenPage' ).mockResolvedValue( { src: 'data:image/jpeg;base64,/9j/2Q==', width: 10, height: 20 } );
 		const save = jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
 		const print = jest.spyOn( lightbox, 'printImages' ).mockResolvedValue();
-		const error = jest.spyOn( lightbox, 'showExportError' ).mockImplementation( () => {} );
+		const error = jest.spyOn( lightbox, 'showExportWarning' ).mockImplementation( () => {} );
 		try {
 			lightbox.open( { filename: 'Exact', pageOwned: context } ); await lightbox._loadPromise;
 			lightbox.downloadBtn.focus(); await lightbox.downloadPdf();
@@ -711,7 +774,7 @@ describe( 'Page-owned lightbox integration', () => {
 		const renderer = new Renderer( { pdfjsLib: library } );
 		const api = { get: jest.fn( () => Promise.resolve( { layersread: { viewer } } ) ) };
 		const context = new Adapter( { api, bundle, binding: viewer.binding, pdfRenderer: renderer } );
-		const error = jest.spyOn( lightbox, 'showExportError' ).mockImplementation( () => {} );
+		const error = jest.spyOn( lightbox, 'showExportWarning' ).mockImplementation( () => {} );
 		const save = jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
 		try {
 			lightbox.open( { filename: 'Exact', pageOwned: context } );
@@ -743,7 +806,7 @@ describe( 'Page-owned lightbox integration', () => {
 			.mockResolvedValueOnce( { src: 'data:image/jpeg;base64,dGVzdA==', width: 10, height: 20 } );
 		const save = jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
 		const print = jest.spyOn( lightbox, 'printImages' ).mockResolvedValue();
-		const error = jest.spyOn( lightbox, 'showExportError' ).mockImplementation( () => {} );
+		const error = jest.spyOn( lightbox, 'showExportWarning' ).mockImplementation( () => {} );
 		try {
 			lightbox.open( { filename: 'Exact', pageOwned: context } ); await lightbox._loadPromise;
 			const trigger = mode === 'print' ? lightbox.printBtn : lightbox.downloadBtn;

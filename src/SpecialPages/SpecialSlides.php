@@ -122,7 +122,7 @@ class SpecialSlides extends SpecialPage {
 		if ( $canCreate ) {
 			$html .= '<button class="layers-slides-create-btn cdx-button ' .
 				'cdx-button--action-progressive cdx-button--weight-primary">';
-			$html .= '<span class="cdx-button__icon" aria-hidden="true"></span>';
+			$html .= '<span class="layers-slide-plus" aria-hidden="true"></span>';
 			$html .= $this->msg( 'special-slides-create' )->escaped();
 			$html .= '</button>';
 		}
@@ -136,8 +136,8 @@ class SpecialSlides extends SpecialPage {
 		$html .= 'placeholder="' . $this->msg( 'special-slides-search' )->escaped() . '" />';
 		$html .= '</div>';
 		$html .= '<div class="layers-slides-sort">';
-		$html .= '<label>' . $this->msg( 'special-slides-sort' )->escaped() . ' </label>';
-		$html .= '<select class="layers-slides-sort-select cdx-select">';
+		$html .= '<label for="layers-slide-sort">' . $this->msg( 'special-slides-sort' )->escaped() . ' </label>';
+		$html .= '<select id="layers-slide-sort" class="layers-slides-sort-select cdx-select">';
 		$html .= '<option value="name">' . $this->msg( 'special-slides-sort-name' )->escaped() . '</option>';
 		$html .= '<option value="modified">' . $this->msg( 'special-slides-sort-modified' )->escaped() . '</option>';
 		$html .= '<option value="created">' . $this->msg( 'special-slides-sort-created' )->escaped() . '</option>';
@@ -236,7 +236,7 @@ class SpecialSlides extends SpecialPage {
 		$html .= '<label for="slide-name">' . $this->msg( 'layers-slide-name' )->escaped() . '</label>';
 		$html .= '<input type="text" id="slide-name" class="cdx-text-input__input" ';
 		$html .= 'value="' . htmlspecialchars( $defaultName ) . '" ';
-		$html .= 'pattern="[a-zA-Z0-9_-]+" required />';
+		$html .= 'pattern="[-a-zA-Z0-9_]+" required />';
 		$html .= '<div class="layers-form-hint">' . $this->msg( 'layers-slide-name-hint' )->escaped() . '</div>';
 		$html .= '</div>';
 
@@ -265,9 +265,11 @@ class SpecialSlides extends SpecialPage {
 		$html .= '</label>';
 		$html .= '<div class="layers-size-custom-fields">';
 		$html .= '<input type="number" id="custom-width" min="100" max="4096" ' .
+			'aria-label="' . $this->msg( 'layers-slide-canvas-width' )->escaped() . '" ' .
 			'value="800" class="cdx-text-input__input" />';
 		$html .= '<span>×</span>';
 		$html .= '<input type="number" id="custom-height" min="100" max="4096" ' .
+			'aria-label="' . $this->msg( 'layers-slide-canvas-height' )->escaped() . '" ' .
 			'value="600" class="cdx-text-input__input" />';
 		$html .= '</div>';
 		$html .= '</div>';
@@ -279,13 +281,16 @@ class SpecialSlides extends SpecialPage {
 			$this->msg( 'layers-slide-background' )->escaped() . '</label>';
 		$html .= '<div class="layers-color-input">';
 		$html .= '<input type="color" id="slide-background" value="#ffffff" />';
-		$html .= '<input type="text" id="slide-background-text" value="#ffffff" class="cdx-text-input__input" />';
+		$html .= '<input type="text" id="slide-background-text" value="#ffffff" required ' .
+			'pattern="#[0-9a-fA-F]{6}" aria-label="' . $this->msg( 'layers-slide-background-hex' )->escaped() .
+			'" class="cdx-text-input__input" />';
 		$html .= '</div>';
 		$html .= '</div>';
 
 		// Submit button
 		$html .= '<div class="layers-form-actions">';
-		$html .= '<button type="submit" class="cdx-button cdx-button--action-progressive cdx-button--weight-primary">';
+		$html .= '<button type="submit" disabled class="cdx-button ' .
+			'cdx-button--action-progressive cdx-button--weight-primary">';
 		$html .= $this->msg( 'special-slides-create-and-edit' )->escaped();
 		$html .= '</button>';
 		$html .= '</div>';

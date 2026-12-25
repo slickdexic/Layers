@@ -12,7 +12,7 @@ let lightbox, NativeImage;
 
 beforeEach( () => {
 	jest.resetModules();
-	window.mw = { message: () => ( { exists: () => false } ), notify: jest.fn() };
+	window.mw = { msg: ( key ) => key, message: () => ( { exists: () => false } ), notify: jest.fn() };
 	const Lightbox = require( '../../resources/ext.layers/viewer/LayersLightbox.js' );
 	lightbox = new Lightbox();
 	lightbox.filename = 'Example.png';
@@ -139,7 +139,8 @@ it.each( [ 'authorization', 'changed-source', 'bad-png', 'decoding', 'wrong-dime
 	expect( lightbox.saveBlob ).not.toHaveBeenCalled();
 	expect( server ).not.toHaveBeenCalled();
 	expect( pdf ).not.toHaveBeenCalled();
-	expect( mw.notify ).toHaveBeenCalled();
+	expect( mw.notify ).not.toHaveBeenCalled();
+	expect( lightbox.overlay.querySelector( '[aria-live=assertive]' ).textContent ).toBe( 'layers-viewer-png-failed' );
 	expect( lightbox.downloadPngBtn.disabled ).toBe( false );
 } );
 
@@ -152,7 +153,8 @@ it( 'bounds a stalled PNG decode and restores the controls', async () => {
 		await jest.advanceTimersByTimeAsync( 5001 );
 		await exporting;
 		expect( lightbox.saveBlob ).not.toHaveBeenCalled();
-		expect( mw.notify ).toHaveBeenCalled();
+		expect( mw.notify ).not.toHaveBeenCalled();
+		expect( lightbox.overlay.querySelector( '[aria-live=assertive]' ).textContent ).toBe( 'layers-viewer-png-failed' );
 		expect( lightbox.downloadPngBtn.disabled ).toBe( false );
 	} finally {
 		jest.useRealTimers();

@@ -19,7 +19,7 @@
 	margin-bottom: 1rem;
 }
 
-.layers-slides-create-btn .cdx-button__icon::before {
+.layers-slides-create-btn .layers-slide-plus::before {
 	content: '+';
 	font-size: 1.2em;
 	margin-right: 0.25em;
@@ -202,7 +202,7 @@
 
 .layers-form-hint {
 	font-size: 0.8rem;
-	color: #72777d;
+	color: var( --color-subtle, #54595d );
 	margin-top: 0.25rem;
 }
 

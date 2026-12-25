@@ -265,6 +265,10 @@ class ApiLayersSave extends ApiBase {
 		// CSRF token is automatically checked by needsToken() return value
 		$this->checkUserRightsAny( 'editlayers' );
 
+		if ( !empty( $params['createonly'] ) && ( $slidename === null || $slidename === '' ) ) {
+			$this->dieWithError( [ 'apierror-missingparam', 'slidename' ], 'missingparam' );
+		}
+
 		// Handle slide saves (slidename parameter)
 		if ( $slidename !== null && $slidename !== '' ) {
 			// Validate slidename for security and consistency
@@ -518,10 +522,14 @@ class ApiLayersSave extends ApiBase {
 			$normalizedName = LayersConstants::SLIDE_PREFIX . $slidename;
 			$imgMetadata = [
 				'mime' => 'application/x-layers-slide',
+				'createOnly' => !empty( $params['createonly'] ),
 				'sha1' => LayersConstants::TYPE_SLIDE,
 			];
 
-			if ( $setName === '' ) {
+			if ( $imgMetadata['createOnly'] ) {
+				// Competing creations must use the same initial revision key.
+				$setName = SetNameSanitizer::getDefaultName( $this->getConfig() );
+			} elseif ( $setName === '' ) {
 				$setName = SetNameResolver::latestName(
 					$db, $normalizedName, LayersConstants::TYPE_SLIDE
 				) ?? SetNameSanitizer::getDefaultName( $this->getConfig() );
@@ -550,6 +558,9 @@ class ApiLayersSave extends ApiBase {
 				$backgroundSettings
 			);
 
+			if ( $layerSetId === 0 && $imgMetadata['createOnly'] ) {
+				$this->dieWithError( 'special-slides-name-taken', 'slideexists' );
+			}
 			if ( $layerSetId ) {
 				$this->reindexPagesShowingSlide( $slidename );
 				$resultData = [
@@ -607,7 +618,7 @@ class ApiLayersSave extends ApiBase {
 	 *             Client obtains via mw.Api().postWithToken('csrf', ...)
 	 *
 	 * SECURITY NOTES:
-	 * - All parameters are strings (prevents type juggling attacks)
+	 * - MediaWiki validates parameter types
 	 * - Additional validation in execute() for each parameter
 	 * - Token validation prevents CSRF attacks
 	 *
@@ -619,6 +630,7 @@ class ApiLayersSave extends ApiBase {
 				ApiBase::PARAM_TYPE => 'string',
 				ApiBase::PARAM_REQUIRED => false,
 			],
+			'createonly' => [ ApiBase::PARAM_TYPE => 'boolean' ],
 			'slidename' => [
 				ApiBase::PARAM_TYPE => 'string',
 				ApiBase::PARAM_REQUIRED => false,

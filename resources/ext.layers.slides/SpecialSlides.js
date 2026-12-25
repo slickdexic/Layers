@@ -337,20 +337,11 @@
 		 * Call this when navigating away or when the component is no longer needed.
 		 */
 		destroy() {
-			// Remove all jQuery event handlers
-			this.$searchInput.off();
-			this.$sortSelect.off();
-			this.$createBtn.off();
-			this.$list.off();
-			this.$pagination.off();
-
-			// Clear DOM references
+			for ( const key of [ '$searchInput', '$sortSelect', '$createBtn', '$list', '$pagination' ] ) {
+				this[ key ].off();
+				this[ key ] = null;
+			}
 			this.$container = null;
-			this.$list = null;
-			this.$pagination = null;
-			this.$searchInput = null;
-			this.$sortSelect = null;
-			this.$createBtn = null;
 
 			// Clear data
 			this.slides = [];
@@ -370,15 +361,10 @@
 		 * @param {Object} config Configuration
 		 */
 		constructor( config ) {
-			super( {
-				size: 'medium'
-			} );
+			super( { size: 'medium' } );
 			this.slidesConfig = config || {};
 		}
 
-		/**
-		 * @inheritDoc
-		 */
 		static get static() {
 			return {
 				name: 'createSlideDialog',
@@ -397,16 +383,10 @@
 			};
 		}
 
-		/**
-		 * @inheritDoc
-		 */
 		initialize() {
 			super.initialize();
 
-			this.content = new OO.ui.PanelLayout( {
-				padded: true,
-				expanded: false
-			} );
+			this.content = new OO.ui.PanelLayout( { padded: true, expanded: false } );
 
 			// Slide name input
 			this.nameInput = new OO.ui.TextInputWidget( {
@@ -414,14 +394,16 @@
 				validate: /^[a-zA-Z0-9_-]+$/
 			} );
 
-			// Canvas size dropdown
+			const preset = ( data, key ) => new OO.ui.MenuOptionWidget( {
+				data, label: mw.message( key ).text() + ' (' + data.replace( 'x', '×' ) + ')'
+			} );
 			this.sizeSelect = new OO.ui.DropdownWidget( {
 				menu: {
 					items: [
-						new OO.ui.MenuOptionWidget( { data: '800x600', label: '800×600 (Standard)' } ),
-						new OO.ui.MenuOptionWidget( { data: '1024x768', label: '1024×768 (4:3)' } ),
-						new OO.ui.MenuOptionWidget( { data: '1280x720', label: '1280×720 (16:9 HD)' } ),
-						new OO.ui.MenuOptionWidget( { data: '1920x1080', label: '1920×1080 (16:9 Full HD)' } ),
+						preset( '800x600', 'layers-slide-size-standard' ),
+						preset( '1024x768', 'layers-slide-size-4-3' ),
+						preset( '1280x720', 'layers-slide-size-16-9-hd' ),
+						preset( '1920x1080', 'layers-slide-size-16-9-fhd' ),
 						new OO.ui.MenuOptionWidget( { data: 'custom', label: mw.message( 'layers-slide-size-custom' ).text() } )
 					]
 				}
@@ -440,6 +422,10 @@
 				value: 600
 			} );
 
+			this.sizeSelect.$label.attr( 'aria-label', mw.msg( 'layers-slide-canvas-size' ) );
+			this.sizeSelect.getMenu().$element.attr( 'aria-label', mw.msg( 'layers-slide-canvas-size' ) );
+			this.customWidthInput.$input.attr( 'aria-label', mw.msg( 'layers-slide-canvas-width' ) );
+			this.customHeightInput.$input.attr( 'aria-label', mw.msg( 'layers-slide-canvas-height' ) );
 			this.customSizeLayout = new OO.ui.HorizontalLayout( {
 				items: [
 					this.customWidthInput,
@@ -454,23 +440,15 @@
 				value: this.slidesConfig.defaultBackground || '#ffffff'
 			} );
 
-			// Build form
+			const field = ( widget, key ) => new OO.ui.FieldLayout( widget, {
+				label: mw.msg( key ), align: 'top'
+			} ).$element;
 			this.content.$element.append(
-				new OO.ui.FieldLayout( this.nameInput, {
-					label: mw.message( 'layers-slide-name' ).text(),
-					align: 'top'
-				} ).$element,
-				new OO.ui.FieldLayout( this.sizeSelect, {
-					label: mw.message( 'layers-slide-canvas-size' ).text(),
-					align: 'top'
-				} ).$element,
+				field( this.nameInput, 'layers-slide-name' ),
+				field( this.sizeSelect, 'layers-slide-canvas-size' ),
 				this.customSizeLayout.$element,
-				new OO.ui.FieldLayout( this.backgroundInput, {
-					label: mw.message( 'layers-slide-background' ).text(),
-					align: 'top'
-				} ).$element
+				field( this.backgroundInput, 'layers-slide-background' )
 			);
-
 			this.$body.append( this.content.$element );
 
 			// Show/hide custom size
@@ -483,9 +461,6 @@
 			} );
 		}
 
-		/**
-		 * @inheritDoc
-		 */
 		getActionProcess( action ) {
 			if ( action === 'create' ) {
 				return new OO.ui.Process( () => {
@@ -498,54 +473,75 @@
 						).promise();
 					}
 
-					// Get dimensions
-					let width, height;
-					const sizeValue = this.sizeSelect.getMenu().findSelectedItem().getData();
-					if ( sizeValue === 'custom' ) {
-						width = parseInt( this.customWidthInput.getValue(), 10 );
-						height = parseInt( this.customHeightInput.getValue(), 10 );
-					} else {
-						const parts = sizeValue.split( 'x' );
-						width = parseInt( parts[ 0 ], 10 );
-						height = parseInt( parts[ 1 ], 10 );
-					}
-
-					const background = this.backgroundInput.getValue() || '#ffffff';
-
-					// Create the slide by saving an empty layer set
-					const api = new mw.Api();
-					return api.postWithToken( 'csrf', {
-						action: 'layerssave',
-						slidename: name,
-						data: JSON.stringify( {
-							schema: 2,
-							isSlide: true,
-							canvasWidth: width,
-							canvasHeight: height,
-							backgroundColor: background,
-							layers: []
-						} )
-					} ).then( () => {
+					const size = this.sizeSelect.getMenu().findSelectedItem().getData();
+					return createSlide( name, size, this.customWidthInput.getValue(), this.customHeightInput.getValue(),
+						this.backgroundInput.getValue() || '#ffffff' ).then( () => {
 						this.close( { action: 'create', slideName: name } );
-					} ).catch( ( error, response ) => {
-						const errorMsg = response?.error?.info || mw.message( 'special-slides-create-failed' ).text();
-						return $.Deferred().reject( new OO.ui.Error( errorMsg ) ).promise();
-					} );
+					} ).catch( ( message ) => $.Deferred().reject( new OO.ui.Error( message ) ).promise() );
 				} );
 			}
 			return super.getActionProcess( action );
 		}
 
-		/**
-		 * @inheritDoc
-		 */
 		getBodyHeight() {
 			return 300;
 		}
 	}
 
+	function createSlide( name, size, width, height, backgroundColor ) {
+		const [ canvasWidth, canvasHeight ] = ( size === 'custom' ? [ width, height ] : size.split( 'x' ) ).map( Number );
+		return new mw.Api().postWithToken( 'csrf', {
+			action: 'layerssave', slidename: name, createonly: 1,
+			data: JSON.stringify( { schema: 2, isSlide: true, canvasWidth, canvasHeight, backgroundColor, layers: [] } )
+		} ).then( ( reply ) => {
+			if ( !reply?.layerssave?.success ) {
+				throw new Error( 'unconfirmed' );
+			}
+		} ).catch( ( code, response ) => {
+			const message = code === 'slideexists' ? mw.msg( 'special-slides-name-taken' ) :
+				response?.error?.info || mw.msg( 'special-slides-unconfirmed' );
+			return $.Deferred().reject( message ).promise();
+		} );
+	}
+
+	function bindCreateForm( form ) {
+		const picker = form.querySelector( '#slide-background' );
+		const hex = form.querySelector( '#slide-background-text' );
+		const button = form.querySelector( 'button[type=submit]' );
+		const width = form.querySelector( '#custom-width' );
+		const height = form.querySelector( '#custom-height' );
+		const size = () => form.elements[ 'canvas-size' ].value;
+		const sync = () => {
+			for ( const input of [ width, height ] ) {
+				input.disabled = size() !== 'custom';
+				input.required = !input.disabled;
+			}
+		};
+		picker.addEventListener( 'input', () => { hex.value = picker.value; } );
+		hex.addEventListener( 'input', () => {
+			if ( hex.validity.valid ) { picker.value = hex.value; }
+		} );
+		form.addEventListener( 'change', sync );
+		sync();
+		form.addEventListener( 'submit', ( event ) => {
+			event.preventDefault();
+			if ( button.disabled ) { return; }
+			button.disabled = true;
+			const name = form.querySelector( '#slide-name' ).value;
+			createSlide( name, size(), width.value, height.value, hex.value ).then( () => {
+				window.location.href = mw.util.getUrl( 'Special:EditSlide/' + name );
+			} ).catch( ( message ) => {
+				button.disabled = false;
+				mw.notify( message, { type: 'error' } );
+			} );
+		} );
+		button.disabled = false;
+	}
+
 	// Initialize on DOM ready
 	$( () => {
+		const form = document.getElementById( 'layers-slide-create-form' );
+		if ( form ) { bindCreateForm( form ); }
 		if ( $( '.layers-slides-container' ).length ) {
 			const config = mw.config.get( 'wgLayersSlidesConfig' ) || {};
 			window.layersSlidesManager = new SlidesManager( config );

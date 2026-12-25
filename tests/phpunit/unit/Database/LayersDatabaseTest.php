@@ -701,6 +701,21 @@ class LayersDatabaseTest extends \MediaWikiUnitTestCase {
 	/**
 	 * @covers ::saveLayerSet
 	 */
+	public function testSlideCreationChecksAllSetsOnPrimaryBeforeInsert(): void {
+		$this->dbw->expects( $this->once() )->method( 'selectField' )
+			->with( 'layer_sets', 'ls_id', $this->callback( static function ( array $conditions ): bool {
+				return isset( $conditions['ls_img_name'] ) && $conditions['ls_img_sha1'] === 'slide'
+					&& !isset( $conditions['ls_name'] );
+			} ), $this->anything(), [ 'FOR UPDATE' ] )->willReturn( 42 );
+		$this->dbw->expects( $this->never() )->method( 'insert' );
+		$this->assertSame( 0, $this->createLayersDatabase()->saveLayerSet(
+			'Slide:Example', [ 'sha1' => 'slide', 'createOnly' => true ], [], 1, 'default'
+		) );
+	}
+
+	/**
+	 * @covers ::saveLayerSet
+	 */
 	public function testSaveLayerSetSuccess(): void {
 		// Mock namedSetExists to return false (new set)
 		$this->dbr->method( 'selectField' )

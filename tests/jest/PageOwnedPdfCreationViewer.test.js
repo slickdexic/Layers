@@ -89,7 +89,7 @@ function lightbox( work ) {
 	jest.spyOn( box, 'printImages' ).mockImplementation( ( images, current, recheck ) => recheck() );
 	jest.spyOn( box, 'buildPdfBlob' ).mockReturnValue( new Blob( [ 'PDF' ] ) );
 	jest.spyOn( box, 'saveBlob' ).mockImplementation( () => {} );
-	jest.spyOn( box, 'showExportError' ).mockImplementation( () => {} );
+	jest.spyOn( box, 'showExportWarning' ).mockImplementation( () => {} );
 	box.open( { filename: 'ABC', pageOwned: work.adapter } );
 	return box;
 }
@@ -105,7 +105,7 @@ it.each( [ 'print', 'download' ] )( 'retains full-document %s with fresh authori
 		expect( box.flattenPage.mock.calls.every( call => call[ 1 ].layers.length === 0 ) ).toBe( true );
 		if ( mode === 'print' ) expect( box.printImages.mock.calls[ 0 ][ 0 ] ).toHaveLength( 2 );
 		else expect( box.buildPdfBlob.mock.calls[ 0 ][ 0 ] ).toHaveLength( 2 );
-		expect( box.showExportError ).not.toHaveBeenCalled();
+		expect( box.showExportWarning ).not.toHaveBeenCalled();
 	} finally { box.close( true ); }
 } );
 it.each( [ 'fresh-read', 'second-page' ] )( 'produces no partial export after %s refusal', async reason => {
@@ -116,7 +116,7 @@ it.each( [ 'fresh-read', 'second-page' ] )( 'produces no partial export after %s
 		else work.pdfRenderer.renderPage.mockResolvedValueOnce( { pageCount: 2, width: 1600, height: 800,
 			dataUrl: 'data:image/png;base64,page1' } ).mockRejectedValueOnce( new Error( 'page unavailable' ) );
 		await box.downloadPdf();
-		expect( box.saveBlob ).not.toHaveBeenCalled(); expect( box.showExportError ).toHaveBeenCalledTimes( 1 );
+		expect( box.saveBlob ).not.toHaveBeenCalled(); expect( box.showExportWarning ).toHaveBeenCalledTimes( 1 );
 		expect( work.api.get ).not.toHaveBeenCalled();
 	} finally { box.close( true ); }
 } );

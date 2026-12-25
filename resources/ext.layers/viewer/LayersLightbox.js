@@ -483,7 +483,7 @@
 		fetchAndRender( filename, setName, page ) {
 			if ( this.isPdf ) {
 				this._pdfReady = false;
-				this.clearPdfWarning();
+				this.clearExportWarning();
 				this.updateToolbar();
 			}
 			this._fetchToken = ( this._fetchToken || 0 ) + 1;
@@ -718,6 +718,7 @@
 			if ( !p || p < 1 || p > this.pageCount || p === this.currentPage ) {
 				return;
 			}
+			this.clearExportWarning();
 			this.currentPage = p;
 			// A new page is a fresh view: reset zoom/pan.
 			this.resetZoom();
@@ -1192,7 +1193,7 @@
 			const button = print ? this.printBtn : this.downloadBtn;
 			const label = button.textContent;
 			const active = document.activeElement;
-			this.clearPdfWarning();
+			this.clearExportWarning();
 			button.textContent = this.getMessage( 'layers-lightbox-print-preparing', 'Preparing pages…' );
 			const prepare = async () => {
 				const pages = [];
@@ -1225,7 +1226,8 @@
 			};
 			this._exporting = prepare().catch( () => {
 				if ( current() ) {
-					this.showPdfWarning();
+					this.showExportWarning( this.getMessage( 'layers-legacy-pdf-incomplete',
+						'Couldn’t prepare all PDF pages. Try again in a minute.' ) );
 				}
 			} ).finally( () => {
 				if ( current() ) {
@@ -1241,24 +1243,33 @@
 			return this._exporting;
 		}
 
-		clearPdfWarning() {
-			this.overlay.querySelector( '.layers-lightbox-pdf-warning' )?.remove();
+		clearExportWarning() {
+			this.overlay?.querySelector( '.layers-lightbox-pdf-warning' )?.remove();
 		}
 
-		showPdfWarning() {
+		showExportWarning( message ) {
 			const warning = document.createElement( 'div' );
 			warning.className = 'layers-lightbox-pdf-warning';
-			warning.textContent = this.getMessage( 'layers-legacy-pdf-incomplete',
-				'Couldn’t prepare all PDF pages. Try again in a minute.' );
+			const label = document.createElement( 'span' );
+			label.textContent = message;
+			warning.appendChild( label );
 			this.overlay.appendChild( warning );
-			this.announceError( warning );
+			if ( this.pageOwned ) {
+				// Orca moves focus off the retry button for role=alert.
+				warning.dir = 'auto';
+				warning.setAttribute( 'aria-live', 'assertive' );
+				warning.setAttribute( 'aria-atomic', 'true' );
+				label.setAttribute( 'aria-hidden', 'true' );
+				setTimeout( () => { if ( warning.isConnected ) { warning.textContent = message; } }, 300 );
+			} else {
+				this.announceError( warning );
+			}
 			setTimeout( () => warning.remove(), 10000 );
 		}
 
 		exportPageOwned( mode ) {
-			if ( this._exporting ) {
-				return this._exporting;
-			}
+			if ( this._exporting ) { return this._exporting; }
+			this.clearExportWarning();
 			const context = this.pageOwned;
 			const session = this._sessionToken;
 			const active = document.activeElement;
@@ -1322,15 +1333,15 @@
 				this.saveBlob( blob, png ? this.exportFileName( 'png' ) : this.exportFileName() );
 			};
 			this._exporting = work().catch( ( error ) => {
-				if ( current() ) {
-					if ( error?.message === 'layers-wiki-image-export' ) {
-						window.Layers.WikiImages.notify( error.failures, false, true );
-					} else if ( mode === 'png' ) {
-						this.showPngExportError();
-					} else {
-						this.showExportError();
-					}
+				if ( !current() ) { return; }
+				if ( error?.message === 'layers-wiki-image-export' ) {
+					this.showExportWarning( error.failures?.limited ? window.Layers.WikiImages.warning( error.failures ) :
+						mw.msg( 'layers-wiki-image-export' ) );
+					return;
 				}
+				const action = mode === 'download' ? 'pdf' : mode;
+				const result = error === 'ratelimited' ? 'limited' : 'failed';
+				this.showExportWarning( mw.msg( 'layers-viewer-' + action + '-' + result ) );
 			} ).finally( () => {
 				if ( current() ) {
 					controls.forEach( ( button, index ) => {
@@ -1339,9 +1350,7 @@
 					} );
 					this._exporting = null;
 					this.updateToolbar();
-					if ( active && active.isConnected && this.overlay.contains( active ) ) {
-						active.focus();
-					}
+					if ( active?.isConnected && this.overlay.contains( active ) ) { active.focus(); }
 				}
 			} );
 			return this._exporting;
@@ -1670,7 +1679,7 @@
 			const win = frame.contentWindow;
 			if ( !win ) {
 				this.destroyPrintFrame();
-				if ( isCurrent && !recheck ) {
+				if ( isCurrent ) {
 					throw new Error( 'Missing print frame' );
 				}
 				this.showExportError();
@@ -1688,10 +1697,7 @@
 						this.destroyPrintFrame();
 					}
 					if ( isCurrent() ) {
-						if ( !recheck ) {
-							throw new Error( 'Incomplete print frame' );
-						}
-						this.showExportError();
+						throw new Error( 'Incomplete print frame' );
 					}
 					return;
 				}
@@ -1699,7 +1705,7 @@
 					win.focus();
 					win.print();
 				} catch ( e ) {
-					if ( isCurrent && !recheck ) {
+					if ( isCurrent ) {
 						this.destroyPrintFrame();
 						throw e;
 					}
@@ -2192,6 +2198,7 @@
 
 		/** Invalidate pending paints and exports before releasing the active document. */
 		releaseContent() {
+			this.clearExportWarning();
 			this._sessionToken = ( this._sessionToken || 0 ) + 1;
 			if ( this.pageOwned ) {
 				this.pageOwned.dispose();
