@@ -24,6 +24,21 @@ describe( 'Canvas line layout', () => {
 		expect( layout.shape( 'Station 12 bar' ) ).toBe( 'Station 12 bar' );
 	} );
 
+	it.each( [ '١٢', '٢١٫٥', '۱۲', '۲۱٫۵', '٢١.٥', '۲۱,۵' ] )(
+		'anchors the unit after %s without changing the reader text', number => {
+			const text = 'ضغط ' + number + ' bar';
+			expect( layout.quantities( text ) ).toEqual( [ { index: 4, number } ] );
+			expect( layout.shape( text ) ).toBe( 'ضغط ' + number + '\u200e bar' );
+			expect( layout.words( ctx, text ).map( part => part.text ).join( '' ) ).toBe( text );
+		}
+	);
+
+	it( 'does not join an Arabic unit, identifier, field or hard break to a quantity', () => {
+		const text = 'ضغط ١٢ بار FT٢١ bar ۳۴\nbar ۵۶\uFFFC bar';
+		expect( layout.quantities( text ) ).toEqual( [] );
+		expect( layout.shape( text ) ).toBe( text );
+	} );
+
 	it( 'uses measured order for offsets only, and invalidates on a changed word', () => {
 		const before = document.body.childElementCount;
 		const range = document.createRange();

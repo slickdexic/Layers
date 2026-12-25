@@ -280,6 +280,20 @@ describe( 'InlineTextEditor', () => {
 			}
 		);
 
+		test( 'keeps the original digits and styles in several Arabic quantities', () => {
+			const text = 'ضغط ١٢٫٥ bar, ۲۱ °C, 6 psi';
+			editor.startEditing( {
+				...textLayer, type: 'textbox', text,
+				richText: [ { text: 'ضغط ١' }, { text: '٢٫٥', style: { 'font-weight': 'bold' } },
+					{ text: ' bar, ۲۱ °C, 6 psi' } ]
+			}, true );
+			const root = editor._getContentElement();
+			const spans = root.querySelectorAll( '[dir="ltr"]' );
+			expect( Array.from( spans, span => span.textContent ) ).toEqual( [ '١', '٢٫٥', '۲۱', '6' ] );
+			expect( spans[ 1 ].style.fontWeight ).toBe( 'bold' );
+			expect( editor.getPendingTextContent().text ).toBe( text );
+		} );
+
 		test( 'positions multiple decimal quantities without changing a code or a trailing number', () => {
 			const text = 'ضغط 12.5 bar, 21 °C, 12,4 kPa (FT-01) 17';
 			editor.startEditing( { ...textLayer, type: 'textbox', text }, true );

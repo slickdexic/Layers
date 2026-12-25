@@ -47,22 +47,24 @@
 		// Work backwards so splitting a run never shifts a later match.
 		let i = runs.length - 1;
 		for ( const match of layout.quantities( text ).reverse() ) {
-			while ( i > 0 && runs[ i ].start > match.index ) { i--; }
-			const { node, start } = runs[ i ];
-			const offset = match.index - start;
-			// The first fragment anchors the quantity even if a style splits its digits.
-			const end = Math.min( node.length, offset + match[ 0 ].length );
-			let span = node.parentNode;
-			if ( span === root || span.childNodes.length !== 1 || offset || end !== node.length ) {
-				if ( end < node.length ) { node.splitText( end ); }
-				const number = offset ? node.splitText( offset ) : node;
-				span = document.createElement( 'span' );
-				number.before( span );
-				span.appendChild( number );
+			const end = match.index + match.number.length;
+			while ( i > 0 && runs[ i ].start >= end ) { i--; }
+			for ( ; i >= 0; i-- ) {
+				const { node, start } = runs[ i ];
+				const offset = Math.max( 0, match.index - start );
+				const limit = Math.min( node.length, end - start );
+				let span = node.parentNode;
+				if ( span === root || span.childNodes.length !== 1 || offset || limit !== node.length ) {
+					if ( limit < node.length ) { node.splitText( limit ); }
+					const number = offset ? node.splitText( offset ) : node;
+					span = document.createElement( 'span' );
+					number.before( span );
+					span.appendChild( number );
+				}
+				span.dir = 'ltr';
+				span.style.unicodeBidi = 'embed';
+				if ( start <= match.index ) { break; }
 			}
-			// Embedding keeps the following Latin unit in the same directional run.
-			span.dir = 'ltr';
-			span.style.unicodeBidi = 'embed';
 		}
 	}
 

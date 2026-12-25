@@ -803,6 +803,22 @@
 	display: block;
 }
 
+/* Use the slide as the coordinate system without changing reading order. */
+.layers-reader-text--slide {
+	inset: 0;
+	width: auto;
+	height: auto;
+}
+
+.layers-reader-text--slide > span {
+	position: absolute;
+	left: 50%;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
 /* Only the active PDF page belongs to the modal reading order. */
 body:has( > .layers-lightbox-visible ) .layers-reader-text:not( .layers-lightbox-overlay * ) {
 	display: none;

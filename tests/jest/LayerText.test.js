@@ -73,6 +73,23 @@ describe( 'Reader text for one painted surface', () => {
 		expect( values() ).toEqual( [] );
 	} );
 
+	it( 'positions slide search targets at transformed ink without moving the reading cursor', () => {
+		host.className = 'layers-bound-slide';
+		ctx.getTransform = () => ( { a: 1, b: 0, c: 0, d: 1, e: 0, f: 22 } );
+		paint( [ [ first, 'Step' ] ] );
+		const group = host.querySelector( '.layers-reader-text--slide' );
+		expect( group.firstChild.style.top ).toBe( '25%' );
+		paint( [ [ first, 'Step' ] ] );
+		expect( host.querySelector( '.layers-reader-text' ) ).toBe( group );
+		expect( values() ).toEqual( [ 'Step' ] );
+	} );
+
+	it( 'leaves non-slide search targets in their normal position', () => {
+		paint( [ [ first, 'Step' ] ] );
+		expect( host.querySelector( '.layers-reader-text--slide' ) ).toBeNull();
+		expect( host.querySelector( '.layers-reader-text > span' ).style.top ).toBe( '' );
+	} );
+
 	it( 'keeps a linked phrase in context without duplicating whole-layer labels', () => {
 		const layer = { ...first, type: 'textbox' };
 		const anchor = document.createElement( 'a' );
@@ -105,6 +122,20 @@ describe( 'Reader text for one painted surface', () => {
 			} );
 		} );
 		afterEach( () => jest.restoreAllMocks() );
+
+		it( 'positions a deferred slide at the first uncovered instruction using the scratch height', () => {
+			const output = document.createElement( 'canvas' );
+			output.height = 600;
+			host.className = 'layers-bound-slide';
+			host.appendChild( output );
+			reader.begin( canvas, [ first, front ], null, painter, true );
+			reader.select( canvas, first );
+			reader.run( ctx, 'Retired', 20, 30 );
+			reader.run( ctx, 'Active', 20, 72 );
+			reader.finish( canvas, null, output );
+			expect( values() ).toEqual( [ 'Active' ] );
+			expect( host.querySelector( '.layers-reader-text > span' ).style.top ).toBe( '45%' );
+		} );
 
 		function check( layer, phrase, repeat = false ) {
 			const anchor = document.createElement( 'a' );

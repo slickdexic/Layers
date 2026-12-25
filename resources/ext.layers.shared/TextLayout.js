@@ -6,12 +6,26 @@
 	const rtl = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 	const latin = /[A-Za-z\u00c0-\u02af]/;
 
-	const quantity = /\b[0-9]+(?:[.,][0-9]+)?(?=\s+°?[A-Za-z])/g;
+	// A word boundary alone misses Arabic-Indic digits. Keep the prefix out of
+	// the match used by the editor and never bridge a field or hard break.
+	const quantity = /(^|[^\w٠-٩۰-۹])([0-9٠-٩۰-۹]+(?:[.,٫][0-9٠-٩۰-۹]+)?)(?=[^\S\r\n]+°?[A-Za-z])/g;
+	const indic = /[٠-٩۰-۹]/;
 
-	// Anchor a number followed by a Latin unit as a left-to-right sequence
-	// even immediately after Arabic. The mark is for shaping only.
+	function quantities( text ) {
+		if ( !rtl.test( text ) ) { return []; }
+		return Array.from( text.matchAll( quantity ), match => ( {
+			index: match.index + match[ 1 ].length,
+			number: match[ 2 ]
+		} ) );
+	}
+
+	// A leading left-to-right mark anchors Western digits. Arabic numbers
+	// retain their own direction, so anchor the following space instead.
+	// These marks exist only in the string used to measure or paint.
 	function shape( text ) {
-		return rtl.test( text ) ? text.replace( quantity, '\u200e$&' ) : text;
+		return rtl.test( text ) ? text.replace( quantity, ( match, prefix, number ) =>
+			prefix + ( indic.test( number ) ? number + '\u200e' : '\u200e' + number )
+		) : text;
 	}
 
 	const positions = new WeakMap();
@@ -109,7 +123,7 @@
 		line,
 		words: ( ctx, text ) => line( ctx, [ { text } ], null, 0, true ),
 		shape,
-		quantities: text => rtl.test( text ) ? Array.from( text.matchAll( quantity ) ) : [],
+		quantities,
 		latinOnly: text => latin.test( text ) && !rtl.test( text )
 	};
 }() );

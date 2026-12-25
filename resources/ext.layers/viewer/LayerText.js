@@ -74,9 +74,9 @@
 			top === y - m.actualBoundingBoxAscent && bottom === y + m.actualBoundingBoxDescent ? 2 : 1;
 	}
 
-	function visibleText( ctx, box, value, x, y, parts ) {
+	function visibleText( ctx, box, value, x, y, parts, anchor ) {
 		const m = ctx.measureText( value );
-		const visible = coverage( ctx, box, m, x, y );
+		const visible = coverage( ctx, box, m, x, y, anchor );
 		if ( !visible ) { return ''; }
 		if ( !parts && ( visible === 2 || !/\S\s+\S/.test( value ) ) ) { return value; }
 		if ( !/\s/.test( value ) ) {
@@ -123,7 +123,8 @@
 			}
 			return text;
 		}
-		const text = value.trim() ? visibleText( ctx, row.box, value, x, y ) : value;
+		// Without the overlap pass, keep the first painted bounds for Find.
+		const text = value.trim() ? visibleText( ctx, row.box, value, x, y, null, row.bounds ? null : row ) : value;
 		if ( text ) { row.runs.push( { value: text, y } ); }
 		return text;
 	}
@@ -169,10 +170,12 @@
 			rank( a ) - rank( b ) || ( a.y || 0 ) - ( b.y || 0 ) || sign * ( ( a.x || 0 ) - ( b.x || 0 ) ) );
 		const group = document.createElement( 'span' );
 		group.className = 'layers-reader-text';
+		const slide = canvas.closest( '.layers-bound-slide' );
+		if ( slide ) { group.classList.add( 'layers-reader-text--slide' ); }
 		group.dir = direction;
 		group.setAttribute( 'role', 'group' );
 		group.setAttribute( 'aria-label', mw.msg( 'layers-reader-text' ) );
-		for ( const { layer, runs } of frame.rows ) {
+		for ( const { layer, runs, bounds } of frame.rows ) {
 			if ( !runs.length ) { continue; }
 			const links = Array.isArray( items ) ? items.filter( item =>
 				item.layer.id === layer.id && !item.anchor.hidden ) : [];
@@ -192,6 +195,14 @@
 				item.anchor.getAttribute( 'aria-label' )?.split( ' — ' )[ 0 ] === text ) ) { continue; }
 			const line = document.createElement( 'span' );
 			line.textContent = text;
+			// Native Find scrolls to the text node. Use the first visible ink
+			// on this slide, including transforms and deferred canvas scaling.
+			if ( slide && source.height ) {
+				const box = bounds || runs.find( part => part.bounds && !part.covered )?.bounds;
+				if ( box ) {
+					line.style.top = ( box[ 1 ] + box[ 3 ] / 2 ) * 100 / source.height + '%';
+				}
+			}
 			group.appendChild( line );
 		}
 		if ( !group.childElementCount ) { clear( canvas ); return; }

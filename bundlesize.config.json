@@ -36,8 +36,8 @@
 	},
 	{
 		"resourceModule": "ext.layers.viewer.core.styles",
-		"maxSize": "18 KB",
-		"note": "Lightbox styles scheduled alongside the renderer."
+		"maxSize": "18.2 KB",
+		"note": "December 24 adds 0.2 KB for positioning clipped Find targets inside their slide. Lightbox styles scheduled alongside the renderer."
 	},
 	{
 		"resourceModule": "ext.layers.history.read",
@@ -51,8 +51,8 @@
 	},
 	{
 		"resourceModule": "ext.layers.viewer.core",
-		"maxSize": "196 KB",
-		"note": "December 24 adds 1 KB to clear the full-size view when MediaWiki refuses the open revision. Viewer core, raw source bytes; loaded as a dependency of the page-owned reader."
+		"maxSize": "196.2 KB",
+		"note": "December 24 adds 0.2 KB for tracking visible ink bounds for native Find. December 24 adds 1 KB to clear the full-size view when MediaWiki refuses the open revision. Viewer core, raw source bytes; loaded as a dependency of the page-owned reader."
 	},
 	{
 		"resourceModule": "ext.layers.modal",
