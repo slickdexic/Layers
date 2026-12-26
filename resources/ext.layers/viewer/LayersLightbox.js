@@ -129,14 +129,11 @@
 		 * @param {string} [config.setName] Optional layer set name
 		 * @param {string} [config.imageUrl] Full-size image URL (if known)
 		 * @param {Object} [config.layerData] Pre-loaded layer data (if available)
-		 * @param {boolean} [config.isSlide] True when `filename` names a slide
-		 *   rather than an uploaded file. Slides have no `File:` page, so neither
-		 *   the layersinfo lookup nor the server PDF exporter can resolve them;
-		 *   Print and Download must work purely from the supplied layer data.
+		 * @param {boolean} [config.isSlide] Slides use supplied layer data
+		 *   for Print and Download because they have no File: page.
 		 */
 		open( config ) {
-			// Finish a pending fade before replacing its overlay. A closed viewer
-			// has already released its content and close() would return early.
+			// A fading viewer has already released its content.
 			if ( this.closeTimeoutId ) {
 				clearTimeout( this.closeTimeoutId );
 				this.closeTimeoutId = null;
@@ -155,8 +152,7 @@
 			this._pdfReady = false;
 			this.explicitEmpty = config.explicitEmpty === true;
 			this.opener = config.opener || document.activeElement;
-			// Keep the original button available to assistive technology even
-			// when the toolbar fades behind the modal during a window switch.
+			// Keep the opener accessible to Narrator across window switches.
 			this._openerControls = this.opener?.closest( '.layers-viewer-overlay, .layers-slide-overlay' );
 			if ( this._openerControls ) {
 				this._openerControls.hidden = false;
@@ -2305,7 +2301,7 @@
 				this.boundKeyHandler = null;
 			}
 
-			// Remove click handler from overlay (explicit cleanup for consistency)
+			// Release the overlay listener.
 			if ( this.boundClickHandler && this.overlay ) {
 				this.overlay.removeEventListener( 'click', this.boundClickHandler );
 				this.boundClickHandler = null;
@@ -2353,8 +2349,7 @@
 		}
 
 		/**
-		 * Initialize lightbox triggers on the page
-		 * Finds all elements with .layers-lightbox-trigger and adds click handlers
+		 * Bind each lightbox trigger once.
 		 */
 		initializeTriggers() {
 			const triggers = document.querySelectorAll( '.layers-lightbox-trigger' );

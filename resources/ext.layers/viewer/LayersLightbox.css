@@ -317,11 +317,9 @@
 	pointer-events: none;
 }
 
-/* ==========================================================================
-   Viewer Overlay - Hover action buttons for layered images
-   ========================================================================== */
+/* Image overlay actions */
 
-/* Overlay container - positioned in top-right of image */
+/* Top-right action bar */
 .layers-viewer-overlay {
 	position: absolute;
 	top: 8px;
@@ -692,10 +690,7 @@
 	}
 }
 
-/* ==========================================================================
-   Vector 2022 Night Mode / Dark Theme Support
-   Note: Lightbox already uses dark backgrounds, but this ensures consistency
-   ========================================================================== */
+/* Vector 2022 night mode */
 
 /* Forced night mode */
 @media screen {
@@ -747,13 +742,11 @@
 	}
 }
 
-/* ==========================================================================
-   File Page Layer Sets Section
+/* File Page Layer Sets Section
    Shown on File: pages to list available layer annotation sets.
    Uses native MW section structure (plain <h2> + mw-collapsible) so the
    heading inherits skin styles identical to "File history" / "File usage".
-   Only table layout and hint text need extension-specific CSS.
-   ========================================================================== */
+   Only table layout and hint text need extension-specific CSS. */
 
 .layers-filepage-section {
 	margin-top: 1em;
@@ -796,8 +789,7 @@
 	}
 }
 
-/* ==========================================================================
-   Print
+/* Print
    The Print button does not print this document. It composites the marked-up
    pages and prints a purpose-built document from .layers-print-frame, because
    only a document of our own can declare `@page { margin: 0 }` — which is what
@@ -806,8 +798,7 @@
    zero the margins of every ordinary article print as well.
 
    The frame must not be `display: none`: browsers cannot print a frame that
-   has no layout box, so it is collapsed to zero size instead.
-   ========================================================================== */
+   has no layout box, so it is collapsed to zero size instead. */
 .layers-print-frame {
 	position: fixed;
 	right: 0;
