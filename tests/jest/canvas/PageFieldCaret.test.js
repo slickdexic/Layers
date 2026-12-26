@@ -138,6 +138,50 @@ describe( 'Mixed page fields in the inline editor', () => {
 		expect( content.textContent ).toBe( 'From 8 bar to target.' );
 	} );
 
+	it.each( [ 'Escape', 'Enter' ] )( 'upgrades the plain label only on insertion and uses the native edit on %s', action => {
+		const plain = document.createElement( 'input' );
+		plain.value = 'Check valve';
+		document.body.append( plain );
+		toolbar.replaceChildren();
+		let current = plain;
+		editing._getEditableElement = () => current;
+		editing.upgradeInput = jest.fn( () => {
+			current = content;
+			content.textContent = plain.value;
+			content.focus();
+			const range = document.createRange();
+			range.setStart( content.firstChild, plain.selectionStart );
+			range.setEnd( content.firstChild, plain.selectionEnd );
+			return range;
+		} );
+		fields.inline( editing );
+		plain.focus();
+		plain.setSelectionRange( 6, 11 );
+		toolbar.querySelector( 'button' ).click();
+		plain.setSelectionRange( 0, 0 );
+		document.querySelector( 'dialog select' ).value = outlet.fieldRef;
+		Object.defineProperty( content, 'isContentEditable', { value: true } );
+		const original = document.execCommand;
+		document.execCommand = jest.fn( () => {
+			expect( selection.toString() ).toBe( 'valve' );
+			return false;
+		} );
+		try {
+			key( action );
+			const count = action === 'Enter' ? 1 : 0;
+			expect( editing.upgradeInput ).toHaveBeenCalledTimes( count );
+			expect( document.execCommand ).toHaveBeenCalledTimes( count );
+			expect( [ plain.selectionStart, plain.selectionEnd ] ).toEqual( [ 6, 11 ] );
+			if ( count ) {
+				expect( document.execCommand ).toHaveBeenCalledWith( 'insertHTML', false, expect.stringContaining( outlet.fieldRef ) );
+				expect( content.textContent ).toBe( 'Check 8 bar' );
+				expect( input ).toHaveBeenCalledTimes( 1 );
+			}
+		} finally {
+			document.execCommand = original;
+		}
+	} );
+
 	function chooseOutlet() {
 		const tail = content.lastChild;
 		selection.setBaseAndExtent( tail, 4, tail, 10 );

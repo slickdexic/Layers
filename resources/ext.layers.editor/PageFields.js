@@ -469,7 +469,7 @@
 			if ( !ready( editor ) ) {
 				return;
 			}
-			const range = bookmark();
+			let range = bookmark();
 			const { selectionStart, selectionEnd } = el;
 			// Only an existing link identifies a step. A shared photo cannot.
 			const origins = new Set( Array.from( el.querySelectorAll( '[data-layers-field]' ),
@@ -480,16 +480,14 @@
 				}
 				clearTimeout( editing._blurTimeout );
 				el.focus();
-				if ( !range ) {
-					if ( el.tagName === 'INPUT' ) {
-						el.setSelectionRange( selectionStart, selectionEnd );
-						if ( ref ) {
-							editing.insertInputField( ref );
-						}
-					}
-					return;
+				if ( el.tagName === 'INPUT' ) {
+					el.setSelectionRange( selectionStart, selectionEnd );
+					if ( !ref ) { return; }
+					range = editing.upgradeInput();
 				}
-				if ( ref && !replace( el, range, 'fieldRef', ref ) ) {
+				if ( !range ) { return; }
+				const target = editing._getEditableElement();
+				if ( ref && !replace( target, range, 'fieldRef', ref ) ) {
 					const span = node( 'span', lookup( ref ).display );
 					span.dataset.layersField = ref;
 					span.contentEditable = 'false';
@@ -497,7 +495,7 @@
 					range.insertNode( span );
 					range.setStartAfter( span );
 					range.collapse( true );
-					el.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+					target.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 				}
 				select( range );
 			}, origins.size === 1 ? origins.values().next().value : null );

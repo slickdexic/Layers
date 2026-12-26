@@ -183,16 +183,10 @@
 			this._positionEditor();
 			this._setupEventHandlers();
 
-			// For textbox/callout layers, keep the background visible by clearing the text
-			// For simple text layers, hide the layer entirely
-			// Do this AFTER creating the editor so it gets the original text
+			// Keep only the textbox or callout background visible under the editor.
 			if ( this._isMultilineType( layer ) ) {
-				// Clear layer text AND richText so only background renders on canvas
-				// (we saved originalText and originalRichText for restoration)
-				// Use delete (not null) to avoid sending null to server if saved mid-edit
 				this._originalVisible = true;
-				layer.text = '';
-				delete layer.richText;
+				this._writeContent( layer, '' );
 			} else {
 				// Hide simple text layers entirely
 				this._originalVisible = layer.visible !== false && layer.visible !== 0;
@@ -466,14 +460,20 @@
 			if ( this._isRichTextMode ) {
 				const RichTextConverter = window.Layers.Canvas.RichTextConverter;
 				const contentEl = this._getContentElement();
-				const html = contentEl ? contentEl.innerHTML : '';
-				newRichText = RichTextConverter.htmlToRichText( html, this._displayScale );
+				// DOMParser skips initial whitespace before the body. Keep the label's exact prefix.
+				const body = this._isMultilineType( this.editingLayer ) ? '' : '<body>';
+				newRichText = RichTextConverter.htmlToRichText( body + ( contentEl?.innerHTML || '' ), this._displayScale );
 				newText = newRichText.some( ( run ) => run.fieldRef || run.style?.link ) ?
 					newRichText.map( ( run ) => run.text ).join( '' ) : this._getPlainTextFromEditor();
 			} else {
 				newText = this.editorElement.value || '';
 			}
 
+			// Only an editor that started as a plain input has _initialRuns === false.
+			if ( this._initialRuns === false && newRichText?.every( run => !run.fieldRef && !run.style ) ) {
+				newText = this._getEditableElement().textContent;
+				newRichText = newText === this.originalText ? this.originalRichText : null;
+			}
 			const pending = { text: newText, richText: newRichText };
 			return this._initialRuns && JSON.stringify( pending ) === this._initialRuns ?
 				{ text: this.originalText, richText: this.originalRichText } : pending;
@@ -508,27 +508,32 @@
 			}
 		}
 
-		/** Upgrade a plain input in place without ending the edit or losing Escape. */
-		insertInputField( ref ) {
+		/** Recreate the input's selection and prior typing before the first native field edit. */
+		upgradeInput() {
 			const { value, selectionStart, selectionEnd } = this.editorElement;
-			const runs = [ { text: value.slice( 0, selectionStart ) }, { text: '\uFFFC', fieldRef: ref },
-				{ text: value.slice( selectionEnd ) } ].filter( ( run ) => run.text );
 			this._removeEventHandlers();
 			this._removeToolbar();
 			this._removeEditor();
 			this._isRichTextMode = true;
-			this._initialRuns = null;
-			this.editingLayer.richText = runs;
-			this._notifyDraft();
-			this.editingLayer.text = runs.map( ( run ) => run.text ).join( '' );
 			this._createEditor();
 			this._positionEditor();
 			this._setupEventHandlers();
 			this._createToolbar();
 			const el = this._getEditableElement();
+			el.textContent = this.originalText;
 			el.focus();
-			const span = el.querySelector( '[data-layers-field]' );
-			window.getSelection().collapse( span.parentNode, Array.from( span.parentNode.childNodes ).indexOf( span ) + 1 );
+			// A new editing host has no Undo stack. Replay earlier typing as one plain edit.
+			if ( value !== this.originalText ) {
+				window.getSelection().selectAllChildren( el );
+				if ( !document.execCommand?.( value ? 'insertText' : 'delete', false, value ) ) {
+					el.textContent = value;
+				}
+			}
+			const range = document.createRange();
+			const text = value ? el.firstChild : el;
+			range.setStart( text, selectionStart );
+			range.setEnd( text, selectionEnd );
+			return range;
 		}
 
 		/**
@@ -952,14 +957,8 @@
 		 * @private
 		 */
 		_handleInput() {
-			// Update layer text as user types (layer is hidden, so no visual update needed)
 			if ( this.editingLayer && this.editorElement ) {
-				if ( this._isRichTextMode ) {
-					// ContentEditable divs don't have .value - use text extraction
-					this.editingLayer.text = this._getPlainTextFromEditor();
-				} else {
-					this.editingLayer.text = this.editorElement.value;
-				}
+				this.editingLayer.text = this._isRichTextMode ? this._getPlainTextFromEditor() : this.editorElement.value;
 			}
 		}
 

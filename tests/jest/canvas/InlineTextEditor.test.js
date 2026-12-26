@@ -247,6 +247,64 @@ describe( 'InlineTextEditor', () => {
 			};
 		} );
 
+		test.each( [
+			[ 'Hello World', 6, 11, 'World' ],
+			[ 'Hello World at ', 15, 15, '' ],
+			[ 'x <b> & y', 2, 5, '<b>' ],
+			[ '', 0, 0, '' ]
+		] )( 'replays only prior typing and restores the range in "%s" before inserting a field', ( value, start, end, word ) => {
+			editor.startEditing( textLayer, true );
+			const input = editor.editorElement;
+			input.value = value;
+			input.setSelectionRange( start, end );
+			const original = document.execCommand;
+			document.execCommand = jest.fn( () => false );
+			try {
+				const range = editor.upgradeInput();
+				expect( range.toString() ).toBe( word );
+				expect( range.startOffset ).toBe( start );
+				expect( editor._getEditableElement().querySelector( 'b' ) ).toBeNull();
+				expect( editor.getPendingTextContent() ).toEqual( { text: value, richText: null } );
+				if ( value === 'Hello World' ) {
+					expect( document.execCommand ).not.toHaveBeenCalled();
+				} else {
+					expect( document.execCommand ).toHaveBeenCalledTimes( 1 );
+					expect( document.execCommand ).toHaveBeenCalledWith( value ? 'insertText' : 'delete', false, value );
+				}
+				editor.finishEditing( true );
+				expect( textLayer.text ).toBe( value );
+				expect( textLayer.richText ).toBeUndefined();
+				expect( mockCanvasManager.saveState ).toHaveBeenCalledTimes( value === 'Hello World' ? 0 : 1 );
+			} finally {
+				document.execCommand = original;
+			}
+		} );
+
+		test( 'retains spaces before a first field in the draft and the applied label', () => {
+			const canvas = window.Layers.Canvas;
+			const previous = canvas.RichTextConverter;
+			try {
+				canvas.RichTextConverter = require( '../../../resources/ext.layers.editor/canvas/RichTextConverter.js' );
+				editor.startEditing( textLayer, true );
+				editor.upgradeInput();
+				const ref = 'v1:' + 'a'.repeat( 64 );
+				const el = editor._getEditableElement();
+				const span = document.createElement( 'span' );
+				span.dataset.layersField = ref;
+				span.textContent = '91 bar';
+				el.replaceChildren( '   ', span );
+				const draft = { ...textLayer };
+				editor.projectDraft( [ draft ] );
+				editor.finishEditing( true );
+				for ( const layer of [ draft, textLayer ] ) {
+					expect( layer.text ).toBe( '   \uFFFC' );
+					expect( layer.richText ).toEqual( [ { text: '   ' }, { text: '\uFFFC', fieldRef: ref } ] );
+				}
+			} finally {
+				canvas.RichTextConverter = previous;
+			}
+		} );
+
 		test( 'keeps a bold number with a following plain unit without inserting direction marks', () => {
 			const text = 'ضغط 12 bar قبل التفتيش';
 			editor.startEditing( {
