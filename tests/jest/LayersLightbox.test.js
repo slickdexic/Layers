@@ -2535,6 +2535,35 @@ describe( 'LayersLightbox', () => {
 			expect( lightbox.isOpen ).toBe( false );
 		} );
 
+		it( 'keeps the new viewer and scroll lock when reopened during a fade', () => {
+			jest.useFakeTimers();
+			const lightbox = new LayersLightbox();
+			try {
+				lightbox.open( { filename: 'First.jpg' } );
+				const first = lightbox.overlay;
+				lightbox.close();
+				jest.advanceTimersByTime( 150 );
+				expect( first.isConnected ).toBe( true );
+
+				lightbox.open( { filename: 'Second.jpg' } );
+				const second = lightbox.overlay;
+				jest.advanceTimersByTime( 300 );
+				expect( first.isConnected ).toBe( false );
+				expect( second.isConnected ).toBe( true );
+				expect( lightbox.overlay ).toBe( second );
+				expect( document.body.style.overflow ).toBe( 'hidden' );
+
+				lightbox.close( true );
+				expect( second.isConnected ).toBe( false );
+				expect( lightbox.overlay ).toBeNull();
+				expect( lightbox.closeTimeoutId ).toBeNull();
+				expect( document.body.style.overflow ).toBe( '' );
+			} finally {
+				lightbox.close( true );
+				jest.useRealTimers();
+			}
+		} );
+
 		it( 'should restore body scroll after animation', async () => {
 			jest.useFakeTimers();
 
