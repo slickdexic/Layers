@@ -2020,6 +2020,64 @@ describe( 'LayersLightbox', () => {
 	} );
 
 	describe( 'printImages', () => {
+		it.each( [ true, false ] )( 'cleans up afterprint fired before print returns: %s', async ( sync ) => {
+			const lightbox = new LayersLightbox();
+			jest.spyOn( lightbox, 'whenImagesReady' ).mockResolvedValue( [] );
+			const ready = lightbox.printImages( [ 'data:img1' ] );
+			const frame = lightbox.printFrame;
+			const win = frame.contentWindow;
+			const finish = () => win.dispatchEvent( new win.Event( 'afterprint' ) );
+			win.focus = jest.fn();
+			win.print = jest.fn( () => {
+				if ( sync ) {
+					finish();
+				}
+			} );
+			try {
+				await ready;
+				expect( win.print ).toHaveBeenCalledTimes( 1 );
+				if ( !sync ) {
+					expect( frame.isConnected ).toBe( true );
+					finish();
+				}
+				expect( frame.isConnected ).toBe( false );
+				expect( lightbox.printFrame ).toBeNull();
+			} finally {
+				lightbox.destroyPrintFrame();
+			}
+		} );
+
+		it( 'retires the previous timeout and keeps late completion away from a newer print', async () => {
+			jest.useFakeTimers();
+			const lightbox = new LayersLightbox();
+			jest.spyOn( lightbox, 'whenImagesReady' ).mockResolvedValue( [] );
+			const start = async () => {
+				const ready = lightbox.printImages( [ 'data:img1' ] );
+				const win = lightbox.printFrame.contentWindow;
+				const listener = jest.spyOn( win, 'addEventListener' );
+				win.focus = jest.fn();
+				win.print = jest.fn();
+				await ready;
+				return listener.mock.calls.find( ( [ name ] ) => name === 'afterprint' )[ 1 ];
+			};
+			try {
+				const finishFirst = await start();
+				jest.advanceTimersByTime( 1000 );
+				await start();
+				const second = lightbox.printFrame;
+				finishFirst();
+				jest.advanceTimersByTime( 59000 );
+				expect( lightbox.printFrame ).toBe( second );
+				expect( second.isConnected ).toBe( true );
+				jest.advanceTimersByTime( 1000 );
+				expect( second.isConnected ).toBe( false );
+				expect( lightbox.printTimer ).toBeNull();
+			} finally {
+				lightbox.destroyPrintFrame();
+				jest.useRealTimers();
+			}
+		} );
+
 		it( 'should write a hidden frame with an img tag per page and print it', async () => {
 			const lightbox = new LayersLightbox();
 			lightbox.filename = 'Doc.pdf';

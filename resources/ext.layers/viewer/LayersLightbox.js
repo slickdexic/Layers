@@ -1706,6 +1706,13 @@
 					}
 					return;
 				}
+				// Some browsers fire afterprint before print() returns.
+				const cleanup = () => {
+					if ( this.printFrame === frame ) {
+						this.destroyPrintFrame();
+					}
+				};
+				win.addEventListener?.( 'afterprint', cleanup, { once: true } );
 				try {
 					win.focus();
 					win.print();
@@ -1716,18 +1723,9 @@
 					}
 					// Other print paths retain their best-effort behaviour.
 				}
-				// The frame has to outlive the (modal, but asynchronous in some
-				// browsers) print dialog, so tear it down on afterprint with a
-				// generous timer as a backstop.
-				const cleanup = () => {
-					if ( this.printFrame === frame ) {
-						this.destroyPrintFrame();
-					}
-				};
-				if ( typeof win.addEventListener === 'function' ) {
-					win.addEventListener( 'afterprint', cleanup );
+				if ( this.printFrame === frame ) {
+					this.printTimer = setTimeout( cleanup, 60000 );
 				}
-				setTimeout( cleanup, 60000 );
 			};
 
 			const ready = this.whenImagesReady( doc );
@@ -1806,6 +1804,8 @@
 		 * @private
 		 */
 		destroyPrintFrame() {
+			clearTimeout( this.printTimer );
+			this.printTimer = null;
 			if ( this.printFrame && this.printFrame.parentNode ) {
 				this.printFrame.parentNode.removeChild( this.printFrame );
 			}
