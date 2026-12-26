@@ -357,6 +357,13 @@
 	visibility: visible;
 }
 
+/* Make the original button focusable before :focus-within can apply. */
+.layers-viewer-overlay.layers-returning-focus,
+.layers-slide-overlay.layers-returning-focus {
+	visibility: visible;
+	transition-property: opacity;
+}
+
 /* Let the opener take focus during the fade. */
 :focus-within > .layers-viewer-overlay--visible,
 :focus-within > .layers-slide-overlay {

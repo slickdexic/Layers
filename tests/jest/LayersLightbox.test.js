@@ -486,15 +486,52 @@ describe( 'Page-owned lightbox integration', () => {
 		expect( mockApi.get ).not.toHaveBeenCalled(); expect( mw.util.getUrl ).not.toHaveBeenCalled();
 		lightbox.close( true );
 	} );
-	it( 'reveals a hidden overlay through its keyboard host before returning exact button focus', async () => {
+	it.each( [ 'layers-viewer-overlay', 'layers-slide-overlay' ] )(
+		'returns directly to the button in a hidden %s', async ( className ) => {
+			const { lightbox, context } = supplied();
+			const host = document.createElement( 'a' );
+			host.href = '#file';
+			const controls = document.createElement( 'span' );
+			controls.className = className;
+			controls.hidden = true;
+			const opener = document.createElement( 'button' );
+			controls.append( opener );
+			host.append( controls );
+			document.body.append( host );
+			const order = [];
+			host.addEventListener( 'focus', () => order.push( 'host' ) );
+			opener.addEventListener( 'focus', () => {
+				if ( !controls.hidden && controls.classList.contains( 'layers-returning-focus' ) ) {
+					order.push( 'button' );
+				}
+			} );
+			lightbox.open( { filename: 'Set', pageOwned: context, opener } );
+			await lightbox._loadPromise;
+			expect( controls.hidden ).toBe( false );
+			expect( controls.classList.contains( 'layers-returning-focus' ) ).toBe( true );
+			expect( document.activeElement ).toBe( lightbox.overlay.querySelector( '.layers-lightbox-close' ) );
+			lightbox.close( true );
+			expect( order ).toEqual( [ 'button' ] );
+			expect( document.activeElement ).toBe( opener );
+			expect( controls.className ).toBe( className );
+			host.remove();
+		}
+	);
+	it( 'leaves a replacement button alone when the original opener is gone', async () => {
 		const { lightbox, context } = supplied();
-		const host = document.createElement( 'span' ); host.tabIndex = 0;
-		const controls = document.createElement( 'span' ); controls.className = 'layers-viewer-overlay';
-		const opener = document.createElement( 'button' ); controls.append( opener ); host.append( controls ); document.body.append( host );
-		const order = []; host.addEventListener( 'focus', () => order.push( 'host' ) ); opener.addEventListener( 'focus', () => order.push( 'button' ) );
-		lightbox.open( { filename: 'Set', pageOwned: context, opener } ); await lightbox._loadPromise;
-		lightbox.close( true ); expect( order ).toEqual( [ 'host', 'button' ] ); expect( document.activeElement ).toBe( opener );
-		host.remove();
+		const opener = document.createElement( 'button' );
+		const controls = document.createElement( 'span' );
+		controls.className = 'layers-viewer-overlay';
+		controls.append( opener );
+		document.body.append( controls );
+		lightbox.open( { filename: 'Set', pageOwned: context, opener } );
+		await lightbox._loadPromise;
+		const replacement = opener.cloneNode();
+		opener.replaceWith( replacement );
+		lightbox.close( true );
+		expect( document.activeElement ).not.toBe( replacement );
+		expect( controls.className ).toBe( 'layers-viewer-overlay' );
+		controls.remove();
 	} );
 	it.each( [ false, true ] )( 'keeps legacy viewer focus inside and returns on close (slide: %s)', ( slide ) => {
 		const opener = document.createElement( 'button' );
@@ -532,6 +569,27 @@ describe( 'Page-owned lightbox integration', () => {
 		expect( focus ).not.toHaveBeenCalled();
 	} );
 
+	it( 'does not retake focus from a different action after a missed return', async () => {
+		const { lightbox, context } = supplied();
+		const opener = document.createElement( 'button' );
+		const other = document.createElement( 'button' );
+		document.body.append( opener, other );
+		const focus = jest.spyOn( opener, 'focus' ).mockImplementation( () => {} );
+		lightbox.open( { filename: 'Set', pageOwned: context, opener } );
+		await lightbox._loadPromise;
+		const frame = jest.spyOn( window, 'requestAnimationFrame' ).mockImplementation( () => 1 );
+		try {
+			lightbox.close( true );
+			other.focus();
+			frame.mock.calls[ 0 ][ 0 ]();
+			expect( focus ).toHaveBeenCalledTimes( 1 );
+			expect( document.activeElement ).toBe( other );
+		} finally {
+			frame.mockRestore();
+			opener.remove();
+			other.remove();
+		}
+	} );
 	it( 'does not return deferred focus to an old opener after reopening', async () => {
 		const { lightbox, context } = supplied();
 		const opener = document.createElement( 'button' ); document.body.append( opener );

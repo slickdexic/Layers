@@ -155,6 +155,13 @@
 			this._pdfReady = false;
 			this.explicitEmpty = config.explicitEmpty === true;
 			this.opener = config.opener || document.activeElement;
+			// Keep the original button available to assistive technology even
+			// when the toolbar fades behind the modal during a window switch.
+			this._openerControls = this.opener?.closest( '.layers-viewer-overlay, .layers-slide-overlay' );
+			if ( this._openerControls ) {
+				this._openerControls.hidden = false;
+				this._openerControls.classList.add( 'layers-returning-focus' );
+			}
 			this._sessionToken = ( this._sessionToken || 0 ) + 1;
 			this._pageOwnedViewerData = null;
 			this._exporting = null;
@@ -2339,21 +2346,24 @@
 			}
 
 			this.isOpen = false;
+			const controls = this._openerControls;
+			this._openerControls = null;
 			if ( opener && opener !== document.body && opener.isConnected ) {
-				const controls = opener.closest( '.layers-viewer-overlay, .layers-slide-overlay' );
-				if ( controls && controls.parentElement ) {
-					controls.parentElement.focus();
-				}
+				// Focusing the image first can leave screen readers on its file link.
+				const previous = document.activeElement;
 				opener.focus();
-				if ( document.activeElement !== opener ) {
+				// Retry a missed focus only if the user has not moved elsewhere.
+				if ( previous !== opener && document.activeElement === previous ) {
 					const session = this._sessionToken;
 					window.requestAnimationFrame( () => {
-						if ( !this.isOpen && this._sessionToken === session && opener.isConnected ) {
+						if ( !this.isOpen && this._sessionToken === session &&
+							opener.isConnected && document.activeElement === previous ) {
 							opener.focus();
 						}
 					} );
 				}
 			}
+			controls?.classList.remove( 'layers-returning-focus' );
 		}
 
 		/**
