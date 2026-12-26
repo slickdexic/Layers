@@ -405,7 +405,11 @@
 			this.boundMouseLeave = () => this._hideOverlay();
 			this.boundTouchStart = ( e ) => this._handleTouchStart( e );
 			this.boundFocusOut = ( e ) => {
-				// Only hide if focus moves outside container
+				// Hiding the active button on window blur makes Chrome drop focus on return.
+				if ( !e.relatedTarget && e.target === document.activeElement &&
+					this.overlay?.contains( e.target ) && !document.hasFocus() ) {
+					return;
+				}
 				if ( this.container && !this.container.contains( e.relatedTarget ) ) {
 					this._hideOverlay( true );
 				}

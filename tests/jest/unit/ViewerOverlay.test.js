@@ -1564,6 +1564,30 @@ describe( 'ViewerOverlay', () => {
 	} );
 
 	describe( 'focusout handling', () => {
+
+		it( 'keeps the active button available across a window switch until real focus leaves', () => {
+			const overlay = new ViewerOverlay( {
+				container: container,
+				imageElement: img,
+				filename: 'Test_image.jpg'
+			} );
+			const view = overlay.overlay.querySelector( '.layers-viewer-overlay-btn--view' );
+			const visible = () => overlay.overlay.classList.contains( 'layers-viewer-overlay--visible' );
+			view.focus();
+			expect( document.activeElement ).toBe( view );
+			const focused = jest.spyOn( document, 'hasFocus' ).mockReturnValue( false );
+			try {
+				view.dispatchEvent( new FocusEvent( 'focusout', { bubbles: true } ) );
+				expect( visible() ).toBe( true );
+				focused.mockReturnValue( true );
+				view.blur();
+				expect( visible() ).toBe( false );
+			} finally {
+				focused.mockRestore();
+				overlay.destroy();
+			}
+		} );
+
 		it( 'should hide overlay on focusout when focus leaves container', () => {
 			const overlay = new ViewerOverlay( {
 				container: container,
