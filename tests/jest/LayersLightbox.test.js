@@ -366,6 +366,34 @@ describe( 'Page-owned lightbox integration', () => {
 		}
 	);
 
+	it.each( [ 'stay', 'close', 'reopen' ] )( 'separates a fast PDF refusal from opening (%s)', async action => {
+		jest.useFakeTimers();
+		const { lightbox, context } = supplied();
+		try {
+			context.read.mockRejectedValueOnce( 'layers-revision-unavailable' );
+			lightbox.open( { filename: 'Valve.pdf', pageOwned: context } );
+			await lightbox._loadPromise;
+			const warning = lightbox.overlay.querySelector( '[role="alert"]' );
+			expect( warning.textContent ).toBe( 'msg:layers-revision-unavailable' );
+			expect( warning.hidden ).toBe( false );
+			expect( lightbox.overlay.querySelector( 'img,canvas,.layers-reader-text' ) ).toBeNull();
+			jest.advanceTimersByTime( 300 );
+			expect( warning.getAttribute( 'aria-hidden' ) ).toBe( 'true' );
+			if ( action !== 'stay' ) {
+				lightbox.close();
+			}
+			if ( action === 'reopen' ) {
+				lightbox.open( { filename: 'Next.pdf', pageOwned: supplied().context } );
+				await lightbox._loadPromise;
+			}
+			jest.advanceTimersByTime( 300 );
+			expect( warning.hasAttribute( 'aria-hidden' ) ).toBe( action !== 'stay' );
+		} finally {
+			lightbox.close( true );
+			jest.useRealTimers();
+		}
+	} );
+
 	it.each( [ 'stay', 'close', 'reopen' ] )( 'separates the refusal alert from focus on Close (%s)', async action => {
 		jest.useFakeTimers();
 		const { lightbox, context } = supplied();

@@ -188,7 +188,7 @@
 			this.showLoading();
 
 			this.isOpen = true;
-			this._legacyPdfSpeechAt = this.isPdf && !this.pageOwned ? performance.now() + 600 : 0;
+			this._pdfSpeechAt = this.isPdf ? performance.now() + 600 : 0;
 			if ( this.pageOwned ) {
 				this._loadPromise = this.loadPageOwned( null );
 			} else if ( this.explicitEmpty ) {
@@ -233,6 +233,8 @@
 					if ( !current() ) {
 						return null;
 					}
+					// Export refusals follow the normal alert timing after a successful read.
+					this._pdfSpeechAt = 0;
 					this._pageOwnedViewerData = viewer;
 					this.pageCount = viewer.pageCount;
 					this.currentPage = page === null ? viewer.initialPage : page;
@@ -2101,8 +2103,8 @@
 			const error = document.createElement( 'div' );
 			error.className = 'layers-lightbox-error';
 			if ( announce ) {
-				// Orca can merge a fast legacy PDF refusal with the opening toolbar.
-				this.announceError( error, this._legacyPdfSpeechAt - performance.now() );
+				// Orca can merge a fast PDF refusal with the opening toolbar.
+				this.announceError( error, this._pdfSpeechAt - performance.now() );
 			}
 			this.imageWrapper.appendChild( error );
 			error.textContent = message;
