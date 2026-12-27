@@ -48,7 +48,7 @@
 		// Shape
 		'cornerRadius',
 		// Arrow
-		'arrowStyle', 'arrowhead', 'arrowSize', 'arrowHeadType', 'headScale', 'tailWidth',
+		'arrowStyle', 'arrowhead', 'arrowSize', 'arrowHeadType', 'headScale', 'tailWidth', 'tailWidthPercent', 'inheritedTailPercent',
 		// Polygon/Star
 		'sides', 'points', 'innerRadius', 'outerRadius', 'pointRadius', 'valleyRadius',
 		// Shadow
@@ -279,7 +279,9 @@
 			// If we have selected layers, apply to them via the editor
 			if ( this.selectedLayers && this.selectedLayers.length > 0 && this.toolbar && this.toolbar.editor ) {
 				this.toolbar.editor.applyToSelection( ( layer ) => {
-					// Apply all style properties from the preset
+					if ( layer.type === 'arrow' ) {
+						window.ArrowGeometry.prepareTail( layer, style );
+					}
 					PRESET_STYLE_PROPERTIES.forEach( ( prop ) => {
 						if ( style[ prop ] !== undefined ) {
 							layer[ prop ] = style[ prop ];
@@ -309,10 +311,7 @@
 					canvasManager.updateMarkerDefaults( style );
 				}
 				
-				// CRITICAL: Also update the generic CanvasManager style directly.
-				// This ensures properties NOT managed by the toolbar controls (like arrowhead, arrowSize)
-				// are seeded into CanvasManager.currentStyle and persisted by the improved StyleController,
-				// rather than being lost when the ToolbarStyleControls round-trip the style.
+				// Preserve tool defaults that have no toolbar control.
 				if ( canvasManager.updateStyleOptions ) {
 					canvasManager.updateStyleOptions( style );
 				}

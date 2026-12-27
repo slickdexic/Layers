@@ -1,83 +1,68 @@
-/**
- * ArrowGeometry - Pure geometry calculations for arrow shapes
- *
- * Extracted from ArrowRenderer.js to reduce file size and improve maintainability.
- * This module handles all arrow vertex calculation including:
- * - Vertex building for straight arrows (single, double, no head)
- * - Head vertex building for different head types (pointed, chevron, standard)
- * - Bézier curve tangent calculation for curved arrows
- * - Arrow curve detection
- *
- * All methods are pure geometry calculations with no canvas dependencies.
- *
- * @module ArrowGeometry
- * @since 1.5.38
- */
+/** Shared arrow style conversion and straight and curved path geometry. */
 ( function () {
 	'use strict';
 
-	/**
-	 * Arrow geometry constants
-	 *
-	 * These ratios were empirically determined to produce visually pleasing arrow heads.
-	 * They are multiplied by the arrowSize parameter to scale proportionally.
-	 *
-	 * Geometry reference:
-	 * - The arrow "barb" is the diagonal line extending from the tip
-	 * - The "chevron" is the notch cut into the back of pointed arrow heads
-	 * - "Head depth" is how far back from the tip the arrow head extends
-	 */
+	// Head dimensions relative to arrowSize. Barb thickness uses half the shaft.
 	const ARROW_GEOMETRY = {
-		/**
-		 * Barb length ratio: how far the arrow barbs extend diagonally from the tip.
-		 * Value of 1.56 creates a balanced, sharp appearance.
-		 * Increasing makes the head more elongated; decreasing makes it stubbier.
-		 */
 		BARB_LENGTH_RATIO: 1.56,
-
-		/**
-		 * Barb width ratio: spread of the arrow head perpendicular to the shaft.
-		 * Value of 0.8 provides good visibility without being too wide.
-		 * This affects how "pointed" vs "spread" the arrowhead appears.
-		 */
 		BARB_WIDTH_RATIO: 0.8,
-
-		/**
-		 * Chevron depth ratio: depth of the notch in chevron/pointed arrow heads.
-		 * Value of 0.52 creates a classic "notched" arrowhead look.
-		 * Set to 0 for a flat-backed arrow head; higher values make deeper notches.
-		 */
 		CHEVRON_DEPTH_RATIO: 0.52,
-
-		/**
-		 * Head depth ratio: how far the arrow head extends back from the tip.
-		 * Value of 1.3 ensures the head is prominent but not overwhelming.
-		 */
 		HEAD_DEPTH_RATIO: 1.3,
-
-		/**
-		 * Barb thickness ratio: thickness of barb lines relative to shaft.
-		 * Value of 1.5 makes barbs slightly thicker than the shaft for visibility.
-		 */
 		BARB_THICKNESS_RATIO: 1.5
 	};
 
-	/**
-	 * ArrowGeometry class - Pure geometry calculations for arrow shapes
-	 */
 	class ArrowGeometry {
-		/**
-		 * Creates a new ArrowGeometry instance
-		 */
-		constructor() {
-			// No state needed - all methods are pure calculations
+		// Tail width in old snapshots is an addition to the shaft in layer units.
+		static widths( layer, scale = 1 ) {
+			const arrowSize = ( layer.arrowSize || 15 ) * scale;
+			const strokeWidth = ( layer.strokeWidth || 2 ) * scale;
+			const shaftWidth = Math.max( arrowSize * 0.4, strokeWidth * 1.5, 1 );
+			const percent = layer.tailWidthPercent ?? layer.inheritedTailPercent;
+			const tailWidth = percent === undefined ?
+				( layer.tailWidth || 0 ) * scale : shaftWidth * ( percent / 100 - 1 );
+			return { arrowSize, strokeWidth, shaftWidth, tailWidth };
 		}
 
-		/**
-		 * Get the arrow geometry constants
-		 *
-		 * @return {Object} Arrow geometry constants
-		 */
+		static tailPercent( layer ) {
+			return layer.tailWidthPercent ?? layer.inheritedTailPercent ??
+				( 100 + 100 * ( layer.tailWidth || 0 ) / this.widths( layer ).shaftWidth );
+		}
+
+		// Before merging an edit, keep only the incoming format or capture the
+		// old ratio at its original size. Never round a saved ratio for display.
+		static prepareTail( target, changes ) {
+			const keys = [ 'tailWidth', 'tailWidthPercent', 'inheritedTailPercent' ];
+			if ( keys.some( k => changes[ k ] !== undefined ) ) {
+				for ( const key of keys ) {
+					delete target[ key ];
+				}
+			} else if ( target.tailWidthPercent === undefined && target.inheritedTailPercent === undefined &&
+				[ 'arrowSize', 'strokeWidth' ].some( k => changes[ k ] !== undefined && changes[ k ] !== target[ k ] ) ) {
+				this.convertTail( target );
+			}
+		}
+
+		static validTail( layer ) {
+			const p = layer.tailWidthPercent;
+			const legacy = layer.inheritedTailPercent;
+			return ( p === undefined && legacy === undefined ) ||
+				( layer.tailWidth === undefined && ( p === undefined ?
+					Number.isFinite( legacy ) && legacy >= 100 && legacy <= 10100 :
+					legacy === undefined && Number.isFinite( p ) && p >= 0 && p <= 500 && Number.isInteger( p * 10 ) ) );
+		}
+
+		static convertTail( target ) {
+			const percent = this.tailPercent( target );
+			delete target.tailWidth;
+			delete target.inheritedTailPercent;
+			delete target.tailWidthPercent;
+			if ( percent <= 500 && Number.isInteger( percent * 10 ) ) {
+				target.tailWidthPercent = percent;
+			} else {
+				target.inheritedTailPercent = percent;
+			}
+		}
+
 		getConstants() {
 			return ARROW_GEOMETRY;
 		}

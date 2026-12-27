@@ -207,6 +207,27 @@ describe( 'Folder group transforms', () => {
 		expect( history ).toHaveLength( 1 );
 	} );
 
+	it( 'replaces the extra width on a group resize and restores it on Escape', () => {
+		arrow.tailWidth = 30;
+		const before = clone( arrow );
+		const b = controller.groupTransform.selection( 'g' ).bounds;
+		const start = { x: b.x + b.width, y: b.y + b.height };
+		for ( const cancel of [ true, false ] ) {
+			controller.startResize( { type: 'se' }, start );
+			controller.handleResize( { x: start.x + b.width, y: start.y + b.height }, {} );
+			expect( arrow.inheritedTailPercent ).toBe( 600 );
+			expect( arrow ).not.toHaveProperty( 'tailWidth' );
+			if ( cancel ) {
+				document.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Escape' } ) );
+				expect( arrow ).toEqual( before );
+			} else {
+				controller.finishResize();
+				expect( arrow.arrowSize ).toBe( 30 );
+				expect( history[ 0 ][ 2 ] ).toEqual( arrow );
+			}
+		}
+	} );
+
 	it( 'scales all members from the opposite corner, including strokes and curved-arrow controls', () => {
 		const b = controller.groupTransform.selection( 'g' ).bounds;
 		const start = { x: b.x + b.width, y: b.y + b.height };

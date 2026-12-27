@@ -11,7 +11,7 @@
 		radiusX: [ 0, 5000 ], radiusY: [ 0, 5000 ], innerRadius: [ 0, 5000 ],
 		outerRadius: [ 0, 5000 ], pointRadius: [ 0, 5000 ], valleyRadius: [ 0, 5000 ],
 		fontSize: [ 1, 1000 ], strokeWidth: [ 0, 100 ], arrowSize: [ 1, 100 ],
-		tailWidth: [ 0, 100 ], blurRadius: [ 0, 100 ], padding: [ 0, 100 ],
+		blurRadius: [ 0, 100 ], padding: [ 0, 100 ],
 		cornerRadius: [ 0, 500 ], tailSize: [ 5, 100 ], size: [ 10, 200 ],
 		fontSizeAdjust: [ -10, 20 ], textStrokeWidth: [ 0, 50 ],
 		shadowBlur: [ 0, 100 ], shadowSpread: [ 0, 50 ],
@@ -254,6 +254,9 @@
 				layer.rotation = ( ( ( original.rotation || 0 ) + angle ) % 360 + 360 ) % 360;
 			}
 			if ( scale !== 1 ) {
+				if ( layer.type === 'arrow' && layer.tailWidthPercent === undefined ) {
+					window.ArrowGeometry.convertTail( layer );
+				}
 				const defaults = this.defaults( original );
 				for ( const key of Object.keys( SIZES ) ) {
 					if ( key === 'textOffset' && layer.type === 'angleDimension' ) {

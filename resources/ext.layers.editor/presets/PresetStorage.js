@@ -30,7 +30,7 @@
 		// Shape
 		'cornerRadius',
 		// Arrow
-		'arrowStyle', 'arrowhead', 'arrowSize', 'arrowHeadType', 'headScale', 'tailWidth',
+		'arrowStyle', 'arrowhead', 'arrowSize', 'arrowHeadType', 'headScale', 'tailWidth', 'tailWidthPercent', 'inheritedTailPercent',
 		// Polygon/Star
 		'sides', 'points', 'innerRadius', 'outerRadius', 'pointRadius', 'valleyRadius',
 		// Gradient fill
@@ -67,6 +67,7 @@
 		fontSize: 'number', lineHeight: 'number', padding: 'number',
 		textStrokeWidth: 'number', cornerRadius: 'number',
 		arrowSize: 'number', headScale: 'number', tailWidth: 'number',
+		tailWidthPercent: 'number', inheritedTailPercent: 'number',
 		sides: 'number', points: 'number', innerRadius: 'number',
 		outerRadius: 'number', pointRadius: 'number', valleyRadius: 'number',
 		shadowBlur: 'number', shadowOffsetX: 'number', shadowOffsetY: 'number',
@@ -346,7 +347,9 @@
 
 				presets.forEach( ( preset ) => {
 					// Validate required fields
-					if ( !preset.id || !preset.name || !preset.style ) {
+					if ( !preset.id || !preset.name || !preset.style ||
+						( ( preset.style.tailWidthPercent !== undefined || preset.style.inheritedTailPercent !== undefined ) &&
+							!window.ArrowGeometry.validTail( preset.style ) ) ) {
 						result.skipped++;
 						return;
 					}
@@ -434,6 +437,12 @@
 				sanitized[ prop ] = value;
 			} );
 
+			if ( ( style.tailWidthPercent !== undefined || style.inheritedTailPercent !== undefined ) &&
+				!window.ArrowGeometry.validTail( style ) ) {
+				delete sanitized.tailWidthPercent;
+				delete sanitized.inheritedTailPercent;
+				delete sanitized.tailWidth;
+			}
 			return sanitized;
 		}
 

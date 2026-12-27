@@ -62,7 +62,7 @@
 		'strokeWidth', 'fontSize', 'lineHeight', 'padding', 'cornerRadius',
 		'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'shadowSpread',
 		'textShadowBlur', 'textShadowOffsetX', 'textShadowOffsetY',
-		'textStrokeWidth', 'arrowSize', 'blurRadius', 'tailWidth',
+		'textStrokeWidth', 'arrowSize', 'blurRadius', 'tailWidth', 'tailWidthPercent', 'inheritedTailPercent',
 		// Marker properties
 		'size', 'arrowX', 'arrowY', 'fontSizeAdjust',
 		// Angle dimension properties

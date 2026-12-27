@@ -112,164 +112,61 @@
 			this.validateBlurRadius( layer, result );
 			this.validateShadowProperties( layer, result );
 			this.validateArrowSize( layer, result );
+			if ( ( layer.tailWidthPercent !== undefined || layer.inheritedTailPercent !== undefined ) &&
+				( layer.type !== 'arrow' || !window.ArrowGeometry.validTail( layer ) ) ) {
+				result.isValid = false;
+				result.errors.push( 'Invalid arrow tail width' );
+			}
 			this.validateSides( layer, result );
 			this.validateDimensionOffset( layer, result );
 		}
 
-		/**
-		 * Validate font size
-		 *
-		 * @param {Object} layer - Layer object
-		 * @param {Object} result - Validation result
-		 */
+		validateRange( layer, result, key, invalid, range ) {
+			const value = layer[ key ];
+			if ( value === undefined ) {
+				return;
+			}
+			if ( !this.isValidNumber( value ) ) {
+				result.isValid = false;
+				result.errors.push( this.getMessage( invalid ) );
+				return;
+			}
+			const number = parseFloat( value );
+			const { min, max } = this.rules[ key ];
+			if ( number < min || number > max ) {
+				result.isValid = false;
+				result.errors.push( this.getMessage( range, min, max ) );
+			}
+		}
+
 		validateFontSize( layer, result ) {
-			if ( layer.fontSize === undefined ) {
-				return;
-			}
-
-			if ( !this.isValidNumber( layer.fontSize ) ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-fontsize-invalid' ) );
-				return;
-			}
-
-			const fontSize = parseFloat( layer.fontSize );
-			const { min, max } = this.rules.fontSize;
-
-			if ( fontSize < min || fontSize > max ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-fontsize-range', min, max ) );
-			}
+			this.validateRange( layer, result, 'fontSize',
+				'layers-validation-fontsize-invalid', 'layers-validation-fontsize-range' );
 		}
 
-		/**
-		 * Validate stroke width
-		 *
-		 * @param {Object} layer - Layer object
-		 * @param {Object} result - Validation result
-		 */
 		validateStrokeWidth( layer, result ) {
-			if ( layer.strokeWidth === undefined ) {
-				return;
-			}
-
-			if ( !this.isValidNumber( layer.strokeWidth ) ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-strokewidth-invalid' ) );
-				return;
-			}
-
-			const strokeWidth = parseFloat( layer.strokeWidth );
-			const { min, max } = this.rules.strokeWidth;
-
-			if ( strokeWidth < min || strokeWidth > max ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-strokewidth-range', min, max ) );
-			}
+			this.validateRange( layer, result, 'strokeWidth',
+				'layers-validation-strokewidth-invalid', 'layers-validation-strokewidth-range' );
 		}
 
-		/**
-		 * Validate opacity
-		 *
-		 * @param {Object} layer - Layer object
-		 * @param {Object} result - Validation result
-		 */
 		validateOpacity( layer, result ) {
-			if ( layer.opacity === undefined ) {
-				return;
-			}
-
-			if ( !this.isValidNumber( layer.opacity ) ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-opacity-invalid' ) );
-				return;
-			}
-
-			const opacity = parseFloat( layer.opacity );
-			const { min, max } = this.rules.opacity;
-
-			if ( opacity < min || opacity > max ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-opacity-range', min, max ) );
-			}
+			this.validateRange( layer, result, 'opacity',
+				'layers-validation-opacity-invalid', 'layers-validation-opacity-range' );
 		}
 
-		/**
-		 * Validate fill opacity
-		 *
-		 * @param {Object} layer - Layer object
-		 * @param {Object} result - Validation result
-		 */
 		validateFillOpacity( layer, result ) {
-			if ( layer.fillOpacity === undefined ) {
-				return;
-			}
-
-			if ( !this.isValidNumber( layer.fillOpacity ) ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-fillopacity-invalid' ) );
-				return;
-			}
-
-			const fillOpacity = parseFloat( layer.fillOpacity );
-			const { min, max } = this.rules.fillOpacity;
-
-			if ( fillOpacity < min || fillOpacity > max ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-fillopacity-range', min, max ) );
-			}
+			this.validateRange( layer, result, 'fillOpacity',
+				'layers-validation-fillopacity-invalid', 'layers-validation-fillopacity-range' );
 		}
 
-		/**
-		 * Validate stroke opacity
-		 *
-		 * @param {Object} layer - Layer object
-		 * @param {Object} result - Validation result
-		 */
 		validateStrokeOpacity( layer, result ) {
-			if ( layer.strokeOpacity === undefined ) {
-				return;
-			}
-
-			if ( !this.isValidNumber( layer.strokeOpacity ) ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-strokeopacity-invalid' ) );
-				return;
-			}
-
-			const strokeOpacity = parseFloat( layer.strokeOpacity );
-			const { min, max } = this.rules.strokeOpacity;
-
-			if ( strokeOpacity < min || strokeOpacity > max ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-strokeopacity-range', min, max ) );
-			}
+			this.validateRange( layer, result, 'strokeOpacity',
+				'layers-validation-strokeopacity-invalid', 'layers-validation-strokeopacity-range' );
 		}
 
-		/**
-		 * Validate blur radius (for blur layers)
-		 *
-		 * @param {Object} layer - Layer object
-		 * @param {Object} result - Validation result
-		 */
 		validateBlurRadius( layer, result ) {
-			if ( layer.blurRadius === undefined ) {
-				return;
-			}
-
-			if ( !this.isValidNumber( layer.blurRadius ) ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-blurradius-invalid' ) );
-				return;
-			}
-
-			const blurRadius = parseFloat( layer.blurRadius );
-			const { min, max } = this.rules.blurRadius;
-
-			if ( blurRadius < min || blurRadius > max ) {
-				result.isValid = false;
-				result.errors.push( this.getMessage( 'layers-validation-blurradius-range', min, max ) );
-			}
+			this.validateRange( layer, result, 'blurRadius',
+				'layers-validation-blurradius-invalid', 'layers-validation-blurradius-range' );
 		}
 
 		/**

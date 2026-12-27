@@ -14,6 +14,36 @@ class ServerSideLayerValidatorTest extends \MediaWikiUnitTestCase {
 		return new ServerSideLayerValidator();
 	}
 
+	public function testArrowTailRepresentations(): void {
+		$v = $this->createValidator();
+		$a = [ 'id' => 'arrow', 'type' => 'arrow', 'x1' => 1, 'y1' => 1, 'x2' => 99, 'y2' => 99 ];
+		foreach ( [ 0, 0.1, 37.5, 100, 499.9, 500 ] as $value ) {
+			$r = $v->validateLayer( $a + [ 'tailWidthPercent' => $value ] );
+			$this->assertTrue( $r->isValid() );
+			$this->assertSame( (float)$value, $r->getData()['tailWidthPercent'] );
+		}
+		foreach ( [ 100, 100 + 100 / 3, 600, 10100 ] as $value ) {
+			$r = $v->validateLayer( $a + [ 'inheritedTailPercent' => $value ] );
+			$this->assertTrue( $r->isValid() );
+			$this->assertSame( (float)$value, $r->getData()['inheritedTailPercent'] );
+		}
+		$this->assertSame( 7.5, $v->validateLayer( $a + [ 'tailWidth' => 7.5 ] )->getData()['tailWidth'] );
+		foreach ( [ -1, 0.01, 500.1, '40%', true, null, INF, NAN ] as $bad ) {
+			$this->assertFalse( $v->validateLayer( $a + [ 'tailWidthPercent' => $bad ] )->isValid() );
+		}
+		foreach ( [
+			[ 'inheritedTailPercent' => 99 ],
+			[ 'inheritedTailPercent' => 10101 ],
+			[ 'tailWidthPercent' => 50, 'tailWidth' => 0 ],
+			[ 'tailWidthPercent' => 0, 'inheritedTailPercent' => 600 ],
+			[ 'tailWidth' => 0, 'inheritedTailPercent' => 600 ]
+		] as $bad ) {
+			$this->assertFalse( $v->validateLayer( $a + $bad )->isValid() );
+		}
+		$rectangle = $this->getValidRectangleLayer() + [ 'tailWidthPercent' => 0 ];
+		$this->assertFalse( $v->validateLayer( $rectangle )->isValid() );
+	}
+
 	private function getValidTextLayer(): array {
 		return [
 			'id' => 'layer_1',

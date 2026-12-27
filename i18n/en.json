@@ -336,7 +336,7 @@
 	"layers-head-chevron": "Chevron",
 	"layers-head-standard": "Standard",
 	"layers-prop-head-scale": "Head Scale",
-	"layers-prop-tail-width": "Tail Width",
+	"layers-prop-tail-width": "Tail Width (%)",
 	"layers-prop-arrow-size": "Arrow Size",
 	"layers-prop-tail-direction": "Tail Direction",
 	"layers-prop-tail-position": "Tail Position",

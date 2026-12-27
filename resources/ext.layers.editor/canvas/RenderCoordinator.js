@@ -248,7 +248,8 @@ class RenderCoordinator {
 				// Arrow properties
 				layer.arrowhead || '',
 				layer.arrowStyle || '',
-				layer.arrowSize || 0,
+				layer.arrowSize || 0, layer.headScale, layer.arrowHeadType,
+				layer.tailWidth, layer.tailWidthPercent, layer.inheritedTailPercent,
 				// Effects
 				layer.shadow ? '1' : '0',
 				layer.shadowColor || '',

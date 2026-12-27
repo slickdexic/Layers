@@ -356,8 +356,15 @@ Create annotation arrows with customizable endpoints.
 | headType | `pointed`, `chevron`, `standard` | `pointed` |
 | arrowSize | 1-100 | 10 |
 | headScale | 0.1-5.0 | 1.0 |
-| tailWidth | 0-100 | 0 |
+| Tail Width (%) | 0-500 in steps of 0.1 | 100 |
 | Stroke Width | 0-100px | 2px |
+
+**Tail Width (%)** sets the tail relative to the shaft before the outline.
+Use 0% for a point, 50% for half width, 100% for parallel edges, or 200%
+for twice the shaft width. Press Tab to apply a typed value. The proportion
+follows Arrow Size and Stroke Width. This setting applies to single-headed
+arrows and Line only. Older arrows can retain values over 500% until you
+choose a new tail width.
 
 **Arrow Style (arrowStyle):** Controls head placement
 ```

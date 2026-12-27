@@ -949,14 +949,14 @@ describe( 'PropertyBuilders', () => {
 			Builders.addArrowProperties( ctx );
 
 			const widthCall = ctx.addInput.mock.calls.find(
-				( call ) => call[ 0 ].label === 'Tail Width'
+				( call ) => call[ 0 ].label === 'Tail Width (%)'
 			);
 			const onChange = widthCall[ 0 ].onChange;
 
 			onChange( '10' );
 			expect( ctx.editor.updateLayer ).toHaveBeenCalledWith(
 				'test-layer-1',
-				{ tailWidth: 10 }
+				{ tailWidthPercent: 10 }
 			);
 		} );
 
@@ -968,7 +968,7 @@ describe( 'PropertyBuilders', () => {
 			Builders.addArrowProperties( ctx );
 
 			const widthCall = ctx.addInput.mock.calls.find(
-				( call ) => call[ 0 ].label === 'Tail Width'
+				( call ) => call[ 0 ].label === 'Tail Width (%)'
 			);
 			// Tail width control should not be rendered when arrowStyle is double
 			expect( widthCall ).toBeUndefined();
@@ -982,10 +982,10 @@ describe( 'PropertyBuilders', () => {
 			Builders.addArrowProperties( ctx );
 
 			const widthCall = ctx.addInput.mock.calls.find(
-				( call ) => call[ 0 ].label === 'Tail Width'
+				( call ) => call[ 0 ].label === 'Tail Width (%)'
 			);
 			expect( widthCall ).toBeDefined();
-			expect( widthCall[ 0 ].value ).toBe( 5 );
+			expect( widthCall[ 0 ].value ).toBe( 183.3 );
 		} );
 
 		test( 'tail width should be shown when arrowStyle is none', () => {
@@ -996,10 +996,10 @@ describe( 'PropertyBuilders', () => {
 			Builders.addArrowProperties( ctx );
 
 			const widthCall = ctx.addInput.mock.calls.find(
-				( call ) => call[ 0 ].label === 'Tail Width'
+				( call ) => call[ 0 ].label === 'Tail Width (%)'
 			);
 			expect( widthCall ).toBeDefined();
-			expect( widthCall[ 0 ].value ).toBe( 10 );
+			expect( widthCall[ 0 ].value ).toBe( 266.7 );
 		} );
 
 		test( 'arrow ends onChange should update layer', () => {
@@ -1017,7 +1017,7 @@ describe( 'PropertyBuilders', () => {
 			onChange( 'double' );
 			expect( ctx.editor.updateLayer ).toHaveBeenCalledWith(
 				'test-layer-1',
-				{ arrowStyle: 'double', tailWidth: 0 }
+				{ arrowStyle: 'double', tailWidthPercent: 100 }
 			);
 		} );
 

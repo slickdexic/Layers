@@ -595,11 +595,12 @@ class DrawingController {
 			arrowStyle: style.arrowStyle || 'single',
 			arrowhead: style.arrowhead || 'arrow'
 		};
-		for ( const key of [ 'arrowHeadType', 'headScale', 'tailWidth' ] ) {
+		for ( const key of [ 'arrowHeadType', 'headScale', 'tailWidth', 'tailWidthPercent', 'inheritedTailPercent' ] ) {
 			if ( style[ key ] !== undefined ) {
 				this.tempLayer[ key ] = style[ key ];
 			}
 		}
+		window.ArrowGeometry.convertTail( this.tempLayer );
 	}
 
 	// ========== Preview and creation methods ==========

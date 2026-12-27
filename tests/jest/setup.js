@@ -388,3 +388,8 @@ global.createMockEditor = function () {
         }
     }
 }() );
+
+// The render module provides shared arrow geometry to editor modules.
+if ( typeof window !== 'undefined' ) {
+    window.ArrowGeometry = require( '../../resources/ext.layers.shared/ArrowGeometry.js' );
+}

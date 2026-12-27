@@ -183,8 +183,11 @@
 				stroke: style.color,
 				strokeWidth: style.strokeWidth,
 				arrowStyle: style.arrowStyle || 'single',
-				arrowSize: style.arrowSize || 15
+				arrowSize: style.arrowSize || 15,
+				tailWidth: style.tailWidth, tailWidthPercent: style.tailWidthPercent,
+				inheritedTailPercent: style.inheritedTailPercent
 			};
+			window.ArrowGeometry.convertTail( layer );
 			return this.applyShadow( layer, style );
 		}
 

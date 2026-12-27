@@ -2461,12 +2461,13 @@ describe( 'PropertiesForm', () => {
 				return label && label.textContent.includes( 'Tail Width' );
 			} );
 
-			if ( tailWidthInput ) {
-				tailWidthInput.value = '5';
-				dispatchInputAndAdvanceTimers( tailWidthInput );
-
-				expect( mockEditor.updateLayer ).toHaveBeenCalledWith( 'test-layer', { tailWidth: 5 } );
-			}
+			expect( tailWidthInput.value ).toBe( '150' );
+			expect( tailWidthInput.step ).toBe( '0.1' );
+			tailWidthInput.value = '37.5';
+			dispatchInputAndAdvanceTimers( tailWidthInput );
+			expect( mockEditor.updateLayer ).not.toHaveBeenCalled();
+			tailWidthInput.dispatchEvent( new Event( 'change' ) );
+			expect( mockEditor.updateLayer ).toHaveBeenCalledWith( 'test-layer', { tailWidthPercent: 37.5 } );
 		} );
 
 		test( 'should update arrow size', () => {

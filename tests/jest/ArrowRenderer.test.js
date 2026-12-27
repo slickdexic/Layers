@@ -19,6 +19,46 @@ global.window.Layers.ArrowGeometry = ArrowGeometry;
 
 const ArrowRenderer = require( '../../resources/ext.layers.shared/ArrowRenderer.js' );
 
+describe( 'Proportional arrow tails', () => {
+	const old = { type: 'arrow', arrowSize: 15, strokeWidth: 2, tailWidth: 5 };
+
+	test.each( [ 0, 0.1, 37.5, 100, 499.9, 500 ] )( 'scales a %s%% tail once', tailWidthPercent => {
+		const layer = { type: 'arrow', tailWidthPercent, arrowSize: 30 };
+		expect( ArrowGeometry.validTail( layer ) ).toBe( true );
+		for ( const scale of [ 0.5, 1, 2 ] ) {
+			const { shaftWidth, tailWidth } = ArrowGeometry.widths( layer, scale );
+			expect( shaftWidth + tailWidth ).toBeCloseTo( scale * 12 * tailWidthPercent / 100 );
+		}
+	} );
+
+	it( 'keeps the original ratio through stroke changes without rounding or rewriting old data', () => {
+		const copy = { ...old };
+		ArrowGeometry.prepareTail( copy, { stroke: 'red', headScale: 3, x1: 20 } );
+		expect( copy ).toEqual( old );
+		ArrowGeometry.prepareTail( copy, { strokeWidth: 20 } );
+		copy.strokeWidth = 20;
+		expect( copy.inheritedTailPercent ).toBeCloseTo( 100 * 11 / 6, 10 );
+		expect( ArrowGeometry.widths( copy ).tailWidth ).toBeCloseTo( 25 );
+		ArrowGeometry.prepareTail( copy, { tailWidthPercent: 0 } );
+		copy.tailWidthPercent = 0;
+		expect( ArrowGeometry.validTail( copy ) ).toBe( true );
+		expect( ArrowGeometry.widths( copy ).tailWidth ).toBe( -30 );
+	} );
+
+	it( 'round trips old, inherited and manually entered widths through presets', () => {
+		const Storage = require( '../../resources/ext.layers.editor/presets/PresetStorage.js' );
+		const storage = new Storage();
+		for ( const value of [ { tailWidth: 10 }, { tailWidthPercent: 0 }, { inheritedTailPercent: 600 } ] ) {
+			expect( storage.sanitizeStyle( value ) ).toEqual( value );
+		}
+		for ( const value of [ { tailWidthPercent: 100, tailWidth: 5 }, { inheritedTailPercent: 10101 },
+			{ tailWidthPercent: 500.1 }, { tailWidthPercent: -1 }, { tailWidthPercent: 4.56 } ] ) {
+			expect( ArrowGeometry.validTail( value ) ).toBe( false );
+			expect( storage.sanitizeStyle( value ) ).toEqual( {} );
+		}
+	} );
+} );
+
 describe( 'ArrowRenderer', () => {
 	let ctx;
 	let arrowRenderer;

@@ -997,12 +997,7 @@ class LayersEditor {
 		this.setCurrentTool( 'pointer' );
 	}
 
-	/**
-	 * Update an existing layer with new data
-	 * @param {string} layerId - ID of the layer to update
-	 * @param {Object} changes - Changes to apply to the layer
-	 * @param {Object} [options] Discrete edit and plain text conversion flags
-	 */
+	/** Apply a property edit, coalescing history unless marked discrete. */
 	updateLayer ( layerId, changes, options = {} ) {
 		try {
 			if ( Object.prototype.hasOwnProperty.call( changes, 'outerRadius' ) &&
@@ -1017,7 +1012,11 @@ class LayersEditor {
 			const layers = this.stateManager.get( 'layers' ) || [];
 			const layerIndex = layers.findIndex( ( l ) => l.id === layerId );
 			if ( layerIndex !== -1 ) {
-				const updatedLayer = { ...layers[ layerIndex ], ...changes };
+				const updatedLayer = { ...layers[ layerIndex ] };
+				if ( updatedLayer.type === 'arrow' ) {
+					window.ArrowGeometry.prepareTail( updatedLayer, changes );
+				}
+				Object.assign( updatedLayer, changes );
 				if ( options.resetHover || [ 'link', 'hoverText', 'hoverOnly', 'revealOnHover' ].some( key => Object.hasOwn( literal, key ) ) ) {
 					window.Layers.UI.updateLayerLink( updatedLayer, literal, options.resetHover );
 				}

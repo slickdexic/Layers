@@ -99,6 +99,8 @@ class ServerSideLayerValidator {
 		'arrowSize' => 'numeric',
 		'headScale' => 'numeric',
 		'tailWidth' => 'numeric',
+		'tailWidthPercent' => 'numeric',
+		'inheritedTailPercent' => 'numeric',
 		// Curved arrow control point
 		'controlX' => 'numeric',
 		'controlY' => 'numeric',
@@ -238,6 +240,9 @@ class ServerSideLayerValidator {
 		'arrowSize' => [ 'min' => 1, 'max' => 100 ],
 		'headScale' => [ 'min' => 0.1, 'max' => 5 ],
 		'tailWidth' => [ 'min' => 0, 'max' => 100 ],
+		'tailWidthPercent' => [ 'min' => 0, 'max' => 500 ],
+		// Legacy extra width <= 100 and minimum shaft width 1.
+		'inheritedTailPercent' => [ 'min' => 100, 'max' => 10100 ],
 		'blurRadius' => [ 'min' => 0, 'max' => 100 ],
 		'padding' => [ 'min' => 0, 'max' => 100 ],
 		// Text stroke (P2-070 fix)
@@ -444,6 +449,18 @@ class ServerSideLayerValidator {
 		}
 
 		$cleanLayer = [ 'type' => $type ];
+		$tailKeys = array_intersect( [ 'tailWidthPercent', 'inheritedTailPercent' ], array_keys( $layer ) );
+		if ( $tailKeys ) {
+			$key = reset( $tailKeys );
+			$value = $layer[$key];
+			if ( $type !== 'arrow' || array_key_exists( 'tailWidth', $layer ) || count( $tailKeys ) > 1 ||
+				!( is_int( $value ) || is_float( $value ) ) ||
+				( $key === 'tailWidthPercent' && round( $value, 1 ) !== (float)$value )
+			) {
+				$result->addError( 'Invalid arrow tail width' );
+				return $result;
+			}
+		}
 		if ( array_key_exists( 'wikiImage', $layer ) ) {
 			if ( !$this->pageFields || !WikiImageReference::valid( $layer ) ) {
 				$result->addError( 'Invalid wiki image reference' );
@@ -1011,6 +1028,7 @@ class ServerSideLayerValidator {
 	 * while the API still reports `success: 1`.
 	 */
 	private const STRICT_PROPERTIES = [
+		'tailWidthPercent', 'inheritedTailPercent',
 		'freeform', 'hoverOnly', 'hoverText', 'revealOnHover',
 		'hoverOpacity', 'hoverFillOpacity', 'hoverStrokeOpacity',
 		'link',

@@ -1,8 +1,5 @@
 /**
- * Properties Form Factory for Layers Editor
- * Creates layer properties forms with sections for transform, appearance, and effects
- *
- * This module delegates to PropertyBuilders for reusable property group creation.
+ * Builds editor controls and delegates reusable property groups.
  * @see PropertyBuilders for the extracted builders
  */
 ( function () {
@@ -166,6 +163,10 @@
 			input.setAttribute( 'data-decimals', '1' );
 		}
 		let lastValidValue = input.value;
+		if ( opts.commitOnly && Number( input.value ) > opts.max ) {
+			// Keep an untouched inherited value valid for native form validation.
+			input.max = input.value;
+		}
 		const errorIndicator = document.createElement( 'span' );
 		errorIndicator.className = 'property-field-error';
 
@@ -179,13 +180,14 @@
 				if ( value.trim() === '' ) {
 					isValid = false;
 					errorMessage = mw.message( 'layers-input-required' ).text();
-				} else if ( isNaN( num ) ) {
+				} else if ( isNaN( num ) || ( opts.commitOnly && input.validity.stepMismatch ) ) {
 					isValid = false;
 					errorMessage = mw.message( 'layers-input-invalid-number' ).text();
 				} else if ( opts.min !== undefined && num < parseFloat( opts.min ) ) {
 					isValid = false;
 					errorMessage = mw.message( 'layers-input-min-value', opts.min ).text();
-				} else if ( opts.max !== undefined && num > parseFloat( opts.max ) ) {
+				} else if ( opts.max !== undefined && num > parseFloat( opts.max ) &&
+					!( opts.commitOnly && value === lastValidValue ) ) {
 					isValid = false;
 					errorMessage = mw.message( 'layers-input-max-value', opts.max ).text();
 				}
@@ -207,7 +209,9 @@
 			if ( isValid ) {
 				input.classList.remove( 'error', 'warning' );
 				errorIndicator.classList.remove( 'show', 'warning' );
-				lastValidValue = value;
+				if ( !opts.commitOnly ) {
+					lastValidValue = value;
+				}
 			} else if ( showError ) {
 				input.classList.add( 'error' );
 				input.classList.remove( 'warning' );
@@ -241,6 +245,10 @@
 				const isTextarea = opts.type === 'textarea';
 				const showWarnings = input.type === 'text' || isTextarea;
 				const valid = validateInput( value, showWarnings );
+				// A partial entry like 6 or 60 must never replace an inherited 600%.
+				if ( opts.commitOnly ) {
+					return;
+				}
 				if ( input.type === 'number' ) {
 					let n = parseFloat( value );
 					if ( !isNaN( n ) ) {
@@ -276,7 +284,13 @@
 			try {
 				const value = input.value;
 				const isValid = validateInput( value, true );
+				if ( opts.commitOnly && value === lastValidValue ) {
+					return;
+				}
 				if ( isValid ) {
+					if ( opts.commitOnly ) {
+						input.max = String( opts.max );
+					}
 					if ( input.type === 'number' && opts.decimals === 1 ) {
 						const n = parseFloat( value );
 						if ( !isNaN( n ) ) {
@@ -607,14 +621,8 @@
 		section.className = 'property-section';
 		const header = document.createElement( 'div' );
 		header.className = 'property-section-header';
-		if ( type === 'transform' ) {
-			header.classList.add( 'property-section-header--transform' );
-		}
-		if ( type === 'appearance' ) {
-			header.classList.add( 'property-section-header--appearance' );
-		}
-		if ( type === 'effects' ) {
-			header.classList.add( 'property-section-header--effects' );
+		if ( [ 'transform', 'appearance', 'effects' ].includes( type ) ) {
+			header.classList.add( 'property-section-header--' + type );
 		}
 		header.textContent = title;
 		const sectionBody = document.createElement( 'div' );

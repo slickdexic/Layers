@@ -86,6 +86,9 @@
 
 			// Start with previous style to preserve unmanaged properties (like arrowhead, arrowSize)
 			const next = { ...prev };
+			if ( prev.tailWidth !== undefined || prev.tailWidthPercent !== undefined || prev.inheritedTailPercent !== undefined ) {
+				window.ArrowGeometry.prepareTail( next, options );
+			}
 
 			// Merge all defined options onto next in a single pass
 			Object.keys( options ).forEach( ( k ) => {
@@ -134,6 +137,9 @@
 
 			// Apply stroke width (not for text)
 			if ( next.strokeWidth && layer.type !== 'text' ) {
+				if ( layer.type === 'arrow' ) {
+					window.ArrowGeometry.prepareTail( layer, { strokeWidth: next.strokeWidth } );
+				}
 				layer.strokeWidth = next.strokeWidth;
 			}
 

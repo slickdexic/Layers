@@ -200,6 +200,15 @@ describe( 'Page-owned layer links in articles', () => {
 		expect( w ).toBeGreaterThan( 200 );
 	} );
 
+	it.each( [ 0, 37.5, 500 ] )( 'traces a %s%% arrow tail along its painted outline', tailWidthPercent => {
+		const a = { ...arrow, tailWidthPercent };
+		delete a.tailWidth;
+		bundle.surface.layers = [ layer( 'title', a ) ];
+		show();
+		const path = links()[ 0 ].querySelector( '.layers-inline-hit' ).getAttribute( 'd' );
+		expect( parseFloat( path.slice( 1 ) ) ).toBeCloseTo( 120 - 6 * tailWidthPercent / 100 );
+	} );
+
 	it( 'keeps an unfilled arrow hollow and uses only the outline for the minimum width', () => {
 		bundle.surface.layers = [ layer( 'title', { ...arrow, fillOpacity: 0 } ) ];
 		show();

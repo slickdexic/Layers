@@ -1,16 +1,4 @@
-/**
- * Property Builders for Layers Editor
- * Reusable property group builders extracted from PropertiesForm
- *
- * This module provides reusable builders for common property groups:
- * - Dimensions (width, height, corner radius)
- * - Text properties (content, font, styling)
- * - Text shadow properties
- * - Alignment properties
- * - Arrow/line endpoint properties
- *
- * @module PropertyBuilders
- */
+/** Reusable property controls for the editor. */
 ( function () {
 	'use strict';
 
@@ -762,18 +750,13 @@
 			}
 		} );
 
-		// Only show tail width for single-headed arrows (not double or none)
 		if ( layer.arrowStyle !== 'double' ) {
 			ctx.addInput( {
-				label: t( 'layers-prop-tail-width', 'Tail Width' ),
+				label: t( 'layers-prop-tail-width', 'Tail Width (%)' ),
 				type: 'number',
-				value: layer.tailWidth || 0,
-				min: 0,
-				max: 100,
-				step: 1,
-				onChange: function ( v ) {
-					editor.updateLayer( layer.id, { tailWidth: parseFloat( v ) } );
-				}
+				value: Number( window.ArrowGeometry.tailPercent( layer ).toFixed( 1 ) ),
+				min: 0, max: 500, step: 0.1, commitOnly: true,
+				onChange: v => editor.updateLayer( layer.id, { tailWidthPercent: Number( v ) } )
 			} );
 		}
 
@@ -786,10 +769,10 @@
 				{ value: 'none', text: t( 'layers-arrow-none', 'Line only' ) }
 			],
 			onChange: function ( v ) {
-				// When switching to double, reset tailWidth to 0 since it's not used
+				// Switching to two heads resets the unused taper.
 				const updates = { arrowStyle: v };
 				if ( v === 'double' ) {
-					updates.tailWidth = 0;
+					updates.tailWidthPercent = 100;
 				}
 				editor.updateLayer( layer.id, updates );
 				// Refresh properties panel to show/hide tail width control based on arrowStyle

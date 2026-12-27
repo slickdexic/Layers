@@ -846,7 +846,11 @@ class StateManager {
 				return null; // No changes - layer was removed
 			}
 			const newLayers = [ ...state.layers ];
-			newLayers[ layerIndex ] = { ...newLayers[ layerIndex ], ...updates };
+			newLayers[ layerIndex ] = { ...newLayers[ layerIndex ] };
+			if ( newLayers[ layerIndex ].type === 'arrow' ) {
+				window.ArrowGeometry.prepareTail( newLayers[ layerIndex ], updates );
+			}
+			Object.assign( newLayers[ layerIndex ], updates );
 			
 			return {
 				layers: newLayers,

@@ -14,7 +14,8 @@
 
 	// Get ArrowGeometry for pure geometry calculations
 	const ArrowGeometry = ( typeof window !== 'undefined' && window.Layers &&
-		window.Layers.ArrowGeometry ) || ( typeof window !== 'undefined' && window.ArrowGeometry );
+		window.Layers.ArrowGeometry ) || ( typeof window !== 'undefined' && window.ArrowGeometry ) ||
+		( typeof module !== 'undefined' && module.exports ? require( './ArrowGeometry.js' ) : null );
 
 	/**
 	 * Get clampOpacity from MathUtils namespace
@@ -415,23 +416,11 @@
 			const cx = layer.controlX;
 			const cy = layer.controlY;
 
-			let arrowSize = layer.arrowSize || 15;
-			let tailWidth = typeof layer.tailWidth === 'number' ? layer.tailWidth : 0;
-			let strokeWidth = layer.strokeWidth || 2;
-
-			if ( !opts.scaled ) {
-				arrowSize = arrowSize * scale.avg;
-				tailWidth = tailWidth * scale.avg;
-				strokeWidth = strokeWidth * scale.avg;
-			}
-
+			const { arrowSize, strokeWidth, shaftWidth, tailWidth } =
+				ArrowGeometry.widths( layer, opts.scaled ? 1 : scale.avg );
 			const arrowStyle = layer.arrowStyle || 'single';
 			const headType = layer.arrowHeadType || 'pointed';
 			const headScale = typeof layer.headScale === 'number' ? layer.headScale : 1.0;
-			// An absolute floor here does not scale, so at small display sizes it would
-			// make the shaft wider than the shrunken head, degenerating the polygon into
-			// a "weird outline"; use a sub-pixel floor only to avoid a zero-width shaft.
-			const shaftWidth = Math.max( arrowSize * 0.4, strokeWidth * 1.5, 1 );
 			const halfShaft = shaftWidth / 2;
 
 			// Get tangent angles at endpoints
@@ -813,23 +802,11 @@
 			const y1 = layer.y1 || 0;
 			const x2 = layer.x2 || 0;
 			const y2 = layer.y2 || 0;
-			let arrowSize = layer.arrowSize || 15;
-			let tailWidth = typeof layer.tailWidth === 'number' ? layer.tailWidth : 0;
-			let strokeWidth = layer.strokeWidth || 2;
-
-			if ( !opts.scaled ) {
-				arrowSize = arrowSize * scale.avg;
-				tailWidth = tailWidth * scale.avg;
-				strokeWidth = strokeWidth * scale.avg;
-			}
-
+			const { arrowSize, strokeWidth, shaftWidth, tailWidth } =
+				ArrowGeometry.widths( layer, opts.scaled ? 1 : scale.avg );
 			const arrowStyle = layer.arrowStyle || 'single';
 			const headType = layer.arrowHeadType || 'pointed';
 			const headScale = typeof layer.headScale === 'number' ? layer.headScale : 1.0;
-			// See drawCurved(): a non-scaling absolute floor breaks the shaft/head
-			// proportion at small display sizes, so use a sub-pixel floor only.
-			const shaftWidth = Math.max( arrowSize * 0.4, strokeWidth * 1.5, 1 );
-
 			const angle = Math.atan2( y2 - y1, x2 - x1 );
 			const perpAngle = angle + Math.PI / 2;
 

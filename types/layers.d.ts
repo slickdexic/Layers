@@ -298,8 +298,13 @@ interface ArrowProperties {
 	/** Arrow head scale multiplier */
 	headScale?: number;
 
-	/** Arrow tail width */
+	// Mutually exclusive arrow tail formats.
+	/** Extra layer units in older snapshots. */
 	tailWidth?: number;
+	/** Percentage of shaft width, 0 to 500. */
+	tailWidthPercent?: number;
+	/** Unrounded percentage inherited from an older arrow. */
+	inheritedTailPercent?: number;
 
 	/** Control point X for curved arrows (Bézier) */
 	controlX?: number;

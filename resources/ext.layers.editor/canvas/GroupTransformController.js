@@ -247,6 +247,12 @@
 						}
 					}
 					s.writes[ index ].clear();
+					// A resized legacy arrow replaces its additive width with a ratio.
+					if ( original.type === 'arrow' && Object.hasOwn( original, 'tailWidth' ) &&
+						!Object.hasOwn( candidate, 'tailWidth' ) ) {
+						delete member.tailWidth;
+						s.writes[ index ].add( 'tailWidth' );
+					}
 					for ( const key of Object.keys( candidate ) ) {
 						if ( candidate[ key ] !== original[ key ] &&
 							JSON.stringify( candidate[ key ] ) !== JSON.stringify( original[ key ] ) ) {

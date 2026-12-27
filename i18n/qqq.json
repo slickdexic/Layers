@@ -345,7 +345,7 @@
 	"layers-head-chevron": "Arrow head type option with square/chevron shaped barbs",
 	"layers-head-standard": "Arrow head type option with rectangular barbs (straight-edged)",
 	"layers-prop-head-scale": "Property label for arrow head scale factor (percentage slider)",
-	"layers-prop-tail-width": "Property label for arrow tail width in pixels (creates tapered arrows)",
+	"layers-prop-tail-width": "Arrow tail width as a percentage of the shaft. 100% is parallel, 0% is pointed.",
 	"layers-prop-arrow-size": "Property label for arrow head size",
 	"layers-prop-tail-direction": "Property label for callout tail direction (which side the speech bubble pointer is on)",
 	"layers-prop-tail-position": "Property label for callout tail position along the edge (0-1 range)",
