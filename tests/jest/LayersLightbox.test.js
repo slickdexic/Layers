@@ -2621,6 +2621,45 @@ describe( 'LayersLightbox', () => {
 			expect( lightbox.isOpen ).toBe( false );
 		} );
 
+		it.each( [ true, false ] )( 'retires the dialog but keeps its backdrop during fade (opener: %s)', ( present ) => {
+			jest.useFakeTimers();
+			const lightbox = new LayersLightbox();
+			const opener = document.createElement( 'button' );
+			document.body.appendChild( opener );
+			try {
+				lightbox.open( { filename: 'First.jpg', opener } );
+				const overlay = lightbox.overlay;
+				const close = overlay.querySelector( '.layers-lightbox-close' );
+				const action = jest.fn();
+				close.addEventListener( 'click', action );
+				if ( !present ) {
+					opener.remove();
+				}
+				lightbox.close();
+
+				expect( overlay.isConnected ).toBe( true );
+				expect( overlay.hasAttribute( 'role' ) ).toBe( false );
+				expect( overlay.hasAttribute( 'aria-modal' ) ).toBe( false );
+				expect( overlay.hasAttribute( 'aria-label' ) ).toBe( false );
+				expect( overlay.hasAttribute( 'inert' ) ).toBe( false );
+				for ( const child of overlay.children ) {
+					expect( child.hasAttribute( 'inert' ) ).toBe( true );
+				}
+				if ( present ) {
+					expect( document.activeElement ).toBe( opener );
+				}
+				expect( overlay.dispatchEvent( new Event( 'pointerdown', { cancelable: true } ) ) ).toBe( false );
+				close.click();
+				expect( action ).not.toHaveBeenCalled();
+				jest.advanceTimersByTime( 300 );
+				expect( overlay.isConnected ).toBe( false );
+			} finally {
+				jest.runOnlyPendingTimers();
+				jest.useRealTimers();
+				opener.remove();
+			}
+		} );
+
 		it( 'keeps the new viewer and scroll lock when reopened during a fade', () => {
 			jest.useFakeTimers();
 			const lightbox = new LayersLightbox();

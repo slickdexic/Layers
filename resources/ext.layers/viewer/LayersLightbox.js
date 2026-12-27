@@ -2325,6 +2325,19 @@
 			if ( immediate ) {
 				finishClose();
 			} else {
+				// Retire the dialog before returning focus. Keep the backdrop hit-testable
+				// until the fade ends so a tap cannot reach the article underneath.
+				this.overlay.removeAttribute( 'aria-modal' );
+				this.overlay.removeAttribute( 'aria-label' );
+				this.overlay.removeAttribute( 'role' );
+				for ( const child of this.overlay.children ) {
+					child.setAttribute( 'inert', '' );
+				}
+				this.overlay.addEventListener( 'pointerdown', ( event ) => event.preventDefault() );
+				this.overlay.addEventListener( 'click', ( event ) => {
+					event.preventDefault();
+					event.stopPropagation();
+				}, true );
 				this.overlay.classList.remove( 'layers-lightbox-visible' );
 				this.closeTimeoutId = setTimeout( finishClose, 300 );
 			}
