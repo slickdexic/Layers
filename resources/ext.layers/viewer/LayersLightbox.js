@@ -2020,10 +2020,8 @@
 			}
 			this.viewer = null;
 
-			// Clear loading indicator
 			this.imageWrapper.innerHTML = '';
 
-			// Create image element
 			const img = document.createElement( 'img' );
 			img.className = 'layers-lightbox-image';
 			img.alt = mw.message( 'layers-lightbox-alt' ).text();
@@ -2297,13 +2295,11 @@
 			this.opener = null;
 			this.releaseContent();
 
-			// Remove event listeners
 			if ( this.boundKeyHandler ) {
 				document.removeEventListener( 'keydown', this.boundKeyHandler );
 				this.boundKeyHandler = null;
 			}
 
-			// Release the overlay listener.
 			if ( this.boundClickHandler && this.overlay ) {
 				this.overlay.removeEventListener( 'click', this.boundClickHandler );
 				this.boundClickHandler = null;
@@ -2371,7 +2367,6 @@
 			this.debugLog( 'Found', triggers.length, 'lightbox triggers' );
 
 			triggers.forEach( ( trigger ) => {
-				// Skip if already initialized
 				if ( trigger.dataset.layersLightboxInit ) {
 					return;
 				}
@@ -2379,11 +2374,9 @@
 				trigger.addEventListener( 'click', ( e ) => {
 					e.preventDefault();
 
-					// Extract filename from the link
 					const filename = this.extractFilenameFromTrigger( trigger );
 					const setName = trigger.dataset.layersSetname || null;
 
-					// Check for inline layer data on the image
 					const img = trigger.querySelector( 'img[data-layer-data]' );
 					let layerData = null;
 					if ( img ) {
@@ -2433,12 +2426,10 @@
 				return fromHref;
 			}
 
-			// Try data attribute
 			if ( trigger.dataset.layersFilename ) {
 				return trigger.dataset.layersFilename;
 			}
 
-			// Try extracting from child image
 			const img = trigger.querySelector( 'img' );
 			if ( img ) {
 				const src = img.src || '';
@@ -2470,7 +2461,6 @@
 		}
 	}
 
-	// Create singleton instance
 	const lightbox = new LayersLightbox( {
 		debug: typeof mw !== 'undefined' && mw.config && mw.config.get( 'wgLayersDebug' )
 	} );
