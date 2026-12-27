@@ -10,18 +10,13 @@
 	'use strict';
 
 	/**
-	 * Breathing room, in CSS pixels, that fitToScreen() leaves between the image
-	 * and the viewport edge, and between the image and the fixed toolbar. These
-	 * mirror the offsets in LayersLightbox.css; keep them in step.
+	 * Fit margins in CSS pixels. Keep in sync with LayersLightbox.css.
 	 */
 	const EDGE_MARGIN = 16;
 	const TOOLBAR_GAP = 12;
 
 	/**
-	 * Whether a set reference names a specific layer set rather than a generic
-	 * wikitext intent such as 'on'. Prefers the shared rules in
-	 * ext.layers.shared/SetNameUtil.js and falls back to an equivalent local
-	 * check. Set names are user-defined and nothing is reserved.
+	 * Distinguish a named set from a generic wikitext intent such as 'on'.
 	 *
 	 * @param {*} value Raw set reference
 	 * @return {boolean}
@@ -411,12 +406,8 @@
 			this.toolbar.appendChild( this.downloadPngBtn );
 			this.toolbar.appendChild( this.downloadBtn );
 
-			// The toolbar and close button are viewport chrome, not part of the
-			// image stage: they are siblings of the container, not children of it.
-			// While they lived inside the container they were positioned against the
-			// *unzoomed* image box, so zooming - which is a CSS transform and does
-			// not change layout size - left them stranded over or away from an image
-			// that had visibly grown past them.
+			// Keep viewport controls outside the stage. CSS zoom changes
+			// its painted size without moving the layout box.
 			this.container.appendChild( this.imageWrapper );
 			this.overlay.appendChild( this.container );
 			this.overlay.appendChild( this.toolbar );
