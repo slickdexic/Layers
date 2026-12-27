@@ -208,14 +208,14 @@ describe( 'Folder group transforms', () => {
 	} );
 
 	it( 'replaces the extra width on a group resize and restores it on Escape', () => {
-		arrow.tailWidth = 30;
+		arrow.tailWidth = 60;
 		const before = clone( arrow );
 		const b = controller.groupTransform.selection( 'g' ).bounds;
 		const start = { x: b.x + b.width, y: b.y + b.height };
 		for ( const cancel of [ true, false ] ) {
 			controller.startResize( { type: 'se' }, start );
 			controller.handleResize( { x: start.x + b.width, y: start.y + b.height }, {} );
-			expect( arrow.inheritedTailPercent ).toBe( 600 );
+			expect( arrow.inheritedTailPercent ).toBe( 1100 );
 			expect( arrow ).not.toHaveProperty( 'tailWidth' );
 			if ( cancel ) {
 				document.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Escape' } ) );

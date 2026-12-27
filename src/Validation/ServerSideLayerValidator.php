@@ -240,7 +240,7 @@ class ServerSideLayerValidator {
 		'arrowSize' => [ 'min' => 1, 'max' => 100 ],
 		'headScale' => [ 'min' => 0.1, 'max' => 5 ],
 		'tailWidth' => [ 'min' => 0, 'max' => 100 ],
-		'tailWidthPercent' => [ 'min' => 0, 'max' => 500 ],
+		'tailWidthPercent' => [ 'min' => 0, 'max' => 1000 ],
 		// Legacy extra width <= 100 and minimum shaft width 1.
 		'inheritedTailPercent' => [ 'min' => 100, 'max' => 10100 ],
 		'blurRadius' => [ 'min' => 0, 'max' => 100 ],

@@ -22,7 +22,7 @@ const ArrowRenderer = require( '../../resources/ext.layers.shared/ArrowRenderer.
 describe( 'Proportional arrow tails', () => {
 	const old = { type: 'arrow', arrowSize: 15, strokeWidth: 2, tailWidth: 5 };
 
-	test.each( [ 0, 0.1, 37.5, 100, 499.9, 500 ] )( 'scales a %s%% tail once', tailWidthPercent => {
+	test.each( [ 0, 0.1, 37.5, 100, 499.9, 500, 500.1, 999.9, 1000 ] )( 'scales a %s%% tail once', tailWidthPercent => {
 		const layer = { type: 'arrow', tailWidthPercent, arrowSize: 30 };
 		expect( ArrowGeometry.validTail( layer ) ).toBe( true );
 		for ( const scale of [ 0.5, 1, 2 ] ) {
@@ -48,11 +48,12 @@ describe( 'Proportional arrow tails', () => {
 	it( 'round trips old, inherited and manually entered widths through presets', () => {
 		const Storage = require( '../../resources/ext.layers.editor/presets/PresetStorage.js' );
 		const storage = new Storage();
-		for ( const value of [ { tailWidth: 10 }, { tailWidthPercent: 0 }, { inheritedTailPercent: 600 } ] ) {
+		for ( const value of [ { tailWidth: 10 }, { tailWidthPercent: 0 }, { tailWidthPercent: 1000 },
+			{ inheritedTailPercent: 600 }, { inheritedTailPercent: 1100 } ] ) {
 			expect( storage.sanitizeStyle( value ) ).toEqual( value );
 		}
 		for ( const value of [ { tailWidthPercent: 100, tailWidth: 5 }, { inheritedTailPercent: 10101 },
-			{ tailWidthPercent: 500.1 }, { tailWidthPercent: -1 }, { tailWidthPercent: 4.56 } ] ) {
+			{ tailWidthPercent: 1000.1 }, { tailWidthPercent: -1 }, { tailWidthPercent: 4.56 } ] ) {
 			expect( ArrowGeometry.validTail( value ) ).toBe( false );
 			expect( storage.sanitizeStyle( value ) ).toEqual( {} );
 		}

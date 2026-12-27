@@ -48,7 +48,7 @@
 			return ( p === undefined && legacy === undefined ) ||
 				( layer.tailWidth === undefined && ( p === undefined ?
 					Number.isFinite( legacy ) && legacy >= 100 && legacy <= 10100 :
-					legacy === undefined && Number.isFinite( p ) && p >= 0 && p <= 500 && Number.isInteger( p * 10 ) ) );
+					legacy === undefined && Number.isFinite( p ) && p >= 0 && p <= 1000 && Number.isInteger( p * 10 ) ) );
 		}
 
 		static convertTail( target ) {
@@ -56,7 +56,7 @@
 			delete target.tailWidth;
 			delete target.inheritedTailPercent;
 			delete target.tailWidthPercent;
-			if ( percent <= 500 && Number.isInteger( percent * 10 ) ) {
+			if ( percent <= 1000 && Number.isInteger( percent * 10 ) ) {
 				target.tailWidthPercent = percent;
 			} else {
 				target.inheritedTailPercent = percent;

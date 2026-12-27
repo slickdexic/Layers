@@ -301,7 +301,7 @@ interface ArrowProperties {
 	// Mutually exclusive arrow tail formats.
 	/** Extra layer units in older snapshots. */
 	tailWidth?: number;
-	/** Percentage of shaft width, 0 to 500. */
+	/** Percentage of shaft width, 0 to 1000. */
 	tailWidthPercent?: number;
 	/** Unrounded percentage inherited from an older arrow. */
 	inheritedTailPercent?: number;

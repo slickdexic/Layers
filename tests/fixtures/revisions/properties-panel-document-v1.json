@@ -637,7 +637,7 @@
           "arrowhead": "arrow",
           "visible": true,
           "headScale": 3,
-          "tailWidthPercent": 500,
+          "tailWidthPercent": 1000,
           "arrowHeadType": "standard",
           "strokeOpacity": 1,
           "_previousFill": "transparent",

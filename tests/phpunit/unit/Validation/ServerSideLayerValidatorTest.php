@@ -17,7 +17,7 @@ class ServerSideLayerValidatorTest extends \MediaWikiUnitTestCase {
 	public function testArrowTailRepresentations(): void {
 		$v = $this->createValidator();
 		$a = [ 'id' => 'arrow', 'type' => 'arrow', 'x1' => 1, 'y1' => 1, 'x2' => 99, 'y2' => 99 ];
-		foreach ( [ 0, 0.1, 37.5, 100, 499.9, 500 ] as $value ) {
+		foreach ( [ 0, 0.1, 37.5, 100, 499.9, 500, 500.1, 999.9, 1000 ] as $value ) {
 			$r = $v->validateLayer( $a + [ 'tailWidthPercent' => $value ] );
 			$this->assertTrue( $r->isValid() );
 			$this->assertSame( (float)$value, $r->getData()['tailWidthPercent'] );
@@ -28,7 +28,7 @@ class ServerSideLayerValidatorTest extends \MediaWikiUnitTestCase {
 			$this->assertSame( (float)$value, $r->getData()['inheritedTailPercent'] );
 		}
 		$this->assertSame( 7.5, $v->validateLayer( $a + [ 'tailWidth' => 7.5 ] )->getData()['tailWidth'] );
-		foreach ( [ -1, 0.01, 500.1, '40%', true, null, INF, NAN ] as $bad ) {
+		foreach ( [ -1, 0.01, 1000.1, '40%', true, null, INF, NAN ] as $bad ) {
 			$this->assertFalse( $v->validateLayer( $a + [ 'tailWidthPercent' => $bad ] )->isValid() );
 		}
 		foreach ( [

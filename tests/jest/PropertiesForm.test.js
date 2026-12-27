@@ -2461,6 +2461,7 @@ describe( 'PropertiesForm', () => {
 				return label && label.textContent.includes( 'Tail Width' );
 			} );
 
+			expect( tailWidthInput.max ).toBe( '1000' );
 			expect( tailWidthInput.value ).toBe( '150' );
 			expect( tailWidthInput.step ).toBe( '0.1' );
 			tailWidthInput.value = '37.5';
@@ -2468,6 +2469,25 @@ describe( 'PropertiesForm', () => {
 			expect( mockEditor.updateLayer ).not.toHaveBeenCalled();
 			tailWidthInput.dispatchEvent( new Event( 'change' ) );
 			expect( mockEditor.updateLayer ).toHaveBeenCalledWith( 'test-layer', { tailWidthPercent: 37.5 } );
+			// Simulate the browser's increment, including the spin buttons.
+			const spin = ( event, direction, expected ) => {
+				tailWidthInput.dispatchEvent( event );
+				tailWidthInput[ direction === 1 ? 'stepUp' : 'stepDown' ]();
+				tailWidthInput.dispatchEvent( new Event( 'input' ) );
+				tailWidthInput.dispatchEvent( new Event( 'change' ) );
+				expect( tailWidthInput.valueAsNumber ).toBe( expected );
+				expect( mockEditor.updateLayer ).toHaveBeenLastCalledWith( 'test-layer', { tailWidthPercent: expected } );
+			};
+			spin( new KeyboardEvent( 'keydown', { key: 'ArrowUp' } ), 1, 38.5 );
+			spin( new MouseEvent( 'pointerdown' ), -1, 37.5 );
+			tailWidthInput.dispatchEvent( new Event( 'pointerup' ) );
+			tailWidthInput.value = '37.6';
+			tailWidthInput.dispatchEvent( new Event( 'input' ) );
+			expect( tailWidthInput.value ).toBe( '37.6' );
+			tailWidthInput.value = '999.9';
+			spin( new MouseEvent( 'pointerdown' ), 1, 1000 );
+			tailWidthInput.value = '0.1';
+			spin( new KeyboardEvent( 'keydown', { key: 'ArrowDown' } ), -1, 0 );
 		} );
 
 		test( 'should update arrow size', () => {

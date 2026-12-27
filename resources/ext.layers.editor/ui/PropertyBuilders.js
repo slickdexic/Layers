@@ -755,7 +755,7 @@
 				label: t( 'layers-prop-tail-width', 'Tail Width (%)' ),
 				type: 'number',
 				value: Number( window.ArrowGeometry.tailPercent( layer ).toFixed( 1 ) ),
-				min: 0, max: 500, step: 0.1, commitOnly: true,
+				min: 0, max: 1000, step: 0.1, spinStep: 1, commitOnly: true,
 				onChange: v => editor.updateLayer( layer.id, { tailWidthPercent: Number( v ) } )
 			} );
 		}

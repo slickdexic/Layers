@@ -200,7 +200,7 @@ describe( 'Page-owned layer links in articles', () => {
 		expect( w ).toBeGreaterThan( 200 );
 	} );
 
-	it.each( [ 0, 37.5, 500 ] )( 'traces a %s%% arrow tail along its painted outline', tailWidthPercent => {
+	it.each( [ 0, 37.5, 500, 1000 ] )( 'traces a %s%% arrow tail along its painted outline', tailWidthPercent => {
 		const a = { ...arrow, tailWidthPercent };
 		delete a.tailWidth;
 		bundle.surface.layers = [ layer( 'title', a ) ];

@@ -5,36 +5,22 @@
 ( function () {
 	'use strict';
 
-	/**
-	 * Get INTEGER_EPSILON from MathUtils namespace (with fallback)
-	 * @return {number}
-	 */
+	/** Numeric tolerance with a fallback for standalone use. @return {number} */
 	function getIntegerEpsilon() {
 		return window.Layers?.MathUtils?.MATH?.INTEGER_EPSILON ?? 1e-9;
 	}
 
 	const ColorPickerDialog = window.Layers?.UI?.ColorPickerDialog || window.ColorPickerDialog;
 
-	/**
-	 * Get PropertyBuilders from namespace (lazy loaded)
-	 * @return {Object|null}
-	 */
+	/** Resolve lazy-loaded builders. @return {Object|null} */
 	function getPropertyBuilders() {
 		return window.Layers?.UI?.PropertyBuilders || null;
 	}
 
-	/**
-	 * PropertiesForm - Factory for creating layer property editing forms
-	 * @namespace
-	 */
+	/** Factory for layer property editing forms. @namespace */
 	const PropertiesForm = {};
 
-	/**
-	 * Helper to get translated message - delegates to MessageHelper
-	 * @param {string} key - Message key
-	 * @param {string} fallback - Fallback text
-	 * @return {string}
-	 */
+	/** Translated label with fallback. @return {string} */
 	function msg( key, fallback ) {
 		if ( typeof window.layersMessages?.get === 'function' ) {
 			return window.layersMessages.get( key, fallback );
@@ -90,6 +76,7 @@
 	 * @param {number} [opts.min] - Minimum value for number inputs
 	 * @param {number} [opts.max] - Maximum value for number inputs
 	 * @param {number} [opts.step] - Step value for number inputs
+	 * @param {number} [opts.spinStep] - Increment for the native buttons and arrow keys
 	 * @param {number} [opts.decimals] - Decimal places (1 for one decimal)
 	 * @param {number} [opts.maxLength] - Max length for text inputs
 	 * @param {Function} opts.onChange - Change callback
@@ -239,29 +226,50 @@
 		// Debounced version for number inputs to avoid excessive updates while typing
 		const debouncedOnChange = debounce( safeOnChange, DEBOUNCE_DELAY );
 
+		const clamp = n => Math.max( opts.min ?? -Infinity, Math.min( opts.max ?? Infinity, n ) );
+		// Keep the native decimal step for validation. Extend only a spin gesture,
+		// including auto-repeat, so typing and pasting retain their precision.
+		if ( opts.spinStep ) {
+			let from;
+			input.addEventListener( 'pointerdown', e => {
+				from = e.button === 0 ? input.valueAsNumber : undefined;
+			} );
+			for ( const event of [ 'pointerup', 'pointercancel', 'keyup', 'blur' ] ) {
+				input.addEventListener( event, () => {
+					from = undefined;
+				} );
+			}
+			input.addEventListener( 'keydown', e => {
+				from = [ 'ArrowUp', 'ArrowDown' ].includes( e.key ) ? input.valueAsNumber : undefined;
+			} );
+			input.addEventListener( 'input', () => {
+				const delta = input.valueAsNumber - from;
+				if ( Math.abs( Math.abs( delta ) - opts.step ) < getIntegerEpsilon() && from <= opts.max ) {
+					input.value = formatOneDecimal( clamp( from + Math.sign( delta ) * opts.spinStep ) );
+					from = input.valueAsNumber;
+				} else {
+					from = undefined;
+				}
+			} );
+		}
+
 		input.addEventListener( 'input', function () {
 			try {
 				const value = input.value;
 				const isTextarea = opts.type === 'textarea';
 				const showWarnings = input.type === 'text' || isTextarea;
 				const valid = validateInput( value, showWarnings );
-				// A partial entry like 6 or 60 must never replace an inherited 600%.
+				// Partial input must never replace an inherited value.
 				if ( opts.commitOnly ) {
 					return;
 				}
 				if ( input.type === 'number' ) {
 					let n = parseFloat( value );
 					if ( !isNaN( n ) ) {
-						if ( opts.min !== undefined ) {
-							n = Math.max( n, parseFloat( opts.min ) );
-						}
-						if ( opts.max !== undefined ) {
-							n = Math.min( n, parseFloat( opts.max ) );
-						}
+						n = clamp( n );
 						if ( opts.decimals === 1 ) {
 							n = Math.round( n * 10 ) / 10;
-							const isInteger = Math.abs( n - Math.round( n ) ) < getIntegerEpsilon();
-							const s = isInteger ? String( Math.round( n ) ) : n.toFixed( 1 );
+							const s = formatOneDecimal( n );
 							if ( input.value !== s ) {
 								input.value = s;
 							}
@@ -299,14 +307,8 @@
 							safeOnChange( rounded );
 						}
 					} else if ( input.type === 'number' ) {
-						let num = parseFloat( value );
+						const num = clamp( parseFloat( value ) );
 						if ( !isNaN( num ) ) {
-							if ( opts.min !== undefined ) {
-								num = Math.max( num, parseFloat( opts.min ) );
-							}
-							if ( opts.max !== undefined ) {
-								num = Math.min( num, parseFloat( opts.max ) );
-							}
 							input.value = String( num );
 							safeOnChange( num );
 						}
