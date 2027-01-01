@@ -13,3 +13,7 @@ Older saved group records may omit the optional expanded property. Their existin
 ## Acceptance
 
 Confirm the three original failing native browser cases, including persisted expansion state after a guarded Save and exact baseline restoration. Verify reused normal, filtered and virtualized folder rows, both disclosure directions, exact localized name/title and expanded state, actual triangle and folder icon, same focusable controls and retained focus/selection. Verify an omitted expanded property and explicit true/false states through the existing toggle. Check that an unrelated row refresh leaves icon nodes unchanged. The installed 8080 replay must preserve the saved fixture witnesses with zero writes outside the authorized test operation. Hosted phase qualification requires the actual complete selected report and exact independent cleanup.
+
+## Installed qualification
+
+The exact installed `95dc45dd9047` supported both top-level and nested folders in actual Chromium. Pointer collapse and keyboard Enter expansion updated the model, visible children, native button ARIA state, label, tooltip, disclosure triangle and folder icon, while preserving row, toggle and grab element identity, keyboard focus, selection and all other layer geometry. All four saved synthetic owner witnesses remained exact. No publication or browser error occurred.

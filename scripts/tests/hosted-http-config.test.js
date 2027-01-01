@@ -31,4 +31,10 @@ test( 'hosted Apache admits every defined synthetic front controller and denies 
 	assert( !route.test( '/layers_m4_unapproved_100_1/api.php' ) );
 	assert.match( script, /Listen 127\.0\.0\.1:8080\nListen \[::1\]:8080/ );
 	assert.match( script, /listen\.mode = 0600/ );
+	// Native PHP-FPM writes PID digits without a trailing LF. An ordinary
+	// Bash read would return failure at EOF under set -e.
+	assert.match( script, /pid=\$\(<"\$pidfile"\)/ );
+	assert( !script.includes( 'read -r pid <' ) );
+	assert.match( script, /Apache\/PHP-FPM PID or private socket readiness timed out/ );
+	assert.match( script, /Expected two Apache loopback endpoints did not become ready/ );
 } );

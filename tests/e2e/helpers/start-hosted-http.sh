@@ -148,19 +148,54 @@ PHP
 
 "$fpm" -y "$runtime/fpm.conf" > "$runtime/fpm-start.log" 2>&1 ||
     { echo 'PHP-FPM start failed' >&2; exit 1; }
+printf 'PHP-FPM start returned successfully.\n'
 "$apache" -k start -f "$runtime/apache.conf" > "$runtime/apache-start.log" 2>&1 ||
     { echo 'Apache start failed' >&2; exit 1; }
-test -S "$socket"
-[[ $(stat -c '%u:%a' "$socket") == "$(id -u):600" ]]
-for pidfile in "$runtime/fpm.pid" "$runtime/apache.pid"; do
-    read -r pid < "$pidfile"
-    [[ $pid =~ ^[0-9]+$ && $(ps -o uid= -p "$pid" | tr -d ' ') == "$(id -u)" ]]
-    kill -0 "$pid"
+printf 'Apache start returned successfully.\n'
+
+# Both daemons can return before writing their final PID or binding sockets.
+# PHP-FPM's native PID file is decimal digits without a terminating newline.
+daemon_ready=0
+for attempt in $(seq 1 15); do
+    if [[ -S $socket && -s "$runtime/fpm.pid" && -s "$runtime/apache.pid" ]]; then
+        daemon_ready=1
+        break
+    fi
+    sleep 1
 done
-mapfile -t endpoints < <(ss -ltnH 'sport = :8080' | awk '{print $4}')
-[[ ${#endpoints[@]} == 2 ]]
-printf '%s\n' "${endpoints[@]}" | grep -Fxq '127.0.0.1:8080'
-printf '%s\n' "${endpoints[@]}" | grep -Fxq '[::1]:8080'
+[[ $daemon_ready == 1 ]] ||
+    { echo 'Apache/PHP-FPM PID or private socket readiness timed out' >&2; exit 1; }
+[[ $(stat -c '%u:%a' "$socket") == "$(id -u):600" ]] ||
+    { echo 'PHP-FPM private socket owner or mode differs' >&2; exit 1; }
+for pidfile in "$runtime/fpm.pid" "$runtime/apache.pid"; do
+    pid=$(<"$pidfile")
+    [[ $pid =~ ^[1-9][0-9]*$ ]] ||
+        { echo 'Native daemon PID file is invalid' >&2; exit 1; }
+    [[ $(ps -o uid= -p "$pid" | tr -d ' ') == "$(id -u)" ]] && kill -0 "$pid" ||
+        { echo 'Native daemon is not running under the expected runner UID' >&2; exit 1; }
+done
+printf 'Verified native daemon PIDs and private PHP-FPM socket.\n'
+
+listeners_ready=0
+for attempt in $(seq 1 15); do
+    mapfile -t endpoints < <(ss -ltnH 'sport = :8080' | awk '{print $4}')
+    for endpoint in "${endpoints[@]}"; do
+        case "$endpoint" in
+            '127.0.0.1:8080'|'[::1]:8080'|'::1:8080') ;;
+            *) echo 'Unexpected non-loopback or additional HTTP listener' >&2; exit 1 ;;
+        esac
+    done
+    if [[ ${#endpoints[@]} == 2 ]] &&
+        printf '%s\n' "${endpoints[@]}" | grep -Fxq '127.0.0.1:8080' &&
+        printf '%s\n' "${endpoints[@]}" | grep -Exq '\[::1\]:8080|::1:8080'; then
+        listeners_ready=1
+        break
+    fi
+    sleep 1
+done
+[[ $listeners_ready == 1 ]] ||
+    { echo 'Expected two Apache loopback endpoints did not become ready' >&2; exit 1; }
+printf 'Verified both Apache loopback listeners.\n'
 
 healthy=0
 for attempt in $(seq 1 30); do
@@ -171,17 +206,25 @@ for attempt in $(seq 1 30); do
     fi
     sleep 1
 done
-[[ $healthy == 1 ]]
+[[ $healthy == 1 ]] ||
+    { echo 'Native PHP-FPM IPv4 health probe timed out' >&2; exit 1; }
 curl -6 --noproxy localhost --fail --silent --max-time 5 \
-    --output "$runtime/health-v6.json" "$MW_SERVER/layers-hosted-http-health.php"
-cmp "$runtime/health.json" "$runtime/health-v6.json"
+    --output "$runtime/health-v6.json" "$MW_SERVER/layers-hosted-http-health.php" ||
+    { echo 'Native PHP-FPM IPv6 health probe failed' >&2; exit 1; }
+cmp -s "$runtime/health.json" "$runtime/health-v6.json" ||
+    { echo 'Native PHP-FPM loopback health responses differ' >&2; exit 1; }
+printf 'Both native PHP-FPM HTTP health probes succeeded.\n'
 [[ $(curl --noproxy localhost --silent --max-time 5 --output /dev/null --write-out '%{http_code}' \
-    "$MW_SERVER/layers-hosted-denied-health.php") == 403 ]]
+    "$MW_SERVER/layers-hosted-denied-health.php") == 403 ]] ||
+    { echo 'Apache did not deny the arbitrary PHP marker' >&2; exit 1; }
 curl --noproxy localhost --fail --silent --max-time 10 --output "$runtime/siteinfo.json" \
-    "$MW_SERVER/api.php?action=query&meta=siteinfo&siprop=general%7Cextensions&format=json&formatversion=2"
-curl --noproxy localhost --fail --silent --max-time 10 --output /dev/null "$MW_SERVER/"
+    "$MW_SERVER/api.php?action=query&meta=siteinfo&siprop=general%7Cextensions&format=json&formatversion=2" ||
+    { echo 'Native MediaWiki root API health probe failed' >&2; exit 1; }
+curl --noproxy localhost --fail --silent --max-time 10 --output /dev/null "$MW_SERVER/" ||
+    { echo 'Native MediaWiki root page health probe failed' >&2; exit 1; }
 curl --noproxy localhost --fail --silent --max-time 10 --output /dev/null \
-    "$MW_SERVER/index.php?title=Special:Version"
+    "$MW_SERVER/index.php?title=Special:Version" ||
+    { echo 'Native MediaWiki Special:Version health probe failed' >&2; exit 1; }
 node - "$runtime" "$cli_version" "$(id -u)" <<'NODE'
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

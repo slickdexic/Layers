@@ -253,6 +253,10 @@ describeEditor( 'Property Panel', () => {
 			await editorPage.undo();
 			await expect.poll( snapshot ).toMatchObject( { layer: initial.layer, index: initial.index,
 				steps: initial.steps + 1, pending: false } );
+			// Neither the field debounce nor the editor debounce may recreate the undone edit.
+			await page.waitForTimeout( 550 );
+			expect( await snapshot() ).toMatchObject( { layer: initial.layer, index: initial.index,
+				steps: initial.steps + 1, pending: false } );
 			await editorPage.redo();
 			await expect.poll( snapshot ).toMatchObject( { layer: { ...initial.layer, width: 400 },
 				index: initial.index + 1, steps: initial.steps + 1, pending: false } );

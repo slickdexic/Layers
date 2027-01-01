@@ -1325,6 +1325,39 @@ describe( 'PropertiesForm', () => {
 			expect( onChange ).toHaveBeenCalledWith( 150 );
 		} );
 
+		test.each( [
+			[ {}, '150', 150 ],
+			[ { decimals: 1 }, '2.35', 2.4 ],
+			[ { commitOnly: true }, '150', 150 ]
+		] )( 'a valid numeric commitment consumes its earlier input preview (%p)', ( options, value, expected ) => {
+			const onChange = jest.fn();
+			const input = PropertiesForm.addInput( { label: 'Width', type: 'number', value: 100,
+				onChange, ...options }, 'layer-1', container );
+			input.value = value;
+			input.dispatchEvent( new Event( 'input' ) );
+			input.dispatchEvent( new Event( 'change' ) );
+			input.dispatchEvent( new Event( 'blur' ) );
+			expect( onChange.mock.calls ).toEqual( [ [ expected ] ] );
+			jest.advanceTimersByTime( DEBOUNCE_DELAY + 10 );
+			expect( onChange.mock.calls ).toEqual( [ [ expected ] ] );
+		} );
+
+		test( 'an invalid number commitment retains the prior valid tentative value', () => {
+			const onChange = jest.fn();
+			const input = PropertiesForm.addInput( { label: 'Width', type: 'number', value: 100,
+				onChange }, 'layer-1', container );
+			input.value = '150';
+			input.dispatchEvent( new Event( 'input' ) );
+			input.value = '';
+			input.dispatchEvent( new Event( 'input' ) );
+			input.dispatchEvent( new Event( 'change' ) );
+			input.dispatchEvent( new Event( 'blur' ) );
+			expect( onChange ).not.toHaveBeenCalled();
+			jest.advanceTimersByTime( DEBOUNCE_DELAY + 10 );
+			expect( onChange.mock.calls ).toEqual( [ [ 150 ] ] );
+			expect( input.value ).toBe( '150' );
+		} );
+
 		test( 'should handle change event for text input', () => {
 			const onChange = jest.fn();
 			PropertiesForm.addInput( {
@@ -2809,6 +2842,37 @@ describe( 'PropertiesForm', () => {
 
 		afterEach( () => {
 			panel.remove();
+		} );
+
+		test( 'a disposed form cannot deliver its delayed input to reused layer IDs', () => {
+			const width = panel.querySelector( '[data-prop="width"]' );
+			width.value = '190';
+			width.dispatchEvent( new Event( 'input' ) );
+			render();
+			expect( width.isConnected ).toBe( false );
+			jest.advanceTimersByTime( DEBOUNCE_DELAY + 10 );
+			expect( mockEditor.updateLayer ).not.toHaveBeenCalled();
+			const current = panel.querySelector( '[data-prop="width"]' );
+			current.value = '200';
+			dispatchInputAndAdvanceTimers( current );
+			expect( mockEditor.updateLayer.mock.calls ).toEqual( [ [ layer.id, { width: 200 } ] ] );
+		} );
+
+		test.each( [ 'destroy', 'close', 'owner' ] )( 'a stale editor %s refuses a delayed numeric input', reason => {
+			mockEditor.config = {};
+			render();
+			const width = panel.querySelector( '[data-prop="width"]' );
+			width.value = '190';
+			width.dispatchEvent( new Event( 'input' ) );
+			if ( reason === 'destroy' ) {
+				mockEditor.isDestroyed = true;
+			} else if ( reason === 'close' ) {
+				mockEditor._closeCompleted = true;
+			} else {
+				mockEditor.config = {};
+			}
+			jest.advanceTimersByTime( DEBOUNCE_DELAY + 10 );
+			expect( mockEditor.updateLayer ).not.toHaveBeenCalled();
 		} );
 
 		test.each( [ 'Blur Fill', 'Drop Shadow' ] )( 'retains focus when rebuilding %s', ( label ) => {

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Synchronize reused folder disclosure state and its existing accessible name, title and icons. Settle a pending property edit before an admitted editor Undo/Redo so the preceding layer and its Redo remain correct.
+- Synchronize reused folder disclosure state and its existing accessible name, title and icons. Settle a pending property edit before an admitted editor Undo/Redo so the preceding layer and its Redo remain correct. Cancel obsolete number-input previews when committing the value so a delayed callback cannot overwrite its restored history.
 - Support MediaWiki’s configured native query-form Parsoid article-path prefix with the existing exact file, owner, revision and source checks, preserving native media links, captions and template proof.
 - Confirm nonempty-folder deletion through every existing command route. Keep reciprocal folder membership when keeping nested children or deleting a child, collect mixed-selection decisions before making changes, and record each confirmed deletion as one Undo/Redo action.
 - Make the existing advertised Marker M shortcut work, keep inline rename keyboard focus and native input-method ownership intact, and record each committed rename as one named Undo/Redo action.

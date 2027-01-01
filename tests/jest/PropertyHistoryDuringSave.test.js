@@ -1,6 +1,8 @@
 'use strict';
 const { context, History, State } = require( './fixtures/workingCopyImportContext.js' );
 const ValidationManager = require( '../../resources/ext.layers.editor/ValidationManager.js' );
+const PropertiesForm = require( '../../resources/ext.layers.editor/ui/PropertiesForm.js' );
+require( '../../resources/ext.layers.editor/ui/PropertyBuilders.js' );
 require( '../../resources/ext.layers.editor/LayersEditor.js' );
 const Editor = window.Layers.Core.Editor;
 
@@ -16,6 +18,34 @@ describe( 'native property history while Save is pending', () => {
 		c.editor.apiManager = { pageOwnedBridge: c.bridge };
 	} );
 	afterEach( () => { c.bridge.dispose(); jest.clearAllTimers(); jest.useRealTimers(); } );
+
+	test.each( [ 0, 150, 400 ] )( 'committing a real numeric control cannot recreate an undone property (%sms input age)', delay => {
+		const added = { id: 'rectangle', type: 'rectangle', x: 10, y: 20, width: 100, height: 50 };
+		c.store.set( 'layers', [ ...c.store.state.layers, added ] );
+		c.history.saveState( 'Add layer' );
+		const initial = c.history.history.length;
+		const panel = document.body.appendChild( document.createElement( 'div' ) );
+		c.editor.layerPanel.propertiesPanel = panel;
+		try {
+			const form = PropertiesForm.create( added, c.editor, jest.fn() );
+			panel.appendChild( form );
+			const width = form.querySelector( '[data-prop="width"]' );
+			width.value = '400';
+			width.dispatchEvent( new Event( 'input' ) );
+			jest.advanceTimersByTime( delay );
+			width.dispatchEvent( new Event( 'change' ) );
+			width.dispatchEvent( new Event( 'blur' ) );
+			expect( c.store.state.layers[ 1 ].width ).toBe( 400 );
+			expect( c.history.undo() ).toBe( true );
+			expect( c.store.state.layers[ 1 ] ).toMatchObject( added );
+			expect( c.editor._updateLayerSaveTimer ).toBeNull();
+			jest.advanceTimersByTime( 550 );
+			expect( c.store.state.layers[ 1 ] ).toMatchObject( added );
+			expect( c.history.history ).toHaveLength( initial + 1 );
+			expect( c.history.redo() ).toBe( true );
+			expect( c.store.state.layers[ 1 ] ).toMatchObject( { ...added, width: 400 } );
+		} finally { panel.remove(); }
+	} );
 
 	test.each( [ 0, 400 ] )( 'undoes only a coalesced property edit before or after its checkpoint (%sms)', delay => {
 		const initial = c.history.history.length;

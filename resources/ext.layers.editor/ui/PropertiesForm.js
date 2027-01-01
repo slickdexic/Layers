@@ -40,19 +40,21 @@
 	/** Debounce delay for number inputs in milliseconds @constant {number} */
 	const DEBOUNCE_DELAY = 100;
 
-	/** Simple debounce utility for input handlers @return {Function} */
+	/** Cancelable number-input debounce. @return {Function} */
 	function debounce( fn, delay ) {
 		let timer = null;
-		return function ( ...args ) {
-			const context = this;
-			if ( timer !== null ) {
-				clearTimeout( timer );
-			}
-			timer = setTimeout( function () {
-				fn.apply( context, args );
+		const debounced = value => {
+			debounced.cancel();
+			timer = setTimeout( () => {
 				timer = null;
+				fn( value );
 			}, delay );
 		};
+		debounced.cancel = () => {
+			clearTimeout( timer );
+			timer = null;
+		};
+		return debounced;
 	}
 
 	/**
@@ -223,8 +225,9 @@
 			}
 		};
 
-		// Debounced version for number inputs to avoid excessive updates while typing
-		const debouncedOnChange = debounce( safeOnChange, DEBOUNCE_DELAY );
+		const debouncedOnChange = debounce( value => {
+			if ( opts.isCurrent?.() !== false ) { safeOnChange( value ); }
+		}, DEBOUNCE_DELAY );
 
 		const clamp = n => Math.max( opts.min ?? -Infinity, Math.min( opts.max ?? Infinity, n ) );
 		// Keep the native decimal step for validation. Extend only a spin gesture,
@@ -296,6 +299,7 @@
 					return;
 				}
 				if ( isValid ) {
+					if ( input.type === 'number' ) { debouncedOnChange.cancel(); }
 					if ( opts.commitOnly ) {
 						input.max = String( opts.max );
 					}
@@ -652,15 +656,17 @@
 			currentSectionBody = PropertiesForm.addSection( title, type, form );
 		};
 
+		const ownerConfig = editor.config;
+		const isCurrent = () => !editor.isDestroyed && !editor._closeCompleted && editor.config === ownerConfig &&
+			( !editor.layerPanel?.propertiesPanel || editor.layerPanel.propertiesPanel.contains( form ) );
 		const addInput = function ( opts ) {
-			return PropertiesForm.addInput( opts, layer.id, currentSectionBody || form );
+			return PropertiesForm.addInput( { ...opts, isCurrent }, layer.id, currentSectionBody || form );
 		};
 
 		const addSelect = function ( opts ) {
 			return PropertiesForm.addSelect( opts, layer.id, currentSectionBody || form );
 		};
 
-		const ownerConfig = editor.config;
 		const addColorPicker = function ( opts ) {
 			const key = opts.property || opts.prop;
 			opts.isCurrent = () => !editor._closeCompleted && editor.config === ownerConfig &&
