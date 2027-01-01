@@ -5,6 +5,8 @@
 const { test, expect } = require( '@playwright/test' );
 const { setup, base, verifyFieldFixture } = require( './helpers/page-owned-fields' );
 const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
+const { installFinalCanvasText } = require( './helpers/final-canvas-text' );
+const { beforeNativeSourceMutation } = require( './helpers/native-source-second' );
 
 test.afterEach( verifyFieldFixture );
 
@@ -13,17 +15,7 @@ test.use( { hasTouch: true, viewport: { width: 1540, height: 1024 } } );
 
 async function observeArticle( page ) {
 	// Check actual article paint, including a fresh historical request after the edit.
-	await page.addInitScript( () => {
-		const original = CanvasRenderingContext2D.prototype.fillText;
-		window.fieldPaints = {};
-		CanvasRenderingContext2D.prototype.fillText = function ( text, ...args ) {
-			const ownerId = this.canvas.closest?.( '#pump-in, #pump-out, #manual' )?.id;
-			if ( ownerId && / (bar|kilopascals)$/.test( text ) ) {
-				window.fieldPaints[ ownerId ] = text;
-			}
-			return original.call( this, text, ...args );
-		};
-	} );
+	await page.addInitScript( installFinalCanvasText );
 	return async ( url, left, right, revisionId, latestRevisionId = revisionId, pdf = true ) => {
 		const response = await page.goto( url );
 		expect( response?.ok(), 'Native article navigation' ).toBe( true );
@@ -38,15 +30,30 @@ async function observeArticle( page ) {
 			await diagnoseFreshness( page, response, { revisionId, latestRevisionId } );
 			throw error;
 		}
-		await expect.poll( () => page.evaluate( () => window.fieldPaints ) ).toEqual( {
+		await expect.poll( () => page.evaluate( () => {
+			const entries = [];
+			for ( const id of [ 'pump-in', 'pump-out', 'manual' ] ) {
+				const words = window.layersFinalCanvasText( '#' + id + ' .layers-bound-file-view canvas.ext-layers-historical-canvas' )
+					.filter( text => / (bar|kilopascals)$/.test( text ) );
+				if ( words.length ) { entries.push( [ id, words.length === 1 ? words[ 0 ] : words ] ); }
+			}
+			return Object.fromEntries( entries );
+		} ) ).toEqual( {
 			'pump-in': left, 'pump-out': right, ...( pdf ? { manual: left } : {} )
 		} );
 		await expect( page.locator( '#backup .layers-bound-controls, #preview .layers-viewer-overlay-btn--edit' ) ).toHaveCount( 0 );
+		return response;
 	};
 }
 
+async function confirmNativeSourceMutation( witness, revision ) {
+	if ( witness ) {
+		await test.info().attach( 'native-source-second', { contentType: 'application/json', body: JSON.stringify( await witness.confirm( revision ) ) } );
+	}
+}
+
 test( 'equal pressures in separate SOP steps stay distinct after a reorder', async ( { page } ) => {
-	const { api, token, owner, source, inlet, outlet, article, current, errors, open, place, publish } =
+	const { api, token, owner, pageId, source, inlet, outlet, article, current, errors, open, place, publish } =
 		await setup( page, { equal: true } );
 	await open( 'A' );
 	const a = await place( '12 bar', true, 0.35, 'Inlet' );
@@ -63,11 +70,13 @@ test( 'equal pressures in separate SOP steps stay distinct after a reorder', asy
 		expect( surface.layers[ 0 ].richText ).toEqual( [ { text: '\uFFFC', fieldRef: ref } ] );
 	}
 	const verifyArticle = await observeArticle( page );
-	await verifyArticle( article, '12 bar', '12 bar', current(), current(), false );
+	const previousResponse = await verifyArticle( article, '12 bar', '12 bar', current(), current(), false );
 	const text = source.replace( inlet + outlet,
 		outlet.replace( '12 bar', '8 bar' ) + inlet.replace( '12 bar', '137 kilopascals' ) );
+	const witness = await beforeNativeSourceMutation( page, { base, owner, pageId, revisionId: current(), previousResponse } );
 	const update = await api( { action: 'edit', baserevid: current(), title: owner, text, token }, true );
 	expect( update.edit.result ).toBe( 'Success' );
+	await confirmNativeSourceMutation( witness, update.edit.newrevid );
 	const after = await api( { action: 'layersread', owner, revid: update.edit.newrevid } );
 	expect( after.layersread.snapshot.surfaces ).toEqual( surfaces );
 	const latest = ( await api( { action: 'query', titles: owner, prop: 'revisions', rvprop: 'ids' } ) ).query.pages[ 0 ];
@@ -78,8 +87,8 @@ test( 'equal pressures in separate SOP steps stay distinct after a reorder', asy
 } );
 
 test( 'the same photo and two PDF pages retain independent page fields', async ( { page } ) => {
-	const { api, token, owner, source, inlet, outlet, article, current,
-		button, picker, search, errors, open, place, publish, turn } = await setup( page );
+	const { api, token, owner, pageId, source, inlet, outlet, article, current,
+		button, picker, search, errors, open, place, publish, turn, allowanceWindow } = await setup( page );
 	await open( 'A' );
 	const a = await place( '12 bar' );
 	expect( await publish() ).toHaveLength( 1 );
@@ -100,6 +109,7 @@ test( 'the same photo and two PDF pages retain independent page fields', async (
 	await lock.click();
 	await expect( button( 'Change Field' ) ).toBeVisible();
 	expect( await publish() ).toHaveLength( 2 );
+	await allowanceWindow();
 
 	await open( 'Guide', 1 );
 	expect( await place( '12 bar' ) ).toBe( a );
@@ -122,11 +132,13 @@ test( 'the same photo and two PDF pages retain independent page fields', async (
 	expect( JSON.stringify( surfaces ) ).not.toContain( ' bar' );
 
 	const verifyArticle = await observeArticle( page );
-	await verifyArticle( article, '12 bar', '8 bar', revid );
+	const previousResponse = await verifyArticle( article, '12 bar', '8 bar', revid );
 	const reordered = source.replace( inlet + outlet,
 		outlet.replace( '8 bar', '42 bar' ) + inlet.replace( '12 bar', '15 bar' ) );
+	const witness = await beforeNativeSourceMutation( page, { base, owner, pageId, revisionId: revid, previousResponse } );
 	const update = await api( { action: 'edit', baserevid: revid, title: owner, text: reordered, token }, true );
 	expect( update.edit.result ).toBe( 'Success' );
+	await confirmNativeSourceMutation( witness, update.edit.newrevid );
 	const after = await api( { action: 'layersread', owner, revid: update.edit.newrevid } );
 	expect( after.layersread.snapshot.surfaces ).toEqual( surfaces );
 	const latest = ( await api( { action: 'query', titles: owner, prop: 'revisions', rvprop: 'ids' } ) ).query.pages[ 0 ];
@@ -238,7 +250,7 @@ test( 'recover an open PDF textbox and independently change or convert each fiel
 } );
 
 test( 'a changed SOP row cannot silently redirect a saved slide field', async ( { page } ) => {
-	const { api, token, owner, source, inlet, outlet, article, current, place, publish, errors } = await setup( page, { slide: true } );
+	const { api, token, owner, pageId, source, inlet, outlet, article, current, place, publish, errors } = await setup( page, { slide: true } );
 	await page.goto( article );
 	const slide = page.locator( '#panel .layers-creation-slide' );
 	await slide.hover();
@@ -260,16 +272,18 @@ test( 'a changed SOP row cannot silently redirect a saved slide field', async ( 
 		};
 	} );
 	const readTwice = async ( expected, old = false ) => {
+		let response;
 		for ( let i = 0; i < 2; i++ ) {
-			await page.goto( old ? article + '&oldid=' + original : article );
+			response = await page.goto( old ? article + '&oldid=' + original : article );
 			await page.locator( '#panel canvas' ).first().scrollIntoViewIfNeeded();
 			await expect.poll( () => page.evaluate( () => window.slidePaints ) ).toContain( '8 bar' );
 			expect( await page.evaluate( () => mw.config.get( 'wgRevisionId' ) ) ).toBe( old ? original : revision );
 			const values = await page.evaluate( () => Array.from( new Set( window.slidePaints.filter( Boolean ) ) ) );
 			expect( values.sort() ).toEqual( [ '8 bar', expected ].filter( Boolean ).sort() );
 		}
+		return response;
 	};
-	await readTwice( '12 bar' );
+	let previousResponse = await readTwice( '12 bar' );
 	const duplicate = inlet.replace( '12 bar', 'ambiguous A' ) + inlet.replace( '12 bar', 'ambiguous B' ) + outlet;
 	for ( const [ text, reading, indicator ] of [
 		[ source.replace( '|Pressure=12 bar', '' ), '—', 'Field missing' ],
@@ -277,12 +291,14 @@ test( 'a changed SOP row cannot silently redirect a saved slide field', async ( 
 		[ source.replace( '12 bar', '' ), '', 'Empty field' ],
 		[ source.replace( '12 bar', '0' ), '0', '0' ]
 	] ) {
+		const witness = await beforeNativeSourceMutation( page, { base, owner, pageId, revisionId: revision, previousResponse } );
 		const update = await api( { action: 'edit', baserevid: revision, title: owner, text, token }, true );
 		expect( update.edit.result ).toBe( 'Success' );
+		await confirmNativeSourceMutation( witness, update.edit.newrevid );
 		revision = update.edit.newrevid;
 		const after = await api( { action: 'layersread', owner, revid: revision } );
 		expect( after.layersread.snapshot.surfaces ).toEqual( surfaces );
-		await readTwice( reading );
+		previousResponse = await readTwice( reading );
 		await page.locator( '#panel canvas' ).first().hover();
 		await page.locator( '#panel .layers-viewer-overlay-btn--edit' ).click();
 		await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready );
@@ -340,7 +356,14 @@ test( 'PDF creation limit preserves both unsaved pages and allows a same-tab ret
 	await expect( notice ).toHaveCount( 1 );
 	await expect( notice ).toBeVisible();
 	await expect( notice ).toContainText( message );
-	await expect( notice ).toHaveRole( 'status' );
+	// Modern core announces from its dedicated region instead of the visual toast.
+	const nativeLive = page.locator( '#mw-aria-live-region[aria-live]' );
+	if ( await nativeLive.count() ) {
+		await expect( nativeLive ).toHaveCount( 1 );
+		await expect( nativeLive ).toHaveText( message );
+	} else {
+		await expect( notice ).toHaveRole( 'status' );
+	}
 	await expect( notice ).toBeInViewport();
 	// MediaWiki's notification area passes pointer events through to the toolbar.
 	await expect( notice ).toHaveClass( /mw-notification-visible/ );
@@ -494,7 +517,7 @@ test( 'visual history resolves each revision and Restore keeps the newer source'
 } );
 
 test( 'whole-page source preview uses the draft and refuses a stale layer-only base', async ( { page }, testInfo ) => {
-	const { api, token, owner, source, inlet, outlet, article, current, errors, open, place, publish, turn } =
+	const { api, token, owner, source, inlet, outlet, article, current, errors, open, place, publish, turn, allowanceWindow } =
 		await setup( page, { slide: true } );
 	test.setTimeout( 220000 );
 	page.on( 'dialog', dialog => dialog.accept() );
@@ -504,11 +527,13 @@ test( 'whole-page source preview uses the draft and refuses a stale layer-only b
 	await open( 'B' );
 	const b = await place( '8 bar' );
 	await publish();
+	await allowanceWindow();
 	await open( 'Guide', 1 );
 	expect( await place( '12 bar' ) ).toBe( a );
 	await turn( 2, [] );
 	expect( await place( '8 bar' ) ).toBe( b );
 	await publish();
+	await allowanceWindow();
 	await page.goto( article );
 	const slide = page.locator( '#panel .layers-creation-slide' );
 	await slide.hover();
@@ -518,6 +543,7 @@ test( 'whole-page source preview uses the draft and refuses a stale layer-only b
 	const original = await publish();
 	const baseId = current();
 	await page.waitForFunction( () => !window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.saving );
+	await page.addInitScript( installFinalCanvasText );
 	await page.addInitScript( () => {
 		const draw = CanvasRenderingContext2D.prototype.fillText;
 		window.paints = {};
@@ -536,8 +562,13 @@ test( 'whole-page source preview uses the draft and refuses a stale layer-only b
 	const check = async ( left, right ) => {
 		for ( const id of [ 'pump-in', 'pump-out', 'manual', 'panel' ] ) {
 			await page.locator( '#' + id ).scrollIntoViewIfNeeded();
-			await expect.poll( () => page.evaluate( key => window.paints[ key ], id ) )
-				.toBe( id === 'pump-out' ? right : left );
+			if ( id === 'panel' ) {
+				await expect.poll( () => page.evaluate( key => window.paints[ key ], id ) ).toBe( left );
+			} else {
+				await expect.poll( () => page.evaluate( key => window.layersFinalCanvasText(
+					'#' + key + ' .layers-bound-file-view canvas.ext-layers-historical-canvas' )
+					.filter( word => word.endsWith( ' bar' ) ), id ) ).toEqual( [ id === 'pump-out' ? right : left ] );
+			}
 		}
 	};
 	const preview = async ( text ) => {
@@ -862,7 +893,7 @@ async function editRotatedFields( page, testInfo, target ) {
 }
 
 test( 'history identifies equally named sets on an image, PDF and template slides', async ( { page }, testInfo ) => {
-	const { open, turn, place, publish, current, article, errors, api, owner, img, otherImg, pdf } = await setup( page, { slide: true, history: true } );
+	const { open, turn, place, publish, current, article, errors, api, owner, img, otherImg, pdf, allowanceWindow } = await setup( page, { slide: true, history: true } );
 	const revisions = [];
 	const added = 'Added layer set “A”';
 	const edited = 'Edited layer set “A” on PDF pages 1–2';
@@ -874,6 +905,7 @@ test( 'history identifies equally named sets on an image, PDF and template slide
 	await place( '8 bar' );
 	await publish();
 	revisions.push( [ current(), '(image “' + otherImg + '”)' ] );
+	await allowanceWindow();
 	await open( 'A', 1 );
 	expect( await place( '12 bar' ) ).toBe( first );
 	await turn( 2, [] );
@@ -882,6 +914,7 @@ test( 'history identifies equally named sets on an image, PDF and template slide
 	const pdfRevision = current();
 	const pdfParent = '(PDF “' + pdf + '”)';
 	revisions.push( [ pdfRevision, pdfParent ] );
+	await allowanceWindow();
 
 	// Edit both saved pages in one Save. Undo targets the earlier PDF revision.
 	await page.goto( article );
@@ -903,6 +936,7 @@ test( 'history identifies equally named sets on an image, PDF and template slide
 		expect( member.layers ).toHaveLength( 2 );
 	}
 	revisions.push( [ current(), pdfParent, edited, pdfRevision ] );
+	await allowanceWindow();
 	for ( const station of [ 'Inlet', 'Outlet' ] ) {
 		await page.goto( article );
 		const slide = page.locator( '#panel-' + station + ' .layers-creation-slide' );

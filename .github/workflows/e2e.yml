@@ -336,6 +336,8 @@ jobs:
           scripts/tests/cargo-fresh-render.test.js
           scripts/tests/named-save-diagnostics.test.js
           scripts/tests/hosted-provider-rate-traffic.test.js
+          scripts/tests/final-canvas-text.test.js
+          scripts/tests/native-source-second.test.js
 
       - name: Create and verify independent page-owned editor fixtures
         id: seed_editor_fixtures

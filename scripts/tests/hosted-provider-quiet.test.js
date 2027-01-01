@@ -44,4 +44,11 @@ test( 'synthetic provider quiet deadline survives a failed worker and stays exac
 	assert.equal( Number( run( read ) ), 0 );
 	fs.writeFileSync( file, JSON.stringify( Date.now() + 120000 ) );
 	assert.throws( () => run( read ), error => error.stderr.includes( 'exceeds one allowance' ) );
+	const publication = 'console.log(guard.publicationQuietTime(fixture,"native",42,42,41));';
+	const publicationWait = Number( run( publication ) );
+	assert( publicationWait > 50000 && publicationWait <= 61000 );
+	assert.throws( () => run( 'guard.publicationQuietTime(fixture,"native",42,41,40);' ) );
+	assert.throws( () => run( 'guard.publicationQuietTime(fixture,"native",42,42,42);' ) );
+	assert.throws( () => run( 'guard.publicationQuietTime(fixture,"rate",42,42,41);' ) );
+	assert.throws( () => run( publication, { LAYERS_E2E_PARSER: 'legacy' }, { ...identity, parser: 'legacy' } ) );
 } );

@@ -5,6 +5,7 @@
 
 const { test, expect } = require( '@playwright/test' );
 const { setup, base, verifyFieldFixture } = require( './helpers/page-owned-fields' );
+const { installFinalCanvasText } = require( './helpers/final-canvas-text' );
 const { generateMultipagePdf } = require( './fixtures/seed-migration-fixtures' );
 const { hostedMode, hostedIdentity, verifyRights } = require( './helpers/hosted-provider-site' );
 
@@ -102,6 +103,7 @@ test( 'archived PDF visibility changes during Print preserve native fields and s
 	reader.setDefaultTimeout( 15000 );
 	try {
 		const setHidden = await replacePdf( operator, pdf, surfaces.find( s => s.kind === 'pdf' ).source );
+		await reader.addInitScript( installFinalCanvasText );
 		await reader.addInitScript( () => {
 			window.words = {};
 			window.prints = [];
@@ -195,7 +197,9 @@ test( 'archived PDF visibility changes during Print preserve native fields and s
 		expect( warm.some( image => !image.width ) ).toBe( false );
 		for ( const id of [ 'pump-in', 'manual' ] ) {
 			await reader.locator( '#' + id ).scrollIntoViewIfNeeded();
-			await expect.poll( () => reader.evaluate( key => window.words[ key ], id ) ).toBe( '12 bar' );
+			await expect.poll( () => reader.evaluate( key => window.layersFinalCanvasText(
+				'#' + key + ' .layers-bound-file-view canvas.ext-layers-historical-canvas' )
+				.filter( word => word.endsWith( ' bar' ) ), id ) ).toEqual( [ '12 bar' ] );
 		}
 		await reader.locator( '#backup img' ).first().scrollIntoViewIfNeeded();
 		await expect( reader.locator( '#manual canvas' ) ).toBeVisible();

@@ -7,6 +7,7 @@ const { setup, base, verifyFieldFixture } = require( './helpers/page-owned-field
 const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
 const { hostedMode, hostedIdentity } = require( './helpers/hosted-provider-site' );
 const { freshCargoRender } = require( './helpers/cargo-fresh-render' );
+const { installFinalCanvasText } = require( './helpers/final-canvas-text' );
 
 test.afterEach( verifyFieldFixture );
 
@@ -28,7 +29,7 @@ function observePrintFrame() {
 
 test( 'Cargo gallery choices follow each row and keep live and revision fields separate', async ( { page }, testInfo ) => {
 	test.skip( process.env.LAYERS_TEST_CARGO !== '1', 'Requires the M44Sop Cargo fixture' );
-	const { api, token, owner, img, pdf, source, inlet, outlet, article, current, errors, open, place, publish, turn } =
+	const { api, token, owner, img, pdf, source, inlet, outlet, article, current, errors, open, place, publish, turn, allowanceWindow } =
 		await setup( page, { secondPdf: true } );
 	test.setTimeout( 240000 );
 	const batch = img.slice( 0, -4 );
@@ -51,16 +52,19 @@ test( 'Cargo gallery choices follow each row and keep live and revision fields s
 	await open( 'B' );
 	const b = await place( '8 bar' );
 	await publish();
+	await allowanceWindow();
 	await open( 'Guide', 1 );
 	await place( '12 bar' );
 	await turn( 2, [] );
 	await place( '8 bar' );
 	await publish();
+	await allowanceWindow();
 	await open( 'Manual', 1 );
 	await place( '8 bar' );
 	await turn( 2, [] );
 	await place( '12 bar' );
 	await publish();
+	await allowanceWindow();
 	await checkRows( '17 psi' );
 	await page.waitForFunction( () => !window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.saving );
 	const data = ( await api( { action: 'layersread', owner, revid: current() } ) ).layersread.snapshot;
@@ -85,6 +89,7 @@ test( 'Cargo gallery choices follow each row and keep live and revision fields s
 	const text = gallery( 'ASC' ) + stock + maps + source;
 	const rev = ( await api( { action: 'edit', title: owner, text, baserevid: saved.revid, token }, true ) ).edit;
 	await page.addInitScript( observePrintFrame );
+	await page.addInitScript( installFinalCanvasText );
 	await page.addInitScript( () => {
 		const draw = CanvasRenderingContext2D.prototype.fillText;
 		window.paints = [];
@@ -104,9 +109,15 @@ test( 'Cargo gallery choices follow each row and keep live and revision fields s
 		const pressure = ( label, second = false ) => [ 'A', 'Guide' ].includes( label ) !== second ? '12 bar' : '8 bar';
 		const painted = async ( zone, label, second = false ) => {
 			const expected = [ pressure( label, second ), values( label ) ].sort();
-			await expect.poll( () => page.evaluate( name => [ ...new Set( window.paints
-				.filter( pair => pair[ 0 ] === name ).map( pair => pair[ 1 ] ) ) ].sort(), zone ),
-			{ message: zone + ' ' + label + ' on ' + url } ).toEqual( expected );
+			await expect.poll( () => page.evaluate( name => {
+				if ( name === 'large' ) {
+					return [ ...new Set( window.paints.filter( pair => pair[ 0 ] === name ).map( pair => pair[ 1 ] ) ) ].sort();
+				}
+				const scope = name.startsWith( 'card' ) ?
+					document.querySelectorAll( '#cards .gallerybox' )[ Number( name.slice( 4 ) ) ] : document.getElementById( name );
+				return scope ? window.layersFinalCanvasText(
+					'.layers-bound-file-view canvas.ext-layers-historical-canvas', scope ).sort() : [];
+			}, zone ), { message: zone + ' ' + label + ' on ' + url } ).toEqual( expected );
 		};
 		const cards = page.locator( '#cards .gallerybox' );
 		const read = async () => {
@@ -219,7 +230,7 @@ test( 'Cargo gallery choices follow each row and keep live and revision fields s
 test( 'Page Forms reorders live image and PDF fields without publishing draft values', async ( { page, browser }, testInfo ) => {
 	test.skip( process.env.LAYERS_TEST_FORMS !== '1', 'Requires Page Forms on the disposable site' );
 	const cargo = process.env.LAYERS_TEST_CARGO === '1';
-	const { api, token, owner, img, source, article, current, errors, open, place, publish, turn } =
+	const { api, token, owner, img, source, article, current, errors, open, place, publish, turn, allowanceWindow } =
 		await setup( page, { cargo } );
 	test.setTimeout( 210000 );
 	const seed = owner.split( ' ' )[ 0 ];
@@ -249,11 +260,13 @@ test( 'Page Forms reorders live image and PDF fields without publishing draft va
 	await open( 'B' );
 	await place( '8 bar' );
 	await publish();
+	await allowanceWindow();
 	await open( 'Guide', 1 );
 	await place( '12 bar' );
 	await turn( 2, [] );
 	await place( '8 bar' );
 	const surfaces = await publish();
+	await allowanceWindow();
 	const rev = current();
 	await page.waitForFunction( () => !window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.saving );
 	const unchanged = async () => {
@@ -262,22 +275,27 @@ test( 'Page Forms reorders live image and PDF fields without publishing draft va
 		expect( now ).toMatchObject( { revid: rev, slots: { main: { content: source } } } );
 		await checkRows( '12 bar', '8 bar' );
 	};
-	const paint = async p => p.addInitScript( () => {
-		const draw = CanvasRenderingContext2D.prototype.fillText;
-		window.texts = {};
-		CanvasRenderingContext2D.prototype.fillText = function ( word, ...args ) {
-			const zone = this.canvas.closest( '#pump-in, #pump-out, #manual, .layers-lightbox-overlay' );
-			if ( zone && ( word.endsWith( ' bar' ) || word === '—' ) ) {
-				window.texts[ zone.id || 'large' ] = word;
-			}
-			return draw.call( this, word, ...args );
-		};
-	} );
+	const paint = async p => {
+		await p.addInitScript( installFinalCanvasText );
+		await p.addInitScript( () => {
+			const draw = CanvasRenderingContext2D.prototype.fillText;
+			window.texts = {};
+			CanvasRenderingContext2D.prototype.fillText = function ( word, ...args ) {
+				const zone = this.canvas.closest( '#pump-in, #pump-out, #manual, .layers-lightbox-overlay' );
+				if ( zone && ( word.endsWith( ' bar' ) || word === '—' ) ) {
+					window.texts[ zone.id || 'large' ] = word;
+				}
+				return draw.call( this, word, ...args );
+			};
+		} );
+	};
+	const inlineValues = ( p, id ) => p.evaluate( key => window.layersFinalCanvasText(
+		'#' + key + ' .layers-bound-file-view canvas.ext-layers-historical-canvas' )
+		.filter( word => word.endsWith( ' bar' ) || word === '—' ), id );
 	const check = async ( p, left, right ) => {
 		for ( const id of [ 'pump-in', 'pump-out', 'manual' ] ) {
 			await p.locator( '#' + id ).scrollIntoViewIfNeeded();
-			await expect.poll( () => p.evaluate( key => window.texts[ key ], id ) )
-				.toBe( id === 'pump-out' ? right : left );
+			await expect.poll( () => inlineValues( p, id ) ).toEqual( [ id === 'pump-out' ? right : left ] );
 		}
 		await expect( p.locator( '#backup canvas, #backup .layers-bound-controls' ) ).toHaveCount( 0 );
 	};
@@ -345,8 +363,8 @@ test( 'Page Forms reorders live image and PDF fields without publishing draft va
 		await preview();
 		await expect( page.locator( '#wikiPreview #pump-in' ) ).toHaveCount( 0 );
 		await page.locator( '#manual' ).scrollIntoViewIfNeeded();
-		await expect.poll( () => page.evaluate( () => window.texts.manual ) ).toBe( '—' );
-		await expect.poll( () => page.evaluate( () => window.texts[ 'pump-out' ] ) ).toBe( '23 bar' );
+		await expect.poll( () => inlineValues( page, 'manual' ) ).toEqual( [ '—' ] );
+		await expect.poll( () => inlineValues( page, 'pump-out' ) ).toEqual( [ '23 bar' ] );
 		await unchanged();
 		await edit();
 		await submit( page.locator( '[name=wpSave]:visible' ).first() );
@@ -397,6 +415,7 @@ test( 'retained gallery owner after Cargo removal keeps only native fields and u
 	expect( owner.lastrevid ).toBe( Number( revision ) );
 	const article = base + '/index.php?title=' + encodeURIComponent( owner.title );
 	await page.addInitScript( observePrintFrame );
+	await page.addInitScript( installFinalCanvasText );
 	await page.addInitScript( () => {
 		window.values = {};
 		window.outputs = [];
@@ -422,13 +441,18 @@ test( 'retained gallery owner after Cargo removal keeps only native fields and u
 		await page.goto( article + ( phase === 'history' ? '&oldid=' + owner.revisions[ 0 ].parentid : '' ) );
 		for ( const id of [ 'pump-in', 'pump-out', 'manual' ] ) {
 			await page.locator( '#' + id ).scrollIntoViewIfNeeded();
-			await page.waitForFunction( key => window.values[ key ]?.length >= 2, id );
+			await page.waitForFunction( key => window.layersFinalCanvasText(
+				'#' + key + ' .layers-bound-file-view canvas.ext-layers-historical-canvas' ).length >= 2, id );
 		}
 		await page.locator( '#manual canvas' ).first().hover();
 		await page.locator( '#manual .layers-viewer-overlay-btn--view' ).click();
 		await page.waitForFunction( () => window.values.large?.length >= 2 );
-		const paints = await page.evaluate( () => Object.fromEntries( Object.entries( window.values )
-			.map( ( [ key, words ] ) => [ key, [ ...new Set( words ) ].sort() ] ) ) );
+		const paints = await page.evaluate( () => {
+			const entries = [ 'pump-in', 'pump-out', 'manual' ].map( id => [ id, window.layersFinalCanvasText(
+				'#' + id + ' .layers-bound-file-view canvas.ext-layers-historical-canvas' ).sort() ] );
+			entries.push( [ 'large', [ ...new Set( window.values.large ) ].sort() ] );
+			return Object.fromEntries( entries );
+		} );
 		const inlet = [ '12 bar', '{{reading}}' ];
 		expect.soft( paints, phase ).toEqual( {
 			'pump-in': inlet, 'pump-out': [ '8 bar', '{{reading}}' ], manual: inlet, large: inlet
@@ -480,16 +504,7 @@ test( 'a removed Cargo row, explicit blank and unknown token remain distinct on 
 	const text = source + '\n<span id="stock-reading">' + stock + '</span>\n{{#layers_fields:' + surface.id +
 		'|reading=' + stock + '|blank=}}';
 	const layerRevision = ( await api( { action: 'edit', title: owner, token, baserevid: saved.revid, text }, true ) ).edit;
-	await page.addInitScript( () => {
-		const draw = CanvasRenderingContext2D.prototype.fillText;
-		window.readings = [];
-		CanvasRenderingContext2D.prototype.fillText = function ( word, ...args ) {
-			if ( this.canvas.closest( '#pump-in' ) && word ) {
-				window.readings.push( word );
-			}
-			return draw.call( this, word, ...args );
-		};
-	} );
+	await page.addInitScript( installFinalCanvasText );
 	const check = async value => {
 		const result = await api( { action: 'cargoquery', tables: 'M44Sop', where, fields: 'Reading' } );
 		expect( result.cargoquery.map( entry => entry.title.Reading ) ).toEqual( value ? [ value ] : [] );
@@ -510,7 +525,7 @@ test( 'a removed Cargo row, explicit blank and unknown token remain distinct on 
 				} );
 				const reading = entries.filter( entry => entry[ 1 ] === 'reading' );
 				const blank = entries.filter( entry => entry[ 1 ] === 'blank' );
-				const words = [ ...new Set( window.readings ) ].sort();
+				const words = window.layersFinalCanvasText( '#pump-in .layers-bound-file-view canvas.ext-layers-historical-canvas' ).sort();
 				return { currentRevision: window.mw?.config?.get( 'wgRevisionId' ) === revision,
 					reading: reading.length === 1 && reading[ 0 ][ 2 ] === value,
 					blank: blank.length === 1 && blank[ 0 ][ 2 ] === '',

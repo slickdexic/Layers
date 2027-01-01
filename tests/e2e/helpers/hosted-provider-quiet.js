@@ -49,4 +49,14 @@ function recordQuietDeadline( identity, lane ) {
 	fs.renameSync( temporary, file );
 }
 
-module.exports = { remainingQuietTime, recordQuietDeadline };
+/** Start a distinct ordinary authoring window only after a verified new publication. */
+function publicationQuietTime( identity, lane, revision, confirmedRevision, previousWindowRevision ) {
+	assert( identity.parser === 'parsoid' && [ 'native', 'both', 'cargoonly' ].includes( lane ) &&
+		Number.isSafeInteger( revision ) && revision > 0 && revision === confirmedRevision &&
+		Number.isSafeInteger( previousWindowRevision ) && previousWindowRevision >= 0 && revision > previousWindowRevision,
+		'An independent allowance requires a new confirmed native publication' );
+	recordQuietDeadline( identity, lane );
+	return remainingQuietTime( identity, lane );
+}
+
+module.exports = { remainingQuietTime, recordQuietDeadline, publicationQuietTime };

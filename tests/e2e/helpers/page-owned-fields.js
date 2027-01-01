@@ -8,7 +8,7 @@ const { makePng, generateMultipagePdf } = require( '../fixtures/seed-migration-f
 const { openMediaCreation, mediaCreationImage, scrollCreationImage } = require( './creation-overlay' );
 const { diagnoseNativeMediaAdmission } = require( './native-media-admission-diagnostics' );
 const { hostedMode, hostedIdentity, verifyRights, mediaWitness, ownerWitness, hash } = require( './hosted-provider-site' );
-const { remainingQuietTime, recordQuietDeadline } = require( './hosted-provider-quiet' );
+const { remainingQuietTime, recordQuietDeadline, publicationQuietTime } = require( './hosted-provider-quiet' );
 const { providerRateTraffic } = require( './hosted-provider-rate-traffic' );
 const activeHosted = new WeakMap();
 
@@ -128,6 +128,7 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 	const picker = page.locator( '.layers-field-picker' );
 	const search = picker.getByRole( 'searchbox' );
 	const errors = [];
+	let confirmedPublication = null, previousWindowRevision = 0;
 	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 	const open = async ( label, pdfPage, image = img ) => {
 		const navigation = await page.goto( article );
@@ -194,7 +195,25 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 		expect( record.revid ).toBe( result.revid );
 		expect( record.slots.main.content ).toBe( source );
 		revid = record.revid;
-		return ( await api( { action: 'layersread', owner, revid } ) ).layersread.snapshot.surfaces;
+		const surfaces = ( await api( { action: 'layersread', owner, revid } ) ).layersread.snapshot.surfaces;
+		confirmedPublication = revid;
+		return surfaces;
+	};
+	const allowanceWindow = async () => {
+		if ( !hosted || identity.parser !== 'parsoid' || lane === 'rate' ) { return; }
+		// Finish the previous independent authoring session before starting a new allowance.
+		await page.waitForFunction( revision => {
+			try {
+				const manager = window.layersEditorInstance?.apiManager, bridge = manager?.pageOwnedBridge;
+				return manager?.pageOwnedDrafts?.ready === true && !manager.pageOwnedDrafts.saving &&
+					!manager.pageOwnedCreation?.operation && !bridge?.saving && bridge?.session.getDraft().baseRevisionId === revision;
+			} catch { return false; }
+		}, revid );
+		const waiting = publicationQuietTime( identity, lane, revid, confirmedPublication, previousWindowRevision );
+		previousWindowRevision = revid;
+		test.setTimeout( test.info().timeout + waiting + 1000 );
+		await page.waitForTimeout( waiting );
+		expect( remainingQuietTime( identity, lane ), 'Real native allowance window expired' ).toBe( 0 );
 	};
 	const turn = async ( number, expected ) => {
 		const button = page.locator( number === 2 ? '.page-next-button' : '.page-prev-button' );
@@ -215,8 +234,8 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 		expect( fields ).toEqual( expected );
 	};
 
-	return { api, token, owner, img, otherImg, pdf, source, inlet, outlet, article, current: () => revid,
-		button, picker, search, errors, open, place, publish, turn };
+	return { api, token, owner, pageId, img, otherImg, pdf, source, inlet, outlet, article, current: () => revid,
+		button, picker, search, errors, open, place, publish, turn, allowanceWindow };
 }
 
 // Every successful synthetic field case has an independent server readback. Do
