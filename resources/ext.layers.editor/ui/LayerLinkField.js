@@ -201,6 +201,7 @@
 				( !manager?.pageOwnedBridge || manager.pageOwnedBridge.session.getStatus().phase === 'ready' ) ) {
 				clearTimeout( editor._updateLayerSaveTimer );
 				editor._updateLayerSaveTimer = null;
+				editor._pendingLayerHistory = null;
 				editor.saveState( 'Update layer' );
 			}
 		}, true );

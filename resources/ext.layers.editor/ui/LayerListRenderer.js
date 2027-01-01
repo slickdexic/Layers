@@ -343,14 +343,7 @@
 
 			// Use folder icon for groups, grab dots for regular layers
 			if ( isGroup ) {
-				if ( IconFactory && IconFactory.createFolderIcon ) {
-					const folderIcon = IconFactory.createFolderIcon( isExpanded );
-					grabArea.appendChild( folderIcon );
-				} else {
-					// Fallback folder icon
-					const folderIcon = this._createFolderIconFallback( isExpanded );
-					grabArea.appendChild( folderIcon );
-				}
+				grabArea.appendChild( this._createFolderIcon( isExpanded ) );
 			} else {
 				// Build grab icon via DOM to avoid innerHTML
 				const grabSvg = document.createElementNS( 'http://www.w3.org/2000/svg', 'svg' );
@@ -501,6 +494,12 @@
 				grabArea.setAttribute( 'aria-label', layerName + ' - ' + grabTitle );
 			}
 
+			const toggle = item.querySelector( '.layer-expand-toggle' );
+			const isExpanded = layer.expanded !== false;
+			if ( isGroup && toggle && this._syncExpandToggle( toggle, isExpanded, t ) && grabArea ) {
+				grabArea.replaceChildren( this._createFolderIcon( isExpanded ) );
+			}
+
 			// Update visibility icon
 			const visibilityBtn = item.querySelector( '.layer-visibility' );
 			if ( visibilityBtn ) {
@@ -618,29 +617,39 @@
 			const toggle = document.createElement( 'button' );
 			toggle.className = 'layer-expand-toggle';
 			toggle.type = 'button';
-			toggle.setAttribute( 'aria-expanded', isExpanded ? 'true' : 'false' );
-			toggle.setAttribute( 'aria-label', isExpanded ?
-				t( 'layers-folder-collapse', 'Collapse folder' ) :
-				t( 'layers-folder-expand', 'Expand folder' ) );
-			toggle.title = isExpanded ?
-				t( 'layers-folder-collapse', 'Collapse folder' ) :
-				t( 'layers-folder-expand', 'Expand folder' );
-
-			// Create triangle icon
-			if ( IconFactory && IconFactory.createExpandIcon ) {
-				toggle.appendChild( IconFactory.createExpandIcon( isExpanded ) );
-			} else {
-				// Fallback text indicator
-				toggle.textContent = isExpanded ? '▼' : '▶';
-				toggle.style.fontSize = '10px';
-				toggle.style.width = '20px';
-			}
+			this._syncExpandToggle( toggle, isExpanded, t );
 
 			// NOTE: Click handler for expand/collapse is now handled via event delegation
 			// in LayerItemEvents. Clicks on .layer-expand-toggle trigger onToggleGroupExpand.
 			// This avoids listener accumulation when layer items are recreated.
 
 			return toggle;
+		}
+
+		/** Update the existing disclosure control only when its state changes. */
+		_syncExpandToggle( toggle, isExpanded, t ) {
+			const expanded = String( isExpanded );
+			if ( toggle.getAttribute( 'aria-expanded' ) === expanded ) {
+				return false;
+			}
+			toggle.setAttribute( 'aria-expanded', expanded );
+			toggle.title = isExpanded ?
+				t( 'layers-folder-collapse', 'Collapse folder' ) :
+				t( 'layers-folder-expand', 'Expand folder' );
+			toggle.setAttribute( 'aria-label', toggle.title );
+			if ( IconFactory && IconFactory.createExpandIcon ) {
+				toggle.replaceChildren( IconFactory.createExpandIcon( isExpanded ) );
+			} else {
+				toggle.textContent = isExpanded ? '▼' : '▶';
+				toggle.style.fontSize = '10px';
+				toggle.style.width = '20px';
+			}
+			return true;
+		}
+
+		_createFolderIcon( expanded ) {
+			return IconFactory && IconFactory.createFolderIcon ?
+				IconFactory.createFolderIcon( expanded ) : this._createFolderIconFallback( expanded );
 		}
 
 		/**

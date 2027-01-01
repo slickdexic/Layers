@@ -188,10 +188,18 @@ describe( 'ImportExportManager', () => {
 		it( 'should save state before import', () => {
 			const manager = new ImportExportManager( { editor: mockEditor } );
 			const layers = [ { id: 'layer1', type: 'rectangle' } ];
-
-			manager.applyImportedLayers( layers );
-
-			expect( mockEditor.saveState ).toHaveBeenCalledWith( 'import' );
+			jest.useFakeTimers();
+			try {
+				const pending = jest.fn();
+				mockEditor._updateLayerSaveTimer = setTimeout( pending, 300 );
+				mockEditor._pendingLayerHistory = pending;
+				manager.applyImportedLayers( layers );
+				expect( mockEditor.saveState.mock.calls ).toEqual( [ [ 'Update layer' ], [ 'import' ] ] );
+				expect( mockEditor._updateLayerSaveTimer ).toBeNull();
+				expect( mockEditor._pendingLayerHistory ).toBeNull();
+				jest.runAllTimers();
+				expect( pending ).not.toHaveBeenCalled();
+			} finally { jest.useRealTimers(); }
 		} );
 
 		it( 'should set layers via stateManager', () => {

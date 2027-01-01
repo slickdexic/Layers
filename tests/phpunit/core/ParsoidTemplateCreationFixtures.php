@@ -447,6 +447,14 @@ trait ParsoidTemplateCreationFixtures {
 	}
 
 	public function testNativeMultiMediaTemplateGroupRequiresUniqueOccurrenceProof(): void {
+		$this->assertNativeMultiMediaTemplateGroupRequiresUniqueOccurrenceProof( true );
+	}
+
+	public function testQueryFormNativeMultiMediaTemplateGroupRequiresUniqueOccurrenceProof(): void {
+		$this->assertNativeMultiMediaTemplateGroupRequiresUniqueOccurrenceProof( false );
+	}
+
+	private function assertNativeMultiMediaTemplateGroupRequiresUniqueOccurrenceProof( bool $capture ): void {
 		$editor = $this->editor();
 		$reader = $this->getTestUser( [ 'read' ] )->getUser();
 		$this->overrideUserPermissions( $reader, [ 'read' ] );
@@ -484,7 +492,7 @@ trait ParsoidTemplateCreationFixtures {
 		$entries = $output->getExtensionData( CreationOverlayControls::DATA_KEY ) ?? [];
 		$controls = $this->output( $revision, $output, $editor )[self::CONTROLS] ?? [];
 		$readerControls = $this->output( $revision, $output, $reader )[self::CONTROLS] ?? [];
-		$witness = getenv( 'LAYERS_ISOLATED_FIXTURE_WITNESS' );
+		$witness = $capture ? getenv( 'LAYERS_ISOLATED_FIXTURE_WITNESS' ) : false;
 		if ( $witness ) {
 			file_put_contents( dirname( $witness ) . '/parsoid-complex-context-diagnostic.json', json_encode( [
 				'source' => $source, 'html' => $html, 'entries' => $entries, 'controls' => $controls,

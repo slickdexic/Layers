@@ -279,7 +279,10 @@ describe( 'Link in page-owned Properties', () => {
 		const input = field();
 		input.value = 'Inlet';
 		input.dispatchEvent( new Event( 'input' ) );
+		expect( editor._pendingLayerHistory ).toEqual( expect.any( Function ) );
 		input.dispatchEvent( new Event( 'change' ) );
+		expect( editor._updateLayerSaveTimer ).toBeNull();
+		expect( editor._pendingLayerHistory ).toBeNull();
 		expect( c.history.undo() ).toBe( true );
 		expect( selected() ).not.toHaveProperty( 'link' );
 		jest.advanceTimersByTime( 300 );

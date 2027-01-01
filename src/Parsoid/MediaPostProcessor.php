@@ -32,7 +32,7 @@ use Wikimedia\Parsoid\Html2Wt\WTSUtils;
 /** Apply Layers readers to the actual media DOM from MediaWiki 1.47 Parsoid. */
 final class MediaPostProcessor extends DOMProcessor {
 
-	public const CACHE_KEY = 'layers-parsoid-media-v14';
+	public const CACHE_KEY = 'layers-parsoid-media-v15';
 
 	/** @inheritDoc */
 	public function wtPostprocess( ParsoidExtensionAPI $extApi, $root, array $options ): void {

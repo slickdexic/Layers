@@ -271,8 +271,6 @@ jobs:
             echo "\$wgPdfHandlerDpi = 150;"
             if [[ $LAYERS_E2E_PARSER == parsoid ]]; then
               echo '$wgUseParsoidParser = true;'
-            else
-              echo '$wgUseParsoidParser = false;'
             fi
           } >> "$HOME/mediawiki/LocalSettings.php"
 
@@ -293,19 +291,10 @@ jobs:
           '
           php maintenance/run.php importImages --comment="Test image for E2E tests" --user=Admin --overwrite .
 
-      - name: Start MediaWiki server
-        run: |
-          set -euo pipefail
-          cd "$HOME/mediawiki"
-          php -S 127.0.0.1:8080 > "$RUNNER_TEMP/layers-server.log" 2>&1 &
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent --output /dev/null 'http://localhost:8080/api.php?action=query&meta=siteinfo&format=json'; then
-              exit 0
-            fi
-            sleep 1
-          done
-          echo 'Disposable MediaWiki server did not become ready' >&2
-          exit 1
+      - name: Start and verify conventional hosted Apache and PHP-FPM
+        env:
+          LAYERS_HOSTED_PHP_SERIES: ${{ matrix.php }}
+        run: bash tests/e2e/helpers/start-hosted-http.sh
 
       - name: Complete page-history migration on the disposable wiki
         run: |

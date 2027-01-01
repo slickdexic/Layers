@@ -103,11 +103,7 @@ final class MediaSourceLookup {
 	}
 
 	public static function title( string $resource ): ?Title {
-		if ( !str_starts_with( $resource, './' ) ) {
-			return null;
-		}
-		$title = MediaWikiServices::getInstance()->getTitleFactory()
-			->newFromText( rawurldecode( substr( $resource, 2 ) ) );
+		$title = NativeLinkTitle::fromNative( $resource );
 		return $title && $title->inNamespace( NS_FILE ) && !$title->isExternal() && $title->getFragment() === '' ?
 			$title : null;
 	}

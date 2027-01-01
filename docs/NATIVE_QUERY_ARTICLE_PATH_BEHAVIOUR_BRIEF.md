@@ -1,0 +1,32 @@
+# Native query-form ArticlePath behavior brief
+
+Owner approved the behavior on 2027-01-01. Local integration and actual hosted end-to-end qualification are tracked separately.
+
+## Charter criteria
+
+Advances native MediaWiki/Parsoid media preservation, exact source and revision safety, compatibility, and release reliability. The proposed repair preserves every existing reader/editor control, native link, authored caption, layer-set label and approved refusal. It admits an already-supported Layers operation on an additional real MediaWiki URL configuration once exact native source proof is established.
+
+## Actual failure
+
+The fourth hosted public candidate `ed996babd8d27ba8d7fdc6473ef7ce61fe22ad8e`, E2E `53110957354`, provider 1.47.2 job `164464561230`, provisions all seven dedicated native sites with exact source, parser, extension and migration witnesses. Provider setup uses the ordinary valid MediaWiki config `$wgArticlePath = $wgScriptPath . '/index.php?title=$1';`. On actual native Parsoid article views, the literal `[[File:...|130px|layerset=Preview|noedit]]` and repeated named images and PDFs are rendered plain, and `#preview .layers-viewer-overlay-btn--view` never exists. Seven of ten native media journeys fail at that preflight; all rate, archive and both/Cargo-only field cases fail at the same point. Search/PDF/gallery reaches its newly published exact owner revision and fails to identify the new PDF creation occurrence. Screenshots/ARIA snapshots show native links like `http://localhost:8080/layers_m44_native_.../index.php?title=File:...Guide.pdf?page=1` and no Layer actions. Ordinary fixture view is not Page Forms submission, historical preview or unauthorized revision; it is a newly created current authorized owner page. Actual standalone slide and Cargo report workflows do execute.
+
+Exact provider evidence is under `tmp/v2-stable-qualification/fourth-provider-evidence/provider147` (sanitized JSON, screenshots and error contexts). 1.44 has a separate previously identified hosted CLI-server transport collapse, and an independent test selector mismatch for linked PDF controls; these are not evidence about native Parsoid query-form path handling.
+
+## Cause and scope
+
+Actual maintained MediaWiki 1.47.2 source `includes/Parser/Parsoid/Config/SiteConfig.php` lines 240–287 derives the native relative link prefix from configured Server and ArticlePath. For a query-form article path, it is `./index.php?title=`; for standard path form, it is normally `./`. Actual Parsoid `Config/Env.php` lines 611–618 emits `getSiteConfig()->relativeLinkPrefix() . Sanitizer::sanitizeTitleURI($title->getFullDBKey(), false)`. `Wt2Html/TT/WikiLinkHandler.php` lines 1693–96 sets the native media resource to exactly `Env::makeLink($target->title)`; `TemplateHandler.php` lines 481, 615 emit original/resolved template targets through the same native link function. The existing Layers code strips exactly two bytes from any `./` resource or template href. In query-form deployments it tries to interpret `index.php?title=File:...` as a file Title, which fails namespace/source qualification.
+
+Affected hardcoded consumers: `MediaSourceLookup::title` (literal media, repeated source witnesses, gallery selector/caption recovery and media edit options), `NativeTemplateMediaOccurrence` original/resolved native template link, `NativeGeneratedGalleryHint` original/resolved native template link, and `MediaCaption::localTitle` (only title/link caption metadata). Current literal/simple-path behavior must remain valid.
+
+## Proposed owner-visible contract
+
+- Configured native query-form local links may identify the exact same public local file/template as native path-form links, only if the site's actual Parsoid-declared relative prefix and native canonical title encoding are verified.
+- Match the exact native prefix, decode the remaining single native title once, and qualify through core Title normalization. Resource/template title must have the expected local namespace, no interwiki target, fragment, malformed percent escapes, unsupported relative/absolute origin or extra ambiguous query component. For query-form relative prefix, reject unescaped query delimiters where target identity is ambiguous; retain legitimate native-encoded title characters where their canonical roundtrip and existing witness prove one title. Do not infer a name from a rendered absolute href, arbitrary query parameter, thumbnail leaf or coincidental title.
+- Preserve all existing exact media timestamp/SHA1/repository, current versus historical revision, occurrence/DSR/dependency/public-source, archive and permission checks. Prior generated/opaque helper and unresolved complex template refusal remain intact. Ordinary authored links/captions remain native; only native inferred title metadata uses the native prefix. Existing link fragments should remain as native authored metadata and never count as resource/template source identity.
+- When exact proof is unavailable, retain the same native presentation and refuse a Layers/creation binding as presently intended. Do not replace provider fixture ArticlePath with a different path to hide the defect.
+
+## Verification before release
+
+1. Add actual-native 1.47 integration cases under scoped query-form ArticlePath (non-root ScriptPath) for root literal current media and missing named set Preview/noedit, independently generated repeated media, PDF pages 1/2, verified template/gallery helper as supported, and exact current vs historical/preview binding. Check actual native `resource`/TemplateInfo targets and saved source bytes, controls/labels, reader metadata, parent revision, and unchanged owner/members. Existing path-form cohort still passes.
+2. Focus helper negatives: wrong configured prefix, absolute/foreign origin, unrelated query, empty title, invalid escape, extra unescaped query delimiter and fragment; local file/template namespace required and no variant or redirect guessed. Preserve legitimate literal encoded title case based native roundtrip; review native source metadata with canonical encoding.
+3. Repeat exact provider native field/rate/archive/optional/report/search browser phases in actual query-form dedicated hosted synthetic sites with role/content/source readback and pinned core/providers. Existing 18 distinct provider/media outcomes remain required; neither a skipped case nor a plain fallback earns qualification. Re-run all relevant native matrices and source gates. No extra local wiki or production data mutation.

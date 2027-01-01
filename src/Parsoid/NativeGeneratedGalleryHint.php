@@ -62,7 +62,7 @@ final class NativeGeneratedGalleryHint {
 
 	/** Establish an exact parameterless root invocation and the public native template revision. */
 	public static function context( TemplateInfo $info, string $invocation ): ?array {
-		if ( $info->func !== null || !is_string( $info->href ) || !str_starts_with( $info->href, './' ) ||
+		if ( $info->func !== null || !is_string( $info->href ) ||
 			!is_string( $info->targetWt ) || $info->paramInfos !== [] ||
 			strlen( $invocation ) > self::MAX_INVOCATION_BYTES ||
 			!str_starts_with( $invocation, '{{' ) || !str_ends_with( $invocation, '}}' ) ||
@@ -70,7 +70,7 @@ final class NativeGeneratedGalleryHint {
 			preg_match( '/[{}\[\]|<>#\p{Cc}]/u', $info->targetWt ) !== 0 ) {
 			return null;
 		}
-		$title = Title::newFromText( rawurldecode( substr( $info->href, 2 ) ) );
+		$title = NativeLinkTitle::fromNative( $info->href );
 		$target = Title::newFromText( $info->targetWt, NS_TEMPLATE );
 		if ( !$title || !$target || !$title->inNamespace( NS_TEMPLATE ) || $title->isExternal() ||
 			$title->hasFragment() || !$title->equals( $target ) ) {
@@ -78,9 +78,8 @@ final class NativeGeneratedGalleryHint {
 		}
 		$resolved = $info->resolvedTitle;
 		if ( is_string( $resolved ) ) {
-			$resolvedTitle = str_starts_with( $resolved, './' ) ?
-				Title::newFromText( rawurldecode( substr( $resolved, 2 ) ) ) : null;
-			if ( !$resolvedTitle || !$resolvedTitle->equals( $title ) ) {
+			$resolvedTitle = NativeLinkTitle::fromNative( $resolved );
+			if ( !$resolvedTitle || $resolvedTitle->hasFragment() || !$resolvedTitle->equals( $title ) ) {
 				return null;
 			}
 		}

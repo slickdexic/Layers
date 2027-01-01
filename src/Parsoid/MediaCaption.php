@@ -134,8 +134,7 @@ final class MediaCaption {
 	}
 
 	private static function localTitle( ?string $href ): ?Title {
-		return $href !== null && str_starts_with( $href, './' ) ?
-			Title::newFromText( rawurldecode( substr( $href, 2 ) ) ) : null;
+		return NativeLinkTitle::fromNative( $href );
 	}
 
 	/** Keep native inferred alt and tooltip free of options when the edited caption is serialized. */

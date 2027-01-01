@@ -74,18 +74,20 @@ final class NativeTemplateMediaOccurrence {
 		$info = count( $parts ) === 1 ? reset( $parts ) : null;
 		if ( !$info instanceof TemplateInfo || $info->func !== null ||
 			!in_array( $info->type, [ null, 'template' ], true ) || !is_string( $info->href ) ||
-			!str_starts_with( $info->href, './' ) || !str_starts_with( $source, '{{' ) ||
+			!str_starts_with( $source, '{{' ) ||
 			str_starts_with( $source, '{{{' ) || !str_ends_with( $source, '}}' ) ) {
 			return null;
 		}
-		$template = Title::newFromText( rawurldecode( substr( $info->href, 2 ) ) );
+		$template = NativeLinkTitle::fromNative( $info->href );
 		if ( !$template || !$template->inNamespace( NS_TEMPLATE ) || $template->hasFragment() ||
 			$template->isExternal() ) {
 			return null;
 		}
 		$resolved = $info->resolvedTitle;
-		$resolvedTitle = is_string( $resolved ) && str_starts_with( $resolved, './' ) ?
-			Title::newFromText( rawurldecode( substr( $resolved, 2 ) ) ) : null;
+		$resolvedTitle = is_string( $resolved ) ? NativeLinkTitle::fromNative( $resolved ) : null;
+		if ( is_string( $resolved ) && ( !$resolvedTitle || $resolvedTitle->hasFragment() ) ) {
+			return null;
+		}
 		if ( $requireResolved && ( !$resolvedTitle || !is_int( $info->resolvedRevId ) || $info->resolvedRevId < 1 ) ) {
 			return null;
 		}

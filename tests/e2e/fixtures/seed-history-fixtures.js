@@ -3,13 +3,7 @@
 const assert = require( 'node:assert/strict' );
 const fs = require( 'fs' );
 const { request } = require( 'playwright' );
-const { hostedMode, hostedIdentity, verifyRights } = require( '../helpers/hosted-history-site' );
-
-const keys = [
-	'draft', 'conflict', 'old', 'flags', 'lost', 'summary', 'diff', 'tools', 'refusal',
-	'inline', 'bound', 'file', 'named', 'rename', 'fields', 'create', 'default',
-	'formats', 'types', 'properties', 'move'
-];
+const { hostedMode, hostedIdentity, verifyRights, historyOwnerKeys } = require( '../helpers/hosted-history-site' );
 
 async function seed() {
 	const env = process.env;
@@ -53,7 +47,7 @@ async function seed() {
 			verifyRights( user, [ 'edit', 'createpage', 'editlayers', 'upload' ], [ 'layers-admin', 'rollback', 'suppressredirect' ] );
 		}
 		const csrf = ( await token( 'csrf' ) ).query.tokens.csrftoken;
-		const entries = [ ...( legacy ? [ 'shared', 'adopt', 'confirm', 'fileadopt', 'journey', 'isolation' ] : keys ), 'witness' ];
+		const entries = historyOwnerKeys( legacy );
 		const titleFor = ( key ) => 'Layers_browser_acceptance_' + batch + '_' + key;
 		const existing = ( await api( { action: 'query', titles: entries.map( titleFor ).join( '|' ) } ) ).query.pages;
 		assert.equal( existing.length, entries.length );

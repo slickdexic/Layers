@@ -1,5 +1,9 @@
 # Current release status
 
+## Fourth hosted qualification and approved folder disclosure · January 1, 2027 UTC
+
+**UI-3/4/7/10, DATA-1/3, HIST-1–8, FEAT-4/6/9, CARGO-4, OPS-3/4.** Local `e66b752a` passed independent exact 8080 runtime/data and ResourceLoader checks. Public `ed996bab` passed CI, lint and the native core matrix. Actual hosted clean selected union is 72/252, including all 24 existing editor cases and exact six-owner Save/restore proof, the 13 legacy named cases, and real Cargo report. The generic phase passed 122/128 individually but failed its selected gate; the owner approved the confirmed folder disclosure-state repair. Additional native PHP CLI listener, fixture-inventory and exact test-selector findings are being addressed. See `docs/V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md`.
+
 ## Third hosted execution and fixture corrections · January 1, 2027 UTC
 
 **OPS-3/4, UI-3/4/7/8/10, DATA-1–3, HIST-1–8, SEC-2/6, FEAT-9, CARGO-4.** Exact local `8ed2b77c` remains independently verified on 8080. Public equivalent `21aa2abf` passed CI, lint and native test workflows. Actual hosted E2E passed 34 distinct clean selected cases (22 offline, six installed reader/diagram, four accessibility and two viewport/touch). The 24-case editor phase had two failures with cleanup refusal; other lanes stopped at verified fixture admission/transport issues. The root source witness passed every online lane. Follow-up repair of the official PDF Handler registry guard, independent fixture admission and sanitized CLI diagnostics is documented in `docs/V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md`. Full stable browser qualification remains open.

@@ -44,6 +44,8 @@ Wider device/AT qualification retains its separate scope.
 
 Deleting a selected nonempty folder by keyboard or its row action opens the same accessible Delete Folder question. If independent folders are selected, each is named in turn and Cancel or Escape preserves the whole selection. A completed set of choices records one Undo/Redo action. Keeping children of a nested folder retains them in its enclosing folder. See the [approved folder integrity repair](FOLDER_DELETE_INTEGRITY_BEHAVIOUR_BRIEF_2027_01_01.md).
 
+The owner-approved [folder disclosure-state repair](FOLDER_DISCLOSURE_STATE_BEHAVIOUR_BRIEF_2027_01_01.md) synchronizes an existing folder row’s announced expanded state, tooltip and icons with its actual current hierarchy. A folder whose saved expansion state is omitted follows the editor’s existing expanded default. The [pending property history repair](PENDING_PROPERTY_UNDO_BEHAVIOUR_BRIEF_2027_01_01.md) settles the current property edit before an admitted Undo/Redo command while preserving native field editing and publication guards. These repairs were reproduced in the expanded browser qualification; the dated [qualification record](V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md) records actual source and installed verification.
+
 The Layer actions menu supports **Move to folder…** and **Remove from folder**
 with one layer or folder selected. Use the named destination list, then **Move**.
 Eligible page-owned image and slide editors expose **Reading order…** through

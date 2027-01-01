@@ -68,7 +68,8 @@ function entryPoints( host, name, root, conf ) {
 	for ( const entry of [ 'index.php', 'api.php', 'load.php', 'rest.php', 'thumb.php' ] ) {
 		assert( fs.statSync( path.join( host.core, entry ) ).isFile() );
 		const wrapper = '<?php\n' +
-			"if ( PHP_SAPI !== 'cli-server' ) { http_response_code( 403 ); exit; }\n" +
+			"if ( PHP_SAPI !== 'fpm-fcgi' || getenv( 'LAYERS_HOSTED_TRANSPORT' ) !== 'apache-fpm' || " +
+			"!in_array( $_SERVER['REMOTE_ADDR'] ?? '', [ '127.0.0.1', '::1' ], true ) ) { http_response_code( 403 ); exit; }\n" +
 			"define( 'MW_INSTALL_PATH', '" + host.core + "' );\n" +
 			"define( 'MW_CONFIG_FILE', '" + conf + "' );\n" +
 			"require '" + host.core + '/' + entry + "';\n";

@@ -6,6 +6,8 @@ namespace MediaWiki\Extension\Layers\Tests\Core;
 
 use MediaWiki\Content\WikitextContent;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
+use MediaWiki\Extension\Layers\Parsoid\MediaSourceLookup;
+use MediaWiki\Extension\Layers\Parsoid\NativeLinkTitle;
 use MediaWiki\Extension\Layers\Revision\PageRevisionWriter;
 use MediaWiki\Extension\Layers\Utility\LegacyRowSelection;
 use MediaWiki\FileRepo\File\File;
@@ -47,6 +49,12 @@ class ParsoidMediaEditingTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		parent::setUp();
 		if ( version_compare( MW_VERSION, '1.47.0', '<' ) ) {
 			$this->markTestSkipped( 'Native media editing requires MediaWiki 1.47.' );
+		}
+		if ( str_starts_with( $this->getName( false ), 'testQueryForm' ) ) {
+			$this->overrideConfigValue( 'ArticlePath', '/layers-query-fixture/index.php?title=$1' );
+			$services = $this->getServiceContainer();
+			$services->resetServiceForTesting( 'ParsoidSiteConfig' );
+			$this->assertSame( './index.php?title=', $services->getParsoidSiteConfig()->relativeLinkPrefix() );
 		}
 		if ( $this->getName( false ) === 'testVisualEditorSavesExactNewTextAndRetainsThePriorRevisionAndLayersSlot' ) {
 			// Core disables the main cache during tests. Enable in-memory storage before installing fixtures.
@@ -822,7 +830,39 @@ class ParsoidMediaEditingTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		}
 	}
 
+	public function testQueryFormNativeLinkTitleRejectsUnrelatedOrAmbiguousResources(): void {
+		$prefix = './index.php?title=';
+		$file = MediaSourceLookup::title( $prefix . 'File:Encoded%26Name.png' );
+		$this->assertNotNull( $file );
+		$this->assertSame( 'Encoded&Name.png', $file->getDBkey() );
+		$template = NativeLinkTitle::fromNative( $prefix . 'Template:Exact%20name' );
+		$this->assertNotNull( $template );
+		$this->assertTrue( $template->inNamespace( NS_TEMPLATE ) );
+		$this->assertSame( 'Exact_name', $template->getDBkey() );
+		$caption = NativeLinkTitle::fromNative( $prefix . 'Native_target#Section' );
+		$this->assertSame( 'Section', $caption?->getFragment() );
+		foreach ( [ './File:Exact.png', './other.php?title=File:Exact.png',
+			'//example.invalid/index.php?title=File:Exact.png',
+			'https://example.invalid/index.php?title=File:Exact.png',
+			$prefix, $prefix . 'File:Exact.png&action=edit', $prefix . 'File:Exact.png;action=edit',
+			$prefix . 'File:Exact.png?title=File:Other.png', $prefix . 'File:Bad%ZZ.png',
+		] as $resource ) {
+			$this->assertNull( NativeLinkTitle::fromNative( $resource ), $resource );
+		}
+		$this->assertNull( MediaSourceLookup::title( $prefix . 'File:Exact.png#Section' ) );
+		$this->assertNull( MediaSourceLookup::title( $prefix . 'File:Exact.png%23Section' ) );
+		$this->assertNull( MediaSourceLookup::title( $prefix . 'Template:Exact_name' ) );
+	}
+
 	public function testNativeGeneratedGalleryHelperPreservesExactOccurrenceOrder(): void {
+		$this->assertNativeGeneratedGalleryHelperPreservesExactOccurrenceOrder( true );
+	}
+
+	public function testQueryFormNativeGeneratedGalleryHelperPreservesExactOccurrenceOrder(): void {
+		$this->assertNativeGeneratedGalleryHelperPreservesExactOccurrenceOrder( false );
+	}
+
+	private function assertNativeGeneratedGalleryHelperPreservesExactOccurrenceOrder( bool $capture ): void {
 		$file = $this->upload( $this->filename( 'generated-gallery-helper' ) );
 		$name = $file->getName();
 		$this->saveSet( $file, 'Labels', 1, 'Private generated labels' );
@@ -856,7 +896,7 @@ class ParsoidMediaEditingTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$owner = Title::newFromPageIdentity( $revision->getPage() );
 		$legacyOutput = $this->getServiceContainer()->getParserFactory()->create()->parse(
 			$source, $owner, $legacyOptions, true, true, $revision->getId() );
-		$witnessFile = getenv( 'LAYERS_ISOLATED_FIXTURE_WITNESS' );
+		$witnessFile = $capture ? getenv( 'LAYERS_ISOLATED_FIXTURE_WITNESS' ) : false;
 		if ( $witnessFile ) {
 			file_put_contents( dirname( $witnessFile ) . '/parsoid-generated-gallery-hints-diagnostic.json',
 				json_encode( [ 'source' => $source, 'templates' => [ $first, $second ],

@@ -234,23 +234,43 @@ describeEditor( 'Property Panel', () => {
 		test( 'property changes are undoable', async ( { page } ) => {
 			await editorPage.createAndSelectLayer( 'rectangle' );
 
-			const widthInput = await page.$( '[data-prop="width"]' );
-			expect( widthInput ).not.toBeNull();
+			const widthInput = page.locator( '[data-prop="width"]' );
+			const grab = page.locator( '.layer-item:not(.background-layer-item) .layer-grab-area' );
+			const snapshot = () => page.evaluate( () => {
+				const editor = window.layersEditorInstance;
+				const layers = editor.stateManager.get( 'layers' );
+				return { layer: layers.length === 1 ? layers[ 0 ] : null, index: editor.historyManager.historyIndex,
+					steps: editor.historyManager.history.length, pending: Boolean( editor._updateLayerSaveTimer ) };
+			} );
+			const initial = await snapshot();
+			expect( initial.layer ).not.toBeNull();
 
-			const originalWidth = await widthInput.inputValue();
-
-			// Change width
+			// Undo through the editor immediately after committing the property field.
 			await widthInput.fill( '400' );
 			await widthInput.press( 'Tab' );
-			await page.waitForTimeout( 300 );
-
-			const width = () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )[ 0 ].width );
-			await expect.poll( width ).toBe( 400 );
-			await page.locator( '.layer-item:not(.background-layer-item) .layer-grab-area' ).click();
+			await expect.poll( async () => ( await snapshot() ).layer?.width ).toBe( 400 );
+			await grab.click();
 			await editorPage.undo();
-			await expect.poll( width ).toBeCloseTo( parseFloat( originalWidth ), 0 );
-			await page.locator( '.layer-item:not(.background-layer-item) .layer-grab-area' ).click();
-			await expect.poll( async () => parseFloat( await editorPage.getPropertyValue( 'width' ) ) ).toBeCloseTo( parseFloat( originalWidth ), 0 );
+			await expect.poll( snapshot ).toMatchObject( { layer: initial.layer, index: initial.index,
+				steps: initial.steps + 1, pending: false } );
+			await editorPage.redo();
+			await expect.poll( snapshot ).toMatchObject( { layer: { ...initial.layer, width: 400 },
+				index: initial.index + 1, steps: initial.steps + 1, pending: false } );
+
+			// Exercise a settled checkpoint as well, observing history instead of sleeping.
+			await grab.click();
+			await expect.poll( async () => parseFloat( await editorPage.getPropertyValue( 'width' ) ) ).toBe( 400 );
+			await widthInput.fill( '350' );
+			await widthInput.press( 'Tab' );
+			await expect.poll( snapshot ).toMatchObject( { layer: { ...initial.layer, width: 350 },
+				index: initial.index + 2, steps: initial.steps + 2, pending: false } );
+			await grab.click();
+			await editorPage.undo();
+			await expect.poll( snapshot ).toMatchObject( { layer: { ...initial.layer, width: 400 },
+				index: initial.index + 1, steps: initial.steps + 2, pending: false } );
+			await editorPage.redo();
+			await expect.poll( snapshot ).toMatchObject( { layer: { ...initial.layer, width: 350 },
+				index: initial.index + 2, steps: initial.steps + 2, pending: false } );
 		} );
 	} );
 
@@ -266,15 +286,15 @@ describeEditor( 'Property Panel', () => {
 		} );
 
 		test( 'has drop shadow checkbox', async ( { page } ) => {
-			await expect( page.getByRole( 'checkbox', { name: 'Drop Shadow', exact: true } ) ).toBeVisible();
+			await expect( page.getByRole( 'checkbox', { name: 'Shadow', exact: true } ) ).toBeVisible();
 		} );
 
 		test( 'enabling shadow shows shadow controls', async ( { page } ) => {
-			const shadowCheckbox = page.getByRole( 'checkbox', { name: 'Drop Shadow', exact: true } );
+			const shadowCheckbox = page.getByRole( 'checkbox', { name: 'Shadow', exact: true } );
 			await expect( shadowCheckbox ).not.toBeChecked();
 			await shadowCheckbox.check();
 			await expect.poll( () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )[ 0 ].shadow ) ).toBe( true );
-			await expect( page.getByRole( 'spinbutton', { name: 'Shadow Size', exact: true } ) ).toBeVisible();
+			await expect( page.getByRole( 'spinbutton', { name: 'Shadow Blur', exact: true } ) ).toBeVisible();
 			await expect( page.getByRole( 'spinbutton', { name: 'Shadow Offset X', exact: true } ) ).toBeVisible();
 			await expect( page.getByRole( 'spinbutton', { name: 'Shadow Offset Y', exact: true } ) ).toBeVisible();
 		} );

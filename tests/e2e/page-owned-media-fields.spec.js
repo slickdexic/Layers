@@ -425,8 +425,9 @@ test( 'visual history resolves each revision and Restore keeps the newer source'
 	await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready ||
 		document.querySelector( 'dialog.layers-page-recovery[open]' ) );
 	if ( await recovery.isVisible() ) {
+		await expect( recovery.getByRole( 'heading', { name: 'Restore editing history?', exact: true } ) ).toBeVisible();
 		await expect( recovery.locator( 'pre' ) ).toHaveText( '12 bar' );
-		await recovery.getByRole( 'button', { name: 'Continue draft', exact: true } ).click();
+		await recovery.getByRole( 'button', { name: 'Restore history', exact: true } ).click();
 	}
 	await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready );
 	await page.locator( '.layer-item[data-layer-id]' ).first().click();
@@ -824,12 +825,19 @@ async function editRotatedFields( page, testInfo, target ) {
 	await slide.hover();
 	await slide.locator( '.layers-viewer-overlay-btn--edit' ).click();
 	await ready();
-	await place( '8 bar' );
+	const controlRef = await place( '8 bar' );
 	await editText.tap();
 	await expect( spans ).toHaveText( [ '8 bar' ] );
+	// A copied reference from another owner may paste only its captured ordinary text.
+	await press( 'Control+End' );
 	expect( await paste( payload ) ).toBe( false );
+	await expect( input ).toHaveText( '8 bar137 kilopascals' );
+	await expect( spans ).toHaveText( [ '8 bar' ] );
+	await expect( spans ).toHaveAttribute( 'data-layers-field', controlRef );
+	await expect( editable.locator( '[data-layers-field="' + a + '"]' ) ).toHaveCount( 0 );
+	// Untrusted field HTML without a plain-text clipboard representation cannot insert anything.
 	expect( await paste( [ [ 'text/html', '<span data-layers-field="' + a + '">137 kilopascals</span>' ] ] ) ).toBe( false );
-	await expect( input ).toHaveText( '8 bar' );
+	await expect( input ).toHaveText( '8 bar137 kilopascals' );
 	await expect( spans ).toHaveCount( 1 );
 	await press( 'Escape' );
 	expect( ( await api( { action: 'query', titles: other, prop: 'revisions' } ) ).query.pages[ 0 ].revisions[ 0 ].revid ).toBe( control.newrevid );

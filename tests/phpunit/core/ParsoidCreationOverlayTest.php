@@ -72,6 +72,12 @@ class ParsoidCreationOverlayTest extends \MediaWikiIntegrationTestCase {
 		if ( version_compare( MW_VERSION, '1.47', '<' ) ) {
 			$this->markTestSkipped( 'Native Parsoid creation requires MediaWiki 1.47.' );
 		}
+		if ( str_starts_with( $this->getName( false ), 'testQueryForm' ) ) {
+			$this->overrideConfigValue( 'ArticlePath', '/layers-query-fixture/index.php?title=$1' );
+			$services = $this->getServiceContainer();
+			$services->resetServiceForTesting( 'ParsoidSiteConfig' );
+			$this->assertSame( './index.php?title=', $services->getParsoidSiteConfig()->relativeLinkPrefix() );
+		}
 		$this->overrideConfigValues( [ 'LayersPageDrawingNamespaces' => null, 'LayersSlidesEnable' => true,
 			'RateLimits' => [] ] );
 		$this->setUpMigration();
@@ -203,6 +209,14 @@ class ParsoidCreationOverlayTest extends \MediaWikiIntegrationTestCase {
 	}
 
 	public function testDirectCreationControlsRequireExactCurrentOwnerSourceAndRights(): void {
+		$this->assertDirectCreationControlsRequireExactCurrentOwnerSourceAndRights();
+	}
+
+	public function testQueryFormDirectCreationControlsRequireExactCurrentOwnerSourceAndRights(): void {
+		$this->assertDirectCreationControlsRequireExactCurrentOwnerSourceAndRights();
+	}
+
+	private function assertDirectCreationControlsRequireExactCurrentOwnerSourceAndRights(): void {
 		$this->requirePdf();
 		$editor = $this->editor();
 		$reader = $this->getTestUser( [ 'read' ] )->getUser();

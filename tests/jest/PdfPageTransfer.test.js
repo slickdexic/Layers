@@ -1,5 +1,6 @@
 'use strict';
 const { fixture } = require( './PageOwnedPdfEditorIntegration.test.js' );
+const ValidationManager = require( '../../resources/ext.layers.editor/ValidationManager.js' );
 require( '../../resources/ext.layers.editor/SelectionTransfer.js' );
 require( '../../resources/ext.layers.editor/PdfPageTransfer.js' );
 const transfer = window.Layers.Editor.PdfPageTransfer;
@@ -45,6 +46,27 @@ describe( 'Page-owned PDF selection transfers', () => {
 		expect( await editor.historyManager.undo() ).toBe( false );
 		expect( await host.turn( 1 ) ).toBe( true );
 		expect( editor.layers[ 0 ].text ).toBe( 'Later' );
+	} );
+
+	it( 'settles a pending local property edit before crossing paired PDF transfer history', async () => {
+		expect( await host.turn( 1, action ) ).toBe( true );
+		editor.validationManager = new ValidationManager( editor );
+		const before = editor.layers;
+		editor.updateLayer( 'fresh', { text: 'Local property edit' } );
+		expect( editor._updateLayerSaveTimer ).not.toBeNull();
+		expect( await editor.historyManager.undo() ).toBe( true );
+		expect( editor.page ).toBe( 1 );
+		expect( editor.layers ).toEqual( before );
+		expect( editor._updateLayerSaveTimer ).toBe( null );
+		expect( await editor.historyManager.redo() ).toBe( true );
+		expect( editor.layers[ 0 ].text ).toBe( 'Local property edit' );
+		expect( await editor.historyManager.undo() ).toBe( true );
+		expect( await editor.historyManager.undo() ).toBe( true );
+		expect( editor.page ).toBe( 2 );
+		expect( editor.layers ).toEqual( action.layers );
+		expect( await editor.historyManager.redo() ).toBe( true );
+		expect( editor.page ).toBe( 1 );
+		expect( editor.layers ).toEqual( before );
 	} );
 
 	it.each( [ 'access', 'size', 'selection', 'collision' ] )( 'preserves both pages and Redo on %s failure', async reason => {

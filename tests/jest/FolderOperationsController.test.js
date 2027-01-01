@@ -466,8 +466,11 @@ describe( 'FolderOperationsController', () => {
 			try {
 				const earlier = jest.fn();
 				mockEditor._updateLayerSaveTimer = setTimeout( earlier, 300 );
+				mockEditor._pendingLayerHistory = earlier;
 				controller.deleteSelection( [ 'folder1' ] );
 				expect( mockEditor.saveState.mock.calls ).toEqual( [ [ 'Update layer' ] ] );
+				expect( mockEditor._updateLayerSaveTimer ).toBeNull();
+				expect( mockEditor._pendingLayerHistory ).toBeNull();
 				document.querySelector( '.layers-btn-secondary' ).click();
 				jest.runAllTimers();
 				expect( earlier ).not.toHaveBeenCalled();

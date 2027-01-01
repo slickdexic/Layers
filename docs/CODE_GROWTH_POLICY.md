@@ -799,3 +799,7 @@ Existing reader-module budgets and their transfer targets continue to apply.
 ## January 1 · Graph-safe Delete
 
 **UI-3/4/7/10, DATA-1/3, FEAT-4/6, OPS-3/4.** The approved graph-safe Delete transaction consolidates the existing folder and selection deletion paths, validates the reciprocal hierarchy and gathers all confirmations before changing the working model. The measured handwritten JavaScript total is 126,483 lines (-56 from the preceding ceiling). Changed large-file allowances: no increased large-file caps. Measured adjusted modules: `ext.layers.editor` 2,410,589 bytes (2354.1 KB ceiling). No new reader source is introduced. See [the approved behavior](FOLDER_DELETE_INTEGRITY_BEHAVIOUR_BRIEF_2027_01_01.md).
+
+## January 1 · Folder disclosure and immediate property history
+
+**UI-3/4/7/10, DATA-1/3, FEAT-4/6, OPS-3/4.** The two approved repairs synchronize the existing reused folder-row indicators only on expansion changes and settle an admitted pending property checkpoint before the actual editor history transition. The measured handwritten JavaScript total is 126,533 lines (+50 from the previous measured graph repair). Changed large-file allowances: HistoryManager.js 1,572. Measured adjusted modules: `ext.layers.editor` 2,412,683 bytes (2356.2 KB ceiling). The native query-form ArticlePath proof is maintained in the existing PHP Parsoid extension path. See the [folder disclosure](FOLDER_DISCLOSURE_STATE_BEHAVIOUR_BRIEF_2027_01_01.md) and [property history](PENDING_PROPERTY_UNDO_BEHAVIOUR_BRIEF_2027_01_01.md) briefs.

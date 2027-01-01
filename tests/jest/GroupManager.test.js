@@ -481,6 +481,20 @@ describe( 'GroupManager', () => {
 			expect( newState2 ).toBe( true );
 		} );
 
+		it.each( [ undefined, true, false ] )( 'toggles default or saved expanded state %s', initial => {
+			const folder = { id: 'folder', type: 'group', children: [] };
+			if ( initial !== undefined ) {
+				folder.expanded = initial;
+			}
+			mockStateManager.state.layers = [ folder ];
+			const next = initial === false;
+			expect( groupManager.toggleExpanded( folder.id ) ).toBe( next );
+			expect( mockStateManager.state.layers[ 0 ].expanded ).toBe( next );
+			expect( groupManager.toggleExpanded( folder.id ) ).toBe( !next );
+			expect( mockStateManager.state.layers[ 0 ].expanded ).toBe( !next );
+			expect( mockHistoryManager.saveState ).not.toHaveBeenCalled();
+		} );
+
 		it( 'should return false when stateManager is null', () => {
 			const managerWithNoState = new GroupManager( {} );
 			const result = managerWithNoState.toggleExpanded( 'group-1' );

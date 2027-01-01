@@ -5,6 +5,25 @@ const assert = require( 'node:assert/strict' );
 const { createHash } = require( 'node:crypto' );
 const { request } = require( 'playwright' );
 
+function historyOwnerKeys( legacy ) {
+	const keys = legacy ? [ 'shared', 'adopt', 'confirm', 'fileadopt', 'journey', 'isolation' ] : [
+		'draft', 'conflict', 'old', 'flags', 'lost', 'summary', 'diff', 'tools', 'refusal',
+		'inline', 'bound', 'file', 'named', 'rename', 'fields', 'create', 'default',
+		'formats', 'types', 'properties', 'move'
+	];
+	return [ ...keys, 'witness' ];
+}
+
+function historyOwnerEntries( lane, receipt ) {
+	assert( [ 'migrated', 'shared', 'copy' ].includes( lane ) );
+	const owners = lane === 'copy' ? [ 'copy', 'picker', 'slide', 'image', 'witness' ] :
+		historyOwnerKeys( lane === 'shared' );
+	const fields = lane === 'copy' ? [ ...owners, 'file' ] : owners;
+	assert.deepEqual( Object.keys( receipt ).sort(), [ ...fields ].sort(), 'Exact seeded owner and metadata keys required' );
+	// The migrated "file" key is a real owner. Only Copy has file metadata.
+	return owners.map( key => [ key, receipt[ key ] ] );
+}
+
 function hostedMode() {
 	if ( process.env.LAYERS_HISTORY_HOSTED !== '1' ) {
 		return false;
@@ -123,5 +142,5 @@ async function sharedInventory( api ) {
 	return { sets, slides: [] };
 }
 
-module.exports = { hostedMode, rolePrefix, hostedIdentity, apiClient, verifyRights,
+module.exports = { historyOwnerKeys, historyOwnerEntries, hostedMode, rolePrefix, hostedIdentity, apiClient, verifyRights,
 	fileWitness, ownerWitness, sharedInventory };

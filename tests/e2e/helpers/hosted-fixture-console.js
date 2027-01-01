@@ -120,6 +120,31 @@ function serverDiagnostics( filename, generated ) {
 			result.push( fixtureDiagnostics( error[ 0 ], generated ).slice( 0, 350 ) );
 		}
 	}
+	// Apache access logging omits query strings. Other log files remain
+	// private, and only fixed error categories or worker signal numbers
+	// leave the disposable runner.
+	for ( const log of [ 'layers-apache-error.log', 'layers-fpm.log', 'layers-php-worker.log' ] ) {
+		const file = path.join( path.dirname( filename ), log );
+		if ( !fs.existsSync( file ) ) {
+			continue;
+		}
+		const categories = [];
+		for ( const line of fs.readFileSync( privateFile( file ), 'utf8' ).split( /\r?\n/ ) ) {
+			const apache = /\b(AH\d{5}):/.exec( line );
+			const signal = /\bchild \d+ exited on signal (\d+)(?:\s+\(SIG[A-Z]+\))?/i.exec( line );
+			const error = /\bPHP (Fatal error|Parse error|Warning|Notice):/.exec( line );
+			if ( apache ) {
+				categories.push( 'Apache error ' + apache[ 1 ] );
+			}
+			if ( signal ) {
+				categories.push( 'PHP-FPM worker exited on signal ' + signal[ 1 ] );
+			}
+			if ( error ) {
+				categories.push( 'Native PHP worker ' + error[ 1 ] );
+			}
+		}
+		result.push( ...categories.slice( -10 ) );
+	}
 	return result.length ? '\nNative PHP diagnostic categories (last 20):\n' +
 		redact( result.slice( -20 ).join( '\n' ), generated ) + '\n' : '';
 }

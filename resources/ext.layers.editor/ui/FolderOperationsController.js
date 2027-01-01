@@ -129,6 +129,7 @@
 				if ( editor._updateLayerSaveTimer ) {
 					clearTimeout( editor._updateLayerSaveTimer );
 					editor._updateLayerSaveTimer = null;
+				editor._pendingLayerHistory = null;
 					editor.saveState( 'Update layer' );
 					( { current: targetCurrent } = admission( editor, true ) );
 					layers = store.get( 'layers' );

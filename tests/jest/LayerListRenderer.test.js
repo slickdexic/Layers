@@ -158,6 +158,104 @@ describe( 'LayerListRenderer', () => {
 		} );
 	} );
 
+	describe( 'reused folder disclosure', () => {
+		test.each( [
+			[ 'normal list', false, false ],
+			[ 'virtualized list', true, false ],
+			[ 'filter match', false, true ]
+		] )( 'synchronizes controls and icons in a %s', ( _description, virtual, filtered ) => {
+			const previousFactory = window.Layers.UI.IconFactory;
+			const previousLegacyFactory = window.IconFactory;
+			const previousVirtualList = window.Layers.UI.VirtualLayerList;
+			const actualIcons = require( '../../resources/ext.layers.editor/ui/IconFactory.js' );
+			window.Layers.UI.IconFactory = previousFactory;
+			window.IconFactory = previousLegacyFactory;
+			mockIconFactory.createExpandIcon = actualIcons.createExpandIcon;
+			mockIconFactory.createFolderIcon = actualIcons.createFolderIcon;
+			const GroupManager = require( '../../resources/ext.layers.editor/GroupManager.js' );
+			const LayerItemEvents = require( '../../resources/ext.layers.editor/panel/LayerItemEvents.js' );
+			let model = [
+				{ id: 'folder', type: 'group', name: 'Folder', children: [ 'child' ], expanded: true },
+				{ id: 'child', type: 'rectangle', parentGroup: 'folder' }
+			];
+			if ( virtual ) {
+				window.Layers.UI.VirtualLayerList = require( '../../resources/ext.layers.editor/ui/VirtualLayerList.js' );
+				mockLayerList.style.overflowY = 'auto';
+				Object.defineProperty( mockLayerList, 'clientHeight', { value: 240 } );
+				model = model.concat( Array.from( { length: 40 }, ( _, index ) => ( { id: 'other-' + index, type: 'rectangle' } ) ) );
+			}
+			document.body.appendChild( mockLayerList );
+			let events;
+			const groupManager = new GroupManager( { editor: { stateManager: {
+				get: () => model,
+				set: ( key, value ) => {
+					model = value;
+					renderer.render();
+				}
+			} } } );
+			mockGetLayers.mockImplementation( () => model[ 0 ].expanded === false && !filtered ?
+				model.filter( layer => layer.id !== 'child' ) : model );
+			try {
+				renderer = new LayerListRenderer( {
+					layerList: mockLayerList, msg: mockMsg, getLayers: mockGetLayers,
+					getSelectedLayerIds: () => [ 'folder' ]
+				} );
+				events = new LayerItemEvents( {
+					layerList: mockLayerList, getLayers: () => model, getVisibleLayers: mockGetLayers,
+					callbacks: { onToggleGroupExpand: id => groupManager.toggleExpanded( id ) }
+				} );
+				renderer.render();
+				const row = renderer.findLayerRow( 'folder' );
+				const toggle = row.querySelector( '.layer-expand-toggle' );
+				const grabArea = row.querySelector( '.layer-grab-area' );
+				const expandedTriangle = actualIcons.createExpandIcon( true ).querySelector( 'path' ).getAttribute( 'd' );
+				const collapsedTriangle = actualIcons.createExpandIcon( false ).querySelector( 'path' ).getAttribute( 'd' );
+				toggle.focus();
+				expect( toggle.getAttribute( 'aria-expanded' ) ).toBe( 'true' );
+				expect( toggle.title ).toBe( 'Collapse folder' );
+				expect( toggle.querySelector( 'path' ).getAttribute( 'd' ) ).toBe( expandedTriangle );
+				expect( grabArea.querySelectorAll( 'path' ) ).toHaveLength( 2 );
+				toggle.click();
+				expect( model[ 0 ].expanded ).toBe( false );
+				expect( !!renderer.findLayerRow( 'child' ) ).toBe( filtered );
+				expect( renderer.findLayerRow( 'folder' ) ).toBe( row );
+				expect( row.querySelector( '.layer-expand-toggle' ) ).toBe( toggle );
+				expect( row.querySelector( '.layer-grab-area' ) ).toBe( grabArea );
+				expect( toggle.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
+				expect( toggle.getAttribute( 'aria-label' ) ).toBe( 'Expand group - Folder' );
+				expect( toggle.title ).toBe( 'Expand folder' );
+				expect( toggle.querySelector( 'path' ).getAttribute( 'd' ) ).toBe( collapsedTriangle );
+				expect( grabArea.querySelectorAll( 'path' ) ).toHaveLength( 1 );
+				expect( document.activeElement ).toBe( toggle );
+				expect( row.classList.contains( 'selected' ) ).toBe( true );
+				const unchangedTriangle = toggle.firstChild;
+				const unchangedFolder = grabArea.firstChild;
+				renderer.render();
+				expect( toggle.firstChild ).toBe( unchangedTriangle );
+				expect( grabArea.firstChild ).toBe( unchangedFolder );
+				toggle.click();
+				expect( model[ 0 ].expanded ).toBe( true );
+				expect( renderer.findLayerRow( 'child' ) ).toBeTruthy();
+				expect( renderer.findLayerRow( 'folder' ) ).toBe( row );
+				expect( row.querySelector( '.layer-expand-toggle' ) ).toBe( toggle );
+				expect( toggle.getAttribute( 'aria-expanded' ) ).toBe( 'true' );
+				expect( toggle.getAttribute( 'aria-label' ) ).toBe( 'Collapse group - Folder' );
+				expect( toggle.title ).toBe( 'Collapse folder' );
+				expect( toggle.querySelector( 'path' ).getAttribute( 'd' ) ).toBe( expandedTriangle );
+				expect( grabArea.querySelectorAll( 'path' ) ).toHaveLength( 2 );
+				expect( document.activeElement ).toBe( toggle );
+			} finally {
+				events?.destroy();
+				renderer?._virtualList?.destroy();
+				groupManager.destroy();
+				mockLayerList.remove();
+				delete mockIconFactory.createExpandIcon;
+				delete mockIconFactory.createFolderIcon;
+				window.Layers.UI.VirtualLayerList = previousVirtualList;
+			}
+		} );
+	} );
+
 	describe( 'render', () => {
 		beforeEach( () => {
 			renderer = new LayerListRenderer( {

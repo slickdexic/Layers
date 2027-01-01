@@ -26,7 +26,10 @@ async function openMediaCreation( page, { pageId, revid, file, label, pdfPage } 
 		JSON.stringify( parts ) === JSON.stringify( identity ) ? [ index ] : [] );
 	expect( matches, 'unique first-Save target ' + JSON.stringify( identity ) ).toHaveLength( 1 );
 	const image = nodes.nth( matches[ 0 ] );
-	const edit = image.locator( '..' ).locator( '.layers-viewer-overlay-btn--edit' );
+	// Native linked thumbnails keep their link and layer actions in separate DOM branches.
+	// Locate the exact mounted media wrapper, not the image's immediate parent link.
+	const host = image.locator( 'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " layers-bound-controls ")][1]' );
+	const edit = host.locator( ':scope > .layers-viewer-overlay > .layers-viewer-overlay-btn--edit' );
 	// Hovering before the viewer mounts misses its mouseenter listener.
 	await expect( edit ).toBeAttached();
 	await page.mouse.move( 0, 0 );

@@ -9,7 +9,7 @@ const path = require( 'node:path' );
 const { randomBytes, createHash } = require( 'node:crypto' );
 const { execFileSync } = require( 'node:child_process' );
 const { makePng } = require( './seed-migration-fixtures' );
-const { hostedMode, rolePrefix, hostedIdentity, apiClient, verifyRights,
+const { hostedMode, rolePrefix, hostedIdentity, apiClient, verifyRights, historyOwnerEntries,
 	fileWitness, ownerWitness, sharedInventory } = require( '../helpers/hosted-history-site' );
 
 const env = process.env;
@@ -85,7 +85,8 @@ function entryPoints( host, name, root, conf ) {
 	for ( const file of [ 'index.php', 'api.php', 'load.php', 'rest.php', 'thumb.php' ] ) {
 		assert( fs.statSync( path.join( host.core, file ) ).isFile() );
 		const code = '<?php\n' +
-			"if ( PHP_SAPI !== 'cli-server' ) { http_response_code( 403 ); exit; }\n" +
+			"if ( PHP_SAPI !== 'fpm-fcgi' || getenv( 'LAYERS_HOSTED_TRANSPORT' ) !== 'apache-fpm' || " +
+			"!in_array( $_SERVER['REMOTE_ADDR'] ?? '', [ '127.0.0.1', '::1' ], true ) ) { http_response_code( 403 ); exit; }\n" +
 			"define( 'MW_INSTALL_PATH', '" + host.core + "' );\n" +
 			"define( 'MW_CONFIG_FILE', '" + conf + "' );\n" +
 			"require '" + host.core + '/' + file + "';\n";
@@ -276,8 +277,7 @@ async function provision( host, lane, historyBatch, copyBatch ) {
 	execFileSync( process.execPath, seedArgs, { cwd: host.workspace, stdio: 'inherit', timeout: 360000,
 		env: { ...env, ...variables, LAYERS_SEED_USERNAME: setup.username, LAYERS_SEED_PASSWORD: setup.password } } );
 	const seeded = JSON.parse( fs.readFileSync( receipt, 'utf8' ) );
-	const entries = Object.entries( seeded ).filter( ( [ key ] ) => key !== 'file' );
-	assert.equal( entries.length, lane === 'migrated' ? 22 : lane === 'shared' ? 7 : 5 );
+	const entries = historyOwnerEntries( lane, seeded );
 	const readback = await apiClient( server );
 	const owners = {};
 	let shared = null;

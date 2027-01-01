@@ -253,6 +253,7 @@
 			if ( editor._updateLayerSaveTimer ) {
 				clearTimeout( editor._updateLayerSaveTimer );
 				editor._updateLayerSaveTimer = null;
+				editor._pendingLayerHistory = null;
 				editor.saveState( 'Update layer' );
 			}
 			const store = editor.stateManager, previous = store?.get( 'layers' ) || editor.layers;

@@ -1031,6 +1031,7 @@ class LayersEditor {
 					( !bridge || ( !bridge.disposed && bridge.session.getStatus().phase === 'ready' ) ) ) {
 					clearTimeout( this._updateLayerSaveTimer );
 					this._updateLayerSaveTimer = null;
+					this._pendingLayerHistory = null;
 					this.saveState( 'Update layer' );
 				}
 				const updatedLayers = layers.slice();
@@ -1058,26 +1059,47 @@ class LayersEditor {
 				const description = namedDiscrete || 'Update layer';
 				if ( options.discrete && ( !namedDiscrete || !this._savePromise ) ) {
 					this._updateLayerSaveTimer = null;
+					this._pendingLayerHistory = null;
 					this.saveState( description );
 					return;
 				}
-				const record = () => {
-					if ( this._updateLayerSaveTimer !== timer ) { return; }
-					clearTimeout( timer );
-					this._updateLayerSaveTimer = null;
-					if ( this.isDestroyed || this._closeCompleted || ( bridge && ( bridge.disposed ||
+				const record = ( immediate = false ) => {
+					if ( this._updateLayerSaveTimer !== timer ) { return false; }
+					const available = !this.isDestroyed && !this._closeCompleted && !( bridge && ( bridge.disposed ||
 						bridge !== ( this.apiManager && this.apiManager.pageOwnedBridge ) ||
-						bridge.session.getStatus().phase !== 'ready' ) ) ) { return; }
-					this.saveState( description );
+						bridge.session.getStatus().phase !== 'ready' ) );
+					if ( immediate && ( !available || this._savePromise || this.historyManager?.batchMode ) ) {
+						return false;
+					}
+					let settled = !immediate;
+					try {
+						if ( !available ) { return false; }
+						if ( namedDiscrete || this.historyManager?.hasLayerHistoryChanges?.() !== false ) {
+							this.saveState( description );
+						}
+						settled = true;
+						return true;
+					} catch ( error ) {
+						if ( !immediate ) { throw error; }
+						return false;
+					} finally {
+						if ( settled && this._updateLayerSaveTimer === timer ) {
+							clearTimeout( timer );
+							this._updateLayerSaveTimer = null;
+							this._pendingLayerHistory = null;
+						}
+					}
 				};
+				const recordLater = () => record();
 				const timer = setTimeout( () => {
 					// Publication freezes its history checkpoint; record newer edits once it settles.
-					if ( this._savePromise ) { this._savePromise.then( record, record ); }
+					if ( this._savePromise ) { this._savePromise.then( recordLater, recordLater ); }
 					else { record(); }
 				}, 300 );
 				this._updateLayerSaveTimer = timer;
+				this._pendingLayerHistory = record;
 				// A named discrete action must become undoable as soon as publication settles.
-				if ( namedDiscrete && this._savePromise ) { this._savePromise.then( record, record ); }
+				if ( namedDiscrete && this._savePromise ) { this._savePromise.then( recordLater, recordLater ); }
 			}
 		} catch ( error ) {
 			if ( this.debug ) {
@@ -1087,6 +1109,11 @@ class LayersEditor {
 				mw.notify( 'Error updating layer', { type: 'error' } );
 			}
 		}
+	}
+
+	/** Complete the exact pending property checkpoint before stepping editor history. */
+	settlePendingLayerHistory () {
+		return !this._updateLayerSaveTimer || this._pendingLayerHistory?.( true ) === true;
 	}
 
 	/**
@@ -2148,6 +2175,7 @@ class LayersEditor {
 		if ( this._updateLayerSaveTimer ) {
 			clearTimeout( this._updateLayerSaveTimer );
 			this._updateLayerSaveTimer = null;
+			this._pendingLayerHistory = null;
 			if ( !inlineChanged ) {
 				this.saveState( 'Update layer' );
 			}
@@ -2518,6 +2546,7 @@ class LayersEditor {
 			clearTimeout( this._updateLayerSaveTimer );
 			this._updateLayerSaveTimer = null;
 		}
+		this._pendingLayerHistory = null;
 
 		// Clear all object references
 		this.uiManager = null;

@@ -722,7 +722,7 @@
 
 			const updatedLayers = layers.map( ( l ) => {
 				if ( l.id === groupId && l.type === 'group' ) {
-					newExpanded = !l.expanded;
+					newExpanded = l.expanded === false;
 					return { ...l, expanded: newExpanded };
 				}
 				return l;

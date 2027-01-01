@@ -14,7 +14,7 @@
 		"resources/ext.layers.editor/CanvasManager.js": 2246,
 		"resources/ext.layers.editor/CanvasRenderer.js": 1257,
 		"resources/ext.layers.editor/DraftManager.js": 2216,
-		"resources/ext.layers.editor/HistoryManager.js": 1563,
+		"resources/ext.layers.editor/HistoryManager.js": 1572,
 		"resources/ext.layers.editor/LayerPanel.js": 2226,
 		"resources/ext.layers.editor/LayersEditor.js": 2650,
 		"resources/ext.layers.editor/PageOwnedEditorSession.js": 2375,

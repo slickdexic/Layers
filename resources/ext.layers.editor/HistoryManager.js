@@ -931,6 +931,13 @@
 			return Boolean( drafts && ( drafts.saving || drafts.checking ) );
 		}
 
+		/** A coalesced property edit can return to the current checkpoint unchanged. */
+		hasLayerHistoryChanges() {
+			const current = this.history[ this.historyIndex ];
+			const layers = this.getEditor()?.stateManager?.get( 'layers' );
+			return !current || !Array.isArray( layers ) || !workingHistoryEqual( current.layers, layers );
+		}
+
 		/**
 		 * Undo last action
 		 *
@@ -940,6 +947,7 @@
 			if ( this._isPageHistoryBusy() ) { return false; }
 			const pointEditor = this._pointEditor();
 			if ( pointEditor ) { return !this.isDestroyed && pointEditor.undoEdit(); }
+			if ( this.isDestroyed || this.getEditor()?.settlePendingLayerHistory?.() === false ) { return false; }
 			const transfer = window.Layers?.Editor?.PdfPageTransfer?.step( this, -1, true );
 			if ( transfer != null ) { return transfer; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
@@ -961,6 +969,7 @@
 			if ( this._isPageHistoryBusy() ) { return false; }
 			const pointEditor = this._pointEditor();
 			if ( pointEditor ) { return !this.isDestroyed && pointEditor.redoEdit(); }
+			if ( this.isDestroyed || this.getEditor()?.settlePendingLayerHistory?.() === false ) { return false; }
 			const transfer = window.Layers?.Editor?.PdfPageTransfer?.step( this, 1, true );
 			if ( transfer != null ) { return transfer; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );

@@ -5,7 +5,7 @@
 const assert = require( 'node:assert/strict' );
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
-const { hostedMode, rolePrefix, hostedIdentity, apiClient, verifyRights, fileWitness,
+const { hostedMode, rolePrefix, hostedIdentity, apiClient, verifyRights, fileWitness, historyOwnerEntries,
 	ownerWitness, sharedInventory } = require( '../helpers/hosted-history-site' );
 
 const env = process.env;
@@ -103,8 +103,8 @@ async function verify() {
 		assert.equal( fixture.server, env[ prefix + 'SERVER' ] );
 		assert.equal( fixture.nativeIdentity, env[ prefix + 'IDENTITY' ] );
 		const known = JSON.parse( fs.readFileSync( fixture.receipt, 'utf8' ) );
-		const expectedCount = fixture.lane === 'migrated' ? 22 : fixture.lane === 'shared' ? 7 : 5;
-		assert.equal( Object.keys( fixture.owners ).length, expectedCount );
+		const entries = historyOwnerEntries( fixture.lane, known );
+		assert.deepEqual( Object.keys( fixture.owners ).sort(), entries.map( ( [ key ] ) => key ).sort() );
 		const session = await apiClient( fixture.server );
 		const receipts = {}, auxiliary = {};
 		try {

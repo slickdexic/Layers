@@ -146,6 +146,9 @@ test( 'hosted fixture diagnostics mask generated credentials, remove HTTP header
 	const directory = fs.mkdtempSync( path.join( os.tmpdir(), 'layers-fixture-diagnostics-' ) );
 	const log = path.join( directory, 'private-console.log' );
 	const server = path.join( directory, 'layers-server.log' );
+	const apache = path.join( directory, 'layers-apache-error.log' );
+	const fpm = path.join( directory, 'layers-fpm.log' );
+	const worker = path.join( directory, 'layers-php-worker.log' );
 	try {
 		const generated = randomBytes( 24 ).toString( 'hex' );
 		const known = randomBytes( 24 ).toString( 'hex' );
@@ -164,6 +167,9 @@ test( 'hosted fixture diagnostics mask generated credentials, remove HTTP header
 		].join( '\n' ) );
 		fs.writeFileSync( server, '[Mon Jan 1 00:00:00 2027] [500]: POST /api.php?token=' + responseOnly + '\n' +
 			'[Mon Jan 1 00:00:00 2027] PHP Fatal error: synthetic failure ' + generated + '\n' );
+		fs.writeFileSync( apache, 'AH01067: Failed to read FastCGI header ' + responseOnly + '\n' );
+		fs.writeFileSync( fpm, 'WARNING: [pool layers-hosted] child 99 exited on signal 11 (SIGSEGV) ' + cookie + '\n' );
+		fs.writeFileSync( worker, 'PHP Fatal error: private PHP worker failure ' + generated + '\n' );
 		const cli = path.resolve( __dirname, '../../tests/e2e/helpers/hosted-fixture-console.js' );
 		const result = spawnSync( process.execPath, [ cli, 'publish', log, server ], {
 			env: { ...process.env, RUNNER_TEMP: directory, MW_PASSWORD: known }, encoding: 'utf8'
@@ -177,6 +183,11 @@ test( 'hosted fixture diagnostics mask generated credentials, remove HTTP header
 		assert.match( diagnostic, /API response omitted code=fixture-refused/ );
 		assert.match( diagnostic, /HTTP 500 POST \/api\.php/ );
 		assert.match( diagnostic, /PHP Fatal error: synthetic failure/ );
+		assert.match( diagnostic, /Apache error AH01067/ );
+		assert.match( diagnostic, /PHP-FPM worker exited on signal 11/ );
+		assert.match( diagnostic, /Native PHP worker Fatal error/ );
+		assert( !diagnostic.includes( 'private PHP worker failure' ) );
+		assert( !diagnostic.includes( 'Failed to read FastCGI header' ) );
 		assert.match( diagnostic, /::error::this must be plain diagnostic text/ );
 		for ( const value of [ generated, known, cookie, responseOnly ] ) {
 			assert( !( diagnostic + result.stderr ).includes( value ) );
@@ -192,6 +203,9 @@ test( 'hosted fixture diagnostics mask generated credentials, remove HTTP header
 	} finally {
 		fs.unlinkSync( log );
 		fs.unlinkSync( server );
+		fs.unlinkSync( apache );
+		fs.unlinkSync( fpm );
+		fs.unlinkSync( worker );
 		fs.rmdirSync( directory );
 	}
 } );
