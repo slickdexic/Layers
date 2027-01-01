@@ -55,7 +55,7 @@ async function seed() {
 		assert.equal( site.general.scriptpath, '' );
 		assert.equal( site.general.generator, 'MediaWiki 1.44.3' );
 		assert.equal( site.general.layerspagehistorymigrated, true );
-		for ( const name of [ 'Layers', 'PdfHandler' ] ) {
+		for ( const name of [ 'Layers', 'PDF Handler' ] ) {
 			assert( site.extensions.some( extension => extension.name === name ), name + ' is required' );
 		}
 		const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;

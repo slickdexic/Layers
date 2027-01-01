@@ -8,6 +8,7 @@ const fs = require( 'node:fs' );
 const path = require( 'node:path' );
 const crypto = require( 'node:crypto' );
 const manifest = require( '../../extension.json' );
+const { saveFixtureDefinitions } = require( './helpers/hosted-editor-save-fixtures' );
 
 const fixtureDefinitions = [
 	{
@@ -25,7 +26,8 @@ const fixtureDefinitions = [
 		main: 'Dedicated automated viewport fixture.\n\n{{#Slide:Viewport checks}}',
 		width: 800, height: 600, layers: [ { id: 'ci-viewport-rectangle', type: 'rectangle', x: 300, y: 220,
 			width: 180, height: 120, fill: '#0088cc', stroke: '#003366', strokeWidth: 2 } ]
-	}
+	},
+	...saveFixtureDefinitions
 ];
 
 function snapshotFor( fixture ) {
@@ -96,17 +98,26 @@ function verifyGenericChain( revisions, before, after, actor ) {
 
 async function run( env = process.env, args = process.argv.slice( 2 ) ) {
 	const config = guard( env, args );
-	const api = await request.newContext();
-	const get = async params => {
-		const response = await api.get( config.base + '/api.php', { maxRedirects: 0, params: { ...params, format: 'json', formatversion: 2 } } );
-		if ( !response.ok() ) { throw new Error( 'Disposable CI API GET failed' ); }
-		return response.json();
+	// Each request is independent on the single-process hosted PHP server.
+	// Never retry an uncertain mutation; an interrupted seed remains invalid.
+	const api = await request.newContext( { extraHTTPHeaders: { Connection: 'close' } } );
+	const call = async ( method, params ) => {
+		const label = 'Disposable CI API ' + method + ' action=' + params.action;
+		const fields = { ...params, format: 'json', formatversion: 2 };
+		try {
+			const response = await api.fetch( config.base + '/api.php', {
+				method, maxRedirects: 0, ...( method === 'GET' ? { params: fields } : { form: fields } )
+			} );
+			if ( !response.ok() ) {
+				throw new Error( 'HTTP status ' + response.status() );
+			}
+			return await response.json();
+		} catch ( error ) {
+			throw new Error( label + ' failed: ' + error.message );
+		}
 	};
-	const post = async params => {
-		const response = await api.post( config.base + '/api.php', { maxRedirects: 0, form: { ...params, format: 'json', formatversion: 2 } } );
-		if ( !response.ok() ) { throw new Error( 'Disposable CI API POST failed' ); }
-		return response.json();
-	};
+	const get = params => call( 'GET', params );
+	const post = params => call( 'POST', params );
 	try {
 		const info = await get( { action: 'query', meta: 'siteinfo', siprop: 'general|extensions' } );
 		const general = info.query?.general, layers = info.query?.extensions?.find( extension => extension.name === 'Layers' );
@@ -169,6 +180,46 @@ async function run( env = process.env, args = process.argv.slice( 2 ) ) {
 				}
 				owners.push( actual );
 			}
+			const editorSaveChains = [];
+			if ( config.phase === 'after-editor' ) {
+				const standard = owners.find( owner => owner.owner === fixtureDefinitions[ 0 ].owner );
+				assert.equal( standard.revision, baseline.owners.find( owner => owner.owner === standard.owner ).revision,
+					'The independent editor journeys must leave the ordinary generic owner untouched' );
+				for ( const fixture of saveFixtureDefinitions ) {
+					const before = baseline.owners.find( owner => owner.owner === fixture.owner );
+					const after = owners.find( owner => owner.owner === fixture.owner );
+					const chain = await get( { action: 'query', pageids: after.pageId, prop: 'revisions',
+						rvprop: 'ids|user|userid|comment|slotsha1|content', rvslots: '*', rvstartid: after.revision,
+						rvendid: before.revision, rvdir: 'older', rvlimit: fixture.publications + 3 } );
+					assert.ok( !chain.error && !chain.continue && chain.query?.pages?.length === 1 );
+					const saved = chain.query.pages[ 0 ];
+					assert.equal( saved.pageid, after.pageId );
+					assert.equal( saved.title.replaceAll( ' ', '_' ), fixture.owner );
+					assert.equal( saved.revisions.length, fixture.publications + 2, 'Expected actual Save revisions and one restoration' );
+					assert.equal( saved.revisions[ 0 ].revid, after.revision );
+					assert.equal( saved.revisions.at( -1 ).revid, before.revision );
+					const revisions = saved.revisions.map( ( revision, index ) => {
+						const slots = {};
+						for ( const name of [ 'main', 'layers' ] ) {
+							const slot = revision.slots?.[ name ];
+							assert.ok( slot?.sha1 && typeof slot.content === 'string' );
+							slots[ name ] = { sha1: slot.sha1, sha256: hash( slot.content ) };
+						}
+						assert.deepStrictEqual( slots.main, before.slots.main );
+						if ( index < saved.revisions.length - 1 ) {
+							assert.equal( revision.parentid, saved.revisions[ index + 1 ].revid );
+							assert.equal( revision.userid, baseline.actor.id );
+							assert.equal( revision.user, baseline.actor.name );
+							assert.equal( revision.comment === restoreSummary, index === 0 );
+						}
+						if ( index === 0 || index === saved.revisions.length - 1 ) { assert.deepStrictEqual( slots, before.slots ); }
+						else { assert.notDeepStrictEqual( slots.layers, before.slots.layers ); }
+						return { revision: revision.revid, parent: revision.parentid, actorId: revision.userid, actor: revision.user, slots };
+					} );
+					editorSaveChains.push( { owner: fixture.owner, pageId: after.pageId, revisions } );
+				}
+				assert.equal( editorSaveChains.length, saveFixtureDefinitions.length );
+			}
 			let genericChain;
 			if ( config.phase === 'after-generic' ) {
 				const previous = JSON.parse( fs.readFileSync( path.join( config.temp, 'layers-e2e-witness-before-generic.json' ), 'utf8' ) );
@@ -200,7 +251,7 @@ async function run( env = process.env, args = process.argv.slice( 2 ) ) {
 			}
 			await verifyParser();
 			fs.writeFileSync( path.join( config.temp, 'layers-e2e-witness-' + config.phase + '.json' ),
-				JSON.stringify( { identity, image: imageWitness, actor: baseline.actor, owners, phase: config.phase, genericChain }, null, 2 ) + '\n', { mode: 0o600, flag: 'wx' } );
+				JSON.stringify( { identity, image: imageWitness, actor: baseline.actor, owners, phase: config.phase, genericChain, editorSaveChains }, null, 2 ) + '\n', { mode: 0o600, flag: 'wx' } );
 			console.log( 'Verified exact saved slots and runtime for selected phase: ' + config.phase );
 			return;
 		}

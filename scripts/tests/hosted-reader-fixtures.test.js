@@ -141,3 +141,57 @@ test( 'a reporter failure exits before exposing any partially sanitized public a
 		fs.rmdirSync( directory );
 	}
 } );
+
+test( 'hosted fixture diagnostics mask generated credentials, remove HTTP headers and bodies, and disable command interpretation', () => {
+	const directory = fs.mkdtempSync( path.join( os.tmpdir(), 'layers-fixture-diagnostics-' ) );
+	const log = path.join( directory, 'private-console.log' );
+	const server = path.join( directory, 'layers-server.log' );
+	try {
+		const generated = randomBytes( 24 ).toString( 'hex' );
+		const known = randomBytes( 24 ).toString( 'hex' );
+		const cookie = randomBytes( 24 ).toString( 'hex' );
+		const responseOnly = randomBytes( 24 ).toString( 'hex' );
+		fs.writeFileSync( log, [
+			'::add-mask::' + generated,
+			'Disposable CI API POST action=edit failed: socket hang up ' + known,
+			'Response text:', responseOnly, 'Call log:',
+			'  - → POST http://localhost:8080/api.php',
+			'  - cookie: mediawiki_session=' + cookie,
+			'  - content-type: application/x-www-form-urlencoded',
+			'diagnostic repeats session ' + cookie + ' and generated password ' + generated,
+			'Upload failed: ' + JSON.stringify( { error: { code: 'fixture-refused', info: responseOnly } } ),
+			'::error::this must be plain diagnostic text'
+		].join( '\n' ) );
+		fs.writeFileSync( server, '[Mon Jan 1 00:00:00 2027] [500]: POST /api.php?token=' + responseOnly + '\n' +
+			'[Mon Jan 1 00:00:00 2027] PHP Fatal error: synthetic failure ' + generated + '\n' );
+		const cli = path.resolve( __dirname, '../../tests/e2e/helpers/hosted-fixture-console.js' );
+		const result = spawnSync( process.execPath, [ cli, 'publish', log, server ], {
+			env: { ...process.env, RUNNER_TEMP: directory, MW_PASSWORD: known }, encoding: 'utf8'
+		} );
+		assert.equal( result.status, 0, result.stderr );
+		const output = result.stdout.split( /\r?\n/ );
+		assert.equal( output.shift(), '::add-mask::' + generated );
+		const diagnostic = output.join( '\n' );
+		assert.match( diagnostic, /^::stop-commands::[a-f0-9]{48}/ );
+		assert.match( diagnostic, /Disposable CI API POST action=edit failed: socket hang up/ );
+		assert.match( diagnostic, /API response omitted code=fixture-refused/ );
+		assert.match( diagnostic, /HTTP 500 POST \/api\.php/ );
+		assert.match( diagnostic, /PHP Fatal error: synthetic failure/ );
+		assert.match( diagnostic, /::error::this must be plain diagnostic text/ );
+		for ( const value of [ generated, known, cookie, responseOnly ] ) {
+			assert( !( diagnostic + result.stderr ).includes( value ) );
+		}
+		assert( !diagnostic.includes( 'content-type:' ) );
+		fs.writeFileSync( log, '::add-mask::invalid generated mask' );
+		const refused = spawnSync( process.execPath, [ cli, 'publish', log ], {
+			env: { ...process.env, RUNNER_TEMP: directory }, encoding: 'utf8'
+		} );
+		assert.equal( refused.status, 1 );
+		assert.equal( refused.stdout.length, 0 );
+		assert( !refused.stderr.includes( 'invalid generated mask' ) );
+	} finally {
+		fs.unlinkSync( log );
+		fs.unlinkSync( server );
+		fs.rmdirSync( directory );
+	}
+} );

@@ -313,7 +313,8 @@ async function provision( host, lane, historyBatch, copyBatch ) {
 		assert.equal( site.general.scriptpath, '' );
 		assert.equal( site.general.generator, 'MediaWiki 1.44.3' );
 		assert.equal( site.general.layerspagehistorymigrated, true );
-		assert( site.extensions.some( extension => extension.name === 'PdfHandler' ) );
+		assert( site.extensions.some( extension => extension.name === 'PDF Handler' ),
+			'Native root requires the registered PDF Handler extension' );
 	} finally {
 		await root.client.dispose();
 	}

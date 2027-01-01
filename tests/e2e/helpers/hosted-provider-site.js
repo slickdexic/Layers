@@ -51,15 +51,17 @@ async function hostedIdentity( client, base, lane, expected = profile( lane ) ) 
 	assert.equal( site.general.wikiid, name );
 	assert.equal( site.general.scriptpath, '/' + name );
 	assert.equal( site.general.generator, 'MediaWiki ' + env.LAYERS_E2E_CORE );
-	assert.equal( site.general.layerspagehistorymigrated, true );
-	assert( site.extensions.some( extension => extension.name === 'Layers' ) );
-	assert.equal( site.extensions.some( extension => extension.name === 'PdfHandler' ), lane !== 'cargo' );
+	assert.equal( site.general.layerspagehistorymigrated, true, 'Provider fixture must be migrated' );
+	assert( site.extensions.some( extension => extension.name === 'Layers' ), 'Layers must be registered' );
+	// siteinfo exposes the registered manifest name, not its directory name.
+	assert.equal( site.extensions.some( extension => extension.name === 'PDF Handler' ), lane !== 'cargo',
+		'PDF Handler registration must match the provider fixture lane' );
 	const cargo = site.extensions.find( extension => extension.name === 'Cargo' );
-	const forms = site.extensions.find( extension => extension.name === 'Page Forms' || extension.name === 'PageForms' );
-	assert.equal( Boolean( cargo ), expected.cargo );
-	assert.equal( Boolean( forms ), expected.forms );
-	if ( cargo ) { assert.equal( cargo.version, env.LAYERS_PROVIDER_CARGO_VERSION ); }
-	if ( forms ) { assert.equal( forms.version, '6.2.1' ); }
+	const forms = site.extensions.find( extension => extension.name === 'PageForms' );
+	assert.equal( Boolean( cargo ), expected.cargo, 'Cargo registration must match the provider fixture lane' );
+	assert.equal( Boolean( forms ), expected.forms, 'Page Forms registration must match the provider fixture lane' );
+	if ( cargo ) { assert.equal( cargo.version, env.LAYERS_PROVIDER_CARGO_VERSION, 'Wrong pinned Cargo version' ); }
+	if ( forms ) { assert.equal( forms.version, '6.2.1', 'Wrong pinned Page Forms version' ); }
 	const digest = response.headers()[ 'x-layers-e2e-provider-identity' ];
 	assert.match( digest, /^[a-f0-9]{64}$/ );
 	assert.equal( digest, expected.digest );

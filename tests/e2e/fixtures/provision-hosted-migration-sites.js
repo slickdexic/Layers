@@ -138,7 +138,8 @@ async function seedLane( host, lane ) {
 	assert.equal( site.general.scriptpath, '/' + name );
 	assert.equal( site.general.generator, 'MediaWiki 1.44.3' );
 	assert.equal( site.general.layerspagehistorymigrated, false );
-	assert( site.extensions.some( extension => extension.name === 'PdfHandler' ) );
+	assert( site.extensions.some( extension => extension.name === 'PDF Handler' ),
+		'Native migration fixture requires the registered PDF Handler extension' );
 	assert( !site.extensions.some( extension => extension.name === 'Cargo' ) );
 	const headers = result.headers.get( 'x-layers-e2e-identity' );
 	assert.match( headers, /^[a-f0-9]{64}$/ );
@@ -165,7 +166,8 @@ async function seedLane( host, lane ) {
 	assert.equal( rootSite.general.scriptpath, '' );
 	assert.equal( rootSite.general.generator, 'MediaWiki 1.44.3' );
 	assert.equal( rootSite.general.layerspagehistorymigrated, true );
-	assert( rootSite.extensions.some( extension => extension.name === 'PdfHandler' ) );
+	assert( rootSite.extensions.some( extension => extension.name === 'PDF Handler' ),
+		'Native root requires the registered PDF Handler extension' );
 	const receipts = [];
 	for ( const lane of lanes ) {
 		receipts.push( await seedLane( host, lane ) );

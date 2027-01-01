@@ -53,5 +53,5 @@ NODE
 status=0
 outcome=passed
 bash tests/e2e/helpers/run-hosted-selected-phase.sh "$lane" "$file" || { status=$?; outcome=failed; }
-node tests/e2e/fixtures/verify-hosted-reader-sites.js "$lane" "$outcome" || status=$?
+bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/verify-hosted-reader-sites.js "$lane" "$outcome" || status=$?
 exit "$status"

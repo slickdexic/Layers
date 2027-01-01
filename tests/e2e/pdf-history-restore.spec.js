@@ -58,7 +58,8 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 			const site = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'general|extensions' } ) ).query;
 			expect( site.general.wikiid ).toBe( receipt.wikiId );
 			expect( site.general.layerspagehistorymigrated ).toBe( true );
-			expect( site.extensions.map( extension => extension.name ) ).toContain( 'PdfHandler' );
+			expect( site.extensions.map( extension => extension.name ),
+				'Hosted PDF restore requires the registered PDF Handler extension' ).toContain( 'PDF Handler' );
 			const media = ( await api( { action: 'query', titles: receipt.media.title, prop: 'imageinfo',
 				iiprop: 'timestamp|sha1|size|mime', iilimit: 2 } ) ).query.pages[ 0 ];
 			expect( media.pageid ).toBe( receipt.media.pageId );

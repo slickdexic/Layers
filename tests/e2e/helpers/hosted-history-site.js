@@ -38,7 +38,8 @@ async function hostedIdentity( client, base, lane, expectedState ) {
 	assert.equal( site.general.generator, 'MediaWiki 1.44.3' );
 	assert.equal( site.general.layerspagehistorymigrated, expectedState );
 	assert( site.extensions.some( extension => extension.name === 'Layers' ) );
-	assert.equal( site.extensions.some( extension => extension.name === 'PdfHandler' ), lane === 'shared' );
+	assert.equal( site.extensions.some( extension => extension.name === 'PDF Handler' ), lane === 'shared',
+		'Only the shared history fixture requires the registered PDF Handler extension' );
 	assert( !site.extensions.some( extension => [ 'Cargo', 'PageForms' ].includes( extension.name ) ) );
 	const digest = response.headers()[ 'x-layers-e2e-history-identity' ];
 	assert.match( digest, /^[a-f0-9]{64}$/ );

@@ -47,8 +47,8 @@ async function webIdentity( lane, base ) {
 	assert.equal( general.generator, 'MediaWiki 1.44.3' );
 	assert.equal( general.layerspagehistorymigrated, lanes[ lane ].migrated );
 	assert( extensions.some( extension => extension.name === 'Layers' ) );
-	assert( extensions.some( extension => extension.name === 'PdfHandler' ) );
-	assert( !extensions.some( extension => extension.name === 'Cargo' ) );
+	assert( extensions.some( extension => extension.name === 'PDF Handler' ) );
+	assert( !extensions.some( extension => [ 'Cargo', 'PageForms' ].includes( extension.name ) ) );
 	const identity = response.headers.get( 'x-layers-e2e-reader-identity' );
 	assert.match( identity, /^[a-f0-9]{64}$/ );
 	return identity;

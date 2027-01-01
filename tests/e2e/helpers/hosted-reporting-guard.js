@@ -11,17 +11,17 @@ const secrets = Object.entries( process.env )
 	.filter( ( [ name, value ] ) => /^(?:MW_PASSWORD|LAYERS_[A-Z0-9_]*PASSWORD)$/.test( name ) && value )
 	.map( ( [ , value ] ) => value );
 
-function redact( text ) {
+function redact( text, additionalSecrets = [] ) {
 	text = stripVTControlCharacters( text );
-	for ( const value of secrets ) {
+	for ( const value of [ ...secrets, ...additionalSecrets ] ) {
 		text = text.split( value ).join( '[redacted credential]' );
 	}
 	return text
-		.replace( /((?:^|\n)\s*-\s*(?:cookie|set-cookie|authorization|proxy-authorization|x-csrf-token)\s*:)[^\r\n]*/gi,
+		.replace( /((?:^|\n)\s*(?:-\s*)?(?:cookie|set-cookie|authorization|proxy-authorization|x-csrf-token|x-auth-token|x-access-token)\s*:)[^\r\n]*/gi,
 			'$1 [redacted header]' )
-		.replace( /((?:[?&]|&amp;)(?:token|lgtoken|csrftoken|wpEditToken|session)=)[^&#\s"'<>]+/gi,
+		.replace( /((?:[?&]|&amp;)(?:token|lgtoken|csrftoken|wpEditToken|session|lgpassword|password)=)[^&#\s"'<>]+/gi,
 			'$1[redacted token]' )
-		.replace( /(["'](?:token|lgtoken|csrftoken|wpEditToken|session|cookie|set-cookie|authorization)["']\s*:\s*)(["'])(?:\\.|(?!\2)[^\\\r\n])*\2/gi,
+		.replace( /(["'](?:token|lgtoken|csrftoken|wpEditToken|session|cookie|set-cookie|authorization|lgpassword|password)["']\s*:\s*)(["'])(?:\\.|(?!\2)[^\\\r\n])*\2/gi,
 			'$1$2[redacted session value]$2' )
 		.replace( /\b[a-f0-9]{32,64}\+(?:\\\\|\\)/gi, '[redacted MediaWiki token]' );
 }
@@ -104,6 +104,7 @@ class HostedReportingGuard {
 }
 
 module.exports = HostedReportingGuard;
+module.exports.redact = redact;
 
 function redactResultFiles( directory ) {
 	if ( !fs.existsSync( directory ) ) {

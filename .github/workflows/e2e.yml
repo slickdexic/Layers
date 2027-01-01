@@ -313,26 +313,32 @@ jobs:
           php extensions/Layers/maintenance/migrateLayersToPageHistory.php --commit
 
       - name: Verify exact native synthetic image import
+        id: native_import
         run: |
           node --test scripts/tests/verify-hosted-import.test.js
-          node tests/e2e/helpers/verify-hosted-import.js
+          bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/helpers/verify-hosted-import.js
 
       - name: Verify test environment
+        id: wiki_verified
         run: |
           set -euo pipefail
           curl --fail --silent --output /dev/null 'http://localhost:8080/index.php?title=File:Test_image.png'
           curl --fail --silent --output /dev/null 'http://localhost:8080/index.php?title=Special:Version'
 
       - name: Install npm dependencies
+        id: online_dependencies
         run: npm ci
 
       - name: Create and verify independent page-owned editor fixtures
         id: seed_editor_fixtures
         if: matrix.lane == 'editor'
-        run: node tests/e2e/seed-page-owned-fixture.js
+        run: |
+          node --test scripts/tests/hosted-editor-save-fixtures.test.js
+          bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/seed-page-owned-fixture.js
 
       - name: Install Playwright browsers
         id: install_editor_browser
+        if: ${{ !cancelled() && steps.native_import.outcome == 'success' && steps.wiki_verified.outcome == 'success' && steps.online_dependencies.outcome == 'success' }}
         run: npx playwright install chromium --with-deps
 
       # Run after the shared official-core/Layers install, native migration, loopback
@@ -375,7 +381,7 @@ jobs:
         if: matrix.lane == 'provider'
         env:
           LAYERS_PROVIDER_HOSTED: '1'
-        run: node tests/e2e/fixtures/provision-hosted-provider-sites.js
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/provision-hosted-provider-sites.js
       - name: Native media fields (ten cases with independent rate windows)
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
         run: bash tests/e2e/helpers/run-hosted-provider-phase.sh native
@@ -395,7 +401,7 @@ jobs:
       - name: Disable Cargo on the exact retained synthetic site
         id: provider_remove_cargo
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_both.outcome == 'success' }}
-        run: node tests/e2e/fixtures/transition-hosted-provider-site.js forms-only
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/transition-hosted-provider-site.js forms-only
       - name: Page Forms alone and retained owner after Cargo removal
         id: provider_forms_only
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_remove_cargo.outcome == 'success' }}
@@ -403,7 +409,7 @@ jobs:
       - name: Disable Page Forms after verified Cargo removal
         id: provider_remove_forms
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_forms_only.outcome == 'success' }}
-        run: node tests/e2e/fixtures/transition-hosted-provider-site.js neither
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/transition-hosted-provider-site.js neither
       - name: Retained owner with neither optional provider loaded
         id: provider_neither
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_remove_forms.outcome == 'success' }}
@@ -412,10 +418,10 @@ jobs:
         id: provider_restore
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_neither.outcome == 'success' }}
         run: |
-          node tests/e2e/fixtures/transition-hosted-provider-site.js restore
+          bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/transition-hosted-provider-site.js restore
       - name: First, repeat and fresh native reader paints after provider return
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_restore.outcome == 'success' }}
-        run: node tests/e2e/fixtures/verify-restored-provider.js
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/verify-restored-provider.js
       - name: Independent real Cargo reporting table lifecycle
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
         run: bash tests/e2e/helpers/run-hosted-provider-phase.sh cargo-report
@@ -427,7 +433,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/verify-provider-browser-phases.py playwright-json/provider-{native,rate,archive,both,cargoonly,forms-only,neither,cargo-report,search}.json
-          node tests/e2e/fixtures/verify-hosted-provider-sites.js
+          bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/verify-hosted-provider-sites.js
       - name: Upload synthetic provider package and native fixture witnesses
         if: ${{ always() && matrix.lane == 'provider' }}
         uses: actions/upload-artifact@v4
@@ -459,7 +465,7 @@ jobs:
         if: ${{ matrix.lane == 'history-copy' && steps.install_editor_browser.outcome == 'success' }}
         env:
           LAYERS_HISTORY_HOSTED: '1'
-        run: node tests/e2e/fixtures/provision-hosted-history-copy-sites.js
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/provision-hosted-history-copy-sites.js
 
       - name: Respect the independent history and Copy fixture quiet interval
         id: history_copy_quiet
@@ -508,7 +514,7 @@ jobs:
 
       - name: Verify independent hosted history and Copy site readback
         if: ${{ !cancelled() && steps.history_copy_quiet.outcome == 'success' }}
-        run: node tests/e2e/fixtures/verify-hosted-history-copy-sites.js
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/verify-hosted-history-copy-sites.js
 
       - name: Upload history and Copy public synthetic receipts and sanitized browser results
         if: ${{ !cancelled() && matrix.lane == 'history-copy' }}
@@ -538,28 +544,28 @@ jobs:
         if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.reader_guard.outcome == 'success' }}
         env:
           LAYERS_E2E_READER_HOSTED: '1'
-        run: node tests/e2e/fixtures/provision-hosted-reader-sites.js named
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/provision-hosted-reader-sites.js named
 
       - name: Provision independent hosted pre-migration reader axe fixture
         id: seed_reader_a11y_pre
         if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.reader_guard.outcome == 'success' }}
         env:
           LAYERS_E2E_READER_HOSTED: '1'
-        run: node tests/e2e/fixtures/provision-hosted-reader-sites.js a11y-pre
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/provision-hosted-reader-sites.js a11y-pre
 
       - name: Provision independent hosted migrated reader axe fixture
         id: seed_reader_a11y_post
         if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.reader_guard.outcome == 'success' }}
         env:
           LAYERS_E2E_READER_HOSTED: '1'
-        run: node tests/e2e/fixtures/provision-hosted-reader-sites.js a11y-post
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/provision-hosted-reader-sites.js a11y-post
 
       - name: Provision independent hosted scoped PDF and identity fixture
         id: seed_reader_scoped
         if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.reader_guard.outcome == 'success' }}
         env:
           LAYERS_E2E_READER_HOSTED: '1'
-        run: node tests/e2e/fixtures/provision-hosted-reader-sites.js scoped
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/provision-hosted-reader-sites.js scoped
 
       - name: Run and verify hosted legacy named sets selected phase
         if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.seed_reader_named_sets.outcome == 'success' }}
@@ -617,19 +623,19 @@ jobs:
       # editor phases so their required ten-minute quiet period can elapse.
       - name: Provision independent hosted migration fixtures
         id: seed_migration_fixtures
-        if: ${{ !cancelled() && matrix.core == '1.44.3' && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.lane == 'editor' && steps.native_import.outcome == 'success' && steps.wiki_verified.outcome == 'success' && steps.install_editor_browser.outcome == 'success' && matrix.core == '1.44.3' }}
         env:
           LAYERS_M4_MIGRATION_HOSTED: '1'
-        run: node tests/e2e/fixtures/provision-hosted-migration-sites.js
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/provision-hosted-migration-sites.js
 
       - name: Run and verify installed diagram and rendering selected phase
-        if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.lane == 'editor' && steps.native_import.outcome == 'success' && steps.wiki_verified.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
         run: bash tests/e2e/helpers/run-hosted-selected-phase.sh reader diagram-links.spec.js page-owned-rendering.spec.js
 
       - name: Verify editor fixture before the existing editor phase
         id: editor_baseline
         if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
-        run: node tests/e2e/seed-page-owned-fixture.js --verify before-editor
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/seed-page-owned-fixture.js --verify before-editor
 
       - name: Run and verify existing editor selected phase
         if: ${{ !cancelled() && steps.editor_baseline.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
@@ -640,7 +646,7 @@ jobs:
       - name: Verify exact saved editor cleanup before generic phases
         id: editor_cleanup
         if: ${{ !cancelled() && steps.editor_baseline.outcome == 'success' }}
-        run: node tests/e2e/seed-page-owned-fixture.js --verify after-editor
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/seed-page-owned-fixture.js --verify after-editor
 
       - name: Run and verify the native accessibility selected phase
         if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
@@ -653,7 +659,7 @@ jobs:
       - name: Verify saved fixtures before generic editor journeys
         id: generic_baseline
         if: ${{ !cancelled() && steps.editor_cleanup.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
-        run: node tests/e2e/seed-page-owned-fixture.js --verify before-generic
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/seed-page-owned-fixture.js --verify before-generic
 
       - name: Run and verify generic editor selected phase
         id: generic_phase
@@ -666,17 +672,17 @@ jobs:
 
       - name: Verify the four exact generic Save and restore revisions
         if: ${{ !cancelled() && steps.generic_phase.outcome == 'success' }}
-        run: node tests/e2e/seed-page-owned-fixture.js --verify after-generic
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/seed-page-owned-fixture.js --verify after-generic
 
       - name: Verify exact standard fixture state after selected editor phases
         if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' }}
-        run: node tests/e2e/seed-page-owned-fixture.js --verify final-standard
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/seed-page-owned-fixture.js --verify final-standard
 
       # This first guarded PDF restore fixture is qualified for the pinned compatibility lane.
       - name: Seed a separate exact PDF restore fixture
         id: seed_pdf_restore
-        if: ${{ !cancelled() && matrix.core == '1.44.3' && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
-        run: node tests/e2e/fixtures/seed-pdf-restore.js
+        if: ${{ !cancelled() && matrix.lane == 'editor' && steps.native_import.outcome == 'success' && steps.wiki_verified.outcome == 'success' && steps.install_editor_browser.outcome == 'success' && matrix.core == '1.44.3' }}
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/seed-pdf-restore.js
 
       - name: Run and verify PDF history restore selected phase
         if: ${{ !cancelled() && steps.seed_pdf_restore.outcome == 'success' }}
@@ -714,11 +720,11 @@ jobs:
 
       - name: Verify independent hosted migration fixture readback
         if: ${{ !cancelled() && steps.migration_quiet.outcome == 'success' }}
-        run: node tests/e2e/fixtures/verify-hosted-migration-sites.js
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/verify-hosted-migration-sites.js
 
       - name: Verify standard fixture state after all selected hosted phases
         if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' }}
-        run: node tests/e2e/seed-page-owned-fixture.js --verify final-hosted
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/seed-page-owned-fixture.js --verify final-hosted
 
       - name: Upload selected phase fixture and runtime receipts
         if: ${{ always() && matrix.lane == 'editor' }}

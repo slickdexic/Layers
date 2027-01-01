@@ -52,7 +52,7 @@ async function hostIdentity() {
 	assert.equal( general.scriptpath, '' );
 	assert.equal( general.generator, 'MediaWiki 1.44.3' );
 	assert.equal( general.layerspagehistorymigrated, true );
-	assert( extensions.some( item => item.name === 'Layers' ) && extensions.some( item => item.name === 'PdfHandler' ) );
+	assert( extensions.some( item => item.name === 'Layers' ) && extensions.some( item => item.name === 'PDF Handler' ) );
 	return { core, layers, temp, workspace, envFile };
 }
 

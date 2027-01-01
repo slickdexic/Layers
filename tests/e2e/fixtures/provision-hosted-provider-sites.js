@@ -309,14 +309,21 @@ async function provisionAll() {
 	const host = assertHost();
 	const site = await apiClient( origin );
 	try {
-		const info = ( await site.api( { action: 'query', meta: 'siteinfo', siprop: 'general' } ) ).query.general;
+		const { general: info, extensions } = ( await site.api( { action: 'query', meta: 'siteinfo',
+			siprop: 'general|extensions' } ) ).query;
 		assert.equal( info.wikiid, 'mediawiki' ); assert.equal( info.scriptpath, '' );
 		assert.equal( info.generator, 'MediaWiki ' + env.LAYERS_E2E_CORE );
-		assert.equal( info.layerspagehistorymigrated, true );
+		assert.equal( info.layerspagehistorymigrated, true, 'Provider root fixture must be migrated' );
+		assert( extensions.some( extension => extension.name === 'Layers' ), 'Provider root must register Layers' );
+		assert( extensions.some( extension => extension.name === 'PDF Handler' ), 'Provider root must register PDF Handler' );
 	} finally { await site.client.dispose(); }
 	assert.equal( env.LAYERS_PROVIDER_CARGO_VERSION, host.providers.Cargo.version );
 	const sites = [];
-	for ( const lane of [ ...fieldLanes, ...reportLanes ] ) { sites.push( await provision( host, lane ) ); }
+	for ( const lane of [ ...fieldLanes, ...reportLanes ] ) {
+		try { sites.push( await provision( host, lane ) ); } catch ( error ) {
+			throw new Error( 'Provider fixture ' + lane + ' could not be provisioned: ' + error.message );
+		}
+	}
 	const quietUntil = Date.now() + 600000;
 	fs.writeFileSync( path.join( host.temp, 'layers-hosted-provider-fixtures.json' ), JSON.stringify( {
 		commit: env.GITHUB_SHA, core: env.LAYERS_E2E_CORE, parser: env.LAYERS_E2E_PARSER, providers: host.providers, sites, quietUntil

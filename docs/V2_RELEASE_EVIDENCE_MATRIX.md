@@ -1,5 +1,9 @@
 # Layers 2.0 release evidence matrix
 
+## Third hosted execution and fixture corrections · January 1, 2027 UTC
+
+**OPS-3/4, UI-3/4/7/8/10, DATA-1–3, HIST-1–8, SEC-2/6, FEAT-9, CARGO-4.** Exact local `8ed2b77c` remains independently verified on 8080. Public equivalent `21aa2abf` passed CI, lint and native test workflows. Actual hosted E2E passed 34 distinct clean selected cases (22 offline, six installed reader/diagram, four accessibility and two viewport/touch). The 24-case editor phase had two failures with cleanup refusal; other lanes stopped at verified fixture admission/transport issues. The root source witness passed every online lane. Follow-up repair of the official PDF Handler registry guard, independent fixture admission and sanitized CLI diagnostics is documented in `docs/V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md`. Full stable browser qualification remains open.
+
 ## Full selected inventory preparation · January 1, 2027 UTC
 
 **OPS-3/4, UI-3/4/7/8/10, DATA-1–3, HIST-1–8, FEAT-9, CARGO-4, TYPES-2/4.** Exact second local integration `095ae3f0` is verified on 8080 with identical runtime and preserved data. Public `f752c564` ran the actual 22-case hosted offline suite successfully, with downloaded JSON independently reconciled. Online setup reached native synthetic source import but stopped at an invalid image-info probe; the exact readback replacement and the remaining 34 reader/provider cases are prepared. All 252 discovered cases are covered by the planned selected inventory, pending actual clean hosted execution and full reconciliation. See `docs/V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md`.
