@@ -36,4 +36,37 @@ function cargoCacheSite( env, fixture ) {
 	return site;
 }
 
-module.exports = { cargoCacheSite };
+const API_CODES = new Set( [ 'badtoken', 'permissiondenied', 'protectedpage', 'articleexists', 'missingtitle',
+	'editconflict', 'ratelimited', 'layers-rate-limited', 'layers-owner-edit-denied', 'layers-invalid-publication-request',
+	'layers-main-model-change-denied', 'layers-invalid-snapshot', 'layers-source-unavailable', 'layers-edit-conflict',
+	'layers-revision-save-failed', 'layers-admission-unauthorized', 'layers-slot-removal-denied', 'layers-content-not-renderable',
+	'layers-edit-filtered', 'layers-working-copy-import-unavailable', 'layers-revision-unavailable',
+	'layers-publication-disabled', 'layers-publication-failed', 'layers-reading-failed', 'mustbeposted',
+	'badaccess-groups', 'readonly', 'maxlag', 'assertuserfailed', 'noapiwrite', 'notloggedin',
+	'badcontentformat', 'badcontentmodel', 'badtitle', 'missingparam', 'invalidparammix', 'internal_api_error' ] );
+const API_ACTIONS = new Set( [ 'query', 'edit', 'login', 'cargoquery', 'layerspublish', 'layersread', 'purge' ] );
+
+/** Fixed diagnostic categories and semantic identifiers only. */
+function cargoCacheFailure( error ) {
+	if ( API_CODES.has( error?.message ) ) { return { category: 'api-error', code: error.message }; }
+	if ( error?.name === 'AssertionError' ) { return { category: 'assertion' }; }
+	if ( error?.name === 'TimeoutError' ) { return { category: 'timeout' }; }
+	if ( error?.name === 'SyntaxError' ) { return { category: 'invalid-json' }; }
+	if ( error?.code === 'ETIMEDOUT' ) { return { category: 'native-timeout' }; }
+	return { category: 'other-error' };
+}
+
+/** Observe only the admitted API route, keeping credentials and result bodies out of the trace. */
+function cargoCacheNativeResponse( action, response, expectedDigest ) {
+	const proof = { action: API_ACTIONS.has( action ) ? action : 'other', status: null, json: null, nativeIdentityExact: null };
+	if ( response ) {
+		const status = response.status();
+		const headers = response.headers();
+		proof.status = Number.isInteger( status ) && status >= 100 && status <= 599 ? status : null;
+		proof.json = /^application\/json(?:\s*;|$)/i.test( headers[ 'content-type' ] || '' );
+		proof.nativeIdentityExact = headers[ 'x-layers-e2e-provider-identity' ] === expectedDigest;
+	}
+	return proof;
+}
+
+module.exports = { cargoCacheSite, cargoCacheFailure, cargoCacheNativeResponse };

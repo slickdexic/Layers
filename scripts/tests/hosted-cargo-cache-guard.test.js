@@ -3,7 +3,7 @@
 
 const assert = require( 'node:assert/strict' );
 const { test } = require( 'node:test' );
-const { cargoCacheSite } = require( '../../tests/e2e/fixtures/hosted-cargo-cache-guard' );
+const { cargoCacheSite, cargoCacheFailure, cargoCacheNativeResponse } = require( '../../tests/e2e/fixtures/hosted-cargo-cache-guard' );
 
 const name = 'layers_m44_cargoonly_12345_1_abcdef123456';
 const base = 'http://localhost:8080/' + name;
@@ -34,4 +34,24 @@ test( 'admits only the event-bound pre-provisioned Cargo-only site', () => {
 		assert.throws( () => cargoCacheSite( env, { ...fixture, sites: [ { ...site, ...change } ] } ) );
 	}
 	assert.throws( () => cargoCacheSite( env, { ...fixture, sites: [ site, site ] } ) );
+} );
+
+
+test( 'diagnostic records bounded exact native response categories and recognized error codes', () => {
+	assert.deepEqual( cargoCacheNativeResponse( 'layerspublish', null, digest ), {
+		action: 'layerspublish', status: null, json: null, nativeIdentityExact: null
+	} );
+	const native = { status: () => 200, headers: () => ( { 'content-type': 'application/json; charset=utf-8',
+		'x-layers-e2e-provider-identity': digest, cookie: 'private-session' } ) };
+	assert.deepEqual( cargoCacheNativeResponse( 'edit', native, digest ), {
+		action: 'edit', status: 200, json: true, nativeIdentityExact: true
+	} );
+	assert.deepEqual( cargoCacheNativeResponse( 'private-action', { status: () => 503, headers: () => ( {} ) }, digest ), {
+		action: 'other', status: 503, json: false, nativeIdentityExact: false
+	} );
+	assert.deepEqual( cargoCacheFailure( new Error( 'ratelimited' ) ), { category: 'api-error', code: 'ratelimited' } );
+	assert.deepEqual( cargoCacheFailure( new Error( 'layers-publication-disabled' ) ),
+		{ category: 'api-error', code: 'layers-publication-disabled' } );
+	assert.deepEqual( cargoCacheFailure( new Error( 'private synthetic content' ) ), { category: 'other-error' } );
+	assert.deepEqual( cargoCacheFailure( { name: 'AssertionError', message: 'private result' } ), { category: 'assertion' } );
 } );

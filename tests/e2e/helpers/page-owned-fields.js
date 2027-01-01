@@ -5,7 +5,7 @@
 const { test, expect } = require( '@playwright/test' );
 const { randomBytes } = require( 'crypto' );
 const { makePng, generateMultipagePdf } = require( '../fixtures/seed-migration-fixtures' );
-const { openMediaCreation } = require( './creation-overlay' );
+const { openMediaCreation, mediaCreationImage } = require( './creation-overlay' );
 const { diagnoseNativeMediaAdmission } = require( './native-media-admission-diagnostics' );
 const { hostedMode, hostedIdentity, verifyRights, mediaWitness, ownerWitness, hash } = require( './hosted-provider-site' );
 const activeHosted = new WeakMap();
@@ -130,6 +130,10 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 	const open = async ( label, pdfPage, image = img ) => {
 		const navigation = await page.goto( article );
 		try {
+			const preview = await mediaCreationImage( page.locator( '#preview' ),
+				{ pageId, revid, file: img, label: 'Preview' } );
+			await expect( preview ).toHaveAttribute( 'data-layers-noedit', '1' );
+			await preview.scrollIntoViewIfNeeded();
 			await expect( page.locator( '#preview .layers-viewer-overlay-btn--view' ) ).toBeAttached();
 		} catch ( error ) {
 			if ( hosted && identity.parser === 'parsoid' ) {
@@ -219,6 +223,8 @@ async function verifyFieldFixture( { page }, testInfo ) {
 	const record = activeHosted.get( page );
 	if ( !record ) { return; }
 	activeHosted.delete( page );
+	// A failed journey may also consume the real native renderer allowance.
+	nextFieldCase.set( base, Date.now() + 61000 );
 	if ( testInfo.status !== 'passed' ) { return; }
 	const { api, identity, lane, original, media, owner, pdf } = record;
 	expect( await hostedIdentity( page.request, base, lane ) ).toEqual( identity );

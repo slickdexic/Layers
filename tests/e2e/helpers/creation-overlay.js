@@ -4,29 +4,39 @@
 const { expect } = require( '@playwright/test' );
 
 /**
- * Reveal the first-Save control belonging to one exact file occurrence.
+ * Identify one exact native first-Save occurrence before scrolling or interacting.
  * A neighbouring upload, saved set or PDF page must never satisfy this check.
  *
- * @param {Object} page Playwright page
+ * @param {Object} scope Playwright page or scoped locator
  * @param {Object} expected Owner, revision, file, layer set and optional PDF page
- * @return {Promise<Object>} The mounted Edit layers button
+ * @return {Promise<Object>} The uniquely matched native image locator
  */
-async function mediaCreationControl( page, { pageId, revid, file, label, pdfPage } ) {
+async function mediaCreationImage( scope, { pageId, revid, file, label, pdfPage } ) {
 	const kind = pdfPage ? 'pdf' : 'image';
 	const identity = [ pageId, revid, kind, 'File:' + file, label.toLowerCase() ];
 	if ( pdfPage ) {
 		identity.push( pdfPage );
 	}
-	const nodes = page.locator( 'img.layers-creation-image[data-layers-creation]' );
-	const ids = await nodes.evaluateAll( ( images ) => images.map( ( image ) => {
-		const parts = JSON.parse( image.dataset.layersCreation );
+	const nodes = scope.locator( 'img.layers-creation-image[data-layers-creation]' );
+	const ids = await nodes.evaluateAll( images => images.map( image => {
+		const raw = image.getAttribute( 'data-layers-creation' );
+		const parts = JSON.parse( raw );
 		parts[ 3 ] = parts[ 3 ].replace( /_/g, ' ' );
-		return parts;
+		return { parts, selector: CSS.escape( raw ) };
 	} ) );
-	const matches = ids.flatMap( ( parts, index ) =>
-		JSON.stringify( parts ) === JSON.stringify( identity ) ? [ index ] : [] );
+	const matches = ids.filter( candidate => JSON.stringify( candidate.parts ) === JSON.stringify( identity ) );
 	expect( matches, 'unique first-Save target ' + JSON.stringify( identity ) ).toHaveLength( 1 );
-	const image = nodes.nth( matches[ 0 ] );
+	// Reidentify the exact marker, even if a private rendition replaces its native image.
+	const image = scope.locator( 'img.layers-creation-image[data-layers-creation=' + matches[ 0 ].selector + ']' );
+	await expect( image ).toHaveCount( 1 );
+	return image;
+}
+
+/** Reveal the Edit layers control belonging to a uniquely verified occurrence. */
+async function mediaCreationControl( page, expected ) {
+	const image = await mediaCreationImage( page, expected );
+	// Exact private media is admitted when its native occurrence enters the viewport.
+	await image.scrollIntoViewIfNeeded();
 	// Native linked thumbnails keep their link and layer actions in separate DOM branches.
 	// Locate the exact mounted media wrapper, not the image's immediate parent link.
 	const host = image.locator( 'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " layers-bound-controls ")][1]' );
@@ -59,4 +69,4 @@ async function openMediaCreation( page, expected ) {
 	}
 }
 
-module.exports = { openMediaCreation, mediaCreationControl };
+module.exports = { openMediaCreation, mediaCreationControl, mediaCreationImage };

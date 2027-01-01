@@ -69,13 +69,15 @@ async function hostedIdentity( client, base, lane, expected = profile( lane ) ) 
 		parser: env.LAYERS_E2E_PARSER };
 }
 
-async function apiClient( base ) {
+async function apiClient( base, observeResponse = null ) {
 	const client = await request.newContext();
 	const api = async ( fields, post = false, multipart = false ) => {
 		const data = { ...fields, format: 'json', formatversion: 2 };
+		observeResponse?.( data.action, null );
 		const response = post ? await client.post( base + '/api.php', {
 			maxRedirects: 0, ...( multipart ? { multipart: data } : { form: data } )
 		} ) : await client.get( base + '/api.php', { maxRedirects: 0, params: data } );
+		observeResponse?.( data.action, response );
 		assert( response.ok(), 'Unexpected provider fixture HTTP result' );
 		const result = await response.json();
 		assert( !result.error, result.error?.code );

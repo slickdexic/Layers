@@ -356,28 +356,41 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 		await page.waitForLoadState( 'networkidle' );
 
 		const pdfLink = page.locator( 'a[href*="Layers_migration_fixture_B.pdf"]' );
+		await expect( pdfLink ).toHaveCount( 1 );
 		await expect( pdfLink ).toBeVisible();
+		await pdfLink.scrollIntoViewIfNeeded();
 		const pdfHref = await pdfLink.getAttribute( 'href' );
 		expect( pdfHref ).toContain( 'page=2' );
 		expect( pdfHref ).not.toContain( 'page=1' );
 
-		const pdfHost = pdfLink.locator( '.layers-bound-file-view' );
-		await expect( pdfHost ).toBeVisible();
-		const pdfCanvas = pdfHost.locator( 'canvas' );
-		await expect( pdfCanvas ).toBeVisible();
-
 		// layersread gives the surface a source for page 2
 		const readPdfData = await api( { action: 'layersread', owner, revid: String( revPdfSaved ) } );
+		expect( readPdfData.layersread.revisionId ).toBe( revPdfSaved );
 		const pdfSnapshot = readPdfData.layersread.snapshot;
-		const pdfSurface = pdfSnapshot.surfaces.find( ( s ) =>
+		const matchingPdf = pdfSnapshot.surfaces.filter( ( s ) =>
 			s.label === 'Page two notes' && s.source?.page === 2 );
-		expect( pdfSurface ).toBeDefined();
+		expect( matchingPdf ).toHaveLength( 1 );
+		const [ pdfSurface ] = matchingPdf;
 		expect( pdfSurface.kind ).toBe( 'pdf' );
+		expect( pdfSurface.source.repository ).toBe( 'local' );
 		expect( pdfSurface.source.fileTitle.replace( /_/g, ' ' ) ).toBe( 'File:Layers migration fixture B.pdf' );
 		expect( pdfSurface.source.page ).toBe( 2 );
 		expectPin( pdfSurface, pdf );
-		await expect( pdfHost ).toHaveAttribute( 'data-layers-binding', 'v1:' + pageId + ':' + pdfSurface.id );
-		await expect( pdfHost ).toHaveAttribute( 'data-layers-revision', String( revPdfSaved ) );
+		// The reader may invert a native link and layer host to keep its actions independently focusable.
+		const binding = 'v1:' + pageId + ':' + pdfSurface.id;
+		const pdfHost = page.locator( `.layers-bound-file-view.layers-bound-controls[data-layers-binding="${ binding }"][data-layers-revision="${ revPdfSaved }"]` );
+		await expect( pdfHost ).toHaveCount( 1 );
+		await expect( pdfHost ).toBeVisible();
+		const pdfCanvas = pdfHost.locator( 'canvas' );
+		await expect( pdfCanvas ).toHaveCount( 1 );
+		await expect( pdfCanvas ).toBeVisible();
+		const nativeLink = pdfCanvas.locator( 'xpath=ancestor::a[1]' );
+		await expect( nativeLink ).toHaveCount( 1 );
+		expect( new URL( await nativeLink.getAttribute( 'href' ), page.url() ).href ).toBe( new URL( pdfHref, page.url() ).href );
+		expect( await pdfCanvas.evaluate( canvas => {
+			const wrapper = canvas.closest( '.layers-bound-file-view' ), link = canvas.closest( 'a' );
+			return Boolean( wrapper && link && ( wrapper.contains( link ) || link.contains( wrapper ) ) );
+		} ) ).toBe( true );
 		await expectStroke( pdfCanvas, pdfSurface );
 
 		const pdfRendition = readPdfData.layersread.sourceRenditions?.[ pdfSurface.id ];
@@ -502,6 +515,7 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 
 		// Box 1: File:B010.jpg|layerset=Gallery notes|Named
 		const box1 = boxes.nth( 0 );
+		await box1.scrollIntoViewIfNeeded();
 		const host1 = box1.locator( '.layers-bound-file-view' );
 		await expect( host1 ).toBeVisible();
 		const canvas1 = host1.locator( 'canvas' );
@@ -512,6 +526,7 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 
 		// Box 2: File:B010.jpg|Unnamed (paints the same layer set because B010.jpg has one set on page)
 		const box2 = boxes.nth( 1 );
+		await box2.scrollIntoViewIfNeeded();
 		const host2 = box2.locator( '.layers-bound-file-view' );
 		await expect( host2 ).toBeVisible();
 		const canvas2 = host2.locator( 'canvas' );

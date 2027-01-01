@@ -12,7 +12,7 @@ const { JSDOM } = require( 'jsdom' );
 const { assertHost, identity } = require( './provision-hosted-provider-sites' );
 const { hostedIdentity, apiClient, verifyRights, ownerWitness } = require( '../helpers/hosted-provider-site' );
 const { nativeConfig } = require( '../helpers/reader-freshness-diagnostics' );
-const { cargoCacheSite } = require( './hosted-cargo-cache-guard' );
+const { cargoCacheSite, cargoCacheFailure, cargoCacheNativeResponse } = require( './hosted-cargo-cache-guard' );
 
 const env = process.env;
 const scope = 'cargo_cache_probe';
@@ -98,12 +98,18 @@ async function run() {
 	assert.equal( identity( host, site ), site.digest );
 	const receiptPath = path.join( host.temp, 'layers-hosted-cargo-cache-diagnostic.json' );
 	assert( !fs.existsSync( receiptPath ) );
-	const session = await apiClient( site.base );
-	const api = session.api;
 	const receipt = { commit: env.GITHUB_SHA, core: fixture.core, parser: fixture.parser, lane: 'cargoonly',
 		selectedOutcome: env.LAYERS_CARGO_CACHE_SELECTED_OUTCOME, readbackOutcome: env.LAYERS_CARGO_CACHE_READBACK_OUTCOME,
 		nativeIdentityExact: true, observations: [], complete: false, cleanupExact: false };
 	let stage = 'identity';
+	const session = await apiClient( site.base, ( action, response ) => {
+		const proof = cargoCacheNativeResponse( action, response, site.digest );
+		receipt.lastNative = { stage, ...proof };
+		if ( response?.ok() ) {
+			assert( proof.json && proof.nativeIdentityExact, 'Cargo diagnostic API response identity refused' );
+		}
+	} );
+	const api = session.api;
 	try {
 		await hostedIdentity( session.client, site.base, 'cargoonly', { cargo: true, forms: false, digest: site.digest } );
 		const actor = env.LAYERS_PROVIDER_CARGOONLY_USER;
@@ -121,37 +127,50 @@ async function run() {
 		assert.equal( missing.length, 2 );
 		assert( missing.every( record => record.missing ) );
 		assert.deepEqual( ( await api( { action: 'cargoquery', tables: 'M44Sop', fields: 'Reading', where: "Batch='" + batch + "'" } ) ).cargoquery, [] );
-		stage = 'initial synthetic source and owner';
+		stage = 'source create';
 		const sourceCreated = ( await api( { action: 'edit', title: source, createonly: 1, text: sourceText( null ), token }, true ) ).edit;
 		assert.equal( sourceCreated.result, 'Success' );
-		assert( sourceCreated.pageid > 0 && sourceCreated.newrevid > 0 );
+		assert( Number.isInteger( sourceCreated.pageid ) && sourceCreated.pageid > 0 &&
+			Number.isInteger( sourceCreated.newrevid ) && sourceCreated.newrevid > 0 );
+		receipt.knownSource = { pageId: sourceCreated.pageid, revision: sourceCreated.newrevid };
+		stage = 'owner create';
 		const ownerCreated = ( await api( { action: 'edit', title: owner, createonly: 1, text: initialMain, token }, true ) ).edit;
 		assert.equal( ownerCreated.result, 'Success' );
-		assert( ownerCreated.pageid > 0 && ownerCreated.newrevid > 0 && sourceCreated.pageid !== ownerCreated.pageid );
+		assert( Number.isInteger( ownerCreated.pageid ) && ownerCreated.pageid > 0 &&
+			Number.isInteger( ownerCreated.newrevid ) && ownerCreated.newrevid > 0 && sourceCreated.pageid !== ownerCreated.pageid );
+		receipt.knownOwner = { pageId: ownerCreated.pageid, revision: ownerCreated.newrevid };
+		stage = 'source baseline readback';
 		const sourceBaseline = await ownerWitness( api, source );
 		assert.equal( sourceBaseline.latest.revid, sourceCreated.newrevid );
 		assert.equal( sourceBaseline.latest.user, actor );
 		const baselineDocument = { schemaVersion: 1, surfaces: [ { id: 'baseline', kind: 'slide', label: 'Cache diagnostic baseline',
 			canvas: { width: 800, height: 600, backgroundColor: '#ffffff', backgroundVisible: true, backgroundOpacity: 1 },
 			layers: [ { id: 'baseline_text', type: 'text', x: 30, y: 40, fontSize: 20, text: 'Synthetic cache diagnostic baseline' } ] } ] };
+		stage = 'owner baseline publish';
 		const baselineSaved = ( await api( { action: 'layerspublish', owner, pageid: ownerCreated.pageid, baserevid: ownerCreated.newrevid,
 			data: JSON.stringify( baselineDocument ), maintext: initialMain, summary: 'Seed synthetic Cargo cache baseline', token }, true ) ).layerspublish;
 		assert.equal( baselineSaved.result, 'Success' );
+		stage = 'owner baseline readback';
 		const initial = await ownerWitness( api, owner );
 		assert.equal( initial.latest.revid, baselineSaved.revid );
 		assert.equal( initial.latest.parentid, ownerCreated.newrevid );
 		assert.equal( initial.latest.user, actor );
+		receipt.knownOwner.revision = initial.latest.revid;
+		stage = 'owner baseline snapshot';
 		const initialSnapshot = ( await api( { action: 'layersread', owner, revid: initial.latest.revid } ) ).layersread.snapshot;
 		assert.deepEqual( initialSnapshot, baselineDocument );
+		stage = 'source initial row edit';
 		const initialSource = ( await api( { action: 'edit', title: source, baserevid: sourceCreated.newrevid,
 			text: sourceText( '17 psi' ), token }, true ) ).edit;
 		assert.equal( initialSource.result, 'Success' );
 		assert.equal( initialSource.oldrevid, sourceCreated.newrevid );
+		receipt.knownSource.revision = initialSource.newrevid;
 		const document = { schemaVersion: 1, surfaces: [ ...initialSnapshot.surfaces, { id: scope, kind: 'slide', label: 'Cargo cache probe',
 			canvas: { width: 800, height: 600, backgroundColor: '#ffffff', backgroundVisible: true, backgroundOpacity: 1 },
 			layers: [ { id: 'reading', type: 'text', x: 30, y: 40, fontSize: 20, text: '{{reading}}' } ] } ] };
 		const main = '<span id="layers-cargo-cache-stock">' + stockQuery + '</span>\n{{#layers_fields:' + scope +
 			'|reading=' + stockQuery + '|blank=}}\n{{#Slide:Cargo cache probe|layersbinding=v1:' + ownerCreated.pageid + ':' + scope + '}}';
+		stage = 'owner field publication';
 		const published = ( await api( { action: 'layerspublish', owner, baserevid: initial.latest.revid, pageid: initial.pageId,
 			data: JSON.stringify( document ), maintext: main, summary: 'Synthetic stock Cargo and Layers field comparison', token }, true ) ).layerspublish;
 		assert.equal( published.result, 'Success' );
@@ -195,30 +214,40 @@ async function run() {
 			assert.match( time, /^\d{14}$/ );
 			return time;
 		};
+		stage = 'initial exact owner and source readback';
 		const started = await exactCurrent();
 		assert.equal( started.current.latest.parentid, initial.latest.revid );
 		assert.equal( started.current.latest.slots.main.content, main );
+		receipt.knownOwner.revision = started.current.latest.revid;
+		stage = 'initial owner snapshot readback';
 		assert.deepEqual( ( await api( { action: 'layersread', owner, revid: revision } ) ).layersread.snapshot, document );
 		assert.equal( started.row.latest.slots.main.content, sourceText( '17 psi' ) );
 		stage = 'initial stock field comparison';
 		receipt.observations.push( { state: 'initial', first: await compare( '17 psi' ) } );
 		for ( const value of [ '29 psi', null, '51 psi' ] ) {
-			stage = 'immediate and later native cache comparison';
+			stage = 'pre-transition native cache read';
 			const before = nativeProbe( host, site, parameters() );
+			stage = 'source transition edit';
 			const changed = await api( { action: 'edit', title: source, baserevid: sourceRevision, text: sourceText( value ),
 				token, curtimestamp: 1 }, true );
 			assert.equal( changed.edit.result, 'Success' );
 			assert.equal( changed.edit.oldrevid, sourceRevision );
 			assert( changed.edit.newrevid > sourceRevision );
 			sourceRevision = changed.edit.newrevid;
+			receipt.knownSource.revision = sourceRevision;
+			stage = 'immediate native purge';
 			const immediatePurge = await purge();
 			const edited = timestamp( changed.curtimestamp );
 			assert.match( edited, /^\d{14}$/ );
 			assert( immediatePurge >= edited );
+			stage = 'first native stock and Layers comparison';
 			const first = await compare( value );
+			stage = 'verified later native second';
 			const laterTime = await waitAfter( api, first.native );
+			stage = 'later native purge';
 			const laterPurge = await purge();
 			assert( laterPurge >= laterTime );
+			stage = 'later native stock and Layers comparison';
 			const later = await compare( value );
 			await exactCurrent();
 			receipt.observations.push( { state: category( value || 'No row' ), before, edited,
@@ -226,25 +255,33 @@ async function run() {
 		}
 		stage = 'historical native field distinction';
 		const historicalRevision = revision;
+		stage = 'historical owner edit';
 		const changedOwner = ( await api( { action: 'edit', title: owner, baserevid: revision,
 			text: main + '\n<!-- current synthetic cache revision -->', token }, true ) ).edit;
 		assert.equal( changedOwner.result, 'Success' );
 		assert.equal( changedOwner.oldrevid, revision );
 		revision = changedOwner.newrevid;
+		receipt.knownOwner.revision = revision;
 		await exactCurrent();
+		stage = 'historical article read';
 		const historical = await articleWitness( session, site, owner, historicalRevision );
 		receipt.historical = { ...historical, exactHistoricalRevision: historical.revision === historicalRevision && historical.latest === revision,
 			literalOnly: !historical.fields.reading && isDeepStrictEqual( historical.fields.blank, [ 'blank' ] ) && !historical.fields.unknown };
 		stage = 'exact synthetic owner and source cleanup';
 		await exactCurrent();
+		stage = 'known-head owner restore';
 		const restored = ( await api( { action: 'layerspublish', owner, baserevid: revision, pageid: initial.pageId,
 			data: JSON.stringify( initialSnapshot ), maintext: initialMain, summary: 'Restore synthetic Cargo cache owner', token }, true ) ).layerspublish;
 		assert.equal( restored.result, 'Success' );
 		revision = restored.revid;
+		receipt.knownOwner.revision = revision;
+		stage = 'known-head source restore';
 		const removed = ( await api( { action: 'edit', title: source, baserevid: sourceRevision, text: sourceText( null ), token }, true ) ).edit;
 		assert.equal( removed.result, 'Success' );
 		assert.equal( removed.oldrevid, sourceRevision );
 		sourceRevision = removed.newrevid;
+		receipt.knownSource.revision = sourceRevision;
+		stage = 'final exact cleanup readback';
 		const final = await exactCurrent();
 		assert.deepEqual( final.current.latest.slots, initial.latest.slots );
 		assert.deepEqual( ( await api( { action: 'layersread', owner, revid: revision } ) ).layersread.snapshot, initialSnapshot );
@@ -257,9 +294,10 @@ async function run() {
 		receipt.cacheEvidenceComplete = reads.every( read => read.native.currentCache.available || read.native.outdatedCache.available );
 		receipt.allReadsFresh = reads.every( read => read.sqlMatches && read.stockMatches && read.tupleMatches && read.revisionMatches ) &&
 			receipt.historical.exactHistoricalRevision && receipt.historical.literalOnly;
-	} catch {
+	} catch ( error ) {
 		// Preserve uncertain synthetic data, never retry or overwrite a write with unknown outcome.
 		receipt.refusedStage = stage;
+		receipt.failure = cargoCacheFailure( error );
 	} finally {
 		await session.client.dispose();
 		fs.writeFileSync( receiptPath, JSON.stringify( receipt, null, 2 ) + '\n', { flag: 'wx', mode: 0o600 } );
