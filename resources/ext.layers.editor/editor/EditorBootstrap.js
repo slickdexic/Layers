@@ -421,6 +421,8 @@
 				// Fire the hook for initialization
 				mw.hook( 'layers.editor.init' ).fire( {
 					filename: init.filename,
+					sourceSha1: init.sourceSha1 || null,
+					sourceWitness: init.sourceWitness || null,
 					pageOwned: init.pageOwned || null,
 					imageUrl: init.imageUrl,
 					initialSetName: init.initialSetName || null,
@@ -459,6 +461,8 @@
 
 					const editor = new LayersEditor( {
 						filename: init.filename,
+						sourceSha1: init.sourceSha1 || null,
+						sourceWitness: init.sourceWitness || null,
 					pageOwned: init.pageOwned || null,
 						imageUrl: init.imageUrl,
 						initialSetName: init.initialSetName || null,

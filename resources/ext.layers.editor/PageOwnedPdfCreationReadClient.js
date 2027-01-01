@@ -62,17 +62,25 @@
 		return clone( adapter, result );
 	}
 	class PageOwnedPdfCreationReadClient {
-		constructor( api ) {
+		constructor( api, sourceKey ) {
 			if ( !api || typeof api.post !== 'function' ) throw failure( 'layers-invalid-read-request' );
+			if ( sourceKey !== undefined && ( typeof sourceKey !== 'string' || sourceKey.length !== 64 ||
+				/[^a-f0-9]/.test( sourceKey ) ) ) { throw failure( 'layers-invalid-read-request' ); }
 			this.api = api;
+			this.sourceKey = sourceKey;
 		}
 
 		/** Every call reaches native admission; a preparation is never cached or a write token. */
 		read( input ) {
-			let options, adapter, Transaction;
+			let options, adapter, Transaction, sourceKey;
 			try {
 				const types = classes(); adapter = new types.Adapter(); Transaction = types.Transaction;
 				options = clone( adapter, input );
+				sourceKey = options?.sourceKey ?? this.sourceKey;
+				if ( sourceKey !== undefined && ( typeof sourceKey !== 'string' || sourceKey.length !== 64 ||
+					/[^a-f0-9]/.test( sourceKey ) || ( this.sourceKey !== undefined && sourceKey !== this.sourceKey ) ) ) {
+					throw failure( 'layers-invalid-read-request' );
+				}
 				if ( !options || typeof options.owner !== 'string' || !options.owner || options.owner.trim() !== options.owner ||
 					!positive( options.pageId ) || !positive( options.revisionId ) ||
 					typeof options.surfaceId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test( options.surfaceId ) ||
@@ -83,7 +91,7 @@
 			return new Promise( ( resolve, reject ) => {
 				const request = this.api.post( { action: 'layerspdfcreationread', formatversion: 2, exacttext: true,
 					pageid: options.pageId, baserevid: options.revisionId, embedstart: options.selection.start,
-					embedtext: options.selection.expected, pdfpage: options.page } );
+					embedtext: options.selection.expected, pdfpage: options.page, ...( sourceKey === undefined ? {} : { sourcekey: sourceKey } ) } );
 				// MediaWiki deferreds supply (code, result); preserve safe codes, never diagnostic text.
 				if ( request && typeof request.then === 'function' ) request.then( resolve, ( code, result ) =>
 					reject( result && result.error ? result : code ) );
@@ -95,7 +103,7 @@
 				if ( !target || target.owner !== options.owner || target.pageId !== options.pageId ||
 					target.revisionId !== options.revisionId || target.surfaceId !== options.surfaceId ||
 					!value.selection || value.selection.start !== options.selection.start || value.selection.expected !== options.selection.expected ||
-					!value.context || value.context.page !== options.page ) throw failure( 'layers-reading-failed' );
+					!value.context || value.context.page !== options.page || value.context.exactSource?.sourceKey !== sourceKey ) throw failure( 'layers-reading-failed' );
 				// Reuse the model's strict preparation validation; this disposable instance never reads or publishes.
 				const validation = new Transaction( value, { reader: this,
 					publisher: { publish() { throw failure( 'layers-reading-failed' ); } } } );

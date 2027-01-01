@@ -24,7 +24,8 @@ class ExportThumbnailCompletenessTest extends \MediaWikiIntegrationTestCase {
 			$this->assertSame( 0, Shell::command( $convert, '-size', '8x8', 'xc:white', $base )
 				->includeStderr()->execute()->getExitCode() );
 			$config = new HashConfig( [
-				'UploadDirectory' => $root,
+				'UploadDirectory' => $root . '/uploads',
+				'LayersExportDirectory' => $root . '/export',
 				'DirectoryMode' => 0777,
 				'UseImageMagick' => true,
 				'ImageMagickConvertCommand' => $convert,
@@ -76,6 +77,7 @@ class ExportThumbnailCompletenessTest extends \MediaWikiIntegrationTestCase {
 					'layersExportNonce' => $nonce
 				] );
 				$this->assertIsString( $output );
+				$this->assertSame( realpath( $root . '/export/private-v1' ), realpath( dirname( $output ) ) );
 				$outputs[] = $output;
 				$this->assertSame( [ 'image' ], $renderer->getDroppedLayerTypes() );
 			}
@@ -92,7 +94,7 @@ class ExportThumbnailCompletenessTest extends \MediaWikiIntegrationTestCase {
 			if ( is_file( $base ) ) {
 				unlink( $base );
 			}
-			foreach ( [ $root . '/thumb/layers', $root . '/thumb', $root ] as $dir ) {
+			foreach ( [ $root . '/export/private-v1', $root . '/export', $root ] as $dir ) {
 				if ( is_dir( $dir ) ) {
 					rmdir( $dir );
 				}

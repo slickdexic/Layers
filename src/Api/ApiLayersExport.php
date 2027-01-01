@@ -33,14 +33,18 @@ use MediaWiki\Api\ApiResult;
 use MediaWiki\Api\ApiUsageException;
 use MediaWiki\Extension\Layers\Api\Traits\ForeignFileHelperTrait;
 use MediaWiki\Extension\Layers\Api\Traits\LayersApiHelperTrait;
+use MediaWiki\Extension\Layers\Database\LayersDatabase;
 use MediaWiki\Extension\Layers\LayersConstants;
 use MediaWiki\Extension\Layers\ThumbnailRenderer;
 use MediaWiki\Extension\Layers\Utility\AtomicPdfCache;
+use MediaWiki\Extension\Layers\Utility\LegacyPdfExportManifest;
+use MediaWiki\Extension\Layers\Utility\LegacyRowSelection;
 use MediaWiki\Extension\Layers\Utility\RenderCache;
 use MediaWiki\Extension\Layers\Utility\SetNameResolver;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Shell\Shell;
 use MediaWiki\SpecialPage\SpecialPage;
+use MediaWiki\WikiMap\WikiMap;
 use Psr\Log\NullLogger;
 use Wikimedia\AtEase\AtEase;
 use Wikimedia\ParamValidator\ParamValidator;
@@ -129,6 +133,13 @@ class ApiLayersExport extends ApiBase {
 		$this->requireSchemaReady( $db );
 
 		$sha1 = $this->getFileSha1( $file, $imgName );
+		$sourceWitness = $this->getSourceWitness( $file );
+		$requestedWitness = $params['sourcewitness'] ?? null;
+		if ( $sourceWitness === null || ( $requestedWitness !== null &&
+			!hash_equals( $sourceWitness, $requestedWitness ) ) ||
+			!$this->isExactCurrentLegacySource( $title, $sha1, 1, $file ) ) {
+			$this->dieWithError( 'layers-export-pdf-failed', 'exportfailed' );
+		}
 		$pageCount = $this->getPageCount( $file );
 
 		$maxPages = (int)$this->getConfig()->get( 'LayersPdfExportMaxPages' );
@@ -139,13 +150,8 @@ class ApiLayersExport extends ApiBase {
 			);
 		}
 
-		// Set names are user-defined, so an unnamed request resolves to whatever
-		// this document's most recent set is called rather than to a fixed name.
-		// Resolution spans every page: sets are stored per page, so anchoring on
-		// page 1 exported an unannotated PDF whenever the cover page had no layers.
-		$setName = (string)( SetNameResolver::resolveAcrossPages(
-			$db, $imgName, $sha1, $params['setname'] ?? null, $pageCount
-		) ?? '' );
+		[ $setName, $pageRows ] = $this->selectExportPages( $db, $imgName, $sha1,
+			$params['setname'] ?? null, $pageCount, $requestedWitness !== null );
 
 		$width = (int)$this->getConfig()->get( 'LayersPdfExportWidth' );
 		if ( isset( $params['width'] ) && (int)$params['width'] > 0 ) {
@@ -158,20 +164,12 @@ class ApiLayersExport extends ApiBase {
 		// rasterise + multi-page ImageMagick stitch and a new orphaned PDF on disk.
 		$width = max( 200, min( (int)( round( $width / 200 ) * 200 ), 4096 ) );
 
-		// Build a cache key that changes whenever any page's layer set changes.
-		$pageMeta = [];
-		for ( $page = 1; $page <= $pageCount; $page++ ) {
-			$set = $db->getLayerSetByName( $imgName, $sha1, $setName, $page );
-			$pageMeta[$page] = $set
-				? ( (string)( $set['id'] ?? '' ) . ':' . (string)( $set['revision'] ?? '' ) .
-					':' . (string)( $set['timestamp'] ?? '' ) )
-				: 'none';
-		}
-
-		$cacheKey = md5( implode( '|', [
-			'complete-pdf-v2', $sha1, $setName, (string)$width, (string)$pageCount, implode( ',', $pageMeta ),
-			(string)ThumbnailRenderer::CACHE_VERSION,
-		] ) );
+		$manifest = LegacyPdfExportManifest::capture( WikiMap::getCurrentWikiId(), $imgName, $sha1, $sourceWitness, $setName,
+			$width, ThumbnailRenderer::CACHE_VERSION, $pageRows );
+		$cacheKey = $manifest->key();
+		$authorize = fn () => $manifest->rowsAreRetained( $db ) &&
+			$this->getSourceWitness( $file ) === $sourceWitness &&
+			$this->isExactCurrentLegacySource( $title, $sha1, 1, $file );
 
 		$outputDir = $this->getExportDir();
 		if ( $outputDir === null ) {
@@ -179,16 +177,17 @@ class ApiLayersExport extends ApiBase {
 		}
 		$outputPath = $outputDir . '/' . RenderCache::exportFilename( $sha1, $imgName, $cacheKey );
 
-		$cached = false;
-		if ( file_exists( $outputPath ) ) {
-			$cached = true;
+		$existing = LegacyPdfExportManifest::read( $outputPath, $cacheKey, $pageCount );
+		$stream = $existing && $existing->json() === $manifest->json() ? AtomicPdfCache::openComplete( $outputPath ) : null;
+		$cached = $stream !== null;
+		if ( $cached ) {
+			fclose( $stream );
 		} else {
 			$pageImages = [];
 			try {
-				$pageImages = $this->renderAllPages( $file, $db, $imgName, $sha1, $setName, $width, $pageMeta );
-				if ( !$pageImages || !AtomicPdfCache::publish( $outputPath,
-					fn ( string $temporary ) => $this->stitchPdf( $pageImages, $temporary )
-				) ) {
+				$pageImages = $this->renderAllPages( $file, $db, $manifest, $width );
+				if ( !$pageImages || !$authorize() || !$manifest->publish( $outputPath,
+					fn ( string $temporary ) => $this->stitchPdf( $pageImages, $temporary ), $authorize ) ) {
 					$this->dieWithError( 'layers-export-pdf-failed', 'exportfailed' );
 				}
 			} finally {
@@ -200,6 +199,9 @@ class ApiLayersExport extends ApiBase {
 				$this->exportPageImages = [];
 				$this->pageImageRefs = [];
 			}
+		}
+		if ( !$authorize() ) {
+			$this->dieWithError( 'layers-export-pdf-failed', 'exportfailed' );
 		}
 
 		$url = $this->getExportUrl( $title, $cacheKey );
@@ -217,24 +219,44 @@ class ApiLayersExport extends ApiBase {
 		);
 	}
 
+	/** Resolve a selection on the primary and freeze one exact row identity for every page. */
+	private function selectExportPages( LayersDatabase $db, string $imgName, string $sha1, ?string $requested,
+		int $pageCount, bool $literalName ): array {
+		$name = '';
+		if ( $literalName && SetNameResolver::hasExplicitName( $requested ) ) {
+			$name = $requested;
+		} elseif ( SetNameResolver::isSpecificName( $requested ) ) {
+			$name = trim( $requested );
+		} elseif ( !SetNameResolver::isHideIntent( $requested ) ) {
+			for ( $page = 1; $page <= $pageCount; $page++ ) {
+				$row = $db->getLegacyExportPageIdentity( $imgName, $sha1, $page, null );
+				if ( $row && $row['name'] !== '' ) {
+					$name = $row['name'];
+					break;
+				}
+			}
+		}
+		$rows = [];
+		for ( $page = 1; $page <= $pageCount; $page++ ) {
+			$rows[] = $name !== '' ? $db->getLegacyExportPageIdentity( $imgName, $sha1, $page, $name ) : null;
+		}
+		return [ $name, $rows ];
+	}
+
 	/**
 	 * Render every required page, refusing the whole export if any page fails.
 	 *
 	 * @param mixed $file
 	 * @param mixed $db
-	 * @param string $imgName
-	 * @param string $sha1
-	 * @param string $setName
+	 * @param LegacyPdfExportManifest $manifest
 	 * @param int $width
-	 * @param array $pageMeta
 	 * @return string[]|null
 	 */
-	private function renderAllPages( $file, $db, string $imgName, string $sha1, string $setName,
-		int $width, array $pageMeta
+	private function renderAllPages( $file, $db, LegacyPdfExportManifest $manifest, int $width
 	): ?array {
 		$images = [];
-		foreach ( $pageMeta as $page => $meta ) {
-			$path = $this->renderPageImage( $file, $db, $imgName, $sha1, $setName, $page, $width, $meta !== 'none' );
+		foreach ( $manifest->pages() as $index => $row ) {
+			$path = $this->renderPageImage( $file, $db, $manifest, $index + 1, $width );
 			if ( $path === null ) {
 				return null;
 			}
@@ -249,20 +271,18 @@ class ApiLayersExport extends ApiBase {
 	 *
 	 * @param mixed $file File object
 	 * @param mixed $db LayersDatabase
-	 * @param string $imgName Image DB key
-	 * @param string $sha1 File SHA1
-	 * @param string $setName Layer set name
+	 * @param LegacyPdfExportManifest $manifest Exact retained page identities
 	 * @param int $page 1-based page number
 	 * @param int $width Render width in px
-	 * @param bool $hasLayers Whether a layer set exists for this page
 	 * @return string|null Filesystem path to the page image, or null on failure
 	 */
 	protected function renderPageImage(
-		$file, $db, string $imgName, string $sha1, string $setName, int $page, int $width, bool $hasLayers
+		$file, $db, LegacyPdfExportManifest $manifest, int $page, int $width
 	): ?string {
-		if ( $hasLayers ) {
-			$set = $db->getLayerSetByName( $imgName, $sha1, $setName, $page );
-			if ( !$set || !isset( $set['data'] ) || !is_array( $set['data'] ) ) {
+		$identity = $manifest->pages()[$page - 1];
+		if ( $identity !== null ) {
+			$set = $db->getLayerSet( $identity['id'], true, true );
+			if ( !$manifest->matchesPage( $page, $set ) || !isset( $set['data'] ) || !is_array( $set['data'] ) ) {
 				return null;
 			}
 			$data = $set['data'];
@@ -287,7 +307,7 @@ class ApiLayersExport extends ApiBase {
 				if ( !$path || !is_file( $path ) ) {
 					return null;
 				}
-				$thumbDir = realpath( RenderCache::getThumbDir( $this->getConfig() ) );
+				$thumbDir = RenderCache::getPrivateExportDir( $this->getConfig() );
 				$actual = realpath( $path );
 				if ( $actual && $thumbDir && dirname( $actual ) === $thumbDir ) {
 					$this->exportPageImages[] = $actual;
@@ -411,13 +431,13 @@ class ApiLayersExport extends ApiBase {
 	}
 
 	/**
-	 * Resolve (and create) the export cache directory under the upload thumb dir.
+	 * Resolve (and create) the private export cache directory.
 	 *
 	 * @return string|null Directory path, or null if it cannot be created
 	 */
 	private function getExportDir(): ?string {
-		$dir = RenderCache::getExportDir( $this->getConfig() );
-		if ( !RenderCache::ensureDir( $this->getConfig(), $dir ) ) {
+		$dir = RenderCache::getPrivateExportDir( $this->getConfig(), true );
+		if ( $dir === null ) {
 			$this->getLogger()->error( 'Layers export: cannot create dir' );
 			return null;
 		}
@@ -453,6 +473,16 @@ class ApiLayersExport extends ApiBase {
 	}
 
 	/**
+	 * The same immutable source witness used by deferred legacy reader requests.
+	 *
+	 * @param \MediaWiki\FileRepo\File\File $file Authorized native upload
+	 * @return string|null Source witness, or null when unavailable
+	 */
+	protected function getSourceWitness( $file ): ?string {
+		return LegacyRowSelection::sourceWitness( $file );
+	}
+
+	/**
 	 * Resolve the LayersDatabase service.
 	 *
 	 * @return mixed LayersDatabase service instance
@@ -483,6 +513,10 @@ class ApiLayersExport extends ApiBase {
 			],
 			'width' => [
 				ParamValidator::PARAM_TYPE => 'integer',
+				ParamValidator::PARAM_REQUIRED => false,
+			],
+			'sourcewitness' => [
+				ParamValidator::PARAM_TYPE => 'string',
 				ParamValidator::PARAM_REQUIRED => false,
 			],
 		];

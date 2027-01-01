@@ -228,8 +228,8 @@
 				}
 			}
 			const text = ink.line( runs );
-			if ( !text || links.some( item => !item.phrase &&
-				item.anchor.getAttribute( 'aria-label' )?.split( ' — ' )[ 0 ] === text ) ) { continue; }
+			// Keep the complete ordered text, including text with an independent native link.
+			if ( !text ) { continue; }
 			const line = document.createElement( 'span' );
 			line.textContent = text;
 			if ( slide && source.height ) {

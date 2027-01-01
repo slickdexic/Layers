@@ -9,6 +9,7 @@ use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Database\LayersDatabase;
 use MediaWiki\Extension\Layers\Hooks\BoundSlideHooks;
 use MediaWiki\Extension\Layers\LayersConstants;
+use MediaWiki\Extension\Layers\Parsoid\NativeGalleryHints;
 use MediaWiki\Extension\Layers\Revision\DirectEmbeddingRewriter;
 use MediaWiki\Extension\Layers\Revision\DocumentSchema;
 use MediaWiki\Extension\Layers\Revision\DrawingName;
@@ -30,6 +31,7 @@ use MediaWiki\FileRepo\RepoGroup;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
+use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Revision\MutableRevisionRecord;
 use MediaWiki\Revision\RevisionLookup;
@@ -102,25 +104,32 @@ class PageCopyMigration {
 		$this->emitBareNames = $emitBareNames;
 	}
 
-	/** Only excuse a recorded consumer when every use is positively identified as plain. */
-	public function hasOnlyPlainCards( int $pageId, array $shown, Authority $authority ): bool {
+	/** Whether an excluded page shows shared layers, or null when discovery is incomplete. */
+	public function hasSharedUses( int $pageId, array $shown, Authority $authority ): ?bool {
 		$uses = $this->consumerUses( $pageId, $shown, $authority );
-		return $uses && !array_filter( $uses, static fn ( $entry ) => empty( $entry['plain'] ) );
+		return $uses === null ? null : (bool)array_filter( $uses, static fn ( $entry ) => empty( $entry['plain'] ) );
 	}
 
-	private function consumerUses( int $pageId, array $shown, Authority $authority ): array {
-		// The stored property is capped, and older records have no PDF page. Re-read the
-		// complete page, including direct uses, with the same collector used by plan().
+	/** A fresh complete discovery, or null when the page cannot be verified. */
+	private function consumerUses( int $pageId, array $shown, Authority $authority ): ?array {
+		// The stored property is capped, may be missing, and older records have no PDF page.
+		// Read the complete page with the same native collector used by plan().
 		$revision = $this->revisions->getRevisionByPageId( $pageId, 0, IDBAccessObject::READ_LATEST );
 		$main = $revision ? $revision->getContent( SlotRecord::MAIN, RevisionRecord::FOR_THIS_USER, $authority ) : null;
-		if ( $main instanceof WikitextContent ) {
-			$title = $this->titles->newFromPageReference( $revision->getPage() );
-			$fresh = $this->indirectSets( $main->getText(), [], $title, $revision->getId() );
-			if ( $fresh !== null ) {
-				$shown = self::withRecordedUses( $fresh, $shown, [] );
-			}
+		if ( $main === null ) {
+			return null;
 		}
-		return $shown;
+		if ( !$main instanceof WikitextContent || !self::mayShowSharedLayers( $main->getText(), $shown ) ) {
+			return $shown;
+		}
+		$title = $this->titles->newFromPageReference( $revision->getPage() );
+		$fresh = $title ? $this->indirectSets( $main->getText(), [], $title, $revision->getId() ) : null;
+		return $fresh === null ? null : self::withRecordedUses( $fresh, $shown, [] );
+	}
+
+	/** Use the same fast negative check for included and excluded pages. */
+	private static function mayShowSharedLayers( string $text, array $shown ): bool {
+		return (bool)$shown || (bool)preg_match( '/layer|\{\{|<gallery/i', $text );
 	}
 
 	/**
@@ -134,7 +143,7 @@ class PageCopyMigration {
 	 * @return Title[] Once per blocked source, in recorded order
 	 */
 	public function blockedFileSources( int $pageId, array $shown, Authority $authority ): array {
-		$shown = $this->consumerUses( $pageId, $shown, $authority );
+		$shown = $this->consumerUses( $pageId, $shown, $authority ) ?? $shown;
 		$uses = [];
 		foreach ( $shown as $entry ) {
 			if ( $entry[0] === ShownLayerSets::FILE && empty( $entry['plain'] ) ) {
@@ -195,6 +204,80 @@ class PageCopyMigration {
 		return $fresh;
 	}
 
+	/** Only an installation using the native default parser needs the additional display proof. */
+	private static function needsNativeGalleryHintProof(): bool {
+		return version_compare( MW_VERSION, '1.47', '>=' ) &&
+			MediaWikiServices::getInstance()->getMainConfig()->get( 'UseParsoidParser' );
+	}
+
+	/** @return array|null Ordered identity map of the bounded private helper-consumption tuples. */
+	private static function galleryHintUses( ParserOutput $output, string $key ): ?array {
+		$metadata = $output->getExtensionData( $key );
+		if ( $metadata === null ) {
+			return [];
+		}
+		if ( !is_array( $metadata ) || count( $metadata ) > 1000 ) {
+			return null;
+		}
+		$uses = [];
+		foreach ( array_keys( $metadata ) as $encoded ) {
+			$tuple = is_string( $encoded ) ? json_decode( $encoded, true, 8 ) : null;
+			if ( !is_array( $tuple ) || !array_is_list( $tuple ) || count( $tuple ) !== 3 ||
+				!is_string( $tuple[0] ) || $tuple[0] === '' || !is_string( $tuple[1] ) || $tuple[1] === '' ||
+				!is_int( $tuple[2] ) || $tuple[2] < 1 ) {
+				return null;
+			}
+			$uses[json_encode( $tuple, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR )] =
+				$tuple;
+		}
+		ksort( $uses, SORT_STRING );
+		return $uses;
+	}
+
+	/** A legacy helper's actual use must be reproducible in the exact current native render. */
+	private function verifyNativeGalleryHintUses( RevisionRecord $revision, Authority $authority, array $legacy
+	): bool {
+		if ( !$legacy ) {
+			return true;
+		}
+		try {
+			$options = ParserOptions::newFromAnon();
+			$options->setUseParsoid();
+			$output = MediaWikiServices::getInstance()->getRevisionRenderer()
+				->getRenderedRevision( $revision, $options, $authority, [ 'use-master' => true ] )
+				->getRevisionParserOutput();
+			return $output->getExtensionData( 'core:parsoid-version' ) !== null &&
+				!$output->getExtensionData( NativeGalleryHints::UNRESOLVED_KEY ) &&
+				self::galleryHintUses( $output, NativeGalleryHints::RESOLVED_KEY ) === $legacy;
+		} catch ( \Throwable $error ) {
+			return false;
+		}
+	}
+
+	/** Hold disputed pre-refresh generic metadata instead of inventing or discarding another use. */
+	private static function recordedHelperMetadataCompatible( array $fresh, array $shown, array $direct,
+		array $helperUses
+	): bool {
+		foreach ( $fresh as [ $kind, $name, $set ] ) {
+			$direct[self::shownKey( $kind, $name, $set )] = true;
+		}
+		foreach ( $shown as $entry ) {
+			$key = self::shownKey( $entry[0], $entry[1], $entry[2] );
+			if ( $entry[0] !== ShownLayerSets::FILE || $entry[2] !== '' || isset( $direct[$key] ) ) {
+				continue;
+			}
+			foreach ( $helperUses as [ $file, $selector, $page ] ) {
+				if ( $key === self::shownKey( ShownLayerSets::FILE, $file, '' ) &&
+					( SetNameResolver::isSpecificName( $selector ) || SetNameResolver::isHideIntent( $selector ) ) &&
+					( !isset( $entry[3] ) || $entry[3] === $page ) ) {
+					// A stored file-level hint may also represent an older PDF property without a page number.
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
 	private function candidatePage( array $candidate ): int {
 		return $this->sourcePages ? ( $this->sourcePages )( $candidate ) :
 			(int)( self::option( $candidate['options'], [ 'page' ] ) ?? 1 );
@@ -233,7 +316,7 @@ class PageCopyMigration {
 			return $plan;
 		}
 		$shown = $this->shownSets( $pageId );
-		if ( !$shown && !preg_match( '/layer|\{\{|<gallery/i', $main->getText() ) ) {
+		if ( !self::mayShowSharedLayers( $main->getText(), $shown ) ) {
 			return $plan;
 		}
 		try {
@@ -252,8 +335,10 @@ class PageCopyMigration {
 		foreach ( $document->surfaces as $surface ) {
 			$existing[$surface->id] = $surface;
 		}
-		$indirect = $this->indirectSets( $main->getText(), $candidates, $title, $base->getId() );
-		if ( $indirect === null ) {
+		$helperUses = self::needsNativeGalleryHintProof() ? [] : null;
+		$indirect = $this->indirectSets( $main->getText(), $candidates, $title, $base->getId(), $helperUses );
+		if ( $indirect === null ||
+			( $helperUses && !$this->verifyNativeGalleryHintUses( $base, $authority, $helperUses ) ) ) {
 			$plan['problem'] = 'incomplete-discovery';
 			return $plan;
 		}
@@ -298,6 +383,10 @@ class PageCopyMigration {
 		// Once lookup switched, old search metadata may still describe a shared template.
 		// Never revive these former sources on a repeat migration.
 		if ( $shown && !MigrationState::isComplete( $this->db->getPrimaryDatabase() ) ) {
+			if ( $helperUses && !self::recordedHelperMetadataCompatible( $indirect, $shown, $direct, $helperUses ) ) {
+				$plan['problem'] = 'incomplete-discovery';
+				return $plan;
+			}
 			$indirect = self::withRecordedUses( $indirect, $shown, $direct );
 		}
 		$plain = [];
@@ -880,7 +969,9 @@ class PageCopyMigration {
 	 * @param int $revisionId
 	 * @return array[]|null Complete indirect references or null on incomplete expansion
 	 */
-	private function indirectSets( string $text, array $candidates, Title $title, int $revisionId ): ?array {
+	private function indirectSets( string $text, array $candidates, Title $title, int $revisionId,
+		?array &$helperUses = null
+	): ?array {
 		$original = $text;
 		usort( $candidates, static fn ( $left, $right ) => $right['start'] <=> $left['start'] );
 		foreach ( $candidates as $candidate ) {
@@ -891,16 +982,26 @@ class PageCopyMigration {
 			return [];
 		}
 		$parser = MediaWikiServices::getInstance()->getParserFactory()->create();
-		$entries = ShownLayerSets::collectForMigration( $parser, static fn () =>
-			$parser->parse( $text, $title, ParserOptions::newFromAnon(), true, true, $revisionId )
+		$output = null;
+		$entries = ShownLayerSets::collectForMigration( $parser,
+			static function () use ( $parser, $text, $title, $revisionId, &$output ): ParserOutput {
+				$output = $parser->parse( $text, $title, ParserOptions::newFromAnon(), true, true, $revisionId );
+				return $output;
+			}
 		);
+		if ( $helperUses !== null ) {
+			$helperUses = self::galleryHintUses( $output, NativeGalleryHints::CONSUMED_KEY );
+			if ( $helperUses === null ) {
+				return null;
+			}
+		}
 		if ( !$candidates || !$entries || !array_column( $entries, 'plain' ) ) {
 			return $entries;
 		}
 		// Masking direct uses can also hide the embed that activated a gallery.
 		// Recover only those observations from the complete article. Do not
 		// mistake rewritable direct uses for additional template constraints.
-		$whole = $this->indirectSets( $original, [], $title, $revisionId );
+		$whole = $this->indirectSets( $original, [], $title, $revisionId, $helperUses );
 		if ( $whole === null ) {
 			return null;
 		}

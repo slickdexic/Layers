@@ -12,10 +12,13 @@ declare( strict_types=1 );
 use MediaWiki\Extension\Layers\Database\LayersDatabase;
 use MediaWiki\Extension\Layers\Database\LayersSchemaManager;
 use MediaWiki\Extension\Layers\Logging\LayersLogger;
+use MediaWiki\Extension\Layers\Revision\LegacySourceCapture;
 use MediaWiki\Extension\Layers\Revision\PageHistoryAccess;
+use MediaWiki\Extension\Layers\Revision\PageMissingImageViewerReadService;
 use MediaWiki\Extension\Layers\Revision\PageMissingPdfViewerReadService;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
 use MediaWiki\Extension\Layers\Revision\PageOwnedScope;
+use MediaWiki\Extension\Layers\Revision\PinnedImageSource;
 use MediaWiki\Extension\Layers\Revision\PinnedPdfSource;
 use MediaWiki\Extension\Layers\Revision\SourceVersionResolver;
 use MediaWiki\Extension\Layers\Search\DrawingSearchText;
@@ -25,8 +28,22 @@ use MediaWiki\Extension\Layers\Security\RateLimiter;
 use MediaWiki\MediaWikiServices;
 
 return [
+	'LayersLegacySourceCapture' => static function ( MediaWikiServices $services ): LegacySourceCapture {
+		return new LegacySourceCapture( $services->getService( 'LayersDatabase' ),
+			new LegacySearchSourceAdmission( $services->getRepoGroup()->getLocalRepo() ) );
+	},
+	'LayersMissingImageViewerRead' => static function ( MediaWikiServices $services
+	): PageMissingImageViewerReadService {
+		return new PageMissingImageViewerReadService( $services,
+			$services->getService( 'LayersPageOwnedPilot' )->getScope() );
+	},
 	'LayersMissingPdfViewerRead' => static function ( MediaWikiServices $services ): PageMissingPdfViewerReadService {
 		return new PageMissingPdfViewerReadService( $services,
+			$services->getService( 'LayersPageOwnedPilot' )->getScope() );
+	},
+	'LayersPinnedImageSource' => static function ( MediaWikiServices $services ): PinnedImageSource {
+		return new PinnedImageSource( new PageHistoryAccess( $services->getRevisionLookup() ),
+			new SourceVersionResolver( $services->getRepoGroup()->getLocalRepo(), $services->getTitleFactory() ),
 			$services->getService( 'LayersPageOwnedPilot' )->getScope() );
 	},
 	'LayersPinnedPdfSource' => static function ( MediaWikiServices $services ): PinnedPdfSource {

@@ -12,6 +12,7 @@ require( '../../resources/ext.layers/viewer/PageOwnedRevisionRenderer.js' );
 require( '../../resources/ext.layers/viewer/PageOwnedRevisionView.js' );
 require( '../../resources/ext.layers/viewer/PageOwnedViewerAdapter.js' );
 require( '../../resources/ext.layers/viewer/ViewerOverlay.js' );
+require( '../../resources/ext.layers/viewer/PageOwnedViewerIntent.js' );
 require( '../../resources/ext.layers.shared/InlineAppearance.js' );
 require( '../../resources/ext.layers/viewer/InlineLinkLabel.js' );
 require( '../../resources/ext.layers/viewer/InlineImageContour.js' );
@@ -456,6 +457,7 @@ describe( 'Page-owned layer links in articles', () => {
 		expect( links()[ 0 ].getAttribute( 'aria-label' ) ).toBe( 'Pump#Section' );
 		expect( file.querySelector( 'canvas' ) ).not.toBeNull();
 		expect( root.querySelector( 'a a' ) ).toBeNull();
+		expect( file.querySelector( 'button, [tabindex]' ) ).toBeNull();
 		const old = source.onload;
 		dispose();
 		expect( links() ).toHaveLength( 0 );

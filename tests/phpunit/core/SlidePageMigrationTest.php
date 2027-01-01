@@ -60,6 +60,18 @@ class SlidePageMigrationTest extends \MediaWikiIntegrationTestCase {
 		$this->assertNull( $this->pilot->newSlidePageMigration()->commit( $plan, $this->actor ) );
 	}
 
+	public function testInvalidHistoricalLayerSetNameRefusesWholeSlidePage(): void {
+		$this->saveSlide( 'Invalid_set_name', 'valid', 'Valid' );
+		$invalid = $this->saveSlide( 'Invalid_set_name', 'invalid|name', 'Retained' );
+		$slides = $this->pilot->newSlidePageMigration();
+		$plan = $slides->plan( 'Invalid_set_name' );
+		$this->assertSame( [ 'invalid-layer-set-name', null ], [ $plan['problem'], $plan['main'] ] );
+		$this->assertNull( $slides->commit( $plan, $this->actor ) );
+		$this->assertFalse( $plan['title']->exists( \IDBAccessObject::READ_LATEST ) );
+		$this->assertSame( 'invalid|name', $this->getDb()->newSelectQueryBuilder()->select( 'ls_name' )
+			->from( 'layer_sets' )->where( [ 'ls_id' => $invalid ] )->caller( __METHOD__ )->fetchField() );
+	}
+
 	public function testPagePropertiesTellWhetherAPageShowsASlide(): void {
 		$slides = $this->pilot->newSlidePageMigration();
 		$this->assertFalse( $slides->shownByPageProperties( 'Prop_slide' ) );

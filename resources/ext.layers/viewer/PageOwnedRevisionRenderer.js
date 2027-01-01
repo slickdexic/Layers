@@ -10,7 +10,7 @@
 	// Paint a validated surface at native resolution over the exact image or PDF rendition.
 	// Redraw only this snapshot when fonts load. Update links after paint.
 	// Return an idempotent disposer with activate() for paused inline slides.
-	function render( canvas, surface, onFailure, Renderer, fonts, source, paused = false, onPaint ) {
+	function render( canvas, surface, onFailure, Renderer, fonts, source, paused = false, onPaint, waitForArt = false ) {
 		let painter = null, interaction = null;
 		let stopped = false, refresh = null, print = null;
 		let image = null;
@@ -51,7 +51,8 @@
 				throw new Error( 'Unsupported historical surface' );
 			}
 			if ( hasSource && ( !source || typeof source.url !== 'string' ||
-				![ 'http:', 'https:' ].includes( new URL( source.url, window.location.href ).protocol ) ) ) {
+				!( [ 'http:', 'https:' ].includes( new URL( source.url, window.location.href ).protocol ) ||
+					( surface.kind === 'pdf' && source.rasterizedPdf === true && source.url.startsWith( 'data:image/png;base64,' ) ) ) ) ) {
 				throw new Error( 'Unavailable historical source' );
 			}
 			const context = canvas.getContext( '2d' );
@@ -111,6 +112,7 @@
 							context.restore();
 						}
 					}
+					let complete = !waitForArt || fonts?.status !== 'loading';
 					for ( let index = surface.layers.length - 1; index >= 0; index-- ) {
 						const layer = surface.layers[ index ];
 						if ( !layer.hoverOnly && layer.visible !== false && layer.visible !== 0 && layer.type !== 'group' ) {
@@ -118,10 +120,15 @@
 							if ( displayed ) {
 								reader?.select( canvas, displayed );
 								drawLayer( displayed );
+								if ( complete && waitForArt && ( displayed.type === 'image' ||
+									( displayed.type === 'customShape' && displayed.svg ) ) && !painter.artworkPainter( displayed ) ) {
+									complete = false;
+								}
 							}
 						}
 					}
-					const items = onPaint && onPaint( interaction );
+					const items = complete && ( !waitForArt || fonts?.status !== 'loading' ) && onPaint ?
+						onPaint( interaction ) : undefined;
 					reader?.finish( canvas, items );
 					if ( fonts?.status === 'loading' ) { watchFonts(); }
 				} catch ( error ) {
@@ -131,6 +138,7 @@
 			// Image layers and SVG shapes (emoji included) decode asynchronously; each decode redraws.
 			painter = new Renderer( context, { canvas, zoom: 1, onImageLoad: () => paused ? refresh?.() : draw(),
 				baseWidth: surface.canvas.width, baseHeight: surface.canvas.height } );
+			painter.setActiveLayers?.( surface.layers );
 			if ( onPaint ) {
 				interaction = new window.Layers.InlineAppearance( painter, draw, surface.layers );
 			}

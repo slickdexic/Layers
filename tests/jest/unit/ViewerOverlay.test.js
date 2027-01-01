@@ -76,6 +76,138 @@ describe( 'ViewerOverlay', () => {
 		delete global.mw;
 	} );
 
+	it( 'keeps the original simple media link separate from its actions, preserving focus and teardown', () => {
+		const link = document.createElement( 'a' );
+		link.href = '#native-file';
+		link.setAttribute( 'data-layers-source', 'exact-source' );
+		img.alt = 'Native photo';
+		container.replaceWith( link );
+		link.appendChild( container );
+		const canvas = document.createElement( 'canvas' );
+		container.appendChild( canvas );
+		const activated = jest.fn();
+		link.addEventListener( 'click', activated );
+		link.focus();
+		const overlay = new ViewerOverlay( { container, imageElement: img, filename: 'Test_image.jpg' } );
+		try {
+			expect( document.activeElement ).toBe( link );
+			expect( img.parentElement ).toBe( link );
+			expect( canvas.parentElement ).toBe( container );
+			expect( link.parentElement ).toBe( container );
+			expect( link.getAttribute( 'data-layers-source' ) ).toBe( 'exact-source' );
+			expect( link.getAttribute( 'href' ) ).toBe( '#native-file' );
+			expect( link.getAttribute( 'aria-label' ) ).toBe( 'Native photo' );
+			expect( link.classList.contains( 'layers-viewer-native-media-link' ) ).toBe( true );
+			expect( link.querySelector( 'button, [tabindex]' ) ).toBeNull();
+			expect( container.hasAttribute( 'tabindex' ) ).toBe( false );
+			const view = overlay.overlay.querySelector( '.layers-viewer-overlay-btn--view' );
+			expect( view.closest( 'a' ) ).toBeNull();
+			expect( overlay.overlay.classList.contains( 'layers-viewer-overlay--visible' ) ).toBe( true );
+			link.click();
+			expect( activated ).toHaveBeenCalledTimes( 1 );
+			view.focus();
+			document.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Escape' } ) );
+			expect( document.activeElement ).toBe( link );
+			expect( overlay.overlay.hidden ).toBe( true );
+			link.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Tab', bubbles: true } ) );
+			expect( overlay.overlay.hidden ).toBe( false );
+		} finally { overlay.destroy(); }
+		expect( document.activeElement ).toBe( link );
+		expect( container.parentElement ).toBe( link );
+		expect( img.parentElement ).toBe( container );
+		expect( canvas.parentElement ).toBe( container );
+		expect( link.hasAttribute( 'aria-label' ) ).toBe( false );
+		expect( link.classList.contains( 'layers-viewer-native-media-link' ) ).toBe( false );
+		expect( link.querySelector( 'button' ) ).toBeNull();
+	} );
+
+	it.each( [ 'aria-label', 'aria-labelledby', null ] )( 'preserves authored link naming precedence (%s)', attribute => {
+		const link = document.createElement( 'a' );
+		link.href = '#native-file';
+		img.alt = 'Fallback alt';
+		img.setAttribute( 'aria-label', 'Image name' );
+		img.setAttribute( 'aria-labelledby', 'external-image-name' );
+		if ( attribute ) { link.setAttribute( attribute, 'Authored link name' ); }
+		container.replaceWith( link );
+		link.appendChild( container );
+		const overlay = new ViewerOverlay( { container, imageElement: img, filename: 'Test_image.jpg' } );
+		try {
+			expect( link.getAttribute( attribute || 'aria-labelledby' ) ).toBe( attribute ? 'Authored link name' : 'external-image-name' );
+			if ( !attribute ) { link.setAttribute( 'aria-labelledby', 'Updated by author' ); }
+		} finally { overlay.destroy(); }
+		expect( link.getAttribute( attribute || 'aria-labelledby' ) ).toBe( attribute ? 'Authored link name' : 'Updated by author' );
+	} );
+
+	it( 'does not move mixed native link content, even when media are admitted out of order', () => {
+		const link = document.createElement( 'a' );
+		link.href = '#mixed-file';
+		const other = document.createElement( 'span' );
+		const otherImage = document.createElement( 'img' );
+		other.appendChild( otherImage );
+		container.replaceWith( link );
+		link.append( 'Caption', container, other );
+		const originalChildren = Array.from( link.childNodes );
+		const second = new ViewerOverlay( { container: other, imageElement: otherImage, filename: 'Other.png' } );
+		const first = new ViewerOverlay( { container, imageElement: img, filename: 'Test_image.jpg' } );
+		try {
+			expect( Array.from( link.childNodes ) ).toEqual( originalChildren );
+			expect( link.querySelector( 'button, [tabindex]' ) ).toBeNull();
+			expect( link.nextElementSibling ).toBe( first.overlay.parentElement );
+			expect( link.nextElementSibling.nextElementSibling ).toBe( second.overlay.parentElement );
+			link.focus();
+			expect( first.overlay.classList.contains( 'layers-viewer-overlay--visible' ) ).toBe( true );
+			expect( second.overlay.classList.contains( 'layers-viewer-overlay--visible' ) ).toBe( true );
+			second.overlay.querySelector( 'button' ).focus();
+			expect( document.activeElement.closest( 'a' ) ).toBeNull();
+		} finally { first.destroy(); second.destroy(); }
+		expect( Array.from( link.childNodes ) ).toEqual( originalChildren );
+		expect( document.querySelector( '.layers-viewer-action-host--external' ) ).toBeNull();
+	} );
+
+	it( 'a mixed PDF link intercepts only its media click and retains the native caption link', () => {
+		const link = document.createElement( 'a' );
+		link.href = '#linked-file';
+		const caption = document.createElement( 'span' );
+		caption.textContent = 'Original caption';
+		container.replaceWith( link );
+		link.append( caption, container );
+		const overlay = new ViewerOverlay( { container, imageElement: img, filename: 'Test.pdf' } );
+		try {
+			const view = jest.spyOn( overlay, '_handleViewClick' ).mockImplementation( () => {} );
+			const unrelated = new MouseEvent( 'click', { bubbles: true, cancelable: true } );
+			caption.dispatchEvent( unrelated );
+			expect( unrelated.defaultPrevented ).toBe( false );
+			expect( view ).not.toHaveBeenCalled();
+			const clicked = new MouseEvent( 'click', { bubbles: true, cancelable: true } );
+			img.dispatchEvent( clicked );
+			expect( clicked.defaultPrevented ).toBe( true );
+			expect( view ).toHaveBeenCalledTimes( 1 );
+			expect( view ).toHaveBeenCalledWith( link );
+		} finally { overlay.destroy(); }
+		expect( link.firstChild ).toBe( caption );
+	} );
+
+	it.each( [ 'edit', 'view' ] )( 'removed media cannot dispatch a stale external %s action', action => {
+		const link = document.createElement( 'a' );
+		link.href = '#mixed';
+		container.replaceWith( link );
+		link.append( 'Caption to retain', container );
+		const onEdit = jest.fn(), onView = jest.fn();
+		const overlay = new ViewerOverlay( { container, imageElement: img, canEdit: true, onEdit, onView } );
+		const button = overlay.overlay.querySelector( '.layers-viewer-overlay-btn--' + action );
+		button.focus();
+		img.remove();
+		container.appendChild( document.createElement( 'img' ) );
+		button.click();
+		expect( overlay.destroyed ).toBe( true );
+		expect( onEdit ).not.toHaveBeenCalled();
+		expect( onView ).not.toHaveBeenCalled();
+		expect( link.textContent ).toBe( 'Caption to retain' );
+		expect( link.contains( container ) ).toBe( true );
+		expect( container.querySelector( 'img' ) ).not.toBe( img );
+		expect( document.querySelector( '.layers-viewer-action-host--external' ) ).toBeNull();
+	} );
+
 	describe( 'Escape over article media', () => {
 		const key = ( name = 'Escape', options = {} ) => {
 			const event = new KeyboardEvent( 'keydown', {

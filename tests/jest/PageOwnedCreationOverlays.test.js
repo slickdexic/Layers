@@ -1,5 +1,11 @@
 'use strict';
 
+function connectedOpener() {
+	const button = document.createElement( 'button' );
+	document.body.append( button );
+	return button;
+}
+
 describe( 'Missing page-owned layer-set overlays', () => {
 	let bootstrap;
 	let Overlay;
@@ -21,6 +27,7 @@ describe( 'Missing page-owned layer-set overlays', () => {
 					baseWidth: 80, baseHeight: 40 } } } };
 		global.mw = { config: { get: jest.fn( ( key ) => values[ key ] ) }, msg: jest.fn( ( key ) => key ) };
 		api = { get: jest.fn(), post: jest.fn() };
+		require( '../../resources/ext.layers/viewer/PageOwnedViewerIntent.js' );
 		bootstrap = require( '../../resources/ext.layers/viewer/PageOwnedRevisionBootstrap.js' );
 	} );
 
@@ -64,7 +71,7 @@ describe( 'Missing page-owned layer-set overlays', () => {
 		[ identity, second, slide, identity ].forEach( ( key ) => host( key ) );
 		const dispose = await bootstrap.loadInline( document, api, 'Owner', 12 );
 		expect( Overlay ).toHaveBeenCalledTimes( 4 );
-		const opener = document.createElement( 'button' );
+		const opener = connectedOpener();
 		Overlay.mock.calls.forEach( ( [ entry ] ) => entry.onView( opener ) );
 		expect( window.Layers.lightbox.open.mock.calls.map( ( [ entry ] ) => entry.kind ) )
 			.toEqual( [ 'image', 'image', 'slide', 'image' ] );
@@ -82,7 +89,7 @@ describe( 'Missing page-owned layer-set overlays', () => {
 		const dispose = await bootstrap.loadInline( document, api, 'Owner', 12 );
 		const entry = Overlay.mock.calls[ 0 ][ 0 ];
 		expect( entry.canEdit ).toBe( false );
-		entry.onView( document.createElement( 'button' ) );
+		entry.onView( connectedOpener() );
 		expect( window.Layers.lightbox.open ).toHaveBeenCalledTimes( 1 );
 		expect( api.post ).not.toHaveBeenCalled();
 		dispose();
@@ -138,7 +145,8 @@ describe( 'Missing page-owned layer-set overlays', () => {
 		original.focus();
 		const dispose = await bootstrap.loadInline( document, api, 'Owner', 12 );
 		expect( document.activeElement ).toBe( original );
-		const wrapper = image.parentElement;
+		expect( image.parentElement ).toBe( link );
+		const wrapper = link.parentElement;
 		wrapper.dispatchEvent( new MouseEvent( 'mouseenter' ) );
 		const tap = new Event( 'touchstart', { bubbles: true, cancelable: true } );
 		wrapper.dispatchEvent( tap );
@@ -146,6 +154,8 @@ describe( 'Missing page-owned layer-set overlays', () => {
 		const view = Array.from( wrapper.querySelectorAll( 'button' ) )
 			.find( ( button ) => button.getAttribute( 'aria-label' ).toLowerCase().includes( 'view' ) );
 		expect( view ).toBeDefined();
+		expect( view.closest( 'a' ) ).toBeNull();
+		expect( wrapper.hasAttribute( 'tabindex' ) ).toBe( false );
 		view.focus();
 		expect( document.activeElement ).toBe( view );
 		view.click();
@@ -164,10 +174,43 @@ describe( 'Missing page-owned layer-set overlays', () => {
 		const lightbox = window.Layers.lightbox;
 		lightbox.open.mockImplementation( () => { lightbox._sessionToken = 7; lightbox.explicitEmpty = true; } );
 		const dispose = await bootstrap.loadInline( document, api, 'Owner', 12 );
-		Overlay.mock.calls[ 0 ][ 0 ].onView( document.createElement( 'button' ) );
+		Overlay.mock.calls[ 0 ][ 0 ].onView( connectedOpener() );
 		dispose();
 		expect( lightbox.close ).toHaveBeenCalledWith( true );
 	} );
+	test.each( [ 'valid', 'marker', 'source', 'entry', 'disposal' ] )(
+		'opens the deferred creation preview only while the %s occurrence remains admitted', async change => {
+			require( '../../resources/ext.layers/viewer/ViewerOverlay.js' );
+			const image = host(), lightbox = window.Layers.lightbox;
+			image.src = '/test-files/A.png';
+			delete window.Layers.lightbox;
+			let resolve;
+			const pending = new Promise( done => { resolve = done; } );
+			mw.loader = { using: jest.fn( () => pending ) };
+			const dispose = await bootstrap.loadInline( document, api, 'Owner', 12 );
+			try {
+				const button = image.parentElement.querySelector( '.layers-viewer-overlay-btn--view' );
+				expect( image.parentElement.querySelector( '.layers-viewer-overlay-btn--edit' ) ).not.toBeNull();
+				expect( mw.loader.using ).not.toHaveBeenCalled();
+				button.click();
+				if ( change === 'marker' ) { image.setAttribute( 'data-layers-creation', 'changed' ); }
+				if ( change === 'source' ) { image.src = '/test-files/B.png'; }
+				if ( change === 'entry' ) { values.wgLayersCreationOverlays[ identity ] = {}; }
+				if ( change === 'disposal' ) { dispose(); }
+				window.Layers.lightbox = lightbox;
+				resolve();
+				for ( let i = 0; i < 8; i++ ) { await Promise.resolve(); }
+				if ( change === 'valid' ) {
+					expect( lightbox.open ).toHaveBeenCalledWith( expect.objectContaining( { opener: button,
+						explicitEmpty: true, imageUrl: '/test-files/A.png' } ) );
+				} else {
+					expect( lightbox.open ).not.toHaveBeenCalled();
+				}
+				expect( button.hasAttribute( 'aria-busy' ) ).toBe( false );
+				expect( api.get ).not.toHaveBeenCalled();
+				expect( api.post ).not.toHaveBeenCalled();
+			} finally { dispose(); }
+		} );
 } );
 
 describe( 'Explicit-empty full-size viewer', () => {
@@ -301,6 +344,7 @@ describe( 'J115B2 overlay navigation and cancellation companions', () => {
 		image.setAttribute( 'data-layers-creation', identity );
 		document.body.appendChild( image );
 		const api = { get: jest.fn(), post: jest.fn() };
+		require( '../../resources/ext.layers/viewer/PageOwnedViewerIntent.js' );
 		return { entry, Overlay, lightbox, image, api,
 			bootstrap: require( '../../resources/ext.layers/viewer/PageOwnedRevisionBootstrap.js' ) };
 	}
@@ -332,7 +376,7 @@ describe( 'J115B2 overlay navigation and cancellation companions', () => {
 	test( 'disposing an old occurrence does not close a newer empty viewer session', async () => {
 		const fixture = creation();
 		const dispose = await fixture.bootstrap.loadInline( document, fixture.api, 'Owner', 12 );
-		fixture.Overlay.mock.calls[ 0 ][ 0 ].onView( document.createElement( 'button' ) );
+		fixture.Overlay.mock.calls[ 0 ][ 0 ].onView( connectedOpener() );
 		fixture.lightbox._sessionToken = 43;
 		dispose();
 		expect( fixture.lightbox.close ).not.toHaveBeenCalled();

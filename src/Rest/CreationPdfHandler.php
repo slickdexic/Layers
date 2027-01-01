@@ -4,7 +4,7 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Rest;
 
-use MediaWiki\Extension\Layers\Revision\PageMissingPdfViewerReadService;
+use MediaWiki\Extension\Layers\Revision\PageMissingMediaViewerReadService;
 use MediaWiki\Extension\Layers\Security\RateLimiter;
 use MediaWiki\Rest\Handler;
 use MediaWiki\Rest\ResponseInterface;
@@ -12,13 +12,13 @@ use MediaWiki\Rest\StringStream;
 use MediaWiki\User\UserFactory;
 use Wikimedia\Message\MessageValue;
 
-/** Exact empty-PDF delivery authorized by a current saved embedding and a compared source digest. */
+/** Exact creation-source delivery authorized by a current saved embedding and compared source digest. */
 class CreationPdfHandler extends Handler {
-	private PageMissingPdfViewerReadService $source;
+	private PageMissingMediaViewerReadService $source;
 	private UserFactory $users;
 	private RateLimiter $limiter;
 
-	public function __construct( PageMissingPdfViewerReadService $source,
+	public function __construct( PageMissingMediaViewerReadService $source,
 		UserFactory $users, RateLimiter $limiter
 	) {
 		$this->source = $source;
@@ -89,11 +89,12 @@ class CreationPdfHandler extends Handler {
 					!preg_match( '/\Atemplate-image:[a-f0-9]{64}\z/', $query['selection'] ) ) {
 					return $this->unavailable();
 				}
-				$capture = $this->source->capture( (int)$query['pageid'], (int)$query['revid'], 0,
+				[ $capture, $mime ] = $this->source->captureAsset( (int)$query['pageid'], (int)$query['revid'], 0,
 					$query['selection'], $query['sourcekey'], $this->getAuthority() );
 			} else {
-				$capture = $this->source->captureOccurrence( (int)$query['pageid'], (int)$query['revid'],
-					(int)$query['start'], $query['sourcekey'], $this->getAuthority() );
+				[ $capture, $mime ] = $this->source->captureOccurrenceAsset(
+					(int)$query['pageid'], (int)$query['revid'], (int)$query['start'], $query['sourcekey'],
+					$this->getAuthority() );
 			}
 			foreach ( [ 'If-Match', 'If-None-Match', 'If-Modified-Since', 'If-Unmodified-Since' ] as $header ) {
 				if ( $this->getRequest()->getHeaderLine( $header ) !== '' ) {
@@ -102,7 +103,7 @@ class CreationPdfHandler extends Handler {
 				}
 			}
 			$response = $this->getResponseFactory()->create();
-			$response->setHeader( 'Content-Type', 'application/pdf' );
+			$response->setHeader( 'Content-Type', $mime );
 			$response->setHeader( 'Content-Disposition', 'inline' );
 			$response->setHeader( 'Content-Length', (string)$capture->getLength() );
 			$response->setHeader( 'Accept-Ranges', 'none' );

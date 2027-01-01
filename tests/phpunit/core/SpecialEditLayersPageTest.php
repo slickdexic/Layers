@@ -91,7 +91,9 @@ class SpecialEditLayersPageTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			[ 'revid' => 'current' ], [ 'revid' => '12junk' ], [ 'revid' => [ '12' ] ],
 			[ 'start' => '-1' ], [ 'start' => '00' ], [ 'start' => '1.5' ], [ 'start' => [ '0' ] ],
 			[ 'expected' => '' ], [ 'expected' => [ 'source' ] ],
-			[ 'owner' => 'Owner' ], [ 'surface' => 'presentation' ]
+			[ 'owner' => 'Owner' ], [ 'surface' => 'presentation' ],
+			[ 'sourcekey' => '' ], [ 'sourcekey' => [ str_repeat( 'a', 64 ) ] ],
+			[ 'sourcekey' => str_repeat( 'A', 64 ) ], [ 'sourcekey' => str_repeat( 'a', 63 ) ]
 		];
 		foreach ( $cases as $changes ) {
 			$context = $this->newPageContext( $this->getTestUser()->getUser(), array_replace( $valid, $changes ) );
@@ -101,6 +103,14 @@ class SpecialEditLayersPageTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			$this->assertArrayNotHasKey( 'wgLayersEditorInit', $context->getOutput()->getJsConfigVars() );
 			$this->assertNotContains( 'ext.layers.editor', $context->getOutput()->getModules() );
 		}
+		$context = $this->newPageContext( $this->getTestUser()->getUser(), [
+			'owner' => 'Owner', 'revid' => '12', 'surface' => 'presentation',
+			'sourcekey' => str_repeat( 'a', 64 )
+		] );
+		$entry = new SpecialEditLayersPage( $pilot );
+		$entry->setContext( $context );
+		$entry->execute( null );
+		$this->assertArrayNotHasKey( 'wgLayersEditorInit', $context->getOutput()->getJsConfigVars() );
 	}
 
 	public function testCurrentEntryFollowsNewSavesButNumericEntryRemainsExact(): void {

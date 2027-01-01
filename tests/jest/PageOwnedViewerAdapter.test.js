@@ -35,6 +35,34 @@ describe( 'Page-owned viewer response', () => {
 		expect( api.get ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	describe( 'archive-proved full-size image', () => {
+		function image( archived ) {
+			const surface = { ...fixture.surfaces[ 0 ], kind: 'image', source: {
+				repository: 'local', fileTitle: 'File:Example.png', timestamp: '20261005120000', sha1: 'original', page: 1
+			} };
+			const bundle = { owner: 'Owner', pageId: 10, revisionId: 42, surface, source: { archived: true } };
+			const viewer = {
+				owner: bundle.owner, pageId: bundle.pageId, revisionId: bundle.revisionId, binding: 'v1:10:presentation',
+				kind: 'image', label: surface.label, initialPage: 1, pageCount: 1, pages: [ { page: 1, surface } ],
+				source: { url: 'https://wiki.test/thumb/1600px-example.png', width: 1600, height: 1200, archived }
+			};
+			const api = { get: jest.fn( async () => ( { layersread: { viewer } } ) ) };
+			return { viewer, adapter: new Adapter( { api, bundle, binding: viewer.binding } ) };
+		}
+
+		it( 'loads the original full-size archive after fresh confirmation', async () => {
+			const { viewer, adapter } = image( true );
+			const fresh = await adapter.read();
+			expect( fresh ).toBe( viewer );
+			await expect( adapter.loadPage( fresh, 1 ) ).resolves.toMatchObject( { imageUrl: viewer.source.url } );
+		} );
+
+		it.each( [ undefined, false, 'true' ] )( 'requires fresh strict archive proof (%s)', async archived => {
+			const { adapter } = image( archived );
+			await expect( adapter.read() ).rejects.toThrow( 'layers-revision-unavailable' );
+		} );
+	} );
+
 	describe( 'exact PDF page supply', () => {
 		function pdf() {
 			const surface = Object.assign( {}, JSON.parse( JSON.stringify( fixture.surfaces[ 0 ] ) ), { kind: 'pdf', source: {

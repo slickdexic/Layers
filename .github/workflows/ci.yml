@@ -6,17 +6,22 @@ on:
   pull_request:
     branches: [ main, REL1_43, REL1_39 ]
 
+permissions:
+  contents: read
+
 jobs:
   build-test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
 
       - name: Setup PHP
@@ -48,7 +53,10 @@ jobs:
         run: npm run check:docs
 
       - name: Verify benchmark fixture guards
-        run: node --test scripts/tests/benchmark-fixture.test.js
+        run: node --test scripts/tests/benchmark-fixture.test.js scripts/tests/e2e-login.test.js
+
+      - name: Verify scoped Git staging retries
+        run: node --test scripts/tests/git-stage.test.js
 
       - name: JavaScript growth policy and guard tests
         run: |
@@ -83,10 +91,15 @@ jobs:
           echo '### npm audit including development tools' >> "$GITHUB_STEP_SUMMARY"
           npm audit --include=dev --audit-level=high 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: composer audit (advisory)
+      - name: Composer audit (full receipt and high/critical gate)
         if: always()
         run: |
-          echo '### composer audit (advisory)' >> "$GITHUB_STEP_SUMMARY"
-          if [ -f composer.json ]; then
-            composer audit >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
-          fi
+          echo '### Composer audit (complete dependency graph)' >> "$GITHUB_STEP_SUMMARY"
+          audit_status=0
+          composer audit --locked --abandoned=report --format=json > "$RUNNER_TEMP/composer-audit.json" || audit_status=$?
+          cat "$RUNNER_TEMP/composer-audit.json" >> "$GITHUB_STEP_SUMMARY"
+          node -e 'const report = require(process.argv[1]); if (!("advisories" in report) || !("abandoned" in report)) process.exit(1)' "$RUNNER_TEMP/composer-audit.json"
+          # A full receipt can report advisories via a nonzero status. The second
+          # audit enforces the release threshold and also fails if retrieval fails.
+          echo "Full audit status: $audit_status" >> "$GITHUB_STEP_SUMMARY"
+          composer audit --locked --abandoned=report --ignore-severity=low --ignore-severity=moderate

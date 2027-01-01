@@ -15,11 +15,13 @@ use MediaWiki\Extension\Layers\Revision\PageOwnedBinding;
 use MediaWiki\Extension\Layers\Search\ShownLayerSets;
 use MediaWiki\Extension\Layers\Utility\SetNameResolver;
 use MediaWiki\Extension\Layers\Validation\ColorValidator;
+use MediaWiki\Extension\Layers\Validation\SlideCanvasOptions;
 use MediaWiki\Extension\Layers\Validation\SlideNameValidator;
 use MediaWiki\Html\Html;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\PPFrame;
+use MediaWiki\Revision\RevisionRecord;
 
 /**
  * Parser hooks for Slide Mode functionality.
@@ -162,15 +164,21 @@ class SlideHooks {
 		$orderedOptions = [];
 		$params = self::parseArguments( $frame, $args, $orderedOptions );
 		$binding = \MediaWiki\Extension\Layers\Revision\PageOwnedBindingOptions::extract( $orderedOptions );
-		if ( PageFormsPreview::active( $parser ) && !PageFormsPreview::revision( $parser ) ) {
-			$label = DrawingName::normalize( (string)( $params['name'] ?? '' ) );
+		$target = (string)( $params['name'] ?? '' );
+		$named = PageOwnedBinding::parseNamed( $target );
+		if ( PageFormsPreview::active( $parser ) ) {
+			$label = $named['name'] ?? DrawingName::normalize( $target );
 			if ( $label !== null ) {
-				return self::emptyCanvas( $params, $label );
+				$revision = PageFormsPreview::revision( $parser );
+				if ( !$revision ) {
+					return self::emptyCanvas( $params, $label );
+				}
+				if ( $binding !== null && !self::hasPreviewSlide( $revision, $binding ) ) {
+					return self::emptyCanvas( $params, $label );
+				}
 			}
 		}
 		if ( $binding === null ) {
-			$named = \MediaWiki\Extension\Layers\Revision\PageOwnedBinding::parseNamed(
-				(string)( $params['name'] ?? '' ) );
 			if ( $named === null && MigrationState::forParser( $parser ) ) {
 				// After the migration a bare slide name is this page's drawing; shared slides are never shown.
 				$revision = PageFormsPreview::revision( $parser );
@@ -189,12 +197,17 @@ class SlideHooks {
 					if ( PageFormsPreview::active( $parser ) ) {
 						return self::emptyCanvas( $params, $named['name'] );
 					}
-					$token = isset( $params['layerscreation'] ) ? (string)$params['layerscreation'] : null;
-					$missing = CreationOverlayControls::missing( $parser, $named, 'slide', null, $token );
+					if ( CreationOverlayControls::isNativeFragment( $parser ) ) {
+						$missing = CreationOverlayControls::missingNativeSlide(
+							$parser, $named, $target, $orderedOptions );
+					} else {
+						$token = isset( $params['layerscreation'] ) ? (string)$params['layerscreation'] : null;
+						$missing = CreationOverlayControls::missing( $parser, $named, 'slide', null, $token );
+					}
 					if ( $missing === false ) {
 						throw $error;
 					}
-					return self::emptySlide( $params, $named['name'], $missing );
+					return self::emptySlide( $params, $named['name'], $missing, self::canvasOptions( $params ) );
 				}
 			}
 		}
@@ -385,17 +398,38 @@ class SlideHooks {
 		$canvas = self::canvasOptions( $params );
 		$missing = null;
 		if ( !$plain ) {
-			$token = CreationOverlayControls::slideToken( $parser, $title, $id, $options, $canvas );
-			$missing = CreationOverlayControls::missing( $parser, [ 'pageId' => $named['pageId'], 'name' => $label ],
-				'slide', null, $token ) ?: null;
+			$create = [ 'pageId' => $named['pageId'], 'name' => $label ];
+			if ( CreationOverlayControls::isNativeFragment( $parser ) ) {
+				$missing = CreationOverlayControls::missingNativeSlide(
+					$parser, $create, $title, $options, $id, $canvas ) ?: null;
+			} else {
+				$token = CreationOverlayControls::slideToken( $parser, $title, $id, $options, $canvas );
+				$missing = CreationOverlayControls::missing( $parser, $create, 'slide', null, $token ) ?: null;
+			}
 		}
 		return self::emptySlide( $params, $label, $missing, $canvas );
+	}
+
+	/** An opaque preview binding must identify a slide in the verified base. */
+	private static function hasPreviewSlide( RevisionRecord $revision, array $binding ): bool {
+		if ( $revision->getPageId() !== $binding['pageId'] ) {
+			return false;
+		}
+		try {
+			$surfaces = BoundSlideHooks::pageDrawingsForRevision( $revision );
+		} catch ( \DomainException $e ) {
+			return false;
+		}
+		return ( array_column( $surfaces, 'kind', 'id' )[$binding['surfaceId']] ?? null ) === 'slide';
 	}
 
 	private static function boundSlide( Parser $parser, array $binding, array $params, string $label,
 		bool $plain = false
 	): array {
 		$preview = PageFormsPreview::active( $parser );
+		if ( $preview ) {
+			$label = PageOwnedBinding::parseNamed( $label )['name'] ?? $label;
+		}
 		return BoundSlideHooks::placeholder( $parser, $binding, $preview || isset( $params['noedit'] ), $plain,
 			$preview ? self::emptyCanvas( $params, $label )[0] : null );
 	}
@@ -406,12 +440,9 @@ class SlideHooks {
 
 	private static function canvasOptions( array $params ): array {
 		$config = MediaWikiServices::getInstance()->getMainConfig();
-		$canvas = self::parseCanvasDimensions( $params['canvas'] ?? '', $config ) ?? [];
-		$color = (string)( $params['background'] ?? '' );
-		if ( ColorValidator::isValidColor( $color ) ) {
-			$canvas['backgroundColor'] = $color;
-		}
-		return $canvas;
+		return SlideCanvasOptions::fromValues( (string)( $params['canvas'] ?? '' ),
+			(string)( $params['background'] ?? '' ), (int)$config->get( 'LayersSlideMaxWidth' ),
+			(int)$config->get( 'LayersSlideMaxHeight' ) );
 	}
 
 	/**
@@ -460,32 +491,8 @@ class SlideHooks {
 	 * @return array|null Array with 'width' and 'height', or null if invalid
 	 */
 	private static function parseCanvasDimensions( string $dimensionStr, $config ): ?array {
-		// Match WIDTHxHEIGHT pattern
-		if ( !preg_match( '/^(\d+)\s*[xX×]\s*(\d+)$/u', trim( $dimensionStr ), $matches ) ) {
-			return null;
-		}
-
-		$width = (int)$matches[1];
-		$height = (int)$matches[2];
-
-		// Enforce size limits
-		$maxWidth = (int)$config->get( 'LayersSlideMaxWidth' );
-		$maxHeight = (int)$config->get( 'LayersSlideMaxHeight' );
-
-		// Minimum 50px is a reasonable minimum size
-		$minSize = 50;
-
-		if ( $width < $minSize || $height < $minSize ) {
-			return null;
-		}
-
-		if ( $width > $maxWidth || $height > $maxHeight ) {
-			// Clamp to max values
-			$width = min( $width, $maxWidth );
-			$height = min( $height, $maxHeight );
-		}
-
-		return [ 'width' => $width, 'height' => $height ];
+		return SlideCanvasOptions::dimensions( $dimensionStr, (int)$config->get( 'LayersSlideMaxWidth' ),
+			(int)$config->get( 'LayersSlideMaxHeight' ) );
 	}
 
 	/**

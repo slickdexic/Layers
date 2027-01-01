@@ -62,6 +62,12 @@
 		const value = clone( record.adapter, input ), fixed = record.fixed;
 		if ( !equal( identity( value ), identity( fixed ) ) ) throw unavailable();
 		const context = value.context, original = fixed.context, surface = context && context.surface;
+		if ( !equal( context?.exactSource, original.exactSource ) ) { throw unavailable(); }
+		if ( context && Object.hasOwn( context, 'exactSource' ) ) {
+			const Background = typeof module !== 'undefined' && module.require ?
+				module.require( './PageOwnedPdfBackground.js' ) : window.Layers.Editor.PageOwnedPdfBackground;
+			Background.exactUrl( context );
+		}
 		const source = surface && surface.source, geometry = context && context.sourceGeometry;
 		const rendition = context && context.rendition, target = fixed.target;
 		if ( !context || context.owner !== target.owner || context.pageId !== target.pageId ||
@@ -95,7 +101,8 @@
 		if ( !positive( page ) || page > record.fixed.context.pageCount ) throw unavailable();
 		const target = record.fixed.target, selection = record.fixed.selection;
 		let result;
-		try { result = await record.read.call( record.reader, { ...target, selection: clone( record.adapter, selection ), page } ); }
+		try { result = await record.read.call( record.reader, { ...target, selection: clone( record.adapter, selection ), page,
+			...( record.fixed.context.exactSource ? { sourceKey: record.fixed.context.exactSource.sourceKey } : {} ) } ); }
 		catch ( error ) {
 			current( transaction, record, epoch, phase );
 			// Recovery and imports keep generic failures. Never pass through server diagnostics.
@@ -163,8 +170,8 @@
 		for ( const member of members ) {
 			const page = member.source && member.source.page, blank = pages.get( page );
 			if ( !positive( page ) || page <= previous || !blank ) throw unavailable();
-			const surface = blank.surface, rebuilt = record.adapter.withEditorState( { schemaVersion: 1, surfaces: [ surface ] }, surface.id,
-				{ canvas: member.canvas, layers: member.layers } ).surfaces[ 0 ];
+			const surface = blank.surface, rebuilt = record.adapter.withPdfWorkingCopyRestore( { schemaVersion: 1, surfaces: [ surface ] }, surface.id,
+				classes().Ids.state( member ) ).surfaces[ 0 ];
 			if ( !equal( member, rebuilt ) ) throw unavailable(); previous = page;
 		}
 		return attempt;
@@ -197,8 +204,14 @@
 	}
 	function importContext( record, entry ) {
 		const fixed = record.fixed;
+		let rendition = entry.rendition;
+		if ( fixed.context.exactSource ) {
+			const Background = typeof module !== 'undefined' && module.require ?
+				module.require( './PageOwnedPdfBackground.js' ) : window.Layers.Editor.PageOwnedPdfBackground;
+			rendition = { url: fixed.context.exactSource.url, ...Background.targetDimensions( entry.surface, entry.sourceGeometry ) };
+		}
 		return admit( record, { ...fixed, context: { ...fixed.context, page: entry.page,
-			surface: entry.surface, sourceGeometry: entry.sourceGeometry, rendition: entry.rendition } }, entry.page );
+			surface: entry.surface, sourceGeometry: entry.sourceGeometry, rendition } }, entry.page );
 	}
 	async function readImport( transaction, record, mode, source, check, saving = false ) {
 		check();
@@ -731,6 +744,13 @@
 		}
 
 		getEditorState() { return state( data( this ) ); }
+		getPdfWorkingState( page, fallback ) {
+			const record = data( this );
+			page = page ?? record.page;
+			const member = record.members.get( page ) || record.pages.get( page )?.surface || fallback;
+			if ( !member ) { throw unavailable(); }
+			return clone( record.adapter, classes().Ids.state( member ) );
+		}
 		getDraft() { if ( importModes.has( this ) ) throw unavailable(); const record = data( this ); return clone( record.adapter, envelope( record ) ); }
 		getPublicationAttempt() { const record = data( this ); return clone( record.adapter, record.attempt ); }
 		getStatus() {
@@ -742,12 +762,16 @@
 		}
 
 		update( input ) {
+			this.updatePdfWorkingState( classes().Ids.edit( this.getPdfWorkingState(), input ) );
+		}
+
+		updatePdfWorkingState( input ) {
 			const record = data( this );
 			if ( record.phase !== 'ready' && record.phase !== 'saving' && record.phase !== 'conflict' && record.phase !== 'uncertain' &&
 				record.phase !== 'confirmed' ) throw unavailable();
 			const blank = record.pages.get( record.page ).surface;
 			const member = record.members.get( record.page ) || blank;
-			const next = record.adapter.withEditorState( { schemaVersion: 1, surfaces: [ member ] }, member.id, input ).surfaces[ 0 ];
+			const next = record.adapter.withPdfWorkingCopyRestore( { schemaVersion: 1, surfaces: [ member ] }, member.id, input ).surfaces[ 0 ];
 			const imports = importModes.get( this );
 			if ( imports && imports.claims.length ) { record.members.set( record.page, next ); record.epoch++; return; }
 			if ( record.page !== record.fixed.context.initialPage && equal( next, blank ) ) record.members.delete( record.page );
@@ -768,11 +792,11 @@
 			const record = plan.record;
 			current( this, record, plan.epoch );
 			const members = new Map( record.members ), pages = new Map( record.pages );
-			for ( const [ context, layers ] of [ [ plan.source, pair.next ], [ plan.context, pair.nextPeer ] ] ) {
+			for ( const [ context, timeline ] of [ [ plan.source, pair.local ], [ plan.context, pair.other ] ] ) {
 				const { page, surface } = context;
 				const member = members.get( page ) || surface;
-				const updated = record.adapter.withEditorState( { schemaVersion: 1, surfaces: [ member ] },
-					member.id, { canvas: member.canvas, layers } ).surfaces[ 0 ];
+				const updated = record.adapter.withPdfWorkingCopyRestore( { schemaVersion: 1, surfaces: [ member ] },
+					member.id, classes().Ids.entryState( timeline.history[ timeline.historyIndex ], member ) ).surfaces[ 0 ];
 				if ( page !== record.fixed.context.initialPage && !importModes.get( this )?.claims.length && equal( updated, surface ) ) {
 					members.delete( page );
 				} else { members.set( page, updated ); }
@@ -844,8 +868,8 @@
 			}
 			for ( const [ page, member ] of members ) {
 				const blank = pages.get( page ).surface;
-				const rebuilt = record.adapter.withEditorState( { schemaVersion: 1, surfaces: [ blank ] }, blank.id,
-					{ canvas: member.canvas, layers: member.layers } ).surfaces[ 0 ];
+				const rebuilt = record.adapter.withPdfWorkingCopyRestore( { schemaVersion: 1, surfaces: [ blank ] }, blank.id,
+					classes().Ids.state( member ) ).surfaces[ 0 ];
 				if ( !equal( member, rebuilt ) ) throw unavailable();
 			}
 			const handle = Object.freeze( {} );

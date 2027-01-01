@@ -23,8 +23,18 @@ final class SpecialSharedLayerHistory extends SpecialPage {
 	private array $offers = [];
 
 	public function __construct( PageOwnedPilot $pilot ) {
-		parent::__construct( 'SharedLayerHistory', 'read', false );
+		parent::__construct( 'SharedLayerHistory' );
 		$this->history = $pilot->newSharedHistory();
+	}
+
+	/** @inheritDoc */
+	public function isListed(): bool {
+		return false;
+	}
+
+	/** @inheritDoc */
+	public function getRestriction(): string {
+		return 'read';
 	}
 
 	/** @inheritDoc */

@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Hooks;
 
+use MediaWiki\Content\Content;
 use MediaWiki\Content\WikitextContent;
 use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\Layers\Fields\PageFieldDiscovery;
@@ -15,8 +16,13 @@ use MediaWiki\Extension\Layers\Revision\SourceVersionResolver;
 use MediaWiki\Html\Html;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Output\OutputPage;
+use MediaWiki\Page\PageReference;
 use MediaWiki\Parser\Parser;
+use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
+use MediaWiki\Parser\Parsoid\Config\PageConfig;
+use MediaWiki\Request\FauxRequest;
+use MediaWiki\Request\WebRequest;
 use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Title\Title;
@@ -28,37 +34,161 @@ use Wikimedia\Rdbms\IDBAccessObject;
  */
 final class PageFormsPreview {
 	private const FIELD = 'wpLayersPreviewBase';
+	public const PARSER_OPTION = 'layersPreviewContext';
 	private ?Title $target = null;
 	private bool $verified = false;
 	private string $base = '';
+	private ?array $submitted = null;
+	private static ?\WeakMap $articles = null;
+	private static ?\WeakMap $legacyContents = null;
+	private static ?\WeakMap $tokens = null;
+	private static ?\WeakMap $nativeOutputs = null;
 	private static ?\WeakMap $previews = null;
 
 	/** Native source previews work even when none of the Page Forms hooks fire. */
 	public static function register( MediaWikiServices $services ): void {
 		$form = new self();
 		$hooks = $services->getHookContainer();
-		$hooks->register( 'EditPageGetPreviewContent', static function ( $edit, $content ) {
+		$hooks->register( 'EditPageGetPreviewContent', static function ( $edit, $content ) use ( $form ) {
 			$context = $edit->getContext();
+			$main = RequestContext::getMain();
 			$title = $edit->getTitle();
-			$request = $context->getRequest();
+			$request = $main->getRequest();
+			$editRequest = $context->getRequest();
 			if ( !$content instanceof WikitextContent || !$context->getTitle()?->equals( $title ) ||
-				!in_array( $request->getVal( 'action' ), [ 'edit', 'submit' ], true ) ||
-				$edit->section !== '' || $request->getInt( 'oldid' ) || !$title->exists() ||
-				!$request->wasPosted() || !$request->getCheck( 'wpPreview' )
+				$edit->section !== '' || $request->getInt( 'oldid' ) || !self::submittedPreview( $request )
 			) {
 				return;
 			}
-			$native = new self();
-			$native->target = $title;
-			$native->base = $request->getText( 'editRevId' );
-			$native->prepare( null, $title, $content->getText() );
+			$text = $content->getText();
+			// EditPage's derivative context has the target title even in Special:FormEdit.
+			if ( $main->getTitle()?->isSpecial( 'FormEdit' ) ) {
+				$submitted = $form->submitted;
+				$form->submitted = null;
+				// Page Forms feeds its generated text into EditPage::importFormData,
+				// which strips trailing whitespace from wpTextbox1. Newer Page Forms
+				// carries this text in a separate posted FauxRequest on the article.
+				$wrappedText = $editRequest === $request || ( $editRequest instanceof FauxRequest &&
+					$editRequest->wasPosted() && $editRequest->getCheck( 'wpTextbox1' ) &&
+					rtrim( $editRequest->getText( 'wpTextbox1' ) ) === $text );
+				$revision = $wrappedText && $submitted && $submitted['request'] === $request &&
+					$submitted['title']->equals( $title ) && $submitted['text'] === $text ?
+					$submitted['revision'] : null;
+			} elseif ( $editRequest === $request && $main->getTitle()?->equals( $title ) && $title->exists() &&
+				in_array( $request->getVal( 'action' ), [ 'edit', 'submit' ], true )
+			) {
+				$revision = $request->getCheck( 'wpTextbox1' ) && rtrim( $request->getText( 'wpTextbox1' ) ) === $text ?
+					self::readableCurrent( $title, $request->getText( 'editRevId' ) ) : null;
+			} else {
+				return;
+			}
+			$proof = [ 'request' => $request, 'editRequest' => $editRequest,
+				'title' => $title, 'revision' => $revision, 'text' => $text, 'renderedText' => null ];
+			if ( version_compare( MW_VERSION, '1.47', '<' ) ) {
+				// These versions bypass ArticleParserOptions for the actual preview.
+				self::$legacyContents ??= new \WeakMap();
+				$proof['editContext'] = \WeakReference::create( $context );
+				$proof['mainTitle'] = $main->getTitle();
+				$proof['actor'] = $main->getUser();
+				self::$legacyContents[$content] = $proof;
+			} else {
+				self::$articles ??= new \WeakMap();
+				self::$articles[$edit->getArticle()] = $proof;
+			}
 		} );
+		$hooks->register( 'ArticleParserOptions', static function ( $article, ParserOptions $options ) {
+			if ( !isset( self::$articles[$article] ) ) {
+				return;
+			}
+			$context = self::$articles[$article];
+			unset( self::$articles[$article] );
+			if ( $context['request'] !== RequestContext::getMain()->getRequest() ||
+				$article->getContext()->getRequest() !== $context['editRequest'] ||
+				!self::submittedPreview( $context['request'] )
+			) {
+				return;
+			}
+			self::attachToken( $context, $options );
+		} );
+		$hooks->register( 'ParserPreSaveTransformComplete', static function ( Parser $parser, string $text ) {
+			$token = self::token( $parser->getOptions() );
+			if ( $token && self::$tokens[$token]['title']->equals( $parser->getTitle() ) ) {
+				$context = self::$tokens[$token];
+				$context['renderedText'] = $text;
+				self::$tokens[$token] = $context;
+			}
+		} );
+		$hooks->register( 'ParserBeforeInternalParse', static function ( Parser $parser, string $text ) {
+			$options = $parser->getOptions();
+			$token = self::token( $options );
+			if ( !$token || $options->getUseParsoid() ) {
+				return;
+			}
+			$output = $parser->getOutput();
+			if ( !isset( self::$previews[$output] ) ) {
+				$rendered = self::$tokens[$token]['renderedText'];
+				// The legacy parser replaces DEL with '?' before internalParse.
+				self::associate( $token, $output, $parser->getTitle(),
+					is_string( $rendered ) && strtr( $rendered, "\x7f", '?' ) === $text );
+			}
+		} );
+		$hooks->register( 'ContentGetParserOutput', [ self::class, 'captureNativeOutput' ] );
+		$hooks->register( 'ContentAlterParserOutput', [ self::class, 'finishNativeOutput' ] );
 		$hooks->register( 'PageForms::SetTargetName', static function ( $name ) use ( $form ) {
 			$form->start( RequestContext::getMain()->getTitle()?->isSpecial( 'FormEdit' ) ? $name : null );
 		} );
 		$hooks->register( 'PageForms::EditFormInitialText', [ $form, 'verify' ] );
 		$hooks->register( 'PageForms::HTMLBeforeForm', [ $form, 'hidden' ] );
 		$hooks->register( 'PageForms::WritePageData', [ $form, 'prepare' ] );
+	}
+
+	/** Bind the exact submitted content instance at the stock legacy pre-save transformation boundary. */
+	public static function bindLegacyTransform( Content $content, PageReference $page, ParserOptions $options ): void {
+		if ( !isset( self::$legacyContents[$content] ) ) {
+			return;
+		}
+		$context = self::$legacyContents[$content];
+		unset( self::$legacyContents[$content] );
+		$editContext = $context['editContext']->get();
+		$main = RequestContext::getMain();
+		if ( !$editContext || $context['request'] !== $main->getRequest() ||
+			$context['editRequest'] !== $editContext->getRequest() ||
+			!$main->getTitle()?->equals( $context['mainTitle'] ) ||
+			!$context['actor']->equals( $main->getUser() ) ||
+			!$editContext->getTitle()?->equals( $context['title'] ) ||
+			!self::submittedPreview( $context['request'] ) || !$context['title']->isSamePageAs( $page ) ||
+			!$content instanceof WikitextContent || $content->getText() !== $context['text'] ||
+			!$options->getIsPreview() || $options->getIsSectionPreview() || $options->getUseParsoid() ||
+			$options->getRenderReason() !== 'page-preview' ||
+			$options->getOption( MigrationState::PARSER_OPTION ) !== true ||
+			$options->getOption( self::PARSER_OPTION ) !== null
+		) {
+			return;
+		}
+		self::attachToken( $context, $options );
+	}
+
+	private static function attachToken( array $context, ParserOptions $options ): void {
+		if ( $context['revision'] ) {
+			$context['revision'] = self::readableCurrent(
+				$context['title'], (string)$context['revision']->getId() );
+		}
+		// The options are cloned by some native parsing paths. An opaque object
+		// survives that clone, while all provenance stays in request-local memory.
+		$token = new class {
+			public function __toString(): string {
+				// Core compares non-cache-varying options to their defaults.
+				return 'submitted-preview';
+			}
+		};
+		self::$tokens ??= new \WeakMap();
+		self::$tokens[$token] = $context;
+		$options->setOption( self::PARSER_OPTION, $token );
+	}
+
+	private static function submittedPreview( WebRequest $request ): bool {
+		return $request->wasPosted() && $request->getCheck( 'wpPreview' ) &&
+			!$request->getCheck( 'wpSave' ) && !$request->getCheck( 'wpDiff' );
 	}
 
 	/**
@@ -69,6 +199,7 @@ final class PageFormsPreview {
 		$this->target = null;
 		$this->verified = false;
 		$this->base = '';
+		$this->submitted = null;
 		if ( !is_string( $name ) ) {
 			return;
 		}
@@ -83,17 +214,24 @@ final class PageFormsPreview {
 			(string)$title->getLatestRevID( IDBAccessObject::READ_LATEST );
 	}
 
-	/** Verify against the primary, including layer-only edits with identical wikitext. */
 	private function current( ?Title $title ): ?RevisionRecord {
-		if ( !$title || !$this->target?->equals( $title ) || !preg_match( '/^[1-9][0-9]*$/D', $this->base ) ||
+		return $title && $this->target?->equals( $title ) ? self::readableCurrent( $title, $this->base ) : null;
+	}
+
+	/** Verify against the primary, including layer-only edits with identical wikitext. */
+	private static function readableCurrent( Title $title, string $base ): ?RevisionRecord {
+		if ( !preg_match( '/^[1-9][0-9]*$/D', $base ) ||
 			!RequestContext::getMain()->getAuthority()->authorizeRead( 'read', $title )
 		) {
 			return null;
 		}
 		$revision = MediaWikiServices::getInstance()->getRevisionLookup()->getRevisionByTitle(
 			$title, 0, IDBAccessObject::READ_LATEST );
-		return $revision && (string)$revision->getId() === $this->base &&
-			$revision->getPage()->isSamePageAs( $title ) && !$revision->isDeleted( RevisionRecord::DELETED_TEXT )
+		// Core assumes current revision text is never hidden. Check the actual primary
+		// visibility bitfield as well, so inconsistent imported flags still fail closed.
+		return $revision && (string)$revision->getId() === $base &&
+			$revision->getPage()->isSamePageAs( $title ) &&
+			!( $revision->getVisibility() & RevisionRecord::DELETED_TEXT )
 			? $revision : null;
 	}
 
@@ -108,7 +246,7 @@ final class PageFormsPreview {
 		}
 		$content = $this->current( $title )?->getContent( SlotRecord::MAIN, RevisionRecord::RAW );
 		$this->verified = $content instanceof WikitextContent && $content->getText() === $text &&
-			(string)$title->getLatestRevID() === $this->base;
+			(string)$title->getLatestRevID( IDBAccessObject::READ_LATEST ) === $this->base;
 	}
 
 	/** Preserve the original base across repeated previews and diffs. */
@@ -121,38 +259,173 @@ final class PageFormsPreview {
 	}
 
 	/**
-	 * Scope the override to the preview parser output, never to Save or a nested article parse.
+	 * Capture the Page Forms submission before it constructs the actual EditPage.
 	 * @param string|null $form
 	 * @param Title|null $title
 	 * @param string|null $text Submitted template calls, local to this preview
 	 */
 	public function prepare( $form, ?Title $title, $text = null ): void {
 		$request = RequestContext::getMain()->getRequest();
-		if ( !$title || !$this->target || !$request->wasPosted() || !$request->getCheck( 'wpPreview' ) ) {
+		$this->submitted = null;
+		if ( !$title || !$this->target || !self::submittedPreview( $request ) ) {
 			return;
 		}
-		$revision = $this->current( $title );
-		MediaWikiServices::getInstance()->getHookContainer()->register( 'ParserBeforeInternalParse',
-			static function ( Parser $parser ) use ( $title, $revision, $text ) {
-				if ( $parser->getOptions()->getIsPreview() && $title->equals( $parser->getTitle() ) &&
-					MigrationState::forParser( $parser )
-				) {
-					$output = $parser->getOutput();
-					$output->updateCacheExpiry( 0 );
-					self::$previews ??= new \WeakMap();
-					// Distinguish an unbound preview from a regular parse.
-					self::$previews[$output] = [ $revision, $text ];
-				}
-			} );
+		$this->submitted = [ 'request' => $request, 'title' => $title, 'revision' => $this->current( $title ),
+			'text' => is_string( $text ) ? rtrim( $text ) : null ];
+	}
+
+	/** Resolve only request-local witnesses from a real whole-page preview. */
+	private static function token( ?ParserOptions $options ): ?object {
+		if ( !self::$tokens || count( self::$tokens ) === 0 || !$options || !$options->getIsPreview() ||
+			$options->getIsSectionPreview() || $options->getRenderReason() !== 'page-preview' ||
+			$options->getOption( MigrationState::PARSER_OPTION ) !== true
+		) {
+			return null;
+		}
+		$token = $options->getOption( self::PARSER_OPTION );
+		if ( !is_object( $token ) || !isset( self::$tokens[$token] ) ) {
+			return null;
+		}
+		$context = self::$tokens[$token];
+		return $context['request'] === RequestContext::getMain()->getRequest() &&
+			self::submittedPreview( $context['request'] ) ? $token : null;
+	}
+
+	/** Follow the actual ContentHandler output variable across native PageBundle conversion. */
+	public static function captureNativeOutput( Content $content, Title $title, ?int $revisionId,
+		ParserOptions $options, bool $generateHtml, ParserOutput &$output
+	): void {
+		$token = self::token( $options );
+		if ( !$token || !$options->getUseParsoid() || !$generateHtml || !$content instanceof WikitextContent ||
+			!self::$tokens[$token]['title']->equals( $title )
+		) {
+			return;
+		}
+		self::$nativeOutputs ??= new \WeakMap();
+		if ( isset( self::$nativeOutputs[$token] ) ) {
+			$capture = self::$nativeOutputs[$token];
+			$capture['ambiguous'] = true;
+			self::$nativeOutputs[$token] = $capture;
+			return;
+		}
+		self::$nativeOutputs[$token] = [
+			'content' => \WeakReference::create( $content ),
+			// Core's fillParserOutput parameter is passed by reference and replaced
+			// by the ParserOutput produced from the native PageBundle.
+			'output' => static function () use ( &$output ): ParserOutput {
+				return $output;
+			},
+			'matches' => $revisionId <= 0 && $content->getText() === self::$tokens[$token]['renderedText'],
+			'ambiguous' => false,
+			'native' => null,
+			'revision' => null,
+		];
+	}
+
+	/** Bind the final returned object, retaining no private witness in parser metadata. */
+	public static function finishNativeOutput( Content $content, Title $title, ParserOutput $output ): void {
+		if ( !self::$nativeOutputs ) {
+			return;
+		}
+		foreach ( self::$nativeOutputs as $token => $capture ) {
+			if ( $capture['content']->get() !== $content || $capture['output']() !== $output ) {
+				continue;
+			}
+			unset( self::$nativeOutputs[$token] );
+			$context = self::$tokens[$token] ?? null;
+			if ( !$context || $context['request'] !== RequestContext::getMain()->getRequest() ||
+				!self::submittedPreview( $context['request'] ) || !$context['title']->equals( $title )
+			) {
+				return;
+			}
+			$matches = $capture['matches'] && !$capture['ambiguous'] && $capture['native'] !== null &&
+				$capture['revision'] !== null;
+			if ( self::associate( $token, $output, $title, $matches ) ) {
+				$result = self::$previews[$output];
+				$result['revision'] = $matches ? $capture['revision'] : null;
+				self::$previews[$output] = $result;
+			}
+			return;
+		}
+	}
+
+	private static function associate( object $token, ParserOutput $output, ?Title $title, bool $matches ): bool {
+		$context = self::$tokens[$token];
+		if ( !$title || !$context['title']->equals( $title ) ) {
+			return false;
+		}
+		$output->updateCacheExpiry( 0 );
+		self::$previews ??= new \WeakMap();
+		// A null revision is an unbound preview, distinct from an ordinary parse.
+		$context['revision'] = $matches ? $context['revision'] : null;
+		$context['token'] = $token;
+		self::$previews[$output] = $context;
+		return true;
 	}
 
 	public static function active( Parser $parser ): bool {
-		return self::$previews !== null && isset( self::$previews[$parser->getOutput()] );
+		if ( !self::$tokens || count( self::$tokens ) === 0 ) {
+			return false;
+		}
+		$options = $parser->getOptions();
+		$token = self::token( $options );
+		if ( !$token ) {
+			return false;
+		}
+		$output = $parser->getOutput();
+		if ( isset( self::$previews[$output] ) ) {
+			return self::$previews[$output]['token'] === $token &&
+				self::$previews[$output]['title']->equals( $parser->getTitle() );
+		}
+		// Parsoid expands extension functions in a separate compatibility parser,
+		// which receives only fragments and collects metadata into its main output.
+		$capture = self::$nativeOutputs[$token] ?? null;
+		return $options->getUseParsoid() && method_exists( $parser, 'useParsoidFragments' ) &&
+			$parser->useParsoidFragments() &&
+			self::associate( $token, $output, $parser->getTitle(),
+				$parser->getRevisionId() <= 0 && $capture && $capture['matches'] && !$capture['ambiguous'] );
 	}
 
 	public static function revision( Parser $parser ): ?RevisionRecord {
-		return self::active( $parser ) ? self::$previews[$parser->getOutput()][0] :
+		return self::active( $parser ) ? self::$previews[$parser->getOutput()]['revision'] :
 			$parser->getRevisionRecordObject();
+	}
+
+	/** Read the saved base independently of Parsoid's unsaved preview revision. */
+	public static function nativeRevision( PageConfig $page, ParserOutput $output, Title $owner ): ?RevisionRecord {
+		$token = self::token( $page->getParserOptions() );
+		if ( !$token ) {
+			return null;
+		}
+		$capture = self::$nativeOutputs[$token] ?? null;
+		$content = $page->getRevisionContent();
+		$matches = $capture && $capture['matches'] && !$capture['ambiguous'] &&
+			$page->getRevisionId() <= 0 && $content && $content->hasRole( SlotRecord::MAIN ) &&
+			$content->getContent( SlotRecord::MAIN ) === self::$tokens[$token]['renderedText'];
+		if ( $capture && self::$tokens[$token]['title']->equals( $owner ) &&
+			( !$matches || ( $capture['native'] !== null && $capture['native']->get() !== $output ) )
+		) {
+			$capture['ambiguous'] = true;
+			self::$nativeOutputs[$token] = $capture;
+			$matches = false;
+		}
+		if ( !self::associate( $token, $output, $owner, $matches ) ) {
+			return null;
+		}
+		if ( $matches ) {
+			$context = self::$previews[$output];
+			$revision = $context['revision'];
+			if ( $revision ) {
+				$revision = self::readableCurrent( $owner, (string)$revision->getId() );
+				$context['revision'] = $revision;
+				self::$previews[$output] = $context;
+			}
+			$capture['native'] = \WeakReference::create( $output );
+			$capture['revision'] = $revision;
+			self::$nativeOutputs[$token] = $capture;
+			return $revision;
+		}
+		return null;
 	}
 
 	/**
@@ -219,17 +492,32 @@ final class PageFormsPreview {
 		if ( !isset( self::$previews[$parsed] ) ) {
 			return false;
 		}
-		[ $revision, $text ] = self::$previews[$parsed];
-		$bindings = $parsed->getExtensionData( BoundSlideHooks::DATA_KEY );
+		$context = self::$previews[$parsed];
+		$bindings = BoundSlideHooks::bindings( $parsed );
+		if ( $bindings ) {
+			// Stop normal article hydration if this preview loses admission after
+			// parser markup was generated. A successful preview replaces the sentinel.
+			$out->addJsConfigVars( 'wgLayersFormPreview', [ 'unavailable' => true ] );
+		}
+		if ( $context['request'] !== RequestContext::getMain()->getRequest() ||
+			!self::submittedPreview( $context['request'] )
+		) {
+			return true;
+		}
+		$revision = $context['revision'];
 		if ( $revision && $bindings ) {
-			$title = Title::newFromPageIdentity( $revision->getPage() );
+			$title = $context['title'];
+			if ( !self::readableCurrent( $title, (string)$revision->getId() ) ) {
+				return true;
+			}
+			$text = $context['text'];
 			$fields = $parsed->getJsConfigVars()[DrawingFields::CONFIG_VAR] ?? [];
 			try {
 				$fields += self::draftRuns( $title, $revision, is_string( $text ) ? $text : '', $bindings, $out );
 			} catch ( \DomainException $e ) {
 				return true;
 			}
-			if ( $title->getLatestRevID( IDBAccessObject::READ_LATEST ) !== $revision->getId() ||
+			if ( !self::readableCurrent( $title, (string)$revision->getId() ) ||
 				!$out->getAuthority()->authorizeRead( 'read', $title )
 			) {
 				return true;

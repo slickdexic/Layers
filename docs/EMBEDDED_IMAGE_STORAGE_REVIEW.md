@@ -1,5 +1,16 @@
 # Embedded image storage review
 
+## Decoded raster limits · December 30
+
+**SEC-3/4/6, DATA-1, PERF-7.** The approved admission checks limit
+embedded PNG, JPEG, GIF and WebP to 4,096 pixels on either edge and
+16,777,216 pixels of work per raster, including animation frames at
+the logical canvas size. A layer set can contain 67,108,864 pixels of
+embedded raster work, including resources in custom shape SVG. The
+browser and server check metadata before decode. Historical layer
+bytes remain in their revisions and refused images use the existing
+unavailable placeholder. See the [qualification record](V2_MEDIAWIKI_147_QUALIFICATION_2026_12_30.md).
+
 ## December 17 · joint compatibility tests and downgrade decision
 
 **PERF-7, DATA-1–5, HIST-2/4/6, SEC-2, OPS-1–4.** Retain inline

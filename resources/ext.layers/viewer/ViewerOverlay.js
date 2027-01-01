@@ -40,7 +40,40 @@
 	 */
 	const SVG_NS = 'http://www.w3.org/2000/svg';
 	const hostOverlays = new WeakMap();
+	const actionOverlays = new WeakMap();
 	const slideBars = new WeakMap();
+	const positioned = new Map();
+	let positionFrame = null, positionObserver;
+	function reposition() {
+		if ( positionFrame !== null ) { return; }
+		positionFrame = window.requestAnimationFrame( () => {
+			positionFrame = null;
+			// Measure together before mutating styles, including a gallery of complex links.
+			const updates = Array.from( positioned.values(), viewer => viewer.externalPosition() ).filter( Boolean );
+			updates.forEach( ( { host, style } ) => Object.assign( host.style, style ) );
+		} );
+	}
+	function watchPosition( viewer ) {
+		if ( !positioned.size ) {
+			document.addEventListener( 'scroll', reposition, true );
+			window.addEventListener( 'resize', reposition );
+			positionObserver = typeof ResizeObserver === 'function' ? new ResizeObserver( reposition ) : null;
+		}
+		positioned.set( viewer.actionHost, viewer );
+		positionObserver?.observe( viewer.container );
+		viewer.positionExternalHost();
+	}
+	function unwatchPosition( viewer ) {
+		if ( !positioned.delete( viewer.actionHost ) ) { return; }
+		positionObserver?.unobserve?.( viewer.container );
+		if ( !positioned.size ) {
+			positionObserver?.disconnect();
+			positionObserver = null;
+			document.removeEventListener( 'scroll', reposition, true );
+			window.removeEventListener( 'resize', reposition );
+			if ( positionFrame !== null ) { window.cancelAnimationFrame( positionFrame ); positionFrame = null; }
+		}
+	}
 
 	/** @param {Event} event Fresh hover, focus or forward Tab on a legacy slide */
 	function revealSlideActions( event ) {
@@ -62,16 +95,19 @@
 				'[role="dialog"], [role="menu"], [role="textbox"], [aria-expanded="true"]' ) ) {
 			return;
 		}
-		for ( const bar of document.querySelectorAll( '.layers-viewer-overlay--visible, .layers-slide-overlay' ) ) {
+		const selector = '.layers-viewer-overlay--visible, .layers-slide-overlay';
+		const focusedBar = Array.from( document.querySelectorAll( selector ) ).find( bar =>
+			bar.contains( document.activeElement ) );
+		if ( focusedBar ) {
+			( actionOverlays.get( focusedBar )?.focusEntry || focusedBar.parentElement ).focus( { preventScroll: true } );
+		}
+		for ( const bar of document.querySelectorAll( selector ) ) {
 			const host = bar.parentElement;
-			const viewer = hostOverlays.get( host );
+			const viewer = actionOverlays.get( bar );
 			const slide = slideBars.get( host ) === bar;
 			if ( slide ? !host.contains( document.activeElement ) && !host.matches( ':hover' ) :
 				viewer?.overlay !== bar ) {
 				continue;
-			}
-			if ( bar.contains( document.activeElement ) ) {
-				host.focus( { preventScroll: true } );
 			}
 			if ( !bar.contains( document.activeElement ) ) {
 				if ( !slide ) {
@@ -130,6 +166,8 @@
 			// Sanitize filename - strip any wikitext brackets that might have leaked through
 			this.filename = ( config.filename || '' ).replace( /[\x5B\x5D]/g, '' );
 			this.setname = config.setname || '';
+			this.layerSetId = config.layerSetId;
+			this.deferredSelection = config.deferredSelection;
 			// Multi-page (PDF) support: which page this overlay's image represents
 			this.page = parseInt( config.page, 10 );
 			if ( !( this.page > 1 ) && this.imageElement ) {
@@ -232,19 +270,120 @@
 				previous.destroy();
 			}
 			hostOverlays.set( this.container, this );
-			if ( this.container.tabIndex < 0 ) {
-				this.originalTabIndex = this.container.getAttribute( 'tabindex' );
-				this.container.setAttribute( 'tabindex', '0' );
+			this.prepareActionHost();
+			this.focusEntry = this.nativeLink?.hasAttribute( 'href' ) ? this.nativeLink : this.actionHost;
+			if ( this.focusEntry !== this.nativeLink && this.focusEntry.tabIndex < 0 ) {
+				this.originalTabIndex = this.focusEntry.getAttribute( 'tabindex' );
+				this.focusEntry.setAttribute( 'tabindex', '0' );
 				this.addedTabIndex = true;
 			}
 			this.createOverlay();
 			this.attachEventListeners();
 			this._attachPdfClickInterception();
-			if ( this.container.contains( document.activeElement ) ) {
+			if ( this.containsFocus( document.activeElement ) ) {
 				this._showOverlay();
 			}
 
 			this.debugLog( 'Overlay initialized for', this.filename, 'canEdit:', this.canEdit );
+		}
+
+		/** Keep native media links and action buttons in independent DOM branches. */
+		prepareActionHost() {
+			this.actionHost = this.container;
+			const media = this.imageElement || this.container.querySelector( 'canvas, img' );
+			const link = this.nativeLink = this.container.closest( 'a' ) || media?.closest( 'a' );
+			if ( !link || ( link !== this.container && this.container.contains( link ) ) || !link.parentNode ) {
+				return;
+			}
+			// Mirror the existing page-owned layer-link layout: keep the renderer host
+			// around the native link, its media, the independent text and actions.
+			const linkStyle = getComputedStyle( link );
+			const single = media && this.container.parentElement === link &&
+				Array.from( link.childNodes ).every( node => node === this.container ||
+					node.nodeType === Node.COMMENT_NODE || ( node.nodeType === Node.TEXT_NODE && !node.textContent.trim() ) );
+			if ( single && !link.hasAttribute( 'aria-label' ) && !link.hasAttribute( 'aria-labelledby' ) ) {
+				// Keep the native link's original media name even when a blend or hidden
+				// background removes the original image from the accessibility tree.
+				const attribute = media.getAttribute( 'aria-labelledby' ) ? 'aria-labelledby' : 'aria-label';
+				const name = media.getAttribute( attribute ) || media.getAttribute( 'alt' );
+				if ( name ) {
+					link.setAttribute( attribute, name );
+					this.ownedLinkLabel = { attribute, name };
+				}
+			}
+			if ( single && !link.getAttribute( 'style' ) &&
+				( !linkStyle.position || linkStyle.position === 'static' ) &&
+				( !linkStyle.display || linkStyle.display === 'inline' ) &&
+				Array.from( link.classList ).every( name => name === 'mw-file-description' || name === 'image' ) ) {
+				const focused = document.activeElement === link;
+				link.replaceWith( this.container );
+				media.replaceWith( link );
+				link.appendChild( media );
+				this.invertedMedia = media;
+				this.invertedParent = link.parentElement;
+				if ( media.tagName === 'IMG' && !link.classList.contains( 'layers-viewer-native-media-link' ) ) {
+					link.classList.add( 'layers-viewer-native-media-link' );
+					this.ownedLinkClass = true;
+				}
+				if ( focused && link.isConnected && document.activeElement === document.body ) {
+					link.focus( { preventScroll: true } );
+				}
+				return;
+			}
+			// Keep a separate action host for each media occurrence, in document order,
+			// without moving another image, text or an author-supplied interactive element.
+			const host = this.actionHost = document.createElement( 'span' );
+			host.className = 'layers-viewer-action-host--external';
+			this.externalMedia = media;
+			let previous = link;
+			let other = positioned.get( previous.nextElementSibling );
+			while ( other?.nativeLink === link &&
+				( other.container.compareDocumentPosition( this.container ) & Node.DOCUMENT_POSITION_FOLLOWING ) ) {
+				previous = previous.nextElementSibling;
+				other = positioned.get( previous.nextElementSibling );
+			}
+			previous.after( host );
+			watchPosition( this );
+		}
+
+		positionExternalHost() {
+			const update = this.externalPosition();
+			if ( update ) { Object.assign( update.host.style, update.style ); }
+		}
+
+		validExternalOccurrence() {
+			const host = this.actionHost;
+			const link = this.nativeLink;
+			if ( !host?.isConnected || !this.container?.isConnected || !link?.isConnected ||
+				( this.externalMedia && ( !this.externalMedia.isConnected || !this.container.contains( this.externalMedia ) ) ) ||
+				( !link.contains( this.container ) && !this.container.contains( link ) ) ) {
+				if ( this.overlay ) { this.destroy(); }
+				return false;
+			}
+			return true;
+		}
+
+		externalPosition() {
+			if ( !this.validExternalOccurrence() ) { return; }
+			const host = this.actionHost;
+			const media = ( this.externalMedia || this.container ).getBoundingClientRect();
+			const parent = host.offsetParent;
+			let left = media.left + window.scrollX, top = media.top + window.scrollY;
+			if ( parent && ( parent !== document.body || getComputedStyle( parent ).position !== 'static' ) ) {
+				const base = parent.getBoundingClientRect();
+				const root = parent === document.scrollingElement;
+				left = media.left - base.left - parent.clientLeft + ( root ? 0 : parent.scrollLeft );
+				top = media.top - base.top - parent.clientTop + ( root ? 0 : parent.scrollTop );
+			}
+			return { host, style: {
+				left: left + 'px', top: top + 'px',
+				width: media.width + 'px', height: media.height + 'px'
+			} };
+		}
+
+		containsFocus( target ) {
+			return !!( target && ( this.actionHost?.contains( target ) || this.container?.contains( target ) ||
+				target === this.nativeLink ) );
 		}
 
 		/**
@@ -266,7 +405,9 @@
 				// Respect modified clicks (open in new tab, etc.) and any handler
 				// that already acted on the event.
 				if ( e.defaultPrevented || e.button !== 0 || e.ctrlKey ||
-					e.metaKey || e.shiftKey || e.altKey ) {
+					e.metaKey || e.shiftKey || e.altKey ||
+					( positioned.has( this.actionHost ) &&
+						( !this.validExternalOccurrence() || !this.container.contains( e.target ) ) ) ) {
 					return;
 				}
 				e.preventDefault();
@@ -300,10 +441,10 @@
 			// Create overlay container
 			this.overlay = document.createElement( 'div' );
 			this.overlay.className = 'layers-viewer-overlay';
+			this.overlay.classList.toggle( 'layers-viewer-overlay--linked', !!this.nativeLink );
 			this.overlay.setAttribute( 'role', 'toolbar' );
 			this.overlay.setAttribute( 'aria-label', this._msg( 'layers-viewer-overlay-label', 'Layer actions' ) );
 
-			// Add edit button if user has permission
 			if ( this.canEdit ) {
 				const editBtn = this._createButton(
 					'edit',
@@ -324,7 +465,8 @@
 			this.overlay.appendChild( viewBtn );
 
 			// Add to container
-			this.container.appendChild( this.overlay );
+			this.actionHost.appendChild( this.overlay );
+			actionOverlays.set( this.overlay, this );
 		}
 
 		/**
@@ -366,11 +508,6 @@
 		}
 
 		/**
-		 * Create pencil icon SVG
-		 * @private
-		 * @return {SVGElement} Pencil icon
-		 */
-		/**
 		 * Create pencil icon SVG for edit button.
 		 * Delegates to shared ViewerIcons utility.
 		 * @private
@@ -402,7 +539,9 @@
 		 */
 		attachEventListeners() {
 			this.boundMouseEnter = () => this._showOverlay();
-			this.boundMouseLeave = () => this._hideOverlay();
+			this.boundMouseLeave = ( e ) => {
+				if ( !this.containsFocus( e.relatedTarget ) ) { this._hideOverlay(); }
+			};
 			this.boundTouchStart = ( e ) => this._handleTouchStart( e );
 			this.boundFocusOut = ( e ) => {
 				// Hiding the active button on window blur makes Chrome drop focus on return.
@@ -410,30 +549,42 @@
 					this.overlay?.contains( e.target ) && !document.hasFocus() ) {
 					return;
 				}
-				if ( this.container && !this.container.contains( e.relatedTarget ) ) {
+				if ( !this.containsFocus( e.relatedTarget ) ) {
 					this._hideOverlay( true );
 				}
 			};
 
-			this._listen( this.container, 'mouseenter', this.boundMouseEnter );
-			this._listen( this.container, 'mouseleave', this.boundMouseLeave );
-			this._listen( this.container, 'touchstart', this.boundTouchStart, { passive: true } );
-			this._listen( this.container, 'touchmove', ( e ) => this._handleTouchMove( e ), { passive: true } );
-			this._listen( this.container, 'touchend', () => this._handleTouchEnd(), { passive: true } );
-			this._listen( this.container, 'touchcancel', () => {
-				this.touchGesture = null;
-				this.pendingTouchClick = 0;
-			}, { passive: true } );
-			this._listen( this.container, 'click', ( e ) => this._handleTouchClick( e ), { capture: true } );
-
-			// Keyboard accessibility - show on focus within
-			this._listen( this.container, 'focusin', this.boundMouseEnter );
-			this._listen( this.container, 'focusout', this.boundFocusOut );
-			this._listen( this.container, 'keydown', ( event ) => {
+			const revealOnTab = ( event ) => {
 				if ( event.key === 'Tab' && !event.shiftKey && this.overlay.hidden ) {
 					this._showOverlay();
 				}
-			} );
+			};
+			const hosts = this.actionHost.contains( this.container ) ? [ this.actionHost ] :
+				[ this.container, this.actionHost ];
+			for ( const host of hosts ) {
+				this._listen( host, 'mouseenter', this.boundMouseEnter );
+				this._listen( host, 'mouseleave', this.boundMouseLeave );
+				this._listen( host, 'touchstart', this.boundTouchStart, { passive: true } );
+				this._listen( host, 'touchmove', ( e ) => this._handleTouchMove( e ), { passive: true } );
+				this._listen( host, 'touchend', () => this._handleTouchEnd(), { passive: true } );
+				this._listen( host, 'touchcancel', () => {
+					this.touchGesture = null;
+					this.pendingTouchClick = 0;
+				}, { passive: true } );
+				this._listen( host, 'click', ( e ) => this._handleTouchClick( e ), { capture: true } );
+				this._listen( host, 'focusin', this.boundMouseEnter );
+				this._listen( host, 'focusout', this.boundFocusOut );
+				this._listen( host, 'keydown', revealOnTab );
+			}
+			if ( this.nativeLink && !hosts.some( host => host.contains( this.nativeLink ) ) ) {
+				this._listen( this.nativeLink, 'focusin', event => {
+					if ( event.target === this.nativeLink ) { this._showOverlay(); }
+				} );
+				this._listen( this.nativeLink, 'focusout', event => {
+					if ( event.target === this.nativeLink ) { this.boundFocusOut( event ); }
+				} );
+				this._listen( this.nativeLink, 'keydown', revealOnTab );
+			}
 		}
 
 		/**
@@ -442,6 +593,8 @@
 		 */
 		_showOverlay() {
 			if ( this.overlay ) {
+				if ( positioned.has( this.actionHost ) ) { this.positionExternalHost(); }
+				if ( !this.overlay ) { return; }
 				document.addEventListener( 'keydown', dismissActions );
 				this.overlay.hidden = false;
 				this.overlay.classList.add( 'layers-viewer-overlay--visible' );
@@ -454,7 +607,7 @@
 		 * @param {boolean} [force=false] Focus is leaving the host
 		 */
 		_hideOverlay( force = false ) {
-			if ( !force && this.container && this.container.contains( document.activeElement ) ) {
+			if ( !force && this.containsFocus( document.activeElement ) ) {
 				return;
 			}
 			if ( this.overlay ) {
@@ -468,7 +621,7 @@
 		 * @param {TouchEvent} e Touch event
 		 */
 		_handleTouchStart( e ) {
-			if ( this.destroyed ) {
+			if ( this.destroyed || ( positioned.has( this.actionHost ) && !this.validExternalOccurrence() ) ) {
 				return;
 			}
 			const touch = e && e.touches && e.touches.length === 1 ? e.touches[ 0 ] : null;
@@ -531,12 +684,59 @@
 		 * @param {HTMLElement} [opener] Activating control
 		 */
 		_handleEditClick( opener ) {
-			if ( this.destroyed ) {
+			if ( this.destroyed || ( positioned.has( this.actionHost ) && !this.validExternalOccurrence() ) ) {
 				return;
 			}
 			if ( this.callbackMode ) {
 				return this.canEdit ? this._dispatchCallback( this.onEdit, opener ) : undefined;
 			}
+			if ( this.layerSetId !== undefined ) {
+				if ( this.checkingEdit ) { return this.checkingEdit; }
+				const adapter = window.Layers.Viewer.LegacyRowViewerAdapter;
+				this.checkingEdit = adapter.readInfo( this.filename, this.layerSetId, this.page ).then( info => {
+					if ( this.destroyed || ( positioned.has( this.actionHost ) && !this.validExternalOccurrence() ) ) { return; }
+					const name = info.layerset.name || info.layerset.setName;
+					if ( !adapter.matches( info, this.layerSetId, this.page, true ) || typeof name !== 'string' || !name ) {
+						throw new Error( 'layers-revision-unavailable' );
+					}
+					this.setname = name;
+					this.autoCreate = false;
+					this._openLegacyEditor();
+				} ).catch( () => {
+					if ( !this.destroyed ) { mw.notify( mw.msg( 'layers-revision-unavailable' ), { type: 'error' } ); }
+				} ).finally( () => { this.checkingEdit = null; } );
+				return this.checkingEdit;
+			}
+			if ( this.deferredSelection ) {
+				if ( this.checkingEdit ) { return this.checkingEdit; }
+				const reader = window.Layers.Viewer.LegacyDeferredReader;
+				const selection = this.currentDeferredSelection();
+				if ( !selection ) { mw.notify( mw.msg( 'layers-revision-unavailable' ), { type: 'error' } ); return; }
+				this.checkingEdit = new mw.Api().get( reader.params( selection ) ).then( data => {
+					if ( this.destroyed || ( positioned.has( this.actionHost ) && !this.validExternalOccurrence() ) ) { return; }
+					if ( JSON.stringify( this.currentDeferredSelection() ) !== JSON.stringify( selection ) ) {
+						throw new Error( 'layers-revision-unavailable' );
+					}
+					const row = reader.admittedInfo( data, selection ).layerset;
+					if ( row === null && !this.autoCreate ) { throw new Error( 'layers-revision-unavailable' ); }
+					if ( row ) { this.setname = row.name; this.autoCreate = false; }
+					this._openLegacyEditor();
+				} ).catch( () => {
+					if ( !this.destroyed ) { mw.notify( mw.msg( 'layers-revision-unavailable' ), { type: 'error' } ); }
+				} ).finally( () => { this.checkingEdit = null; } );
+				return this.checkingEdit;
+			}
+			this._openLegacyEditor();
+		}
+
+		currentDeferredSelection() {
+			const reader = window.Layers.Viewer.LegacyDeferredReader;
+			const selection = reader?.selection( this.imageElement );
+			return selection && this.imageElement.layersDeferredAdmission === reader.signature( this.imageElement, selection ) ?
+				{ ...selection, setName: this.setname || selection.setName } : null;
+		}
+
+		_openLegacyEditor() {
 			this.debugLog( 'Edit clicked for', this.filename, 'autoCreate:', this.autoCreate );
 
 			// Check if modal editor is available and preferred
@@ -604,6 +804,8 @@
 				if ( this.page > 1 ) {
 					url += '&page=' + encodeURIComponent( this.page );
 				}
+				if ( this.layerSetId !== undefined ) { url += '&layersetid=' + encodeURIComponent( this.layerSetId ); }
+				if ( this.deferredSelection ) { url += '&sourcewitness=' + encodeURIComponent( this.deferredSelection.sourceWitness ); }
 				if ( this.autoCreate ) {
 					url += '&autocreate=1';
 				}
@@ -616,9 +818,11 @@
 			const params = new URLSearchParams( {
 				action: 'editlayers'
 			} );
-			if ( isSpecificSetName( this.setname ) ) {
+			if ( this.layerSetId !== undefined || this.deferredSelection || isSpecificSetName( this.setname ) ) {
 				params.set( 'setname', this.setname );
 			}
+			if ( this.layerSetId !== undefined ) { params.set( 'layersetid', String( this.layerSetId ) ); }
+			if ( this.deferredSelection ) { params.set( 'sourcewitness', this.deferredSelection.sourceWitness ); }
 			if ( this.page > 1 ) {
 				params.set( 'page', String( this.page ) );
 			}
@@ -644,13 +848,19 @@
 		 * @param {HTMLElement} [opener] Activating control
 		 */
 		_handleViewClick( opener ) {
-			if ( this.destroyed ) {
+			if ( this.destroyed || ( positioned.has( this.actionHost ) && !this.validExternalOccurrence() ) ) {
 				return;
 			}
 			if ( this.callbackMode ) {
 				return this._dispatchCallback( this.onView, opener );
 			}
+			if ( this.deferredSelection && !this.currentDeferredSelection() ) {
+				mw.notify( mw.msg( 'layers-revision-unavailable' ), { type: 'error' } );
+				return;
+			}
 			this.debugLog( 'View clicked for', this.filename );
+			const requirePrivateSource = this.imageElement.layersExactSource?.adapter.requirePrivateSource ||
+				window.Layers?.Viewer?.LegacyRowViewerAdapter?.requiresPrivateSource( this.imageElement );
 
 			// Use the singleton lightbox instance (avoids leaking DOM/listeners)
 			if ( typeof window !== 'undefined' && window.Layers &&
@@ -659,15 +869,27 @@
 					opener,
 					filename: this.filename,
 					setName: this.setname,
+					layerSetId: this.layerSetId,
+					...( requirePrivateSource ? { requirePrivateSource } : {} ),
 					page: this.page,
-					imageUrl: this.imageElement.src
+					imageUrl: this.imageElement.src,
+					...( this.deferredSelection ? { sourceWitness: this.deferredSelection.sourceWitness } : {} )
 				} );
 				return;
 			}
 
 			// Fallback: open image in new tab/File page
+			if ( requirePrivateSource ) { return; }
+			if ( this.layerSetId !== undefined && typeof mw !== 'undefined' && mw.util ) {
+				window.open( mw.util.getUrl( 'Special:SharedLayerHistory', { file: this.filename, view: this.layerSetId } ),
+					'_blank', 'noopener,noreferrer' );
+				return;
+			}
 			if ( typeof mw !== 'undefined' && mw.util ) {
-				const fileUrl = mw.util.getUrl( 'File:' + this.filename ) + '?layers=on';
+				const fileUrl = this.deferredSelection ? mw.util.getUrl( 'File:' + this.filename, {
+					layers: this.setname ? 'name:' + this.setname : 'on', sourcewitness: this.deferredSelection.sourceWitness,
+					page: this.page
+				} ) : mw.util.getUrl( 'File:' + this.filename ) + '?layers=on';
 				window.open( fileUrl, '_blank', 'noopener,noreferrer' );
 			} else {
 				// Basic fallback
@@ -698,6 +920,8 @@
 		 * Clean up the overlay and event listeners
 		 */
 		destroy() {
+			const focusedLink = this.nativeLink && ( document.activeElement === this.nativeLink ||
+				this.overlay?.contains( document.activeElement ) );
 			this.destroyed = true;
 			if ( this.touchTimeout ) {
 				clearTimeout( this.touchTimeout );
@@ -708,23 +932,48 @@
 				element.removeEventListener( type, handler, options );
 			}
 			this.listeners = [];
+			unwatchPosition( this );
 
 			if ( this.overlay && this.overlay.parentNode ) {
 				this.overlay.parentNode.removeChild( this.overlay );
 			}
+			actionOverlays.delete( this.overlay );
 
 			if ( this.container ) {
-				if ( this.addedTabIndex && this.container.getAttribute( 'tabindex' ) === '0' ) {
+				if ( this.addedTabIndex && this.focusEntry.getAttribute( 'tabindex' ) === '0' ) {
 					if ( this.originalTabIndex === null ) {
-						this.container.removeAttribute( 'tabindex' );
+						this.focusEntry.removeAttribute( 'tabindex' );
 					} else {
-						this.container.setAttribute( 'tabindex', this.originalTabIndex );
+						this.focusEntry.setAttribute( 'tabindex', this.originalTabIndex );
 					}
 				}
 				if ( hostOverlays.get( this.container ) === this ) {
 					hostOverlays.delete( this.container );
 				}
 			}
+			if ( this.invertedMedia && this.nativeLink.parentElement === this.invertedParent &&
+				this.container.contains( this.nativeLink ) && this.container.parentNode &&
+				( this.invertedMedia.parentNode === this.nativeLink || !this.invertedMedia.isConnected ) ) {
+				const link = this.nativeLink;
+				if ( this.invertedMedia.parentNode === link ) { link.replaceWith( this.invertedMedia ); }
+				this.container.replaceWith( link );
+				link.appendChild( this.container );
+			}
+			if ( this.actionHost && this.actionHost !== this.container ) {
+				this.actionHost.replaceWith( ...this.actionHost.childNodes );
+			}
+			if ( this.ownedLinkClass ) { this.nativeLink.classList.remove( 'layers-viewer-native-media-link' ); }
+			if ( this.ownedLinkLabel &&
+				this.nativeLink.getAttribute( this.ownedLinkLabel.attribute ) === this.ownedLinkLabel.name ) {
+				this.nativeLink.removeAttribute( this.ownedLinkLabel.attribute );
+			}
+			this.ownedLinkClass = false;
+			this.ownedLinkLabel = null;
+			if ( focusedLink && this.nativeLink.isConnected && document.activeElement === document.body ) {
+				this.nativeLink.focus( { preventScroll: true } );
+			}
+			this.invertedMedia = this.invertedParent = this.externalMedia = null;
+			this.actionHost = this.focusEntry = this.nativeLink = null;
 			this._pdfClickTarget = null;
 			this._boundPdfClick = null;
 

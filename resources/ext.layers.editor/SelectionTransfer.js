@@ -1,6 +1,8 @@
 /** Plan whole selections before publishing any change to the editor. */
 ( function () {
 	'use strict';
+	const rasterLimits = window.Layers?.RasterImageLimits ||
+		( typeof module !== 'undefined' && module.exports ? require( '../ext.layers.shared/RasterImageLimits.js' ) : null );
 
 	const limit = ( name, fallback ) => Number( window.mw?.config?.get?.( name ) ) || fallback;
 	const clone = layer => JSON.parse( JSON.stringify( layer ) );
@@ -22,6 +24,25 @@
 		if ( !condition ) {
 			throw new Error( 'Invalid layer transfer' );
 		}
+	}
+
+	// Mirror the literal-text checks on Save without modifying the text.
+	function safeLiteral( text, allowFields = false ) {
+		if ( /^@|[\u200B\u200E\u200F\u202A-\u202E\uFEFF]/.test( text ) ||
+			( !allowFields && text.includes( '\uFFFC' ) ) ) { return false; }
+		const tags = /<\s*\/?\s*(?:script|style|iframe|object|embed|form|input|textarea|select|link|meta|base|img|svg|math)\b/i;
+		const protocols = /(?:javascript|vbscript|data|about|chrome(?:-extension)?|ms-its|mhtml|file)\s*:/i;
+		for ( let i = 0; i < 8; i++ ) {
+			if ( tags.test( text ) || protocols.test( text ) || /\bon\w+\s*=/i.test( text ) ) { return false; }
+			const decoded = text.replace( /&(?:#(?:x[\da-f]+|\d+)|[a-z]\w*);/gi, entity => {
+				const field = document.createElement( 'textarea' );
+				field.innerHTML = entity;
+				return field.value;
+			} );
+			if ( decoded === text ) { return true; }
+			text = decoded;
+		}
+		return false;
 	}
 
 	function reportError( message ) {
@@ -168,10 +189,11 @@
 		const next = append ? updated.concat( copies ) : copies.concat( updated );
 		index( next );
 		fit( next );
+		check( rasterLimits.admitsNewLayers( updated, copies ) );
 		return { next, roots, copies };
 	}
 
-	const transfer = { select, remove, insert, fit, offset, refuse, reportError, check, equal };
+	const transfer = { select, remove, insert, fit, index, offset, refuse, reportError, check, equal, safeLiteral };
 	window.Layers = window.Layers || {};
 	window.Layers.SelectionTransfer = transfer;
 	if ( typeof module !== 'undefined' && module.exports ) {

@@ -12,6 +12,8 @@
  */
 ( function () {
 	'use strict';
+	const limits = ( typeof window !== 'undefined' && window.Layers?.RasterImageLimits ) ||
+		( typeof module !== 'undefined' && module.exports ? require( './RasterImageLimits.js' ) : null );
 
 	// Default values fallback (for test environments where mw.ext may not be fully mocked)
 	const DEFAULT_VALUES = {
@@ -43,9 +45,11 @@
 			this.config = config || {};
 			this.shadowRenderer = this.config.shadowRenderer || null;
 			this.onImageLoad = this.config.onImageLoad || null;
+			this.rasterBudget = this.config.rasterBudget;
 
 			// LRU cache for loaded images
 			this._imageCache = new Map();
+			this._activeSources = new Set();
 
 			// Track failed image URLs to prevent retry storms (P2-205)
 			this._failedUrls = new Set();
@@ -148,22 +152,30 @@
 			return getDefaults().MAX_IMAGE_CACHE_SIZE;
 		}
 
-		/**		 * Generate a simple hash from a string for cache keys
-		 * Uses djb2 algorithm - fast and produces good distribution
-		 *
-		 * @private
-		 * @param {string} str - String to hash
-		 * @return {string} Hash string prefixed with 'img_'
-		 */
-		_hashString( str ) {
-			let hash = 5381;
-			for ( let i = 0; i < str.length; i++ ) {
-				// hash * 33 + char (djb2 algorithm)
-				hash = ( ( hash << 5 ) + hash ) + str.charCodeAt( i );
-				hash |= 0; // Convert to 32-bit integer
+		/** Keep one element per distinct source in the current scene. */
+		setActiveLayers( layers ) {
+			this._activeSources = new Set();
+			for ( const layer of Array.isArray( layers ) ? layers : [] ) {
+				if ( layer?.type === 'image' && !layer.wikiImage && layer.src &&
+					( !this.rasterBudget || this.rasterBudget.allows( layer, layer.src ) ) ) {
+					this._activeSources.add( layer.src );
+				}
 			}
-			// Convert to base36 for shorter key, make positive
-			return 'img_' + ( hash >>> 0 ).toString( 36 );
+			this._trimCache( Math.max( getDefaults().MAX_IMAGE_CACHE_SIZE, this._activeSources.size ) );
+		}
+
+		_trimCache( limit ) {
+			if ( this._imageCache.size <= limit ) {
+				return;
+			}
+			for ( const key of this._imageCache.keys() ) {
+				if ( !this._activeSources.has( key ) ) {
+					this._imageCache.delete( key );
+					if ( this._imageCache.size <= limit ) {
+						break;
+					}
+				}
+			}
 		}
 
 		/** Populate the private image cache before a deferred slide is painted. */
@@ -188,44 +200,42 @@
 			if ( layer.wikiImage ) {
 				return window.Layers.WikiImages?.get( layer.wikiImage ) || null;
 			}
-			if ( !layer.src ) {
+			const source = layer.src;
+			if ( !source || ( this.rasterBudget && !this.rasterBudget.allows( layer, source ) ) ) {
 				return null;
 			}
 
 			// Skip URLs that previously failed to prevent retry storms (P2-205)
-			if ( this._failedUrls && this._failedUrls.has( layer.src ) ) {
+			if ( this._failedUrls && this._failedUrls.has( source ) ) {
 				return null;
 			}
 
-			// Use layer id + src hash as cache key so changing src invalidates cache,
-			// or hash the src alone for layers without an id
-			const cacheKey = layer.id
-				? ( layer.id + '_' + this._hashString( layer.src ) )
-				: this._hashString( layer.src );
-
-			if ( this._imageCache.has( cacheKey ) ) {
+			// Exact source identity avoids hash collisions and shares a decode across
+			// copies of the same image. Map lookups do not rescan Base64 in JavaScript.
+			if ( this._imageCache.has( source ) ) {
 				// Move to end for LRU tracking (delete and re-add)
-				const img = this._imageCache.get( cacheKey );
-				this._imageCache.delete( cacheKey );
-				this._imageCache.set( cacheKey, img );
+				const img = this._imageCache.get( source );
+				this._imageCache.delete( source );
+				this._imageCache.set( source, img );
 				return img;
 			}
 
 			if ( cachedOnly ) { return null; }
+			const work = this.rasterBudget ? this.rasterBudget.image( source ) : limits.imageWork( source );
+			if ( work === null ) { return null; }
 
-			// Evict oldest entry if cache is full (LRU eviction)
-			if ( this._imageCache.size >= getDefaults().MAX_IMAGE_CACHE_SIZE ) {
-				const oldestKey = this._imageCache.keys().next().value;
-				this._imageCache.delete( oldestKey );
-			}
+			// Retain the active working set, plus one slot for an out-of-scene preview
+			// if necessary. Inactive entries still share the normal LRU budget.
+			const activeSlots = this._activeSources.size + ( this._activeSources.has( source ) ? 0 : 1 );
+			this._trimCache( Math.max( getDefaults().MAX_IMAGE_CACHE_SIZE, activeSlots ) - 1 );
 
 			// Create new image element and start loading
 			const img = new Image();
-			this._imageCache.set( cacheKey, img );
+			this._imageCache.set( source, img );
 
 			// Request redraw when image loads
 			img.onload = () => {
-				if ( !this._imageCache ) {
+				if ( this._imageCache?.get( source ) !== img ) {
 					return;
 				}
 				// Use the configured callback (preferred)
@@ -240,11 +250,11 @@
 
 			// Handle load errors gracefully
 			img.onerror = () => {
-				if ( !this._imageCache ) {
+				if ( this._imageCache?.get( source ) !== img ) {
 					return;
 				}
 				if ( typeof mw !== 'undefined' && mw.log ) {
-					mw.log.warn( '[ImageLayerRenderer] Failed to load image layer:', cacheKey );
+					mw.log.warn( '[ImageLayerRenderer] Failed to load image layer:', layer.id || '' );
 				}
 				// Track failed URL to prevent retry storms (P2-205)
 				if ( this._failedUrls ) {
@@ -253,14 +263,14 @@
 						const first = this._failedUrls.values().next().value;
 						this._failedUrls.delete( first );
 					}
-					this._failedUrls.add( layer.src );
+					this._failedUrls.add( source );
 				}
 				// Remove failed image from cache
-				this._imageCache.delete( cacheKey );
+				this._imageCache.delete( source );
 			};
 
 			// Set src after handlers to ensure events fire
-			img.src = layer.src;
+			img.src = source;
 
 			return img;
 		}
@@ -312,11 +322,11 @@
 		/**
 		 * Check if an image is cached
 		 *
-		 * @param {string} layerId - Layer ID or cache key
+		 * @param {string} source - Image source
 		 * @return {boolean} True if cached
 		 */
-		isCached( layerId ) {
-			return this._imageCache && this._imageCache.has( layerId );
+		isCached( source ) {
+			return this._imageCache && this._imageCache.has( source );
 		}
 
 		/**
@@ -327,6 +337,8 @@
 				this._imageCache.clear();
 				this._imageCache = null;
 			}
+			this._failedUrls.clear();
+			this._activeSources.clear();
 			this.ctx = null;
 			this.shadowRenderer = null;
 			this.onImageLoad = null;

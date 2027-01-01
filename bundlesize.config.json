@@ -6,13 +6,13 @@
 	},
 	{
 		"resourceModule": "ext.layers.editor",
-		"maxSize": "2279 KB",
-		"note": "December 25 adds 0.7 KB for fitting the Arrange menu inside the viewport and keeping the focused command visible. December 25 adds 0.3 KB for keyboard handling in Help and Arrange, accessible Rename and readable Copy choices. December 23 adds 1 KB for focused canvas Paste and the settled PDF page indicator. December 22 adds 3 KB for the approved image, fill and stroke hover properties and reset. The approved clipboard identity check and empty paste warning add 1 KB. December 21 adds 6 KB for approved local image drop and paste, placement and late-file guards. December 20 adds 12 KB for the approved accessible wiki image picker and insertion checks. Full editor, raw source bytes. December 19 adds 1 KB for the recovery navigation guard. Includes generated ShapeLibraryData/EmojiLibraryIndex files. The budget allows 2 KB for undoable legacy recovery and 1 KB for visible Save-error handling; affected files add about 371 and 312 gzip bytes respectively when compressed separately. The approved v1.8 Help corrections add 2063 raw bytes (705 gzip bytes when this file is compressed separately); the editor-only limit adds 2 KB to account for this text. Reader budgets and charter timing targets are unchanged. Owner-approved folder transforms add about 28 KB of editor-only geometry, transaction and selection code; this reviewed allowance adds 30 KB. The November 18 Save/Close concurrency repair adds a reviewed 1 KB allowance. Reader limits and timing targets stay unchanged. The November 19 approved radial centre controls and property-history scheduling repair add a reviewed 2 KB editor allowance. Shared and reader limits stay unchanged; see docs/TEXT_GRADIENT_SIZING_BEHAVIOUR_BRIEF.md. The November 21 approved PC accessibility repair adds a reviewed 9 KB editor-only allowance for focus isolation, dialog/menu restoration, shared layer-control semantics and counter contrast; see docs/PC_EDITOR_ACCESSIBILITY_BEHAVIOUR_BRIEF.md and docs/CODE_GROWTH_POLICY.md. M5 adds the Link property, help text styling and undoable link changes. M5 adds vertex editing and the selected-word and hover controls."
+		"maxSize": "2351.5 KB",
+		"note": "December 31 private PDF initialization suppresses the former image load before exact raster admission, adding 235 raw bytes. December 31 point edit Undo/Redo and interrupted drag recovery add bounded editor-only history. December 30 allows 0.4 KiB for the approved embedded raster admission before local image decode and selection transfer. December 28 approved initial saved-layer count repair permits 1.1 KiB of editor raw source; see docs/CODE_GROWTH_POLICY.md. December 28 owner-approved Presets disclosure, native prompt decisions, theme focus and viewport-safe popup add 7.7 KB of editor-only source. Editor keyboard ownership and native field guards add bounded source. December 27 permits 16 KB for source-bound draft recovery and complete PDF history; measured 2336.7 KB, see docs/CODE_GROWTH_POLICY.md. December 27 security follow-up allows 2 KB for exact opening-source editor reads and mutations. December 27 follow-up allows 21 KB for the approved folder, reading order and JPEG dialogs, safe legacy recovery and import admission. December 27 reviewed +19 KB for the owner-approved whole-layer-set Import validation, destination capture, safe file bounds and rollback. December 25 adds 0.7 KB for fitting the Arrange menu inside the viewport and keeping the focused command visible. December 25 adds 0.3 KB for keyboard handling in Help and Arrange, accessible Rename and readable Copy choices. December 23 adds 1 KB for focused canvas Paste and the settled PDF page indicator. December 22 adds 3 KB for the approved image, fill and stroke hover properties and reset. The approved clipboard identity check and empty paste warning add 1 KB. December 21 adds 6 KB for approved local image drop and paste, placement and late-file guards. December 20 adds 12 KB for the approved accessible wiki image picker and insertion checks. Full editor, raw source bytes. December 19 adds 1 KB for the recovery navigation guard. Includes generated ShapeLibraryData/EmojiLibraryIndex files. The budget allows 2 KB for undoable legacy recovery and 1 KB for visible Save-error handling; affected files add about 371 and 312 gzip bytes respectively when compressed separately. The approved v1.8 Help corrections add 2063 raw bytes (705 gzip bytes when this file is compressed separately); the editor-only limit adds 2 KB to account for this text. Reader budgets and charter timing targets are unchanged. Owner-approved folder transforms add about 28 KB of editor-only geometry, transaction and selection code; this reviewed allowance adds 30 KB. The November 18 Save/Close concurrency repair adds a reviewed 1 KB allowance. Reader limits and timing targets stay unchanged. The November 19 approved radial centre controls and property-history scheduling repair add a reviewed 2 KB editor allowance. Shared and reader limits stay unchanged; see docs/TEXT_GRADIENT_SIZING_BEHAVIOUR_BRIEF.md. The November 21 approved PC accessibility repair adds a reviewed 9 KB editor-only allowance for focus isolation, dialog/menu restoration, shared layer-control semantics and counter contrast; see docs/PC_EDITOR_ACCESSIBILITY_BEHAVIOUR_BRIEF.md and docs/CODE_GROWTH_POLICY.md. M5 adds the Link property, help text styling and undoable link changes. M5 adds vertex editing and the selected-word and hover controls."
 	},
 	{
 		"resourceModule": "ext.layers.editor.pageOwned",
-		"maxSize": "1009 KB",
-		"note": "Page-owned editor module, raw source bytes. December 23 adds 3 KB for verifying earlier blank PDF pages and restoring saved transfer history. December 19 adds 1 KB for holding Save through PDF restoration. December 19 adds 1 KB for protecting PDF recovery and retry. December 19 adds 37 KB for the approved comparison canvas, recovery prompt, retry guards and layer-level conflict resolution. The earlier December 19 checkpoint adds 7 KB for the approved earlier draft selection, exact owner and media checks, and verified recovery hold. November 18 review permits 15 KB for the owner-approved recovery choices. November 21 adds 2 KB of budget for verifying the reviewed backup in the ready destination before deleting it. See docs/CODE_GROWTH_POLICY.md."
+		"maxSize": "1041.5 KB",
+		"note": "December 31 verified PDF background staging, page and source comparison, cancellation, retained-stage proof, recovery and saved-session handoff add 13,075 raw bytes. PDF.js remains on demand. December 31 exact creation source-bound first Save, retry and confirmed reconciliation add 5 KiB of editor-only raw source. Page-owned editor module, raw source bytes. December 27 permits 15 KB for complete per-page PDF history, recovery and publication; measured 1023.6 KB. December 23 adds 3 KB for verifying earlier blank PDF pages and restoring saved transfer history. December 19 adds 1 KB for holding Save through PDF restoration. December 19 adds 1 KB for protecting PDF recovery and retry. December 19 adds 37 KB for the approved comparison canvas, recovery prompt, retry guards and layer-level conflict resolution. The earlier December 19 checkpoint adds 7 KB for the approved earlier draft selection, exact owner and media checks, and verified recovery hold. November 18 review permits 15 KB for the owner-approved recovery choices. November 21 adds 2 KB of budget for verifying the reviewed backup in the ready destination before deleting it. See docs/CODE_GROWTH_POLICY.md."
 	},
 	{
 		"resourceModule": "ext.layers.bounds",
@@ -26,8 +26,8 @@
 	},
 	{
 		"resourceModule": "ext.layers.render",
-		"maxSize": "501 KB",
-		"note": "Renderers and fonts shared by viewers and editors."
+		"maxSize": "514.4 KB",
+		"note": "December 30 allows 13.4 KiB for the approved header-only embedded-raster checks, SVG inspection and per-render pixel budget. Renderers and fonts shared by viewers and editors."
 	},
 	{
 		"resourceModule": "ext.layers.history.styles",
@@ -36,23 +36,43 @@
 	},
 	{
 		"resourceModule": "ext.layers.viewer.core.styles",
-		"maxSize": "19.2 KB",
-		"note": "December 25 adds 0.2 KB for a retry warning clear of pan controls. December 24 adds 0.2 KB to restore keyboard focus during the fade and dismiss slide controls. December 24 adds 0.2 KB so dismissed controls stay hidden with media focus. December 24 adds 0.4 KB for keeping wrapped instructions searchable as one phrase. December 24 adds 0.2 KB for positioning clipped Find targets inside their slide. Lightbox styles scheduled alongside the renderer."
+		"maxSize": "22 KB",
+		"note": "December 29 owner-approved on-demand View adds 698 bytes for local loading/failure status and forced colors. December 29 RTL follow-up preserves logical insets through ResourceLoader and extends the backdrop to the union of layout and stage. December 29 approved visible-viewport viewer correction adds scoped stage geometry, full backdrop and responsive control sizing. December 28 separates native media links and overlay focus. December 25 adds 0.2 KB for a retry warning clear of pan controls. December 24 adds 0.2 KB to restore keyboard focus during the fade and dismiss slide controls. December 24 adds 0.2 KB so dismissed controls stay hidden with media focus. December 24 adds 0.4 KB for keeping wrapped instructions searchable as one phrase. December 24 adds 0.2 KB for positioning clipped Find targets inside their slide. Lightbox styles scheduled alongside the renderer."
 	},
 	{
 		"resourceModule": "ext.layers.history.read",
-		"maxSize": "3 KB",
-		"note": "Early page-owned reader, raw source bytes; part of the ordinary layered-page startup path."
+		"maxSize": "3.2 KB",
+		"note": "Early page-owned reader, raw source bytes; part of the ordinary layered-page startup path. Form and source previews use their own saved-base authorization."
 	},
 	{
 		"resourceModule": "ext.layers.history",
-		"maxSize": "116 KB",
-		"note": "December 22 adds 1 KB for the reader preference and label hover continuity. December 22 adds 2 KB for approved curved and straight arrow targets. December 22 adds 8 KB for approved image and symbol contours, the accessible destination label and appearance integration. December 20 adds 1 KB for the approved image loading and failure controls. Page-owned reader and history, raw source bytes; protects the inline reader from unnoticed growth. M5 adds native anchors for authorized, visible layers in inline media, with geometry and teardown. December 19 adds 1 KB for open line and Pen link geometry. M5 reuses Canvas paths for native link targets and captures the positions of wrapped words at paint time."
+		"maxSize": "130.0 KB",
+		"note": "December 31 exact creation controls defer private media delivery and verify the current occurrence through control activation. December 30 native Page Forms and source previews scope all readers to the verified base and existing read-only controls. December 29 owner-approved on-demand View adds 2,098 bytes for exact occurrence, creation and PDF admission and comparison race guards. December 27 permits 1 KB for the shared exact PDF working-state adapter (measured 116.4 KB). December 22 adds 1 KB for the reader preference and label hover continuity. December 22 adds 2 KB for approved curved and straight arrow targets. December 22 adds 8 KB for approved image and symbol contours, the accessible destination label and appearance integration. December 20 adds 1 KB for the approved image loading and failure controls. Page-owned reader and history, raw source bytes; protects the inline reader from unnoticed growth. M5 adds native anchors for authorized, visible layers in inline media, with geometry and teardown. December 19 adds 1 KB for open line and Pen link geometry. M5 reuses Canvas paths for native link targets and captures the positions of wrapped words at paint time."
+	},
+	{
+		"resourceModule": "ext.layers.viewer.inline",
+		"maxSize": "58.2 KB",
+		"note": "December 29 owner-approved reader split moves 52,296 bytes of inline reader text and actions from viewer core and adds the measured 6,970-byte activation coordinator. Keep this eager closure strict."
+	},
+	{
+		"resourceModule": "ext.layers.history.creation",
+		"maxSize": "6.1 KB",
+		"note": "On-demand private current-source creation media paint; only exact native creation occurrences load this module."
+	},
+	{
+		"resourceModule": "ext.layers.history.pdfPreview",
+		"maxSize": "12.8 KB",
+		"note": "Approved archived PDF preview recovery, including verified read-only form and source previews. Loaded only for eligible native PDF previews."
+	},
+	{
+		"resourceModule": "ext.layers.viewer.pdf",
+		"maxSize": "19.6 KB",
+		"note": "Standalone exact PDF rendering for on-page source verification. The full-size viewer also uses this module."
 	},
 	{
 		"resourceModule": "ext.layers.viewer.core",
-		"maxSize": "202.3 KB",
-		"note": "December 25 allows 0.5 KB for a spoken export warning that preserves the retry button focus. December 25 adds 2 KB for checking every legacy PDF page before printing or saving. December 24 adds 1.1 KB for legacy keyboard access and the open viewer guard. December 24 adds 1.2 KB for Escape dismissal and keyboard return to article controls. December 24 adds 1 KB for placing Find targets on individual lines. December 24 adds 0.2 KB for tracking visible ink bounds for native Find. December 24 adds 1 KB to clear the full-size view when MediaWiki refuses the open revision. Viewer core, raw source bytes; loaded as a dependency of the page-owned reader."
+		"maxSize": "158.1 KB",
+		"note": "December 29 RTL follow-up calibrates against the fixed inline-start edge, including article expansion without viewport events. December 29 approved visible-viewport viewer correction adds coalesced normal-scale geometry and exact open/close cleanup. December 28 adds independent native-link action hosts, ownership cleanup, shared external positioning and pan-boundary focus. December 27 security follow-up allows 5 KB for witnessed full-size, PDF page and export admission. December 27 follow-up allows 3 KB for supersession-aware PDF zoom and export isolation. December 27 adds 4.7 KB for owner-approved accessible viewer status, focus, exact-row controls and strict view/print admission. The retained-row adapter is in ext.layers so page-owned readers do not download it. December 25 allows 0.5 KB for a spoken export warning that preserves the retry button focus. December 25 adds 2 KB for checking every legacy PDF page before printing or saving. December 24 adds 1.1 KB for legacy keyboard access and the open viewer guard. December 24 adds 1.2 KB for Escape dismissal and keyboard return to article controls. December 24 adds 1 KB for placing Find targets on individual lines. December 24 adds 0.2 KB for tracking visible ink bounds for native Find. December 24 adds 1 KB to clear the full-size view when MediaWiki refuses the open revision. December 29 moves inline scripts and their messages to ext.layers.viewer.inline. Full-size viewer raw source, loaded on deliberate page-owned View and eagerly by legacy readers."
 	},
 	{
 		"resourceModule": "ext.layers.modal",

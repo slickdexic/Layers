@@ -14,6 +14,7 @@
 	 */
 	const EDGE_MARGIN = 16;
 	const TOOLBAR_GAP = 12;
+	const PDF_ZOOM_DELAY_MS = 75;
 
 	/**
 	 * Distinguish a named set from a generic wikitext intent such as 'on'.
@@ -128,6 +129,8 @@
 		 *   for Print and Download because they have no File: page.
 		 */
 		open( config ) {
+			const witnessed = config.requirePrivateSource && config.layerSetId === undefined && !!config.sourceWitness;
+			if ( config.requirePrivateSource && !config.layerSetId && !witnessed ) { return; }
 			// A fading viewer has already released its content.
 			if ( this.closeTimeoutId ) {
 				clearTimeout( this.closeTimeoutId );
@@ -142,7 +145,10 @@
 
 			// Keep the file and layer set together across PDF turns.
 			this.filename = config.filename;
-			this.pageOwned = config.pageOwned || null;
+			// Retained legacy rows use the same exact-viewer and strict export lifecycle.
+			this.pageOwned = config.pageOwned || ( witnessed ?
+				new window.Layers.Viewer.LegacyWitnessedViewerAdapter( config ) : ( config.layerSetId === undefined ? null :
+					new window.Layers.Viewer.LegacyRowViewerAdapter( config ) ) );
 			this._revisionUnavailable = false;
 			this._pdfReady = false;
 			this.explicitEmpty = config.explicitEmpty === true;
@@ -155,8 +161,12 @@
 			}
 			this._sessionToken = ( this._sessionToken || 0 ) + 1;
 			this._pageOwnedViewerData = null;
+			this._pageOwnedWidth = 0;
 			this._exporting = null;
 			this.setName = config.setName || null;
+			this.sourceWitness = config.sourceWitness || null;
+			this.sourcePdfUrl = null;
+			this.sourcePdfAssetUrl = null;
 			this.currentPage = parseInt( config.page, 10 ) > 1 ? parseInt( config.page, 10 ) : 1;
 			this.pageCount = 1;
 			this.isSlide = config.isSlide === true;
@@ -207,7 +217,7 @@
 				} else {
 					this.showError( this.getMessage( 'layers-page-history-render-failed', 'Failed to load layer data' ) );
 				}
-			} else if ( config.layerData && config.imageUrl && !this.isPdf ) {
+			} else if ( config.layerData && config.imageUrl && !this.isPdf && !this.sourceWitness ) {
 				this.renderViewer( config.imageUrl, config.layerData );
 			} else {
 				// Fetch via API
@@ -221,9 +231,12 @@
 			const context = this.pageOwned;
 			const session = this._sessionToken;
 			const token = this._fetchToken = ( this._fetchToken || 0 ) + 1;
+			this._pageRenderController?.abort();
+			const controller = this._pageRenderController = new AbortController();
 			const current = () => this.isOpen && this.pageOwned === context &&
-				this._sessionToken === session && this._fetchToken === token;
-			return ( page === null ? this.readRevision( context, current ) : Promise.resolve( this._pageOwnedViewerData ) )
+				this._sessionToken === session && this._fetchToken === token && !controller.signal.aborted;
+			const refresh = page === null || ( context.legacyRow && !context.witnessed && targetWidth === 1600 );
+			return ( refresh ? this.readRevision( context, current ) : Promise.resolve( this._pageOwnedViewerData ) )
 				.then( ( viewer ) => {
 					if ( !current() ) {
 						return null;
@@ -234,7 +247,7 @@
 					this.pageCount = viewer.pageCount;
 					this.currentPage = page === null ? viewer.initialPage : page;
 					this.updateToolbar();
-					return context.loadPage( viewer, this.currentPage, targetWidth );
+					return context.loadPage( viewer, this.currentPage, targetWidth, controller.signal );
 				} ).then( ( result ) => {
 					if ( current() && result ) {
 						if ( result.incomplete ) {
@@ -242,16 +255,22 @@
 						}
 						this._pageOwnedWidth = targetWidth;
 						this.renderViewer( result.imageUrl, result.layerData );
+						if ( targetWidth === 1600 ) { this.queuePdfZoom(); }
 					}
 				} ).catch( ( error ) => {
 					if ( current() ) {
-						if ( this.isPdf && window.Layers.Viewer.PdfRenderer?.isSavedPdfRateLimit?.( error ) ) {
+						if ( context.witnessed &&
+							( error === 'layers-revision-unavailable' || error?.message === 'layers-revision-unavailable' ) ) {
+							if ( !this._revisionUnavailable ) { this.refuseRevision(); }
+						} else if ( this.isPdf && window.Layers.Viewer.PdfRenderer?.isSavedPdfRateLimit?.( error ) ) {
 							this.showError( this.getMessage( 'layers-pdf-view-rate-limited',
 								'The PDF viewing limit has been reached. Close the viewer, wait a moment, then try again.' ), true );
 						} else {
 							this.showError( this.getMessage( 'layers-page-history-render-failed', 'Failed to load layer data' ) );
 						}
 					}
+				} ).finally( () => {
+					if ( this._pageRenderController === controller ) { this._pageRenderController = null; }
 				} );
 		}
 
@@ -301,7 +320,8 @@
 			this.zoomIndicator.type = 'button';
 			this.zoomIndicator.className = 'layers-lightbox-zoom-indicator';
 			this.zoomIndicator.title = this.getMessage( 'layers-zoom-reset', 'Reset zoom' );
-			this.zoomIndicator.setAttribute( 'aria-label', this.getMessage( 'layers-zoom-reset', 'Reset zoom' ) );
+			this.zoomIndicator.setAttribute( 'aria-live', 'polite' );
+			this.zoomIndicator.setAttribute( 'aria-atomic', 'true' );
 			this.zoomIndicator.addEventListener( 'click', ( e ) => {
 				e.stopPropagation();
 				this.resetZoom();
@@ -344,6 +364,7 @@
 
 			this.pageIndicator = document.createElement( 'span' );
 			this.pageIndicator.className = 'layers-lightbox-page-indicator';
+			this.pageIndicator.setAttribute( 'role', 'status' );
 
 			this.nextBtn = document.createElement( 'button' );
 			this.nextBtn.type = 'button';
@@ -412,6 +433,10 @@
 			this.overlay.appendChild( this.container );
 			this.overlay.appendChild( this.toolbar );
 			this.overlay.appendChild( closeBtn );
+			this.loadingStatus = document.createElement( 'span' );
+			this.loadingStatus.className = 'layers-lightbox-status';
+			this.loadingStatus.setAttribute( 'role', 'status' );
+			this.overlay.appendChild( this.loadingStatus );
 			document.body.appendChild( this.overlay );
 			const PanController = getClass( 'Viewer.PanController', 'LayersPanController' );
 			this.panController = typeof PanController === 'function' ? new PanController( this ) : null;
@@ -439,8 +464,12 @@
 			document.addEventListener( 'mousemove', this.boundPanMove );
 			document.addEventListener( 'mouseup', this.boundPanEnd );
 
-			// Prevent body scroll
-			document.body.style.overflow = 'hidden';
+			// Retain inline overflow through a reopen during the fade.
+			const bodyStyle = document.body.style;
+			this.bodyOverflow = this.bodyOverflow || [ 'overflow', 'overflow-x', 'overflow-y' ].map( ( name ) =>
+				[ name, bodyStyle.getPropertyValue( name ), bodyStyle.getPropertyPriority( name ) ] );
+			bodyStyle.overflow = 'hidden';
+			this.watchVisibleViewport();
 
 			// Reflect the initial (unzoomed) transform + indicator.
 			this.applyTransform();
@@ -450,12 +479,111 @@
 			this.overlay.classList.add( 'layers-lightbox-visible' );
 		}
 
+		/** Fit normal-scale viewer chrome to the visible viewport. */
+		watchVisibleViewport() {
+			if ( this.observedViewportOverlay === this.overlay ) {
+				return;
+			}
+			this.unwatchVisibleViewport();
+			const viewport = window.visualViewport;
+			if ( typeof viewport?.addEventListener !== 'function' || typeof viewport.removeEventListener !== 'function' ) {
+				return;
+			}
+			this.visibleViewport = viewport;
+			this.observedViewportOverlay = this.overlay;
+			this.visibleViewportBounds = null;
+			this.viewportFrame = null;
+			this.onVisibleViewportChange = () => {
+				if ( this.viewportFrame !== null ) {
+					return;
+				}
+				this.viewportFrame = window.requestAnimationFrame( () => {
+					this.viewportFrame = null;
+					this.updateVisibleViewport();
+				} );
+			};
+			viewport.addEventListener( 'resize', this.onVisibleViewportChange );
+			viewport.addEventListener( 'scroll', this.onVisibleViewportChange );
+			window.addEventListener( 'resize', this.onVisibleViewportChange );
+			this.updateVisibleViewport();
+		}
+
+		updateVisibleViewport() {
+			if ( !this.visibleViewport || !this.overlay ) {
+				return;
+			}
+			const { width, height, offsetLeft, offsetTop, scale } = this.visibleViewport;
+			// Preserve native pinch geometry until normal scale returns.
+			if ( Number.isFinite( scale ) && scale > 0 && scale !== 1 ) {
+				return;
+			}
+			const valid = scale === 1 && width > 0 && height > 0 &&
+				[ width, height, offsetLeft, offsetTop ].every( Number.isFinite );
+			const previous = this.visibleViewportBounds;
+			let bounds = null;
+			if ( valid ) {
+				// RTL mobile overflow can expand the fixed layout to the left without a viewport event.
+				// Measure from its stable inline-start edge, accounting for the previous inset.
+				const rect = this.overlay.getBoundingClientRect();
+				const rtl = window.getComputedStyle( this.overlay ).direction === 'rtl';
+				const inlineStart = ( rtl ? rect.right - offsetLeft - width : offsetLeft - rect.left ) +
+					( previous?.[ 0 ] || 0 );
+				const top = offsetTop - rect.top + ( previous?.[ 1 ] || 0 );
+				if ( Math.abs( width - window.innerWidth ) > 0.5 || Math.abs( height - window.innerHeight ) > 0.5 ||
+					Math.abs( inlineStart ) > 0.5 || Math.abs( top ) > 0.5 ) {
+					bounds = [ inlineStart, top, width, height ];
+				}
+			}
+			if ( ( !bounds && !previous ) || ( bounds && previous &&
+				bounds.every( ( value, i ) => i < 2 ? Math.abs( value - previous[ i ] ) < 0.5 : value === previous[ i ] ) ) ) {
+				return;
+			}
+			this.visibleViewportBounds = bounds;
+			this.overlay.classList.toggle( 'layers-lightbox-overlay--visual-viewport', !!bounds );
+			[ 'inline-start', 'top', 'width', 'height' ].forEach( ( name, i ) => {
+				const property = '--layers-lightbox-viewport-' + name;
+				if ( bounds ) {
+					this.overlay.style.setProperty( property, bounds[ i ] + 'px' );
+				} else {
+					this.overlay.style.removeProperty( property );
+				}
+			} );
+			// Measure only after a size change.
+			if ( !previous || !bounds || bounds[ 2 ] !== previous[ 2 ] || bounds[ 3 ] !== previous[ 3 ] ) {
+				if ( this.toolbarController && this.toolbar?.contains( document.activeElement ) ) {
+					this.toolbarController.reveal( document.activeElement );
+				} else if ( this.toolbarController ) {
+					this.toolbarController.update();
+				} else {
+					this.panController?.update();
+				}
+			}
+		}
+
+		/** Stop viewport updates, retaining fade geometry. */
+		unwatchVisibleViewport() {
+			if ( !this.onVisibleViewportChange ) {
+				return;
+			}
+			this.visibleViewport.removeEventListener( 'resize', this.onVisibleViewportChange );
+			this.visibleViewport.removeEventListener( 'scroll', this.onVisibleViewportChange );
+			window.removeEventListener( 'resize', this.onVisibleViewportChange );
+			if ( this.viewportFrame !== null ) {
+				window.cancelAnimationFrame( this.viewportFrame );
+				this.viewportFrame = null;
+			}
+			this.onVisibleViewportChange = null;
+			this.visibleViewport = null;
+			this.observedViewportOverlay = null;
+			this.visibleViewportBounds = null;
+		}
+
 		/**
 		 * Show loading indicator
 		 * @private
 		 */
 		showLoading() {
-			if ( !this.imageWrapper ) {
+			if ( !this.imageWrapper || this.imageWrapper.querySelector( '.layers-lightbox-loading' ) ) {
 				return;
 			}
 			if ( this.viewer && typeof this.viewer.destroy === 'function' ) {
@@ -466,7 +594,13 @@
 			const loading = document.createElement( 'div' );
 			loading.className = 'layers-lightbox-loading';
 			loading.textContent = this.getMessage( 'layers-lightbox-loading', 'Loading layers...' );
+			loading.setAttribute( 'aria-hidden', 'true' );
 			this.imageWrapper.appendChild( loading );
+			setTimeout( () => {
+				if ( this.isOpen && loading.parentNode === this.imageWrapper ) {
+					this.loadingStatus.textContent = loading.textContent;
+				}
+			}, 300 );
 		}
 
 		/**
@@ -499,9 +633,10 @@
 				format: 'json'
 			};
 
-			if ( isSpecificSetName( setName ) ) {
+			if ( this.sourceWitness ? !!setName : isSpecificSetName( setName ) ) {
 				params.setname = setName;
 			}
+			if ( this.sourceWitness ) { params.sourcewitness = this.sourceWitness; params.limit = 1; }
 			if ( requestedPage > 1 ) {
 				params.page = requestedPage;
 			}
@@ -511,11 +646,21 @@
 					return undefined;
 				}
 				if ( !data || !data.layersinfo ) {
+					if ( this.sourceWitness ) { throw new Error( 'layers-revision-unavailable' ); }
 					this.showError( 'No layer data found' );
 					return undefined;
 				}
 
 				const layersInfo = data.layersinfo;
+				if ( this.sourceWitness ) {
+					window.Layers.Viewer.LegacyDeferredReader.admittedInfo( data, { sourceWitness: this.sourceWitness, page: requestedPage } );
+					if ( !layersInfo.imageUrl ) {
+						throw new Error( 'layers-revision-unavailable' );
+					}
+					this.sourcePdfAssetUrl = this.sourcePdfAssetUrl || layersInfo.sourceAssetUrl || null;
+					this.sourcePdfUrl = this.sourcePdfAssetUrl || layersInfo.sourceUrl;
+					if ( !this.setName && layersInfo.layerset ) { this.setName = layersInfo.layerset.name; }
+				}
 				if ( this.isPdf ) {
 					if ( !Number.isSafeInteger( layersInfo.pageCount ) || layersInfo.pageCount < requestedPage ||
 						layersInfo.page !== requestedPage ) {
@@ -532,7 +677,8 @@
 				// Prefer the server-provided, page-aware image URL. For PDFs and
 				// other non-web formats this is a rasterized page thumbnail; the
 				// raw file URL cannot be shown in an <img>.
-				const imageUrl = layersInfo.imageUrl || this.resolveFullImageUrl( filename );
+				const imageUrl = ( this.sourceWitness && !this.isPdf ? layersInfo.sourceAssetUrl : null ) ||
+					layersInfo.imageUrl || this.resolveFullImageUrl( filename );
 
 				// No layer set yet — show the page image without an overlay.
 				if ( !layersInfo.layerset ) {
@@ -574,6 +720,16 @@
 					return;
 				}
 				this.debugLog( 'API error:', error );
+				if ( this.sourceWitness ) {
+					const code = typeof error === 'string' ? error : error?.code || error?.message;
+					if ( [ 'setnotfound', 'filenotfound', 'permissiondenied', 'layers-revision-unavailable' ].includes( code ) ) {
+						this.refuseRevision();
+						return;
+					}
+					this.releaseContent();
+					this.sourcePdfUrl = null;
+					this.sourcePdfAssetUrl = null;
+				}
 				if ( this.isPdf ) {
 					this._pdfReady = false;
 					this.updateToolbar();
@@ -583,7 +739,7 @@
 						'Too many requests. Close the viewer and try again in a minute.' ), true );
 					return;
 				}
-				this.showError( 'Failed to load layer data' );
+					this.showError( 'Failed to load layer data' );
 			} );
 		}
 
@@ -646,6 +802,7 @@
 				return Promise.resolve( fallbackUrl );
 			}
 			const pdfUrl = this.resolvePdfSourceUrl( filename );
+			if ( !pdfUrl ) { return Promise.resolve( fallbackUrl ); }
 			const token = this._renderToken;
 			return renderer.renderPage( pdfUrl, page, {} ).then( ( result ) => {
 				if ( result && result.dataUrl ) {
@@ -677,6 +834,7 @@
 		 * @private
 		 */
 		resolvePdfSourceUrl( filename ) {
+			if ( this.sourceWitness ) { return this.sourcePdfUrl; }
 			// Special:Redirect/file resolves to the raw uploaded PDF regardless
 			// of hashed-path or InstantCommons configuration; pdf.js follows the
 			// redirect when fetching.
@@ -715,6 +873,8 @@
 				return;
 			}
 			this.clearExportWarning();
+			this.cancelPdfZoom();
+			this._pageOwnedWidth = 0;
 			this.currentPage = p;
 			// A new page is a fresh view: reset zoom/pan.
 			this.resetZoom();
@@ -742,11 +902,20 @@
 			this.nextBtn.style.display = multiPage ? '' : 'none';
 			this.pageIndicator.style.display = multiPage ? '' : 'none';
 			if ( multiPage ) {
-				this.pageIndicator.textContent = this.getMessage( 'layers-page-indicator', 'Page $1 / $2' )
+				const text = this.getMessage( 'layers-page-indicator', 'Page $1 / $2' )
 					.replace( '$1', String( this.currentPage ) )
 					.replace( '$2', String( this.pageCount ) );
+				const active = document.activeElement;
+				if ( this.pageIndicator.textContent !== text ) {
+					this.pageIndicator.textContent = text;
+				}
 				this.prevBtn.disabled = this.currentPage <= 1;
 				this.nextBtn.disabled = this.currentPage >= this.pageCount;
+				if ( !this._exporting && active === this.prevBtn && this.prevBtn.disabled ) {
+					this.nextBtn.focus();
+				} else if ( !this._exporting && active === this.nextBtn && this.nextBtn.disabled ) {
+					this.prevBtn.focus();
+				}
 			}
 			if ( this.isPdf && !this.pageOwned ) {
 				this.printBtn.disabled = !this._pdfReady || !!this._exporting;
@@ -805,6 +974,8 @@
 				const text = Math.round( ( this.zoom || 1 ) * 100 ) + '%';
 				if ( this.zoomIndicator.textContent !== text ) {
 					this.zoomIndicator.textContent = text;
+					this.zoomIndicator.setAttribute( 'aria-label',
+						this.getMessage( 'layers-lightbox-zoom-reset-value', 'Reset Zoom ($1)' ).replace( '$1', text ) );
 				}
 			}
 		}
@@ -827,12 +998,39 @@
 				this.panY = 0;
 			}
 			this.applyTransform();
-			if ( this.pageOwned && this.isPdf && this._pageOwnedViewerData && !this._exporting ) {
-				const targetWidth = Math.min( 4096, Math.ceil( 1600 * this.zoom ) );
-				if ( targetWidth > ( this._pageOwnedWidth || 1600 ) ) {
-					this._loadPromise = this.loadPageOwned( this.currentPage, targetWidth );
+			this.queuePdfZoom();
+		}
+
+		// CSS responds immediately; PDF raster quality catches up with a single
+		// upgrade for the latest zoom, without competing with navigation or export.
+		queuePdfZoom() {
+			const width = () => Math.min( 4096, Math.ceil( 1600 * this.zoom ) );
+			if ( !this.pageOwned || !this.isPdf || !this._pageOwnedViewerData || this._exporting ||
+				this._zoomRaster || width() <= ( this._pageOwnedWidth || 1600 ) ) { return; }
+			const state = this._zoomRaster = { page: this.currentPage, session: this._sessionToken };
+			const current = () => this._zoomRaster === state && this.isOpen &&
+				state.session === this._sessionToken && state.page === this.currentPage && !this._exporting;
+			state.timer = setTimeout( async () => {
+				let attemptedWidth = 0;
+				try {
+					await this._loadPromise;
+					if ( !current() || width() <= ( this._pageOwnedWidth || 1600 ) ) { return; }
+					attemptedWidth = width();
+					this._loadPromise = this.loadPageOwned( state.page, attemptedWidth );
+					await this._loadPromise;
+				} catch ( error ) {
+					this.debugLog( 'PDF zoom failed:', error );
+				} finally {
+					const retry = current() && attemptedWidth && width() > attemptedWidth;
+					if ( this._zoomRaster === state ) { this._zoomRaster = null; }
+					if ( retry ) { this.queuePdfZoom(); }
 				}
-			}
+			}, PDF_ZOOM_DELAY_MS );
+		}
+
+		cancelPdfZoom() {
+			if ( this._zoomRaster ) { clearTimeout( this._zoomRaster.timer ); }
+			this._zoomRaster = null;
 		}
 
 		/**
@@ -1265,6 +1463,7 @@
 
 		exportPageOwned( mode ) {
 			if ( this._exporting ) { return this._exporting; }
+			this.cancelPdfZoom();
 			this.clearExportWarning();
 			const context = this.pageOwned;
 			const session = this._sessionToken;
@@ -1283,6 +1482,7 @@
 					throw new Error( 'layers-revision-unavailable' );
 				}
 			};
+			const pageAuthorizations = new Map();
 			// A read started before a permission change can finish during composition.
 			const readCurrent = async () => {
 				requireCurrent();
@@ -1293,6 +1493,10 @@
 					JSON.stringify( viewer.source ) === JSON.stringify( opened.source ) );
 				if ( viewer.pages?.some( entry => window.Layers.WikiImages?.has( entry.surface?.layers ) ) ) {
 					await window.Layers.WikiImages.verify( viewer );
+					requireCurrent();
+				}
+				for ( const [ page, snapshot ] of pageAuthorizations ) {
+					await context.verifyExportPage( viewer, page, snapshot );
 					requireCurrent();
 				}
 				return viewer;
@@ -1306,6 +1510,9 @@
 				for ( let page = 1; page <= viewer.pageCount; page++ ) {
 					requireCurrent();
 					const supplied = await context.loadPage( viewer, page );
+					if ( supplied.authorization !== undefined && context.verifyExportPage ) {
+						pageAuthorizations.set( page, supplied.authorization );
+					}
 					if ( supplied.incomplete ) {
 						throw Object.assign( new Error( 'layers-wiki-image-export' ), { failures: supplied.failures } );
 					}
@@ -1346,6 +1553,7 @@
 					} );
 					this._exporting = null;
 					this.updateToolbar();
+					this.queuePdfZoom();
 					if ( active?.isConnected && this.overlay.contains( active ) ) { active.focus(); }
 				}
 			} );
@@ -1461,7 +1669,7 @@
 			// slides above all — are composited straight from it. A slide is
 			// identified by name, not by a File: title, so asking layersinfo for
 			// it would return nothing and every page would come back null.
-			if ( !expectedCount && page <= 1 && this.presetImageUrl && this.presetLayerData ) {
+			if ( !expectedCount && page <= 1 && this.presetImageUrl && this.presetLayerData && !this.sourceWitness ) {
 				return this.flattenPage(
 					this.presetImageUrl, this.presetLayerData, type, quality
 				);
@@ -1475,20 +1683,26 @@
 				filename: this.filename,
 				format: 'json'
 			};
-			if ( isSpecificSetName( this.setName ) ) {
+			if ( this.sourceWitness ? !!this.setName : isSpecificSetName( this.setName ) ) {
 				params.setname = this.setName;
 			}
+			const sourceWitness = this.sourceWitness;
+			if ( sourceWitness ) { params.sourcewitness = sourceWitness; params.limit = 1; }
 			if ( page > 1 ) {
 				params.page = page;
 			}
 
 			return api.get( params ).then( ( data ) => {
 				const info = data && data.layersinfo;
+				if ( sourceWitness ) { window.Layers.Viewer.LegacyDeferredReader.admittedInfo( data, { sourceWitness, page } ); }
 				if ( !info || ( expectedCount && ( session !== this._sessionToken ||
-					info.pageCountUnknown || info.page !== page || info.pageCount !== expectedCount || !info.imageUrl ) ) ) {
+					info.pageCountUnknown || info.page !== page || info.pageCount !== expectedCount || !info.imageUrl ) ) ||
+					( sourceWitness && ( session !== this._sessionToken || info.sourceWitness !== sourceWitness ||
+						info.page !== page || !info.imageUrl ) ) ) {
 					return null;
 				}
-				const imageUrl = info.imageUrl || this.resolveFullImageUrl( this.filename );
+				const imageUrl = ( sourceWitness && !this.isPdf ? info.sourceAssetUrl : null ) ||
+					info.imageUrl || this.resolveFullImageUrl( this.filename );
 				const layerData = {
 					layers: [],
 					baseWidth: info.baseWidth || null,
@@ -1859,6 +2073,7 @@
 			if ( this.setName ) {
 				params.setname = this.setName;
 			}
+			if ( this.sourceWitness ) { params.sourcewitness = this.sourceWitness; }
 			// POST + CSRF token: the export burns server CPU and writes a file,
 			// so it must not be triggerable cross-site.
 			return new mw.Api().postWithToken( 'csrf', params ).then( ( data ) => {
@@ -1978,7 +2193,7 @@
 		 * @private
 		 */
 		withPageFields( layerData ) {
-			if ( this.pageOwned ) {
+			if ( this.pageOwned && !this.pageOwned.legacyRow ) {
 				return layerData;
 			}
 			const fields = window.Layers && window.Layers.DrawingFields;
@@ -2011,6 +2226,7 @@
 			}
 			this.viewer = null;
 
+			this.loadingStatus.textContent = '';
 			this.imageWrapper.innerHTML = '';
 
 			const img = document.createElement( 'img' );
@@ -2018,11 +2234,25 @@
 			img.alt = mw.message( 'layers-lightbox-alt' ).text();
 
 			// Handle image load
-			img.onload = () => {
+			img.onload = async () => {
 				// A replaced image may still finish decoding. Its detached layout
 				// has no display size and would create a full-resolution overlay.
 				if ( !this.imageWrapper || !this.isOpen || img.parentNode !== this.imageWrapper ) {
 					return;
+				}
+				if ( this.pageOwned?.legacyRow && !this.isPdf ) {
+					const context = this.pageOwned, opened = this._pageOwnedViewerData;
+					const current = () => this.isOpen && this.pageOwned === context && img.parentNode === this.imageWrapper;
+					try {
+						const fresh = await this.readRevision( context, current );
+						if ( !current() ) { return; }
+						if ( fresh.source.url !== opened.source.url || fresh.pages[ 0 ].imageUrl !== opened.pages[ 0 ].imageUrl ) {
+							throw new Error( 'layers-revision-unavailable' );
+						}
+					} catch ( error ) {
+						if ( current() ) { this.showError( this.getMessage( 'layers-revision-unavailable', 'This Layers revision is unavailable.' ) ); }
+						return;
+					}
 				}
 
 				this.debugLog( 'Image loaded:', img.naturalWidth, 'x', img.naturalHeight );
@@ -2062,7 +2292,8 @@
 						this._pdfReady = false;
 						this.updateToolbar();
 					}
-					this.showError( 'Failed to load image' );
+					this.showError( this.getMessage( 'layers-lightbox-image-load-failed',
+						'Could not load this image. Close the viewer, then try again.' ) );
 				}
 			};
 
@@ -2080,14 +2311,15 @@
 
 		/**
 		 * @param {string} message Error message
-		 * @param {boolean} [announce=false] Announce the error to assistive technology
+		 * @param {boolean} [announce=true] Announce the error to assistive technology
 		 * @private
 		 */
-		showError( message, announce = false ) {
+		showError( message, announce = true ) {
 			// Guard against calling after close
-			if ( !this.imageWrapper ) {
+			if ( !this.imageWrapper || this.imageWrapper.querySelector( '.layers-lightbox-error' )?.textContent === message ) {
 				return;
 			}
+			this.loadingStatus.textContent = '';
 			this.imageWrapper.innerHTML = '';
 			const error = document.createElement( 'div' );
 			error.className = 'layers-lightbox-error';
@@ -2118,6 +2350,9 @@
 		 * @private
 		 */
 		handleKeyDown( e ) {
+			if ( e.ctrlKey || e.metaKey || e.altKey ) {
+				return;
+			}
 			if ( this._revisionUnavailable && e.key !== 'Escape' && e.key !== 'Tab' ) {
 				return;
 			}
@@ -2134,6 +2369,9 @@
 					e.preventDefault();
 					( e.shiftKey ? last : first ).focus();
 				}
+				return;
+			}
+			if ( e.shiftKey && e.key !== '+' && e.key !== '_' ) {
 				return;
 			}
 			switch ( e.key ) {
@@ -2193,6 +2431,9 @@
 		/** Invalidate pending paints and exports before releasing the active document. */
 		releaseContent() {
 			this.clearExportWarning();
+			this.cancelPdfZoom();
+			this._pageRenderController?.abort();
+			this._pageRenderController = null;
 			this._sessionToken = ( this._sessionToken || 0 ) + 1;
 			if ( this.pageOwned ) {
 				this.pageOwned.dispose();
@@ -2256,20 +2497,26 @@
 				return await context.read();
 			} catch ( code ) {
 				if ( code === 'layers-revision-unavailable' && current() ) {
-					this._revisionUnavailable = true;
-					this.releaseContent();
-					this.pageCount = 1;
-					// Keep focus in the dialog when removing the active export button.
-					this.imageWrapper.replaceChildren();
-					this.overlay.querySelector( '.layers-lightbox-close' ).focus();
-					this.imageWrapper.style.transform = '';
-					this.imageWrapper.style.cursor = '';
-					this.toolbar.remove();
-					this.showError( this.getMessage( 'layers-revision-unavailable',
-						'This Layers revision is unavailable.' ), true );
+					this.refuseRevision();
 				}
 				throw code;
 			}
+		}
+
+		refuseRevision() {
+			this._revisionUnavailable = true;
+			this.releaseContent();
+			this.sourcePdfUrl = null;
+			this.sourcePdfAssetUrl = null;
+			this.pageCount = 1;
+			// Keep focus in the dialog when removing the active export button.
+			this.imageWrapper.replaceChildren();
+			this.overlay.querySelector( '.layers-lightbox-close' ).focus();
+			this.imageWrapper.style.transform = '';
+			this.imageWrapper.style.cursor = '';
+			this.toolbar.remove();
+			this.showError( this.getMessage( 'layers-revision-unavailable',
+				'This Layers revision is unavailable.' ), true );
 		}
 
 		/**
@@ -2284,6 +2531,7 @@
 			this.debugLog( 'Closing lightbox' );
 			const opener = this.opener;
 			this.opener = null;
+			this.unwatchVisibleViewport();
 			this.releaseContent();
 
 			if ( this.boundKeyHandler ) {
@@ -2304,7 +2552,11 @@
 				this.container = null;
 				this.imageWrapper = null;
 				this.toolbar = null;
-				document.body.style.overflow = '';
+				this.loadingStatus = null;
+				for ( const [ name, value, priority ] of this.bodyOverflow || [] ) {
+					document.body.style.setProperty( name, value, priority );
+				}
+				this.bodyOverflow = null;
 			};
 			if ( this.closeTimeoutId ) {
 				clearTimeout( this.closeTimeoutId );
@@ -2363,14 +2615,34 @@
 				}
 
 				trigger.addEventListener( 'click', ( e ) => {
+					const triggerImg = trigger.querySelector( 'img' );
+					const adapter = window.Layers.Viewer.LegacyRowViewerAdapter;
+					const requirePrivateSource = adapter?.requiresPrivateSource( triggerImg || trigger );
+					let filename = requirePrivateSource ? ( triggerImg || trigger ).getAttribute( 'data-file-name' ) :
+						this.extractFilenameFromTrigger( trigger );
+					let setName = trigger.dataset.layersSetname || null;
+					const hasDeferred = trigger.hasAttribute( 'data-layers-deferred' ) || triggerImg?.hasAttribute( 'data-layers-deferred' );
+					const reader = window.Layers.Viewer.LegacyDeferredReader;
+					const deferred = reader?.selection( triggerImg );
+					if ( hasDeferred ) {
+						e.preventDefault();
+						if ( !deferred ) { mw.notify( mw.msg( 'layers-revision-unavailable' ), { type: 'error' } ); return; }
+						filename = deferred.filename;
+						setName = triggerImg.layersDeferredAdmission === reader.signature( triggerImg, deferred ) ?
+							( triggerImg.getAttribute( 'data-layer-setname' ) || deferred.setName ) : deferred.setName;
+					}
+					if ( !adapter && ( trigger.hasAttribute( 'data-layer-setid' ) || triggerImg?.hasAttribute( 'data-layer-setid' ) ) ) { return; }
+					const layerSetId = adapter?.idFromElement( triggerImg || trigger ) ?? adapter?.idFromElement( trigger );
+					const intent = [ setName, triggerImg?.getAttribute( 'data-layers-intent' ) ].some( value => /^id:/i.test( value || '' ) );
+					const href = trigger.getAttribute( 'href' ) || '';
+					if ( layerSetId === 0 || ( layerSetId === undefined &&
+						( ( requirePrivateSource && !deferred?.privateSource ) || intent ||
+							/[?&](?:layersetid=|layers(?:et)?=id(?:%3a|:))/i.test( href ) ) ) ) { return; }
 					e.preventDefault();
-
-					const filename = this.extractFilenameFromTrigger( trigger );
-					const setName = trigger.dataset.layersSetname || null;
 
 					const img = trigger.querySelector( 'img[data-layer-data]' );
 					let layerData = null;
-					if ( img ) {
+					if ( img && !hasDeferred ) {
 						try {
 							const raw = img.getAttribute( 'data-layer-data' );
 							layerData = JSON.parse( raw );
@@ -2380,7 +2652,6 @@
 					}
 
 					// Multi-page (PDF) support
-					const triggerImg = trigger.querySelector( 'img' );
 					const triggerPage = triggerImg
 						? parseInt( triggerImg.getAttribute( 'data-page' ), 10 )
 						: NaN;
@@ -2389,9 +2660,12 @@
 						this.open( {
 							filename: filename,
 							setName: setName,
+							layerSetId: layerSetId,
+							...( requirePrivateSource ? { requirePrivateSource } : {} ),
 							opener: trigger,
-							page: triggerPage > 1 ? triggerPage : 1,
-							layerData: layerData
+							page: deferred?.page || ( triggerPage > 1 ? triggerPage : 1 ),
+							layerData: layerData,
+							...( deferred ? { sourceWitness: deferred.sourceWitness } : {} )
 						} );
 					}
 				} );

@@ -82,6 +82,7 @@ describe( 'Multi-page (PDF) editing', function () {
 		};
 		return {
 			filename: 'Doc.pdf',
+			config: { sourceWitness: 'a'.repeat( 64 ), sourceSha1: 'b'.repeat( 31 ) },
 			page: page,
 			pageCount: 10,
 			isDirty: function () {
@@ -123,7 +124,7 @@ describe( 'Multi-page (PDF) editing', function () {
 		it( 'does not let editing page 2 destroy page 1\'s draft', function () {
 			const page1 = new DraftManager( makeEditor( 1, [ { id: 'a' } ] ) );
 			page1.saveDraft();
-			const key1 = page1.getStorageKey();
+			const key1 = page1.captureOwnedDraft().key;
 			expect( mockLocalStorage[ key1 ] ).toBeDefined();
 
 			const page2 = new DraftManager( makeEditor( 2, [ { id: 'b' } ] ) );
@@ -148,7 +149,7 @@ describe( 'Multi-page (PDF) editing', function () {
 			const page4 = new DraftManager( makeEditor( 4, [ { id: 'x' } ] ) );
 			page4.saveDraft();
 
-			const stored = JSON.parse( mockLocalStorage[ page4.getStorageKey() ] );
+			const stored = JSON.parse( page4.captureOwnedDraft().raw );
 			expect( stored.page ).toBe( 4 );
 		} );
 	} );
@@ -180,7 +181,7 @@ describe( 'Multi-page (PDF) editing', function () {
 			expect( manager.loadDraft() ).toBeNull();
 		} );
 
-		it( 'accepts a legacy draft that predates the page and set fields', function () {
+		it( 'preserves a legacy draft that predates the page and set fields for explicit review', function () {
 			const manager = new DraftManager( makeEditor( 1, [], 'notes' ) );
 			mockLocalStorage[ manager.getStorageKey() ] = JSON.stringify( {
 				version: 1,
@@ -188,9 +189,8 @@ describe( 'Multi-page (PDF) editing', function () {
 				layers: [ { id: 'legacy' } ]
 			} );
 
-			const draft = manager.loadDraft();
-			expect( draft ).not.toBeNull();
-			expect( draft.layers ).toEqual( [ { id: 'legacy' } ] );
+			expect( manager.loadDraft() ).toBeNull();
+			expect( manager.getAmbiguousLegacyRecord().draft.layers ).toEqual( [ { id: 'legacy' } ] );
 		} );
 	} );
 

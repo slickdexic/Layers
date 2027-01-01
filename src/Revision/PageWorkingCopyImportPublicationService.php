@@ -38,11 +38,12 @@ class PageWorkingCopyImportPublicationService {
 	 * @param array[] $sources Exact targetSurfaceId/sourcePageId/sourceRevisionId/sourceSurfaceId records
 	 * @param Authority $authority Original requesting authority
 	 * @param string $note Editor's optional words, following native provenance
+	 * @param callable():void|null $verifyCreation Optional current exact-creation check before commit
 	 * @return int Committed target revision; no automatic retry
 	 * @throws PublicationException Fixed unavailable refusal or existing publisher refusal
 	 */
 	public function publish( int $pageId, int $baseRevisionId, string $json, array $sources,
-		Authority $authority, string $note = ''
+		Authority $authority, string $note = '', ?callable $verifyCreation = null
 	): int {
 		try {
 			if ( !$sources || count( $sources ) > 32 || !array_is_list( $sources ) ||
@@ -107,10 +108,16 @@ class PageWorkingCopyImportPublicationService {
 		// through the post-save source check, as the accepted migration publication boundary does.
 		$dbw = $this->db->getPrimaryDatabase();
 		return $dbw->doAtomicSection( __METHOD__, function () use (
-			$owner, $authority, $baseRevisionId, $json, $summary, $pageId, $verify
+			$owner, $authority, $baseRevisionId, $json, $summary, $pageId, $verify, $verifyCreation
 		): int {
+			$verifySources = static function () use ( $verify, $baseRevisionId, $verifyCreation ): void {
+				$verify( $baseRevisionId );
+				if ( $verifyCreation !== null ) {
+					$verifyCreation();
+				}
+			};
 			$revision = $this->publisher->publish( $owner, $authority, $baseRevisionId, $json,
-				$summary, null, $pageId, null, static fn () => $verify( $baseRevisionId ) );
+				$summary, null, $pageId, null, $verifySources );
 			$verify( $revision );
 			return $revision;
 		}, $dbw::ATOMIC_CANCELABLE );

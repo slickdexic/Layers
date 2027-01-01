@@ -190,6 +190,18 @@ describe( 'compat module', () => {
 		delete global.window.EventTracker;
 	} );
 
+	it( 'should handle a denied localStorage read without stopping the editor module', () => {
+		global.localStorage.getItem.mockImplementation( () => {
+			throw new DOMException( 'Storage denied', 'SecurityError' );
+		} );
+		expect( () => {
+			jest.isolateModules( () => {
+				require( '../../../resources/ext.layers.editor/compat.js' );
+			} );
+		} ).not.toThrow();
+		expect( mockMw.log.warn ).not.toHaveBeenCalled();
+	} );
+
 	it( 'should exit early when window is undefined', () => {
 		// Save original window
 		const savedWindow = global.window;

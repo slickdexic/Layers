@@ -13,8 +13,11 @@ namespace MediaWiki\Extension\Layers\Hooks\Processors;
 
 use MediaWiki\Extension\Layers\Database\LayersDatabase;
 use MediaWiki\Extension\Layers\Utility\ForeignFileHelper;
+use MediaWiki\Extension\Layers\Utility\LegacyEmbedSelection;
+use MediaWiki\Extension\Layers\Utility\LegacyRowSelection;
 use MediaWiki\Extension\Layers\Utility\SetNameResolver;
 use MediaWiki\MediaWikiServices;
+use MediaWiki\FileRepo\File\File;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -110,6 +113,10 @@ class LayerInjector {
 
 		// Determine which page (multi-page/PDF) this frame targets
 		$page = $this->extractPageFromParams( $params );
+		if ( !LegacyRowSelection::permitsForeignSource( $file, $page ) ) {
+			unset( $params['layerSetId'], $params['layerData'], $params['layersjson'], $params['layersetid'] );
+			return;
+		}
 
 		// Determine which layer set to fetch
 		$sha1 = ForeignFileHelper::getFileSha1( $file );
@@ -145,21 +152,23 @@ class LayerInjector {
 	 * @return void
 	 */
 	public function addSpecificLayersToImage( $file, string $layersParam, array &$params ): void {
+		$explicitId = LegacyRowSelection::isExplicit( $layersParam );
+		if ( $explicitId ) {
+			unset( $params['layerSetId'], $params['layerData'], $params['layersjson'], $params['layersetid'] );
+			return;
+		}
 		$db = $this->getDatabase();
 		if ( !$db ) {
 			return;
 		}
 
 		$page = $this->extractPageFromParams( $params );
+		if ( !LegacyRowSelection::permitsForeignSource( $file, $page ) ) {
+			unset( $params['layerSetId'], $params['layerData'], $params['layersjson'], $params['layersetid'] );
+			return;
+		}
 
-		if ( strpos( $layersParam, 'id:' ) === 0 ) {
-			// Layer set by ID — verify it belongs to this file
-			$layerSetId = (int)substr( $layersParam, 3 );
-			$layerSet = $db->getLayerSet( $layerSetId );
-			if ( $layerSet && $layerSet['imgName'] !== $file->getName() ) {
-				$layerSet = null;
-			}
-		} elseif ( strpos( $layersParam, 'name:' ) === 0 ) {
+		if ( strpos( $layersParam, 'name:' ) === 0 ) {
 			// Layer set by name
 			$layerSetName = substr( $layersParam, 5 );
 			$layerSet = $db->getLayerSetByName(
@@ -204,8 +213,13 @@ class LayerInjector {
 		if ( !$db ) {
 			return;
 		}
+		$page = $this->extractPageFromParams( $params );
+		if ( !LegacyRowSelection::permitsForeignSource( $file, $page ) ) {
+			unset( $params['layerSetId'], $params['layerData'], $params['layersjson'], $params['layersetid'] );
+			return;
+		}
 		$sha1 = ForeignFileHelper::getFileSha1( $file );
-		$latest = $db->getLatestLayerSet( $file->getName(), $sha1, null, $this->extractPageFromParams( $params ) );
+		$latest = $db->getLatestLayerSet( $file->getName(), $sha1, null, $page );
 		if ( !$latest || !isset( $latest['data']['layers'] ) ) {
 			return;
 		}
@@ -252,6 +266,26 @@ class LayerInjector {
 		if ( !$file ) {
 			return false;
 		}
+		if ( LegacyRowSelection::isExplicit( $setName ) ) {
+			$id = LegacyRowSelection::id( $setName );
+			if ( $id === null ) {
+				return false;
+			}
+			$attribs['class'] = trim( ( $attribs['class'] ?? '' ) . ' layers-thumbnail' );
+			$attribs['data-layer-setid'] = (string)$id;
+			$attribs['data-file-name'] = $file->getName();
+			$attribs['data-layers-intent'] = $setName;
+			return true;
+		}
+		if ( $file instanceof File ) {
+			$deferred = LegacyEmbedSelection::build( $file, $setName ?? 'on', $page, $this->getDatabase() );
+			if ( $deferred === null ) {
+				return false;
+			}
+			$attribs['class'] = trim( ( $attribs['class'] ?? '' ) . ' layers-thumbnail' );
+			$attribs = array_replace( $attribs, $deferred['attributes'] );
+			return true;
+		}
 
 		$db = $this->getDatabase();
 		if ( !$db ) {
@@ -262,6 +296,9 @@ class LayerInjector {
 		// Use getLatestLayerSet with optional setName filter (sha1 required for DB lookup)
 		$sha1 = ForeignFileHelper::getFileSha1( $file );
 		$page = ForeignFileHelper::clampPage( $file, $page );
+		if ( !LegacyRowSelection::permitsForeignSource( $file, $page ) ) {
+			return false;
+		}
 		if ( SetNameResolver::isSpecificName( $setName ) ) {
 			$layerSet = $db->getLatestLayerSet( $file->getName(), $sha1, $setName, $page );
 		} else {

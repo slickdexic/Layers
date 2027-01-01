@@ -32,8 +32,13 @@ class SpecialSlides extends SpecialPage {
 	 * Constructor.
 	 */
 	public function __construct() {
-		// S-005: Require 'read' right so private wikis don't leak slide names
-		parent::__construct( 'Slides', 'read' );
+		parent::__construct( 'Slides' );
+	}
+
+	/** @inheritDoc */
+	public function getRestriction(): string {
+		// Private wikis must not reveal slide names.
+		return 'read';
 	}
 
 	/**

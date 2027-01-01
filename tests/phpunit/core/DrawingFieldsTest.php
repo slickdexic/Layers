@@ -116,7 +116,7 @@ class DrawingFieldsTest extends MediaWikiIntegrationTestCase {
 			[ 'presentation', 'pressure', '13 bar' ],
 			[ 'presentation', 'status', 'from a template' ],
 		], $entries );
-		$this->assertStringContainsString( 'BeforeAfter', $output->getRawText() );
+		$this->assertStringContainsString( 'BeforeAfter', $output->getContentHolderText() );
 	}
 
 	public function testFilesAndSlidesAreNamedTheWayViewersLookThemUp(): void {
@@ -152,7 +152,7 @@ class DrawingFieldsTest extends MediaWikiIntegrationTestCase {
 			"{{#layers_fields: $pageId:Missing | a = b }}", "{{#layers_fields: $other:Welcome Slide | a = b }}"
 		] as $wikitext ) {
 			$output = $parse( $wikitext );
-			$this->assertStringContainsString( '<strong class="error">', $output->getRawText(), $wikitext );
+			$this->assertStringContainsString( '<strong class="error">', $output->getContentHolderText(), $wikitext );
 			$this->assertArrayNotHasKey( 'wgLayersDrawingFields', $output->getJsConfigVars(), $wikitext );
 		}
 	}
@@ -161,7 +161,7 @@ class DrawingFieldsTest extends MediaWikiIntegrationTestCase {
 	public function testInvalidCallsShowAnErrorAndAddNothing( string $call, string $message ): void {
 		$output = $this->parse( $call );
 		$this->assertStringContainsString( '<strong class="error">' . wfMessage( $message )->text(),
-			$output->getRawText() );
+			$output->getContentHolderText() );
 		$this->assertArrayNotHasKey( 'wgLayersDrawingFields', $output->getJsConfigVars() );
 	}
 

@@ -22,8 +22,16 @@
 
 const NEEDLE = 'await import(this.workerSrc)';
 const REPLACEMENT = 'await import(/* webpackIgnore: true */ this.workerSrc)';
+const NODE_REQUIRE = 'process.getBuiltinModule("module").createRequire(import.meta.url)';
 
 module.exports = function pdfjsWorkerImportLoader( source ) {
+	// webpack's DefinePlugin substitutes a runtime CommonJS filename for
+	// import.meta.url. Both occurrences must stay in the Node-only canvas
+	// paths; review any upstream change before vendoring a different build.
+	if ( source.split( 'import.meta.url' ).length !== 3 ||
+		source.split( NODE_REQUIRE ).length !== 3 ) {
+		throw new Error( 'pdfjs-worker-import-loader: unexpected import.meta.url use in pdf.js; review the Node-only canvas paths.' );
+	}
 	if ( source.includes( REPLACEMENT ) ) {
 		return source;
 	}

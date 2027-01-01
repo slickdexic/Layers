@@ -8,6 +8,11 @@
 ( function () {
 	'use strict';
 
+	// Classic ResourceLoader scripts receive module.exports too, but only CommonJS
+	// provides module.require for relative files. ResourceLoader registers the reader first.
+	const LegacyDeferredReader = typeof module !== 'undefined' && typeof module.require === 'function' ?
+		module.require( './LegacyDeferredReader.js' ) : window.Layers.Viewer.LegacyDeferredReader;
+
 	/**
 	 * Whether a set reference names a specific layer set rather than a generic
 	 * wikitext intent such as 'on'. Prefers the shared rules in
@@ -56,6 +61,41 @@
 	 * ViewerManager class
 	 */
 class ViewerManager {
+	/** Server-issued row markers are the only admissible exact article selection. */
+	static exactRowId( img, urlParser, pageIntent ) {
+		if ( img.hasAttribute( 'data-layers-pdf-preview' ) ) { return 0; }
+		const anchor = img.closest( 'a' );
+		const marker = img.getAttribute( 'data-layer-setid' ) ?? anchor?.getAttribute( 'data-layer-setid' );
+		const adapter = window.Layers?.Viewer?.LegacyRowViewerAdapter;
+		if ( marker != null ) { return adapter?.idFromElement( img ) || 0; }
+		if ( adapter?.requiresPrivateSource( img ) && !LegacyDeferredReader.selection( img )?.privateSource ) { return 0; }
+		const explicit = value => typeof value === 'string' && /^id:/i.test( value.trim().replace( /^['"]|['"]$/g, '' ) );
+		if ( [ img.getAttribute( 'data-layers-intent' ), img.getAttribute( 'data-layer-setname' ),
+			anchor?.getAttribute( 'data-layers-intent' ), anchor?.getAttribute( 'data-layer-setname' ), pageIntent ].some( explicit ) ) { return 0; }
+		if ( anchor?.getAttribute( 'href' ) ) {
+			try {
+				const url = new URL( anchor.getAttribute( 'href' ), window.location.href );
+				for ( const [ key, value ] of [ ...url.searchParams, ...new URLSearchParams( url.hash.slice( 1 ) ) ] ) {
+					if ( key.toLowerCase() === 'layersetid' || ( [ 'layers', 'layerset' ].includes( key.toLowerCase() ) && explicit( value ) ) ) { return 0; }
+				}
+			} catch ( e ) { /* An invalid href supplies no admitted selection. */ }
+		}
+		// A server-marked ordinary per-image intent takes priority over surrounding template metadata.
+		if ( img.hasAttribute( 'data-layers-intent' ) || anchor?.hasAttribute( 'data-layers-intent' ) ) { return undefined; }
+		const metadata = img.closest( '[data-mw]' );
+		if ( metadata ) {
+			const raw = metadata.getAttribute( 'data-mw' );
+			const decoded = urlParser?.decodeHtmlEntities?.( raw ) || raw;
+			if ( explicit( urlParser?.detectLayersFromDataMw?.( img ) ) ||
+				/(?:\blayerset\s*=\s*['"]?id:|"layerset"\s*:\s*"id:)/i.test( decoded ) ) { return 0; }
+		}
+		return undefined;
+	}
+
+	static rowPage( img ) {
+		return Math.max( 1, parseInt( img.getAttribute( 'data-page' ) ?? img.closest( 'a' )?.getAttribute( 'data-page' ), 10 ) || 1 );
+	}
+
 	/**
 	 * Creates a new ViewerManager instance
 	 *
@@ -88,6 +128,7 @@ class ViewerManager {
 
 		/** @type {Object|null} Cached mw.Api instance for reuse */
 		this._api = null;
+		this.deferredReader = new LegacyDeferredReader( this );
 	}
 
 	/**
@@ -140,7 +181,8 @@ class ViewerManager {
 	ensurePositionedContainer ( img ) {
 		let container = img.parentNode || img;
 		const style = window.getComputedStyle( container );
-		if ( !style || style.position === 'static' ) {
+		// A positioned native link may contain more than one image or other content.
+		if ( !style || style.position === 'static' || container.tagName === 'A' ) {
 			const wrapper = document.createElement( 'span' );
 			wrapper.style.position = 'relative';
 			wrapper.style.display = 'inline-block';
@@ -164,6 +206,13 @@ class ViewerManager {
 	 * @return {boolean} True if viewer was initialized
 	 */
 	initializeViewer ( img, layerData ) {
+		const exact = ViewerManager.exactRowId( img, this.urlParser );
+		if ( exact !== undefined && ( !exact || !img.layersExactSource ) ) { this.clearExactViewer( img ); return false; }
+		const deferred = LegacyDeferredReader.selection( img );
+		if ( deferred !== undefined && ( !deferred || img.layersDeferredAdmission !== LegacyDeferredReader.signature( img, deferred ) ) ) {
+			this.clearExactViewer( img );
+			return false;
+		}
 		if ( img.layersViewer ) {
 			this.debugLog( 'initializeViewer: skipping, viewer already exists' );
 			return false;
@@ -177,7 +226,7 @@ class ViewerManager {
 			}
 			// Values the page gives through {{#layers_fields:File:…}} fill {{name}} tokens of this file's drawing.
 			const fields = window.Layers && window.Layers.DrawingFields;
-			const filename = fields && this.extractFilenameFromImg( img );
+			const filename = fields && ( deferred?.filename || this.extractFilenameFromImg( img ) );
 			if ( filename && data && Array.isArray( data.layers ) ) {
 				const layers = fields.fillLayers( data.layers, fields.forDrawing( fields.fileKey( filename ) ) );
 				if ( layers !== data.layers ) {
@@ -231,7 +280,8 @@ class ViewerManager {
 		}
 
 		// Extract filename from image
-		const filename = this.extractFilenameFromImg( img );
+		const deferred = LegacyDeferredReader.selection( img );
+		const filename = deferred?.filename || this.extractFilenameFromImg( img );
 		if ( !filename ) {
 			this.debugLog( 'No filename for overlay, skipping' );
 			return;
@@ -240,8 +290,10 @@ class ViewerManager {
 		// Get set name from data attribute
 		// data-layer-setname is explicit set name from existing layer data
 		// data-layers-intent may be 'on', 'true', or a specific set name
-		let setname = img.getAttribute( 'data-layer-setname' );
-		if ( !setname ) {
+		const layerSetId = ViewerManager.exactRowId( img, this.urlParser );
+		if ( layerSetId === 0 ) { return; }
+		let setname = img.getAttribute( 'data-layer-setname' ) || img.closest( 'a' )?.getAttribute( 'data-layer-setname' ) || '';
+		if ( !setname && !layerSetId ) {
 			const intent = img.getAttribute( 'data-layers-intent' ) || '';
 			// Generic enable values name no set; leave it empty so the server
 			// resolves whichever set this image actually has. Set names are
@@ -263,7 +315,10 @@ class ViewerManager {
 				imageElement: img,
 				filename: filename,
 				setname: setname,
-				page: parseInt( img.getAttribute( 'data-page' ), 10 ) || 1,
+				page: deferred?.page || ViewerManager.rowPage( img ),
+				...( layerSetId ? { layerSetId } : {} ),
+				...( deferred ? { deferredSelection: deferred, canEdit: !img.hasAttribute( 'data-layers-noedit' ) &&
+					!img.closest( 'a' )?.hasAttribute( 'data-layers-noedit' ) } : {} ),
 				debug: this.debug
 			} );
 			this.debugLog( 'Overlay initialized for', filename );
@@ -341,6 +396,7 @@ class ViewerManager {
 		if ( !img ) {
 			return false;
 		}
+		if ( ViewerManager.exactRowId( img, this.urlParser, setname ) !== undefined ) { return false; }
 
 		// Skip if overlay already exists
 		if ( img.layersOverlay ) {
@@ -401,17 +457,133 @@ class ViewerManager {
 		if ( this._createdWrappers ) {
 			const wrapper = this._createdWrappers.get( img );
 			if ( wrapper && wrapper.parentNode ) {
-				// Move image back to parent before removing wrapper
-				wrapper.parentNode.insertBefore( img, wrapper );
-				wrapper.parentNode.removeChild( wrapper );
-				this._createdWrappers.delete( img );
+				// Content replacement may have removed or moved the image already.
+				if ( img.parentNode === wrapper ) { wrapper.parentNode.insertBefore( img, wrapper ); }
+				if ( !wrapper.hasChildNodes() ) { wrapper.remove(); }
 			}
+			this._createdWrappers.delete( img );
 		}
 
 		// Clear flags
 		img.layersPending = false;
+		delete img.layersDeferredAdmission;
+		if ( img.layersExactSource ) {
+			const { adapter, original, attributes } = img.layersExactSource;
+			// Only restore an element whose presentation we still own. Other extensions
+			// may replace the image while a request is pending.
+			if ( img.getAttribute( 'src' ) === attributes.src ) {
+				for ( const [ key, value ] of Object.entries( original ) ) {
+					if ( img.getAttribute( key ) !== attributes[ key ] ) { continue; }
+					if ( value === null ) { img.removeAttribute( key ); }
+					else { img.setAttribute( key, value ); }
+				}
+			}
+			adapter.dispose();
+			delete img.layersExactSource;
+		}
 
 		this.debugLog( 'Viewer destroyed and cleaned up' );
+	}
+
+	clearExactViewer( img ) {
+		const anchor = img.closest( 'a' );
+		this.destroyViewer( img );
+		for ( const el of [ img, anchor ].filter( Boolean ) ) {
+			for ( const key of [ 'data-layer-data', 'data-layer-setname', 'data-layer-revision', 'data-layer-autocreate' ] ) { el.removeAttribute( key ); }
+		}
+	}
+
+	/** Verify decoding before the ordinary media gives way to exact pixels. */
+	static decodeExactImage( url ) {
+		return new Promise( ( resolve, reject ) => {
+			const preview = new Image();
+			preview.onload = resolve;
+			preview.onerror = () => reject( 'layers-revision-unavailable' );
+			preview.src = url;
+		} );
+	}
+
+	displayExactSource( img, adapter, url, info, filename ) {
+		const previous = img.layersExactSource;
+		const original = previous?.original || Object.fromEntries(
+			[ 'src', 'srcset', 'width', 'height', 'data-page', 'data-file-name' ].map( key => [ key, img.getAttribute( key ) ] ) );
+		img.removeAttribute( 'srcset' );
+		img.setAttribute( 'src', url );
+		if ( Number( original.width ) > 0 ) {
+			img.setAttribute( 'height',
+				String( Math.max( 1, Math.round( Number( original.width ) * info.baseHeight / info.baseWidth ) ) ) );
+		}
+		img.setAttribute( 'data-page', String( info.page ) );
+		img.setAttribute( 'data-file-name', filename );
+		const attributes = Object.fromEntries( Object.keys( original ).map( key => [ key, img.getAttribute( key ) ] ) );
+		img.layersExactSource = { adapter, original, attributes };
+		previous?.adapter.dispose();
+	}
+
+	loadDeferredImage( img, api, refresh = false ) {
+		return this.deferredReader.load( img, api, refresh );
+	}
+
+	scheduleDeferredImage( img, api ) {
+		return this.deferredReader.schedule( img, api );
+	}
+
+	/** Load the authorized exact upload and saved page before drawing the row's layers. */
+	async loadExactRow( img, api, filename, refresh = false ) {
+		const id = ViewerManager.exactRowId( img, this.urlParser ), page = ViewerManager.rowPage( img );
+		const adapter = window.Layers?.Viewer?.LegacyRowViewerAdapter;
+		if ( !id || !adapter || !filename || img.layersPending ) { return false; }
+		const requirePrivateSource = adapter.requiresPrivateSource( img );
+		const previous = img.layersViewer, connected = img.isConnected;
+		const source = img.getAttribute( 'src' ), srcset = img.getAttribute( 'srcset' ), declared = img.getAttribute( 'data-file-name' ), pending = {};
+		img.layersPending = pending;
+		let context;
+		const current = () => img.layersPending === pending && ( !connected || img.isConnected ) && img.layersViewer === previous &&
+			img.getAttribute( 'src' ) === source && img.getAttribute( 'srcset' ) === srcset && img.getAttribute( 'data-file-name' ) === declared &&
+			adapter.requiresPrivateSource( img ) === requirePrivateSource &&
+			ViewerManager.exactRowId( img, this.urlParser ) === id && ViewerManager.rowPage( img ) === page;
+		try {
+			const data = await api.get( { action: 'layersinfo', format: 'json', filename, layersetid: id, page } );
+			if ( !current() ) { return false; }
+			const info = data?.layersinfo, row = info?.layerset, raw = row?.data;
+			const name = row?.name ?? row?.setName;
+			if ( !adapter.matches( info, id, null ) || typeof name !== 'string' ) {
+				this.clearExactViewer( img );
+				return false;
+			}
+			context = new adapter( { filename, layerSetId: id, page, requirePrivateSource } );
+			const exact = await context.read( info );
+			const displayWidth = img.clientWidth || Number( img.getAttribute( 'width' ) ) || info.baseWidth;
+			const rendition = await context.loadPage( exact, exact.initialPage,
+				Math.max( 1, Math.min( 4096, Math.ceil( displayWidth * ( window.devicePixelRatio || 1 ) ) ) ) );
+			if ( !current() ) { return false; }
+			await ViewerManager.decodeExactImage( rendition.imageUrl );
+			if ( !current() ) { return false; }
+			this.displayExactSource( img, context, rendition.imageUrl, info, filename );
+			context = null;
+			img.setAttribute( 'data-layer-setname', name );
+			img.removeAttribute( 'data-layer-autocreate' );
+			if ( img.layersOverlay ) {
+				if ( img.layersOverlay.layerSetId === id ) {
+					img.layersOverlay.setname = name;
+					img.layersOverlay.page = exact.initialPage;
+				}
+				else { img.layersOverlay.destroy?.(); img.layersOverlay = null; }
+			}
+			const payload = { ...rendition.layerData,
+				backgroundVisible: window.Layers.LayerDataNormalizer?.normalizeBackgroundVisible( raw.backgroundVisible ) ?? true,
+				backgroundOpacity: raw.backgroundOpacity !== undefined ? parseFloat( raw.backgroundOpacity ) : 1 };
+			const success = refresh ? this.reinitializeViewer( img, payload ) : this.initializeViewer( img, payload );
+			if ( !success ) { this.clearExactViewer( img ); }
+			return success;
+		} catch ( error ) {
+			const code = typeof error === 'string' ? error : error?.code || error?.error?.code;
+			if ( current() && [ 'setnotfound', 'filenotfound', 'permissiondenied', 'layers-revision-unavailable' ].includes( code ) ) { this.clearExactViewer( img ); }
+			return false;
+		} finally {
+			context?.dispose();
+			if ( img.layersPending === pending ) { img.layersPending = false; }
+		}
 	}
 
 	/**
@@ -484,7 +656,14 @@ class ViewerManager {
 		// Find all images with layer viewers
 		const viewerImages = Array.from(
 			document.querySelectorAll( 'img' )
-		).filter( ( img ) => img.layersViewer );
+		).filter( img => img.layersViewer || ( LegacyDeferredReader.selection( img ) !== undefined &&
+			( img.layersOverlay || img.layersDeferredAdmission || img.layersPending?.completion ) &&
+			( !this.galleryOnly || img.hasAttribute( 'data-layers-gallery' ) ) ) );
+		// Replies started before the editor closed cannot establish the fresh state.
+		// Invalidate the full affected set before processing the bounded refresh queue.
+		viewerImages.forEach( img => {
+			if ( img.layersPending?.completion ) { img.layersPending.invalidated = true; }
+		} );
 
 		if ( viewerImages.length === 0 ) {
 			this.debugLog( 'refreshAllViewers: no image viewers found, checking for slides' );
@@ -499,6 +678,7 @@ class ViewerManager {
 		// Clear freshness cache for all images to force API fetch
 		if ( this.freshnessChecker ) {
 			viewerImages.forEach( ( img ) => {
+				if ( ViewerManager.exactRowId( img, this.urlParser ) !== undefined || LegacyDeferredReader.selection( img ) !== undefined ) { return; }
 				const filename = img.getAttribute( 'data-file-name' );
 				const setName = img.getAttribute( 'data-layer-setname' ) || '';
 				if ( filename ) {
@@ -526,6 +706,20 @@ class ViewerManager {
 		// P3.5 FIX: Limit to 5 concurrent requests
 		const processViewer = ( img ) => {
 			const filename = this.extractFilenameFromImg( img );
+			if ( LegacyDeferredReader.selection( img ) !== undefined ) {
+				return this.loadDeferredImage( img, api, true ).then( success => {
+					if ( success ) { refreshCount++; }
+					return { success, filename };
+				} );
+			}
+			const exact = ViewerManager.exactRowId( img, this.urlParser );
+			if ( exact !== undefined ) {
+				if ( !exact ) { this.clearExactViewer( img ); return Promise.resolve( { success: false, filename } ); }
+				return this.loadExactRow( img, api, filename, true ).then( success => {
+					if ( success ) { refreshCount++; }
+					return { success, filename };
+				} );
+			}
 			const setName = img.getAttribute( 'data-layer-setname' ) || img.getAttribute( 'data-layers-intent' ) || '';
 
 			if ( !filename ) {
@@ -659,6 +853,8 @@ class ViewerManager {
 
 		// Filter to images that have revision info for freshness checking
 		const checkableImages = images.filter( ( img ) =>
+			ViewerManager.exactRowId( img, this.urlParser ) === undefined &&
+			LegacyDeferredReader.selection( img ) === undefined &&
 			img.hasAttribute( 'data-layer-revision' ) &&
 			img.hasAttribute( 'data-file-name' )
 		);
@@ -674,6 +870,7 @@ class ViewerManager {
 		this.freshnessChecker.checkMultipleFreshness( checkableImages )
 			.then( ( resultMap ) => {
 				resultMap.forEach( ( result, img ) => {
+					if ( LegacyDeferredReader.selection( img ) !== undefined ) { return; }
 					if ( !result.isFresh && result.layerData ) {
 						this.debugLog(
 							'Stale data detected for image, reinitializing',
@@ -696,9 +893,15 @@ class ViewerManager {
 		// A gallery may be the only reason the module is present. Do not adopt
 		// unrelated latest-set thumbnails during startup or a content rescan.
 		const selector = this.galleryOnly ? 'img[data-layers-gallery]' : 'img';
-		const images = Array.from( document.querySelectorAll( selector + '[data-layer-data]' ) );
+		const deferred = new Set( Array.from( document.querySelectorAll( selector + '[data-layers-deferred], a[data-layers-deferred] ' + selector ) )
+			.filter( img => LegacyDeferredReader.selection( img ) !== undefined ) );
+		const filePageImage = LegacyDeferredReader.filePageImage();
+		if ( !this.galleryOnly && LegacyDeferredReader.filePageSelection( filePageImage ) !== undefined ) { deferred.add( filePageImage ); }
+		const api = deferred.size ? this._getApi() : null;
+		this.deferredReader.sync( deferred, api );
+		const images = Array.from( document.querySelectorAll( selector + '[data-layer-data]' ) ).filter( img => !deferred.has( img ) );
 
-		const largeImages = Array.from( document.querySelectorAll( selector + '[data-layers-large]' ) );
+		const largeImages = Array.from( document.querySelectorAll( selector + '[data-layers-large]' ) ).filter( img => !deferred.has( img ) );
 		this.initializeLargeImages( largeImages );
 
 		if ( !this.galleryOnly ) {
@@ -719,7 +922,7 @@ class ViewerManager {
 		const anchors = Array.from( document.querySelectorAll( 'a[data-layer-data] > ' + selector ) );
 
 		anchors.forEach( ( img ) => {
-			if ( img.hasAttribute( 'data-layer-data' ) ) {
+			if ( img.hasAttribute( 'data-layer-data' ) || deferred.has( img ) ) {
 				return;
 			}
 			const a = img.parentNode && img.parentNode.nodeType === 1 ? img.parentNode : null;
@@ -736,7 +939,13 @@ class ViewerManager {
 
 		const initializedImages = [];
 		images.forEach( ( img ) => {
-			if ( img.layersViewer ) {
+			if ( img.layersViewer || img.layersPending ) {
+				return;
+			}
+			const exact = ViewerManager.exactRowId( img, this.urlParser );
+			if ( exact !== undefined ) {
+				this.clearExactViewer( img );
+				if ( exact ) { this.loadExactRow( img, new mw.Api(), this.extractFilenameFromImg( img ) ); }
 				return;
 			}
 			try {
@@ -790,6 +999,15 @@ class ViewerManager {
 			if ( img.layersViewer || img.layersPending ) {
 				return;
 			}
+			if ( LegacyDeferredReader.selection( img ) !== undefined ) {
+				this.scheduleDeferredImage( img, api );
+				return;
+			}
+			const exact = ViewerManager.exactRowId( img, this.urlParser );
+			if ( exact !== undefined ) {
+				if ( exact ) { this.loadExactRow( img, api, this.extractFilenameFromImg( img ) ); }
+				return;
+			}
 
 			// Mark as pending to prevent duplicate fetches
 			img.layersPending = true;
@@ -801,6 +1019,7 @@ class ViewerManager {
 			const filename = this.extractFilenameFromImg( img );
 			if ( !filename ) {
 				this.debugWarn( 'Could not extract filename from image for large data fetch' );
+				img.layersPending = false;
 				return;
 			}
 
@@ -1197,6 +1416,12 @@ class ViewerManager {
 				return; // NS_FILE only
 			}
 
+			// A witnessed File-page link must never retry through an unpinned legacy read.
+			const img = LegacyDeferredReader.filePageImage();
+			if ( !img ) { return; }
+			if ( LegacyDeferredReader.filePageSelection( img ) !== undefined ) {
+				return this.loadDeferredImage( img, this._getApi() );
+			}
 			// Require explicit layers= in URL
 			const pageLayersVal = this.urlParser.getPageLayersParam();
 			if ( !pageLayersVal ) {
@@ -1205,14 +1430,17 @@ class ViewerManager {
 			}
 
 			// Find the main file image
-			const selector = '#file img, .fullMedia a > img, .mw-filepage-content img';
-			const img = document.querySelector( selector );
-			if ( !img || img.layersViewer ) {
+			if ( img.layersViewer || img.layersPending ) {
 				return;
+			}
+			if ( LegacyDeferredReader.selection( img ) !== undefined ) {
+				return this.loadDeferredImage( img, this._getApi() );
 			}
 			if ( img.getAttribute( 'data-layer-data' ) ) {
 				return;
 			}
+			const exact = ViewerManager.exactRowId( img, this.urlParser, pageLayersVal );
+			if ( exact === 0 ) { return; }
 
 			// Get filename from page
 			const pageName = mw.config.get( 'wgPageName' ) || '';
@@ -1237,6 +1465,7 @@ class ViewerManager {
 				this.debugWarn( 'mw.Api not available for layer data fetch' );
 				return Promise.resolve();
 			}
+			if ( exact ) { return this.loadExactRow( img, api, filename ); }
 			return api.get( ( () => {
 				const fileParams = {
 					action: 'layersinfo',

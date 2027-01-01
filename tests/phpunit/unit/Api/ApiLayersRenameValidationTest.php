@@ -592,7 +592,8 @@ class ApiLayersRenameValidationTest extends TestCase {
 			->onlyMethods( [
 				'getUser', 'extractRequestParams', 'checkUserRightsAny', 'getLayersDatabase',
 				'createRateLimiter', 'validateAndGetFile', 'requireTitleEditPermission',
-				'getFileSha1', 'resolvePageParam', 'getLayerSetWithFallback', 'getLogger',
+				'getFileSha1', 'resolvePageParam', 'getLayerSetForCurrentSource', 'isExactCurrentLegacySource',
+				'getLogger',
 				'invalidateCachesForFile', 'createAuditTrailEntry', 'getResult'
 			] )
 			->getMock();
@@ -611,7 +612,8 @@ class ApiLayersRenameValidationTest extends TestCase {
 		] );
 		$api->method( 'getFileSha1' )->willReturn( 'sha123' );
 		$api->method( 'resolvePageParam' )->willReturn( (int)( $params['page'] ?? 1 ) );
-		$api->method( 'getLayerSetWithFallback' )->willReturn( $layerSet );
+		$api->method( 'getLayerSetForCurrentSource' )->willReturn( $layerSet );
+		$api->method( 'isExactCurrentLegacySource' )->willReturn( true );
 		$api->method( 'getLogger' )->willReturn( new NullLogger() );
 		$api->method( 'getResult' )->willReturn( $result );
 

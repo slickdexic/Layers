@@ -17,6 +17,8 @@
 		 * @param {Object} config Configuration object
 		 * @param {HTMLElement} config.layerList The layer list container element
 		 * @param {Function} config.getLayers Function to get current layers array
+		 * @param {Function} [config.getVisibleLayers] Current navigable layers, including virtual rows
+		 * @param {Function} [config.revealLayerRow] Render and return a navigable row by ID
 		 * @param {Function} config.getSelectedLayerId Function to get currently selected layer ID
 		 * @param {Object} config.callbacks Event callbacks
 		 * @param {Function} config.callbacks.onSelect Called when a layer is selected
@@ -30,6 +32,8 @@
 			this.config = config || {};
 			this.layerList = this.config.layerList;
 			this.getLayers = this.config.getLayers || ( () => [] );
+			this.getVisibleLayers = this.config.getVisibleLayers || this.getLayers;
+			this.revealLayerRow = this.config.revealLayerRow;
 			this.getSelectedLayerId = this.config.getSelectedLayerId || ( () => null );
 			this.callbacks = this.config.callbacks || {};
 			this.addTargetListener = this.config.addTargetListener || null;
@@ -123,6 +127,10 @@
 		 */
 		handleKeydown( e ) {
 			const target = e.target;
+			if ( e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.getModifierState?.( 'AltGraph' ) ||
+				( e.altKey && !e.key.startsWith( 'Arrow' ) ) || target.isContentEditable ||
+				[ 'true', 'plaintext-only' ].includes( target.contentEditable ) ||
+				target.closest( 'input, textarea, select, [role="textbox"]' ) ) { return; }
 			const layerItem = target.closest( '.layer-item' );
 
 			// Only handle navigation keys when focused on a layer item
@@ -130,13 +138,13 @@
 				return;
 			}
 
-			const layers = this.getLayers();
+			const layers = this.getVisibleLayers();
 			if ( layers.length === 0 ) {
 				return;
 			}
 
 			const layerId = layerItem.dataset.layerId;
-			const currentIndex = this.findLayerIndex( layerId );
+			const currentIndex = this.findLayerIndex( layerId, layers );
 
 			if ( currentIndex === -1 ) {
 				return;
@@ -153,7 +161,7 @@
 						this.triggerCallback( 'onMoveLayer', layerId, -1 );
 					} else if ( currentIndex > 0 ) {
 						// Navigate to previous layer
-						this.focusLayerAtIndex( currentIndex - 1 );
+						this.focusLayerAtIndex( currentIndex - 1, layers );
 					}
 					break;
 
@@ -164,24 +172,24 @@
 						this.triggerCallback( 'onMoveLayer', layerId, 1 );
 					} else if ( currentIndex < layers.length - 1 ) {
 						// Navigate to next layer
-						this.focusLayerAtIndex( currentIndex + 1 );
+						this.focusLayerAtIndex( currentIndex + 1, layers );
 					}
 					break;
 
 				case 'Home':
 					e.preventDefault();
-					this.focusLayerAtIndex( 0 );
+					this.focusLayerAtIndex( 0, layers );
 					break;
 
 				case 'End':
 					e.preventDefault();
-					this.focusLayerAtIndex( layers.length - 1 );
+					this.focusLayerAtIndex( layers.length - 1, layers );
 					break;
 
 				case 'Enter':
 				case ' ':
-					// Don't intercept if focused on a button or editable element
-					if ( target.tagName === 'BUTTON' || target.contentEditable === 'true' ) {
+					// Buttons have their own native activation.
+					if ( target.tagName === 'BUTTON' ) {
 						return;
 					}
 					e.preventDefault();
@@ -190,10 +198,6 @@
 
 				case 'Delete':
 				case 'Backspace':
-					// Only handle if not focused on an editable element
-					if ( target.contentEditable === 'true' ) {
-						return;
-					}
 					e.preventDefault();
 					this.triggerCallback( 'onDelete', layerId );
 					break;
@@ -201,7 +205,7 @@
 				case 'v':
 				case 'V':
 					// Toggle visibility with V key
-					if ( !e.ctrlKey && !e.metaKey && target.contentEditable !== 'true' ) {
+					if ( !e.ctrlKey && !e.metaKey ) {
 						e.preventDefault();
 						this.triggerCallback( 'onToggleVisibility', layerId );
 					}
@@ -210,7 +214,7 @@
 				case 'l':
 				case 'L':
 					// Toggle lock with L key
-					if ( !e.ctrlKey && !e.metaKey && target.contentEditable !== 'true' ) {
+					if ( !e.ctrlKey && !e.metaKey ) {
 						e.preventDefault();
 						this.triggerCallback( 'onToggleLock', layerId );
 					}
@@ -219,28 +223,23 @@
 		}
 
 		/**
-		 * Find the index of a layer by ID
+		 * Find the visible navigation index of a layer by ID
 		 *
 		 * @param {string} layerId Layer ID to find
+		 * @param {Array} [layers] Existing visible navigation sequence
 		 * @return {number} Index of the layer, or -1 if not found
 		 */
-		findLayerIndex( layerId ) {
-			const layers = this.getLayers();
-			for ( let i = 0; i < layers.length; i++ ) {
-				if ( String( layers[ i ].id ) === String( layerId ) ) {
-					return i;
-				}
-			}
-			return -1;
+		findLayerIndex( layerId, layers = this.getVisibleLayers() ) {
+			return layers.findIndex( layer => String( layer.id ) === String( layerId ) );
 		}
 
 		/**
 		 * Focus a layer item by index
 		 *
 		 * @param {number} index Layer index to focus
+		 * @param {Array} [layers] Existing visible navigation sequence
 		 */
-		focusLayerAtIndex( index ) {
-			const layers = this.getLayers();
+		focusLayerAtIndex( index, layers = this.getVisibleLayers() ) {
 			if ( index < 0 || index >= layers.length ) {
 				return;
 			}
@@ -259,9 +258,9 @@
 				return;
 			}
 
-			const layerItem = this.layerList.querySelector(
-				'.layer-item[data-layer-id="' + layerId + '"]'
-			);
+			const id = String( layerId );
+			const layerItem = this.revealLayerRow?.( id ) || Array.from( this.layerList.children )
+				.find( row => row.dataset.layerId === id );
 
 			if ( layerItem ) {
 				// Focus the grab area (which is the focusable element within the layer item)

@@ -12,26 +12,33 @@ permissions:
 jobs:
   page-history:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        core: [ REL1_44, REL1_46, REL1_47 ]
     steps:
       - name: Checkout Layers
         uses: actions/checkout@v4
         with:
           path: layers
+          persist-credentials: false
 
-      - name: Checkout MediaWiki 1.44
+      - name: Checkout MediaWiki ${{ matrix.core }}
         uses: actions/checkout@v4
         with:
           repository: wikimedia/mediawiki
-          ref: REL1_44
+          ref: ${{ matrix.core }}
           path: mediawiki
+          persist-credentials: false
 
       - name: Checkout PDF Handler for multi-page migration tests
         uses: actions/checkout@v4
         with:
           repository: wikimedia/mediawiki-extensions-PdfHandler
-          ref: REL1_44
+          ref: ${{ matrix.core }}
           path: mediawiki/extensions/PdfHandler
+          persist-credentials: false
 
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
@@ -58,6 +65,11 @@ jobs:
           printf '\n%s\n' "wfLoadExtension( 'PdfHandler' );" "wfLoadExtension( 'Layers' );" >> LocalSettings.php
           php maintenance/run.php update --quick
 
+      - name: Select the legacy parser for the cross-version baseline
+        if: matrix.core == 'REL1_47'
+        working-directory: mediawiki
+        run: printf '\n%s\n' '$wgUseParsoidParser = false;' >> LocalSettings.php
+
       - name: Run native regressions without Cargo
         working-directory: mediawiki
         env:
@@ -66,3 +78,14 @@ jobs:
         run: |
           vendor/bin/phpunit --do-not-cache-result -c extensions/Layers/tests/phpunit/ci-native.xml --log-junit "$RUNNER_TEMP/layers-native.xml"
           python3 extensions/Layers/scripts/verify-cargo-free.py "$RUNNER_TEMP/layers-native.xml"
+
+      - name: Run default native Parsoid regressions without Cargo
+        if: matrix.core == 'REL1_47'
+        working-directory: mediawiki
+        env:
+          MW_INSTALL_PATH: ${{ github.workspace }}/mediawiki
+          LAYERS_REQUIRE_CARGO_FREE: '1'
+        run: |
+          printf '\n%s\n' '$wgUseParsoidParser = true;' >> LocalSettings.php
+          vendor/bin/phpunit --do-not-cache-result -c extensions/Layers/tests/phpunit/ci-native-parsoid.xml --log-junit "$RUNNER_TEMP/layers-native-parsoid.xml"
+          python3 extensions/Layers/scripts/verify-cargo-free.py "$RUNNER_TEMP/layers-native-parsoid.xml" --parsoid

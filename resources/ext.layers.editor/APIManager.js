@@ -54,7 +54,7 @@
 				throw new Error( 'layers-editor-session-unavailable' );
 			}
 			const session = new classes.PageOwnedEditorSession( editor.config.pageOwned, {
-				reader: new classes.PageOwnedReadClient( this.api ),
+				reader: new classes.PageOwnedReadClient( this.api, !!editor.config.pageOwned.pdfContext?.exactSource ),
 				publisher: new classes.PageOwnedPublishClient( this.api, editor.config.pageOwned ),
 				adapter: new classes.PageOwnedSnapshotAdapter()
 			} );
@@ -64,7 +64,7 @@
 					throw new Error( 'layers-editor-session-unavailable' );
 				}
 				this.pageOwnedBridge.pdfCoordinator = new classes.PageOwnedPdfEditorCoordinator(
-					this.pageOwnedBridge, new classes.PageOwnedPdfEditorReadClient( this.api ) );
+					this.pageOwnedBridge, new classes.PageOwnedPdfEditorReadClient( this.api, !!editor.config.pageOwned.pdfContext.exactSource ) );
 			}
 		}
 
@@ -329,13 +329,14 @@
 
 	/**
 	 * Load layers for the current file
+	 * @param {boolean} [initial=false] Startup saved-set hydration, before recovery or subsequent author operations
 	 */
-	loadLayers() {
+	loadLayers( initial = false ) {
 		if ( this.pageOwnedCreation && !this.pageOwnedCreation.transferred ) {
 			return this.pageOwnedCreation.load();
 		}
 		if ( this.pageOwnedBridge ) {
-			return this.pageOwnedBridge.load().then( ( state ) => {
+			return this.pageOwnedBridge.load( initial ).then( ( state ) => {
 				const pdf = this.pageOwnedBridge.pdfCoordinator;
 				if ( pdf ) { this.applyPageContext( pdf.getPageContext() ); }
 				if ( this.pageOwnedBridge.session.getStatus().readOnly ) {
@@ -364,7 +365,7 @@
 					resolve( null );
 					return;
 				}
-				const page = this.acceptLayersInfo( data );
+				const page = this.acceptLayersInfo( data, initial );
 				this.setPageLoading( false );
 				resolve( page );
 			}, ( code, result ) => {
@@ -390,14 +391,28 @@
 
 	// A legacy PDF turn needs the server's raster URL before changing editor state.
 	requestLayersInfo( page ) {
-		return this.api.get( {
+		const witness = this.legacyReadWitness( page );
+		const request = this.api.get( {
 			action: 'layersinfo', filename: this.editor.filename, page: page || 1,
-			format: 'json', formatversion: 2
+			format: 'json', formatversion: 2, ...witness
 		} );
+		return witness.sourcewitness ? request.then( data => this.admittedLegacyRead( data ) ? data :
+			Promise.reject( 'setnotfound' ) ) : request;
 	}
 
-	acceptLayersInfo( data ) {
-		this.processLayersData( data );
+	/** Reauthorize the opening upload for every legacy editor read. */
+	legacyReadWitness( page ) {
+		const sourcewitness = this.editor?.config?.sourceWitness;
+		return sourcewitness ? { sourcewitness, includehistory: 1, page: page || this.editor.page || 1 } : {};
+	}
+
+	admittedLegacyRead( data ) {
+		const witness = this.editor?.config?.sourceWitness;
+		return !witness || data?.layersinfo?.sourceWitness === witness;
+	}
+
+	acceptLayersInfo( data, initial = false ) {
+		this.processLayersData( data, initial );
 		const info = data?.layersinfo || {}, state = this.editor.stateManager;
 		return {
 			layers: state.get( 'layers' ) || [],
@@ -497,6 +512,7 @@
 				return recovery.finishSavedOpen( store );
 			}
 		} ).finally( () => {
+			this.editor?.layerPanel?.contextMenuController?.updateActionButton();
 			if ( !this.pageOwnedConflictFlow?.busy ) {
 				recovery.setPdfBusy( false );
 				recovery.dialog.finishHistory?.();
@@ -507,7 +523,7 @@
 	/**
 	 * Process the layers data from the API response
 	 */
-	processLayersData( data ) {
+	processLayersData( data, initial = false ) {
 		try {
 			if ( !data || !data.layersinfo ) {
 				if ( typeof mw !== 'undefined' && mw.log ) {
@@ -520,7 +536,7 @@
 
 			// Process the current layer set if it exists
 			if ( layersInfo.layerset ) {
-				this.extractLayerSetData( layersInfo.layerset );
+				this.extractLayerSetData( layersInfo.layerset, initial );
 				// Extract set name from layerset if available
 				if ( layersInfo.layerset.name ) {
 					this.editor.stateManager.set( 'currentSetName', layersInfo.layerset.name );
@@ -583,7 +599,7 @@
 		}
 	}
 
-	extractLayerSetData( layerSet ) {
+	extractLayerSetData( layerSet, initial = false ) {
 		// Defensive null check - layerSet can be null when no layers exist for the file
 		if ( !layerSet ) {
 			this.editor.stateManager.set( 'baseWidth', null );
@@ -686,6 +702,7 @@
 		
 		// Now set layers - this triggers the subscription which renders the layer list
 		// including the background layer item (which now has correct visibility/opacity values)
+		if ( initial ) { this.editor.layerPanel?.markInitialSavedLayers?.( processedLayers ); }
 		this.editor.stateManager.set( 'layers', processedLayers );
 		this.editor.stateManager.set( 'currentLayerSetId', layerSet.id || null );
 		
@@ -792,7 +809,8 @@
 		return new Promise( ( resolve, reject ) => {
 			// Check cache first
 			const cacheKey = this._buildCacheKey( this.editor.filename, { layersetid: revisionId } );
-			const cachedData = this._getCached( cacheKey );
+			const witness = this.legacyReadWitness();
+			const cachedData = witness.sourcewitness ? null : this._getCached( cacheKey );
 			if ( cachedData && cachedData.layersinfo && cachedData.layersinfo.layerset ) {
 				// Use cached data
 				try {
@@ -819,24 +837,34 @@
 				filename: this.editor.filename,
 				layersetid: revisionId,
 				format: 'json',
-				formatversion: 2
+				formatversion: 2,
+				...witness
 			} );
 
 			// Track request to abort any pending load if user switches quickly
 			this._trackRequest( 'loadRevision', jqXHR );
 
 			jqXHR.then( ( data ) => {
+				if ( loadId !== this._setLoadGeneration ) {
+					resolve( { superseded: true } );
+					return;
+				}
 				this._clearRequest( 'loadRevision' );
 				this.hideSpinner();
-				if ( data.layersinfo && data.layersinfo.layerset ) {
+				if ( data?.layersinfo?.layerset && this.admittedLegacyRead( data ) ) {
 					// Cache the response
-					this._setCache( cacheKey, data );
+					if ( !witness.sourcewitness ) { this._setCache( cacheKey, data ); }
 					const result = this._processRevisionData( data, false );
 					resolve( result );
 				} else {
+					this.editor.stateManager?.set( 'isLoading', false );
 					reject( new Error( 'Revision not found' ) );
 				}
 			}, ( code, result ) => {
+				if ( loadId !== this._setLoadGeneration ) {
+					resolve( { superseded: true } );
+					return;
+				}
 				this._clearRequest( 'loadRevision' );
 				// Ignore aborted requests (user switched before this completed)
 				if ( code === 'http' && result && result.textStatus === 'abort' ) {
@@ -894,17 +922,18 @@
 	 * @param {Object} data - API response data
 	 * @param {string} setName - Name of the layer set
 	 * @param {boolean} fromCache - Whether data came from cache
+	 * @param {boolean} [initial=false] Whether this is the startup saved-set installation
 	 * @return {Object} Processed result
 	 * @private
 	 */
-	_processSetNameData( data, setName, fromCache = false ) {
+	_processSetNameData( data, setName, fromCache = false, initial = false ) {
 		const layersInfo = data.layersinfo;
 
 		this.applyPageContext( layersInfo );
 
 		// Process the current layer set
 		if ( layersInfo.layerset ) {
-			this.extractLayerSetData( layersInfo.layerset );
+			this.extractLayerSetData( layersInfo.layerset, initial );
 			// Use set_revisions (specific to this named set) if available,
 			// otherwise fall back to all_layersets for backwards compatibility
 			const revisions = Array.isArray( layersInfo.set_revisions )
@@ -989,6 +1018,7 @@
 	 * @param {string} setName - The name of the set to load
 	 * @param {Object} [options] - Options
 	 * @param {boolean} [options.skipCache=false] - Skip cache and fetch fresh data
+	 * @param {boolean} [options.initial=false] Startup saved-set hydration, including cached reads
 	 * @return {Promise} Resolves with the layer data
 	 */
 	loadLayersBySetName( setName, options = {} ) {
@@ -1003,7 +1033,8 @@
 
 			// Check cache first (unless skipCache is set)
 			const cacheKey = this._buildCacheKey( this.editor.filename, { setname: setName } );
-			if ( !options.skipCache ) {
+			const witness = this.legacyReadWitness();
+			if ( !options.skipCache && !witness.sourcewitness ) {
 				const cachedData = this._getCached( cacheKey );
 				if ( cachedData ) {
 					try {
@@ -1017,7 +1048,7 @@
 							return;
 						}
 						this._setLoadGeneration = ( this._setLoadGeneration || 0 ) + 1;
-						const result = this._processSetNameData( cachedData, setName, true );
+						const result = this._processSetNameData( cachedData, setName, true, options.initial );
 						resolve( result );
 						return;
 					} catch ( error ) {
@@ -1042,7 +1073,8 @@
 				setname: setName,
 				page: ( this.editor && this.editor.page ) || 1,
 				format: 'json',
-				formatversion: 2
+				formatversion: 2,
+				...witness
 			} );
 
 			// Track request to abort any pending load if user switches sets quickly
@@ -1056,7 +1088,7 @@
 				this._clearRequest( 'loadSetByName' );
 				this.hideSpinner();
 
-				if ( !data || !data.layersinfo ) {
+				if ( !data || !data.layersinfo || !this.admittedLegacyRead( data ) ) {
 					if ( this.editor.stateManager ) {
 						this.editor.stateManager.set( 'isLoading', false );
 					}
@@ -1065,7 +1097,7 @@
 				}
 
 				// Cache the response
-				this._setCache( cacheKey, data );
+				if ( !witness.sourcewitness ) { this._setCache( cacheKey, data ); }
 
 				const canApply = typeof options.shouldApply === 'function' ?
 					options.shouldApply( setName, data ) :
@@ -1080,7 +1112,7 @@
 					return;
 				}
 
-				const result = this._processSetNameData( data, setName, false );
+				const result = this._processSetNameData( data, setName, false, options.initial );
 				resolve( result );
 
 			}, ( code, result ) => {
@@ -1222,7 +1254,9 @@
 				return;
 			}
 
-			this.performSaveWithRetry( payload, 0, resolve, reject );
+			const draftTarget = { filename: payload.filename, setName: payload.setname, page: payload.page };
+			const draftRecord = this.editor.draftManager?.captureOwnedDraft?.( draftTarget ) || null;
+			this.performSaveWithRetry( payload, 0, resolve, reject, { draftTarget, draftRecord } );
 		} );
 	}
 
@@ -1346,6 +1380,12 @@
 			format: 'json',
 			formatversion: 2
 		};
+		if ( this.editor.config?.sourceSha1 ) {
+			payload.sourcesha1 = this.editor.config.sourceSha1;
+		}
+		if ( this.editor.config?.sourceWitness ) {
+			payload.sourcewitness = this.editor.config.sourceWitness;
+		}
 
 		return payload;
 	}
@@ -1375,7 +1415,7 @@
 				this.saveInProgress = false; // Clear save-in-progress flag
 				this.hideSpinner();
 				this.enableSaveButton();
-				this.handleSaveSuccess( data );
+				this.handleSaveSuccess( data, payload, options );
 			} else {
 				this.handleSilentSaveSuccess( data );
 			}
@@ -1448,7 +1488,8 @@
 		}
 	}
 
-	handleSaveSuccess( data ) {
+	handleSaveSuccess( data, payload, options ) {
+		if ( !this.editor ) { return; }
 		// Debug logging controlled by extension config
 		if ( typeof mw !== 'undefined' && mw.config && mw.config.get( 'wgLayersDebug' ) && mw.log ) {
 			mw.log( '[APIManager] handleSaveSuccess called with:', JSON.stringify( data ) );
@@ -1456,16 +1497,26 @@
 		}
 
 		if ( data.layerssave && data.layerssave.success ) {
-			this.editor.stateManager.markClean();
+			let unchanged = !payload;
+			if ( payload ) {
+				try {
+					const current = this.buildSavePayload();
+					unchanged = current.filename === payload.filename && current.setname === payload.setname &&
+						current.page === payload.page && current.sourcesha1 === payload.sourcesha1 &&
+						current.sourcewitness === payload.sourcewitness && current.data === payload.data;
+				} catch ( error ) { /* A subsequent edit may be incomplete. Keep it dirty. */ }
+			}
+			if ( unchanged ) {
+				this.editor.stateManager.markClean();
 
-			// CORE-2 FIX: Mark history as saved for efficient hasUnsavedChanges()
-			if ( this.editor.historyManager && typeof this.editor.historyManager.markAsSaved === 'function' ) {
-				this.editor.historyManager.markAsSaved();
+				if ( this.editor.historyManager && typeof this.editor.historyManager.markAsSaved === 'function' ) {
+					this.editor.historyManager.markAsSaved();
+				}
 			}
 
 			// Clear draft on successful save
 			if ( this.editor.draftManager && typeof this.editor.draftManager.onSaveSuccess === 'function' ) {
-				this.editor.draftManager.onSaveSuccess();
+				this.editor.draftManager.onSaveSuccess( options?.draftTarget, options?.draftRecord || null );
 			}
 
 			// Invalidate API response cache for this file since data has changed
@@ -1483,7 +1534,7 @@
 			if ( window.layersAnnouncer ) {
 				window.layersAnnouncer.announceSuccess( successMsg );
 			}
-			this.reloadRevisions();
+			if ( unchanged ) { this.reloadRevisions(); }
 		} else {
 			if ( typeof mw !== 'undefined' && mw.log ) {
 				mw.log.error( '[APIManager] Save did not return success:', data );
@@ -1520,8 +1571,10 @@
 			setname: currentSetName,
 			page: ( this.editor && this.editor.page ) || 1,
 			format: 'json',
-			formatversion: 2
+			formatversion: 2,
+			...this.legacyReadWitness()
 		} ).then( ( data ) => {
+			if ( !this.admittedLegacyRead( data ) ) { throw new Error( 'layers-revision-not-found' ); }
 			if ( typeof mw !== 'undefined' && mw.config && mw.config.get( 'wgLayersDebug' ) && mw.log ) {
 				mw.log( '[APIManager] reloadRevisions response:', JSON.stringify( data ) );
 			}
@@ -1614,7 +1667,8 @@
 				filename: filename,
 				setname: setName,
 				page: ( this.editor && this.editor.page ) || 1,
-				allpages: allPages ? 1 : undefined
+				allpages: allPages ? 1 : undefined,
+				...( this.editor.config?.sourceWitness ? { sourcewitness: this.editor.config.sourceWitness } : {} )
 			} ).then( ( data ) => {
 				this.hideSpinner();
 
@@ -1752,7 +1806,8 @@
 				oldname: oldName,
 				newname: newName,
 				page: ( this.editor && this.editor.page ) || 1,
-				allpages: allPages ? 1 : undefined
+				allpages: allPages ? 1 : undefined,
+				...( this.editor.config?.sourceWitness ? { sourcewitness: this.editor.config.sourceWitness } : {} )
 			} ).then( ( data ) => {
 				this.hideSpinner();
 

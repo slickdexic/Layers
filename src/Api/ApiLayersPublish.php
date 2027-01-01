@@ -9,13 +9,19 @@ use MediaWiki\Api\ApiMain;
 use MediaWiki\Content\WikitextContent;
 use MediaWiki\Extension\Layers\Revision\CreationOverlayControls;
 use MediaWiki\Extension\Layers\Revision\DocumentSchema;
+use MediaWiki\Extension\Layers\Revision\DrawingName;
 use MediaWiki\Extension\Layers\Revision\JsonSnapshotCodec;
+use MediaWiki\Extension\Layers\Revision\NewPageDrawing;
+use MediaWiki\Extension\Layers\Revision\PageMissingImageViewerReadService;
+use MediaWiki\Extension\Layers\Revision\PageMissingPdfViewerReadService;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
 use MediaWiki\Extension\Layers\Revision\PageOwnedScope;
 use MediaWiki\Extension\Layers\Revision\PagePublicationService;
 use MediaWiki\Extension\Layers\Revision\PageWorkingCopyImportPublicationService;
 use MediaWiki\Extension\Layers\Revision\PublicationException;
 use MediaWiki\Logger\LoggerFactory;
+use MediaWiki\MediaWikiServices;
+use MediaWiki\Title\Title;
 use MediaWiki\Title\TitleFactory;
 use Wikimedia\Rdbms\IDBAccessObject;
 
@@ -43,7 +49,7 @@ class ApiLayersPublish extends ApiBase {
 	 * @param TitleFactory $titles
 	 * @param PageOwnedScope|null $scope Pages taking part; null permits none
 	 * @param callable|null $importPublisherFactory Returns the native Import publication service on demand
-	 * @param PageOwnedPilot|null $pilot Revalidates named template images before their first Save
+	 * @param PageOwnedPilot|null $pilot Revalidates exact native and template creation before first Save
 	 */
 	public function __construct( ApiMain $main, string $name, PagePublicationService $publisher,
 		TitleFactory $titles, ?PageOwnedScope $scope = null, ?callable $importPublisherFactory = null,
@@ -74,7 +80,8 @@ class ApiLayersPublish extends ApiBase {
 			$this->dieWithError( 'layers-publication-disabled', 'layers-publication-disabled' );
 		}
 		try {
-			if ( $params['templateselection'] !== null ) {
+			$verifyCreation = $this->exactCreationVerifier( $owner, $params );
+			if ( $verifyCreation === null && $params['templateselection'] !== null ) {
 				if ( !$this->pilot || $params['maintext'] !== null || $params['pageid'] === null ||
 					$owner->getArticleID( IDBAccessObject::READ_LATEST ) !== $params['pageid'] ||
 					!str_starts_with( $params['templateselection'], CreationOverlayControls::TEMPLATE_SELECTION ) ) {
@@ -126,12 +133,12 @@ class ApiLayersPublish extends ApiBase {
 					throw new \LogicException( 'Invalid native Import publication composition' );
 				}
 				$id = $importPublisher->publish( $params['pageid'], $params['baserevid'], $params['data'],
-					$sources, $this->getAuthority(), $params['summary'] );
+					$sources, $this->getAuthority(), $params['summary'], $verifyCreation );
 			} else {
 				$id = $this->publisher->publish( $owner, $this->getAuthority(), $params['baserevid'],
 					$params['data'], $params['summary'],
 					$params['maintext'] !== null ? new WikitextContent( $params['maintext'] ) : null,
-					$params['pageid'] );
+					$params['pageid'], null, $verifyCreation );
 			}
 		} catch ( PublicationException $e ) {
 			$reason = in_array( $e->getMessage(),
@@ -144,6 +151,106 @@ class ApiLayersPublish extends ApiBase {
 			$this->dieWithError( 'layers-publication-failed', 'layers-publication-failed' );
 		}
 		$this->getResult()->addValue( null, $this->getModuleName(), [ 'result' => 'Success', 'revid' => $id ] );
+	}
+
+	/** Re-admit sourcekey-backed first Save and provide a fresh pre-commit source verifier. */
+	private function exactCreationVerifier( Title $owner, array $params ): ?callable {
+		$start = $params['creationstart'];
+		$expected = $params['creationexpected'];
+		$sourceKey = $params['creationsourcekey'];
+		if ( $start === null && $expected === null && $sourceKey === null ) {
+			return null;
+		}
+		if ( !$this->pilot || $start === null || !is_string( $expected ) || $expected === '' ||
+			!mb_check_encoding( $expected, 'UTF-8' ) || !is_string( $sourceKey ) ||
+			!preg_match( '/\\A[0-9a-f]{64}\\z/D', $sourceKey ) ||
+			$params['maintext'] !== null || $params['pageid'] === null || $params['baserevid'] < 1 ||
+			$owner->getArticleID( IDBAccessObject::READ_LATEST ) !== $params['pageid'] ) {
+			throw new PublicationException( 'layers-invalid-publication-request' );
+		}
+		$template = str_starts_with( $expected, CreationOverlayControls::TEMPLATE_SELECTION );
+		if ( $template ? ( $start !== 0 || $params['templateselection'] !== $expected ) :
+			$params['templateselection'] !== null ) {
+			throw new PublicationException( 'layers-invalid-publication-request' );
+		}
+		$pageId = $params['pageid'];
+		$revisionId = $params['baserevid'];
+		$authority = $this->getAuthority();
+		try {
+			$init = $this->pilot->prepareBoundEditorEntry( $pageId, $revisionId, $start, $expected,
+				$authority, $sourceKey );
+			$target = $init['pageOwned']['newSurface'] ?? null;
+			if ( !$target || !in_array( $target['kind'], [ 'image', 'pdf' ], true ) ) {
+				throw new \DomainException();
+			}
+		} catch ( \DomainException | \InvalidArgumentException $error ) {
+			throw new PublicationException( 'layers-edit-conflict' );
+		}
+		try {
+			$document = json_decode( $params['data'], true, 64, JSON_THROW_ON_ERROR );
+			JsonSnapshotCodec::rejectDuplicateKeys( $params['data'] );
+			if ( !is_array( $document['surfaces'] ?? null ) || !array_is_list( $document['surfaces'] ) ) {
+				throw new \InvalidArgumentException();
+			}
+		} catch ( \InvalidArgumentException | \JsonException $error ) {
+			throw new PublicationException( 'layers-invalid-snapshot' );
+		}
+		$this->assertCreationMembers( $pageId, $revisionId, $target, $document['surfaces'] );
+		$services = MediaWikiServices::getInstance();
+		$reader = $target['kind'] === 'pdf' ?
+			new PageMissingPdfViewerReadService( $services, $this->pilot->getScope() ) :
+			new PageMissingImageViewerReadService( $services, $this->pilot->getScope() );
+		$verify = static function () use (
+			$reader, $pageId, $revisionId, $start, $expected, $sourceKey, $authority
+		): void {
+			try {
+				// No thumbnail preparation in this check; owner, selected occurrence and file are re-admitted.
+				$reader->assertCurrentCreation( $pageId, $revisionId, $start, $expected, $sourceKey, $authority );
+			} catch ( \DomainException $error ) {
+				throw new PublicationException( 'layers-edit-conflict' );
+			}
+		};
+		$verify();
+		return $verify;
+	}
+
+	/** The created set must retain the exact source, including all members of a whole PDF. */
+	private function assertCreationMembers( int $pageId, int $revisionId, array $target, array $surfaces ): void {
+		$anchor = null;
+		$matchedPdf = false;
+		foreach ( $surfaces as $surface ) {
+			if ( !is_array( $surface ) ) {
+				throw new PublicationException( 'layers-invalid-snapshot' );
+			}
+			if ( ( $surface['id'] ?? null ) === $target['id'] ) {
+				$anchor = $surface;
+			}
+			if ( $target['kind'] !== 'pdf' || !is_string( $surface['label'] ?? null ) ||
+				( $surface['source']['fileTitle'] ?? null ) !== $target['source']['fileTitle'] ||
+				DrawingName::key( $surface['label'] ) !== DrawingName::key( $target['label'] ) ) {
+				continue;
+			}
+			$page = $surface['source']['page'] ?? null;
+			if ( ( $surface['kind'] ?? null ) !== 'pdf' || !is_int( $page ) || $page < 1 ||
+				( $surface['id'] ?? null ) !== NewPageDrawing::surfaceId( $pageId, $revisionId,
+					$target['label'], $target['source']['fileTitle'], $page ) ||
+				JsonSnapshotCodec::encode( $surface['source'] ) !==
+					JsonSnapshotCodec::encode( array_replace( $target['source'], [ 'page' => $page ] ) ) ) {
+				throw new PublicationException( 'layers-edit-conflict' );
+			}
+			$matchedPdf = true;
+		}
+		// A sparse whole-PDF Save may omit the opening page if that page has no layers.
+		if ( $anchor === null ) {
+			if ( !$matchedPdf ) {
+				throw new PublicationException( 'layers-edit-conflict' );
+			}
+		} elseif ( ( $anchor['label'] ?? null ) !== $target['label'] ||
+			( $anchor['kind'] ?? null ) !== $target['kind'] ||
+			JsonSnapshotCodec::encode( $anchor['source'] ?? null ) !==
+				JsonSnapshotCodec::encode( $target['source'] ) ) {
+			throw new PublicationException( 'layers-edit-conflict' );
+		}
 	}
 
 	/** @return array */
@@ -160,6 +267,10 @@ class ApiLayersPublish extends ApiBase {
 			'maintext' => [ self::PARAM_TYPE => 'raw', self::PARAM_MAX_BYTES => DocumentSchema::MAX_BYTES ],
 			'summary' => [ self::PARAM_TYPE => 'string', self::PARAM_DFLT => '', self::PARAM_MAX_CHARS => 500 ],
 			'templateselection' => [ self::PARAM_TYPE => 'string', self::PARAM_MAX_BYTES => 100 ],
+			'creationstart' => [ self::PARAM_TYPE => 'integer', self::PARAM_MIN => 0,
+				self::PARAM_MAX => 2147483647, self::PARAM_RANGE_ENFORCE => true ],
+			'creationexpected' => [ self::PARAM_TYPE => 'raw', self::PARAM_MAX_BYTES => DocumentSchema::MAX_BYTES ],
+			'creationsourcekey' => [ self::PARAM_TYPE => 'string', self::PARAM_MAX_BYTES => 64 ],
 			'importsources' => [ self::PARAM_TYPE => 'string', self::PARAM_MAX_BYTES => 16384 ]
 		];
 	}

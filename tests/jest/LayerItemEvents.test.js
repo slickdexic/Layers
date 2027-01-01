@@ -248,6 +248,20 @@ describe( 'LayerItemEvents', () => {
 			expect( document.activeElement ).toBe( grabArea2 );
 		} );
 
+		it.each( [ 'Home', 'End', 'ArrowUp', 'ArrowDown', 'Delete', 'Backspace', 'v', 'l' ] )(
+			'retains name editing and native cursor control on %s', key => {
+				const name = layerList.querySelector( '.layer-item[data-layer-id="layer2"] .layer-name' );
+				name.setAttribute( 'tabindex', '0' );
+				name.focus();
+				const event = new KeyboardEvent( 'keydown', { key, bubbles: true, cancelable: true } );
+				name.dispatchEvent( event );
+				expect( event.defaultPrevented ).toBe( false );
+				expect( document.activeElement ).toBe( name );
+				expect( callbacks.onDelete ).not.toHaveBeenCalled();
+				expect( callbacks.onToggleVisibility ).not.toHaveBeenCalled();
+				expect( callbacks.onToggleLock ).not.toHaveBeenCalled();
+			} );
+
 		it( 'should not move past first layer on ArrowUp', () => {
 			const grabArea1 = layerList.querySelector( '.layer-item[data-layer-id="layer1"] .layer-grab-area' );
 			grabArea1.focus();
@@ -443,6 +457,68 @@ describe( 'LayerItemEvents', () => {
 			const initialFocus = document.activeElement;
 			instance.focusLayerAtIndex( 100 );
 			expect( document.activeElement ).toBe( initialFocus );
+		} );
+	} );
+
+	describe( 'visible and virtual keyboard navigation', () => {
+		const keydown = ( target, key ) => target.dispatchEvent( new KeyboardEvent( 'keydown', {
+			key, bubbles: true, cancelable: true
+		} ) );
+		const grab = id => layerList.querySelector( '.layer-item[data-layer-id="' + id + '"] .layer-grab-area' );
+		const focusName = id => {
+			const name = layerList.querySelector( '.layer-item[data-layer-id="' + id + '"] .layer-name' );
+			name.contentEditable = 'false';
+			name.tabIndex = 0;
+			name.focus();
+			return name;
+		};
+
+		it( 'navigates filtered or collapsed rows without reordering the actual stack', () => {
+			layerList.querySelector( '.layer-item[data-layer-id="layer2"]' ).remove();
+			callbacks.onMoveLayer = jest.fn();
+			instance = new LayerItemEvents( {
+				layerList, getLayers: () => mockLayers,
+				getVisibleLayers: () => [ mockLayers[ 0 ], mockLayers[ 2 ] ], callbacks
+			} );
+			keydown( focusName( 'layer1' ), 'ArrowDown' );
+			expect( document.activeElement ).toBe( grab( 'layer3' ) );
+			keydown( focusName( 'layer3' ), 'ArrowUp' );
+			expect( document.activeElement ).toBe( grab( 'layer1' ) );
+			keydown( focusName( 'layer1' ), 'End' );
+			expect( document.activeElement ).toBe( grab( 'layer3' ) );
+			keydown( focusName( 'layer3' ), 'Home' );
+			expect( document.activeElement ).toBe( grab( 'layer1' ) );
+			expect( callbacks.onMoveLayer ).not.toHaveBeenCalled();
+			expect( callbacks.onSelect ).not.toHaveBeenCalled();
+			keydown( grab( 'layer1' ), 'ArrowDown' );
+			expect( callbacks.onMoveLayer ).toHaveBeenCalledTimes( 1 );
+			expect( callbacks.onMoveLayer ).toHaveBeenCalledWith( 'layer1', 1 );
+			expect( mockLayers.map( layer => layer.id ) ).toEqual( [ 'layer1', 'layer2', 'layer3' ] );
+		} );
+
+		it( 'uses the renderer to reveal virtual Home and End targets', () => {
+			const virtualLayers = Array.from( { length: 100 }, ( _, index ) => ( { id: 'layer' + ( index + 1 ) } ) );
+			const first = grab( 'layer1' );
+			const revealLayerRow = jest.fn( id => {
+				if ( id === 'layer1' ) { return first.closest( '.layer-item' ); }
+				const item = document.createElement( 'div' );
+				item.className = 'layer-item';
+				item.dataset.layerId = id;
+				const target = document.createElement( 'button' );
+				target.className = 'layer-grab-area';
+				item.appendChild( target );
+				layerList.appendChild( item );
+				return item;
+			} );
+			instance = new LayerItemEvents( { layerList, getLayers: () => virtualLayers, revealLayerRow, callbacks } );
+			keydown( focusName( 'layer1' ), 'End' );
+			expect( revealLayerRow ).toHaveBeenLastCalledWith( 'layer100' );
+			expect( document.activeElement ).toBe( grab( 'layer100' ) );
+			keydown( grab( 'layer100' ), 'Home' );
+			expect( revealLayerRow ).toHaveBeenLastCalledWith( 'layer1' );
+			expect( document.activeElement ).toBe( first );
+			expect( layerList.querySelectorAll( '.layer-item' ) ).toHaveLength( 4 );
+			expect( callbacks.onSelect ).not.toHaveBeenCalled();
 		} );
 	} );
 

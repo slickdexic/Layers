@@ -8,7 +8,7 @@ use MediaWiki\MediaWikiServices;
 use MediaWiki\Parser\Parser;
 use Wikimedia\StringUtils\StringUtils;
 
-/** Expanded rendering occurrences only; never source-editor admission candidates. */
+/** Native PDF options and expanded rendering occurrences, never direct source-editor candidates. */
 final class ExpandedFileOptions {
 	/**
 	 * @param string $body Complete native gallery line or link body
@@ -23,12 +23,29 @@ final class ExpandedFileOptions {
 	 * @return int Native positive page option before file-specific upper bounds
 	 */
 	public static function requestedPage( array $options ): int {
+		if ( !$options ) {
+			return 1;
+		}
 		$words = MediaWikiServices::getInstance()->getMagicWordFactory()->newArray( [ 'img_page' ] );
-		return PageOwnedBindingOptions::sourcePage( $options,
-			static function ( string $option ) use ( $words ): ?string {
-				[ $name, $value ] = $words->matchVariableStartToEnd( $option );
-				return $name === 'img_page' ? $value : null;
-			} );
+		$page = 1;
+		foreach ( $options as $option ) {
+			[ $name, $value ] = $words->matchVariableStartToEnd( trim( $option ) );
+			if ( $name === 'img_page' && is_string( $value ) ) {
+				$page = self::nativePageValue( $value ) ?? $page;
+			}
+		}
+		return $page;
+	}
+
+	/** Native PDF handler validation, then the core lower-bound normalization. */
+	public static function nativePageValue( string $value ): ?int {
+		$value = trim( $value );
+		$handler = MediaWikiServices::getInstance()->getMediaHandlerFactory()->getHandler( 'application/pdf' );
+		if ( $handler ) {
+			return $handler->validateParam( 'page', $value ) ? max( 1, (int)$value ) : null;
+		}
+		// Keep the conservative canonical rule when the optional handler is absent.
+		return $value === (string)(int)$value && (int)$value > 0 ? (int)$value : null;
 	}
 
 	/**

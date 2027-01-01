@@ -69,7 +69,15 @@ class ApiLayersRead extends ApiBase {
 			$this->dieWithError( 'apierror-ratelimited', 'ratelimited' );
 		}
 		try {
-			if ( $params['viewpage'] !== null && !$params['viewer'] ) {
+			$exactSource = $params['exactsource'];
+			$archivePreview = $params['archivepreview'];
+			$snapshotOnly = $params['snapshotonly'];
+			if ( ( $params['viewpage'] !== null && !$params['viewer'] ) ||
+				( $exactSource && $params['binding'] === null ) ||
+				( $archivePreview && ( !$exactSource || !$params['viewer'] ) ) ||
+				( $snapshotOnly && ( $params['binding'] !== null || $params['viewer'] || $params['controls'] ||
+					$params['editorpage'] !== null || $exactSource || $archivePreview ) )
+			) {
 				throw new \DomainException( 'layers-revision-unavailable' );
 			}
 			if ( $params['editorpage'] !== null ) {
@@ -78,8 +86,12 @@ class ApiLayersRead extends ApiBase {
 				) {
 					throw new \DomainException( 'layers-revision-unavailable' );
 				}
-				$editor = ( $this->pdfEditorReader )( $owner, $params['revid'], $params['binding'][0],
-					$params['editorpage'], $this->getAuthority() );
+				$arguments = [ $owner, $params['revid'], $params['binding'][0],
+					$params['editorpage'], $this->getAuthority() ];
+				if ( $exactSource ) {
+					$arguments[] = true;
+				}
+				$editor = ( $this->pdfEditorReader )( ...$arguments );
 				$this->getResult()->addValue( null, $this->getModuleName(), [ 'editor' => $editor ] );
 				return;
 			}
@@ -88,8 +100,14 @@ class ApiLayersRead extends ApiBase {
 					throw new \DomainException( 'layers-revision-unavailable' );
 				}
 				$arguments = [ $owner, $params['revid'], $params['binding'][0], $this->getAuthority() ];
-				if ( $params['viewpage'] !== null ) {
+				if ( $params['viewpage'] !== null || $exactSource ) {
 					$arguments[] = $params['viewpage'];
+				}
+				if ( $exactSource ) {
+					$arguments[] = true;
+				}
+				if ( $archivePreview ) {
+					$arguments[] = true;
 				}
 				$viewer = ( $this->viewerReader )( ...$arguments );
 				$this->getResult()->addValue( null, $this->getModuleName(), [ 'viewer' => $viewer ] );
@@ -103,15 +121,20 @@ class ApiLayersRead extends ApiBase {
 					throw new \DomainException( 'layers-revision-unavailable' );
 				}
 				// Unavailable, foreign and malformed bindings are omitted rather than distinguished.
-				$bindings = ( $this->boundReader )( $owner, $params['revid'], $params['binding'],
-					$this->getAuthority(), $params['controls'] );
+				$arguments = [ $owner, $params['revid'], $params['binding'],
+					$this->getAuthority(), $params['controls'] ];
+				if ( $exactSource ) {
+					$arguments[] = true;
+				}
+				$bindings = ( $this->boundReader )( ...$arguments );
 				$bindings[ApiResult::META_TYPE] = 'assoc';
 				$this->getResult()->addValue( null, $this->getModuleName(), [ 'bindings' => $bindings ] );
 				// The current revision may later be hidden or lose read access.
 				// Keep this response private so every request rechecks access.
 				return;
 			}
-			$bundle = $this->reader->read( $owner, $params['revid'], $this->getAuthority() );
+			$bundle = $snapshotOnly ? $this->reader->read( $owner, $params['revid'], $this->getAuthority(),
+				null, null, false ) : $this->reader->read( $owner, $params['revid'], $this->getAuthority() );
 		} catch ( \DomainException $e ) {
 			$this->dieWithError( 'layers-revision-unavailable', 'layers-revision-unavailable' );
 		} catch ( \Throwable $e ) {
@@ -131,6 +154,9 @@ class ApiLayersRead extends ApiBase {
 				self::PARAM_ISMULTI_LIMIT1 => 50, self::PARAM_ISMULTI_LIMIT2 => 50, self::PARAM_MAX_BYTES => 128 ],
 			'viewer' => [ self::PARAM_TYPE => 'boolean', self::PARAM_DFLT => false ],
 			'controls' => [ self::PARAM_TYPE => 'boolean', self::PARAM_DFLT => false ],
+			'exactsource' => [ self::PARAM_TYPE => 'boolean', self::PARAM_DFLT => false ],
+			'snapshotonly' => [ self::PARAM_TYPE => 'boolean', self::PARAM_DFLT => false ],
+			'archivepreview' => [ self::PARAM_TYPE => 'boolean', self::PARAM_DFLT => false ],
 			'viewpage' => [ self::PARAM_TYPE => 'integer', self::PARAM_MIN => 1,
 				self::PARAM_MAX => 2147483647, self::PARAM_RANGE_ENFORCE => true ],
 			'editorpage' => [ self::PARAM_TYPE => 'integer', self::PARAM_MIN => 1,

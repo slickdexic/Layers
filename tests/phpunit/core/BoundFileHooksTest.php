@@ -65,7 +65,7 @@ class BoundFileHooksTest extends \MediaWikiIntegrationTestCase {
 		[ $title, $pageId, $revisionId, $text, $actor ] = $this->boundImagePage( 'Bound_file_embed_owner' );
 		$parsed = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $title,
 			ParserOptions::newFromAnon(), true, true, $revisionId );
-		$html = $parsed->getRawText();
+		$html = $parsed->getContentHolderText();
 		$binding = "v1:$pageId:photo";
 		$this->assertMatchesRegularExpression( '/<img [^>]*class="[^"]*layers-bound-file[^"]*"/', $html );
 		$this->assertStringContainsString( 'data-layers-binding="' . $binding . '"', $html );
@@ -121,7 +121,7 @@ class BoundFileHooksTest extends \MediaWikiIntegrationTestCase {
 				ParserOptions::newFromAnon(), true, true, $revisionId );
 		};
 		$parsed = $parse( $text );
-		$html = $parsed->getRawText();
+		$html = $parsed->getContentHolderText();
 		$this->assertStringContainsString( 'data-layers-binding="v1:' . $pageId . ':photo"', $html );
 		$this->assertStringContainsString( 'data-layers-revision="' . $revisionId . '"', $html );
 		$this->assertStringContainsString( 'A caption', $html );
@@ -144,7 +144,7 @@ class BoundFileHooksTest extends \MediaWikiIntegrationTestCase {
 			"[[File:{$this->file}|120px|layerset=0:Photo]]",
 			"[[File:{$this->file}|120px|layerset=$pageId:Photo|layersbinding=v1:$pageId:photo]]"
 		] as $wikitext ) {
-			$html = $parse( $wikitext )->getRawText();
+			$html = $parse( $wikitext )->getContentHolderText();
 			$this->assertStringContainsString( '<img ', $html, $wikitext );
 			$this->assertStringNotContainsString( 'layers-bound-file', $html, $wikitext );
 			$this->assertStringNotContainsString( 'data-layer', $html, $wikitext );
@@ -162,7 +162,7 @@ class BoundFileHooksTest extends \MediaWikiIntegrationTestCase {
 		] as $text ) {
 			$parsed = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $title,
 				ParserOptions::newFromAnon(), true, true, $revisionId );
-			$html = $parsed->getRawText();
+			$html = $parsed->getContentHolderText();
 			$this->assertStringContainsString( '<img ', $html, $text );
 			$this->assertStringNotContainsString( 'layers-bound-file', $html, $text );
 			$this->assertStringNotContainsString( 'data-layers-binding', $html, $text );

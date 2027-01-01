@@ -1,5 +1,38 @@
 # Page-owned publishing API: internal contract
 
+## Authorized archive-preview reads
+
+Use `archivepreview=1` with `action=layersinfo` and an explicit local
+PDF `layersetid` to read the selected saved page of a retained archive.
+The private response confirms `sourceArchived`, supplies the original
+page count and returns an exact `sourceAssetUrl`.
+
+For an owner viewer, use `action=layersread` with `viewer=1`,
+`exactsource=1`, `archivepreview=1` and the owner, revision and binding.
+An optional `viewpage` selects the authorized target. For an empty page,
+the verified original and `display` geometry are sufficient to render
+without a server thumbnail. An exact batched PDF binding can also supply
+the archived asset when the native rendition is unavailable.
+The strict `/layers/v0/pdf` and `/layers/v0/legacy-source` URLs recheck
+the archive, owner or row, and storage location before private delivery.
+
+## Verified source options for native repeat readers
+
+An authorized `action=layersinfo` witnessed read can request
+`exactsource=1` alongside `sourcewitness`, the file and the intended
+page. A response with a retained row may include `sourceAssetUrl`. Its legacy source
+route also requires the echoed witness, current upload and row to match
+at delivery. The exact-ID history path keeps its own archive rules.
+
+An authorized `action=layersread` binding or viewer request can request
+`exactsource=1`. Verified sources include `source.assetUrl` and
+`source.exactVersion`. The batched PDF binding also reports
+`source.pageCount`. Safe images use `/layers/v0/image` and PDF documents
+use `/layers/v0/pdf`. The routes accept authorized GET and HEAD for the
+owner, revision and stored binding. Responses and refusals use the
+private no-store policy. Treat an omitted asset URL as unavailable when
+the caller requires exact pixels.
+
 **September 12 continuation:** internal `PageAssetService::prepare()` now binds raster preparation to an exact authorized owner/revision/surface and rechecks revision visibility and all sources after rendering. See the [delivery contract](PAGE_OWNED_ASSET_DELIVERY_DESIGN.md) for the implemented boundary and remaining gates. This is not an HTTP endpoint or production enablement; resource/configuration and lifecycle work remains lead-owned. Earlier checkpoint notes below retain their historical scope.
 
 **Superseded September 29, 2026 (D2):** drawings in page history are on by default; the pilot switch and owner lists are retired in favour of `$wgLayersPageDrawingNamespaces` (see the [configuration reference](../wiki/Configuration-Reference.md)). The text below records the pilot. Updated September 20, 2026. **Experimental, registered and disabled by default.** Native extension registration now exposes the API, while `LayersPageOwnedPilotEnabled` defaults false and `LayersPageOwnedPilotOwners` defaults empty. The service hook installs content/slot and lifecycle protection only for retained owners. No editor integration or production enablement is complete. Real HTTP verifies registration and native bad-token rejection; authenticated publication/history now passes in the disposable SQLite HTTP harness; editor integration remains outstanding. Retain owner keys while current or archived pilot revisions exist, even when publication is disabled.

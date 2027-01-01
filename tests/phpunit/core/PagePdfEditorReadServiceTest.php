@@ -147,6 +147,27 @@ class PagePdfEditorReadServiceTest extends RealAssetTestCase {
 		$this->assertSame( $before, $this->witness( $owner ) );
 	}
 
+	public function testExactSavedPdfAndSnapshotNeedNoNativeThumbnail(): void {
+		[ $file, $surface ] = $this->fixture();
+		[ $owner, $revision, $actor, $binding ] = $this->publish( [ $surface ] );
+		$renditions = $this->createMock( SourceRenditions::class );
+		$renditions->expects( $this->never() )->method( 'forSurface' );
+		$reader = $this->reader( $renditions );
+		$before = $this->witness( $owner );
+		$stored = $reader->read( $owner, $revision, $binding, 2, $actor, true );
+		$missing = $reader->read( $owner, $revision, $binding, 1, $actor, true );
+		$this->assertSame( $stored['exactSource'], $missing['exactSource'] );
+		$this->assertSame( $stored['exactSource']['url'], $missing['rendition']['url'] );
+		$this->assertStringContainsString( '/layers/v0/pdf?', $stored['exactSource']['url'] );
+		$this->assertSame( $file->getSha1(), $missing['surface']['source']['sha1'] );
+		$snapshotReader = new \MediaWiki\Extension\Layers\Revision\PageReadService(
+			new PageHistoryAccess( $this->getServiceContainer()->getRevisionLookup() ), $this->resolver, $renditions );
+		$bundle = $snapshotReader->read( $owner, $revision, $actor, null, null, false );
+		$this->assertSame( [], $bundle['sourceRenditions'] );
+		$this->assertSame( $stored['sourceGeometry'], $bundle['sourceGeometry'][$surface['id']] );
+		$this->assertSame( $before, $this->witness( $owner ) );
+	}
+
 	public function testArchivedOriginalAndMissingMemberSurviveShorterCurrentUpload(): void {
 		[ $file, $surface ] = $this->fixture();
 		[ $owner, $revision, $actor, $binding ] = $this->publish( [ $surface ] );

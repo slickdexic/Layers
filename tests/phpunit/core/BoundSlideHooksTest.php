@@ -36,10 +36,10 @@ class BoundSlideHooksTest extends \MediaWikiIntegrationTestCase {
 		};
 		$binding = "v1:$pageId:presentation";
 		$parsed = $parse( $text );
-		$this->assertStringContainsString( 'data-layers-binding="' . $binding . '"', $parsed->getRawText() );
-		$this->assertStringContainsString( 'data-layers-unavailable=', $parsed->getRawText() );
-		$this->assertStringContainsString( '<noscript>', $parsed->getRawText() );
-		$this->assertStringContainsString( '</noscript>', $parsed->getRawText() );
+		$this->assertStringContainsString( 'data-layers-binding="' . $binding . '"', $parsed->getContentHolderText() );
+		$this->assertStringContainsString( 'data-layers-unavailable=', $parsed->getContentHolderText() );
+		$this->assertStringContainsString( '<noscript>', $parsed->getContentHolderText() );
+		$this->assertStringContainsString( '</noscript>', $parsed->getContentHolderText() );
 		$this->assertSame( $revisionId,
 			$parsed->getExtensionData( BoundSlideHooks::DATA_KEY )[$binding]['revisionId'] );
 		$pilot = new PageOwnedPilot( $this->getServiceContainer(), [ $title->getPrefixedDBkey() ] );
@@ -57,14 +57,15 @@ class BoundSlideHooksTest extends \MediaWikiIntegrationTestCase {
 			"{{#Slide:0:Welcome Slide}}" => false
 		] as $wikitext => $varies ) {
 			$parsed = $parse( $wikitext );
-			$this->assertStringNotContainsString( 'layers-bound-slide', $parsed->getRawText(), $wikitext );
-			$this->assertStringNotContainsString( 'layers-slide-container', $parsed->getRawText(), $wikitext );
+			$html = $parsed->getContentHolderText();
+			$this->assertStringNotContainsString( 'layers-bound-slide', $html, $wikitext );
+			$this->assertStringNotContainsString( 'layers-slide-container', $html, $wikitext );
 			$this->assertSame( $varies, $parsed->getOutputFlag( ParserOutputFlags::VARY_REVISION ), $wikitext );
 		}
 		// Before the revision exists, nothing is resolved and the output must vary by revision.
 		$unsaved = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $title,
 			ParserOptions::newFromAnon() );
-		$this->assertStringNotContainsString( 'layers-bound-slide', $unsaved->getRawText() );
+		$this->assertStringNotContainsString( 'layers-bound-slide', $unsaved->getContentHolderText() );
 		$this->assertTrue( $unsaved->getOutputFlag( ParserOutputFlags::VARY_REVISION ) );
 	}
 
@@ -83,8 +84,9 @@ class BoundSlideHooksTest extends \MediaWikiIntegrationTestCase {
 				$parsed = $this->getServiceContainer()->getParserFactory()->create()->parse(
 					'{{#Slide:' . $options . $flag . '}}', $page->getTitle(), ParserOptions::newFromAnon(),
 					true, true, $revision );
-				$this->assertSame( $flag !== '', str_contains( $parsed->getRawText(), 'data-layers-noedit="1"' ) );
-				$this->assertStringContainsString( 'data-layers-binding="' . $binding . '"', $parsed->getRawText() );
+				$html = $parsed->getContentHolderText();
+				$this->assertSame( $flag !== '', str_contains( $html, 'data-layers-noedit="1"' ) );
+				$this->assertStringContainsString( 'data-layers-binding="' . $binding . '"', $html );
 				$this->assertSame( [ $binding => [ 'revisionId' => $revision, 'pageId' => $page->getId() ] ],
 					$parsed->getExtensionData( BoundSlideHooks::DATA_KEY ) );
 				$this->assertStringNotContainsString( 'Visual ideas', json_encode( $parsed->toJsonArray() ) );
@@ -111,14 +113,14 @@ class BoundSlideHooksTest extends \MediaWikiIntegrationTestCase {
 		$second = $registered['publisher']->publish( $title, $actor, $first, json_encode( $document ), 'Second' );
 		$parser = $s->getParserFactory()->create();
 		$parsed = $parser->parse( $text, $title, ParserOptions::newFromAnon(), true, true, $first );
-		$this->assertStringContainsString( 'layers-bound-slide', $parsed->getRawText() );
-		$this->assertStringNotContainsString( 'layers-slide-container', $parsed->getRawText() );
+		$this->assertStringContainsString( 'layers-bound-slide', $parsed->getContentHolderText() );
+		$this->assertStringNotContainsString( 'layers-slide-container', $parsed->getContentHolderText() );
 		$this->assertStringNotContainsString( 'PRIVATE_', json_encode( $parsed->toJsonArray() ) );
 		$this->assertSame( $first, $parsed->getExtensionData( BoundSlideHooks::DATA_KEY )[$binding]['revisionId'] );
 		$this->assertTrue( $parsed->getOutputFlag( ParserOutputFlags::VARY_REVISION ) );
 		// A pre-save/edit-stash render has no revision ID and must not become canonical output.
 		$unsaved = $s->getParserFactory()->create()->parse( $text, $title, ParserOptions::newFromAnon() );
-		$this->assertStringNotContainsString( 'layers-bound-slide', $unsaved->getRawText() );
+		$this->assertStringNotContainsString( 'layers-bound-slide', $unsaved->getContentHolderText() );
 		$this->assertTrue( $unsaved->getOutputFlag( ParserOutputFlags::VARY_REVISION ) );
 		$pilot = new PageOwnedPilot( $s, [ $title->getPrefixedDBkey() ] );
 		$context = new RequestContext();

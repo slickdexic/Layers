@@ -2,6 +2,38 @@
 
 Destination: the [project charter](PROJECT_CHARTER.md) defines what Layers 2.0 contains and what must be true to declare it finished.
 
+[December 28 screen-reader and broader performance qualification](SCREEN_READER_PERFORMANCE_QUALIFICATION_2026_12_28.md)
+records the native reference workloads, accessibility verification and the
+[approved linked-text and folder-confirmation repairs](LINKED_TEXT_AND_FOLDER_CANCEL_BEHAVIOUR_BRIEF_2026_12_28.md).
+
+[December 28 startup and accessibility review](STARTUP_ACCESSIBILITY_REVIEW_2026_12_28.md)
+records the server latency and reader/editor keyboard work. The approved
+[Presets disclosure](PRESET_DROPDOWN_KEYBOARD_BEHAVIOUR_BRIEF_2026_12_28.md)
+and [theme contrast](PRESET_THEME_CONTRAST_BEHAVIOUR_BRIEF_2026_12_28.md)
+briefs cover independent preset actions, native dialog decisions and readable
+theme transitions.
+
+[December 27 engineering review](FRESH_CODEBASE_REVIEW_2026_12_27.md) and [approved behaviour repairs](FRESH_REVIEW_BEHAVIOUR_BRIEF_2026_12_27.md) record the fresh security, data integrity, UX and performance findings.
+
+[Remaining review results](REMAINING_REVIEW_RESULTS_2026_12_27.md) and the
+[owner-approved follow-up behaviours](REMAINING_REVIEW_BEHAVIOUR_BRIEF_2026_12_27.md)
+cover source-bound legacy access, recovery, renderer optimizations, folder
+transfers, reading order and JPEG export.
+
+[Legacy security follow-up](LEGACY_SECURITY_FOLLOWUP_2026_12_27.md) records
+the approved retained-export and ordinary cached-embed authorization repairs.
+
+[Source-bound drafts, PDF and release qualification](DRAFT_PDF_QUALIFICATION_FOLLOWUP_2026_12_27.md)
+records the [approved legacy recovery behavior](LEGACY_SOURCE_DRAFT_RECOVERY_BEHAVIOUR_BRIEF.md),
+native page publication checks, expanded Cargo-free gates and the controlled
+accessibility and deferral investigation. See the
+[reader-module qualification](READER_MODULE_QUALIFICATION_2026_12_27.md)
+for the redundant module repair and measured server response bottleneck.
+
+[Reader viewport and supported-version qualification](READER_VIEWPORT_COMPATIBILITY_2026_12_27.md)
+records the [approved viewport and article print behavior](LEGACY_READER_VIEWPORT_BEHAVIOUR_BRIEF.md),
+the server performance investigation and the 1.44 compatibility installation.
+
 **M4 trial · owner review pending.** This candidate adds data-bound text
 and earlier shared history to the page-owned workflow. Layers works without
 Cargo or Page Forms. Read the [upgrade hold](SHARED_REPORT_UPGRADE.md)

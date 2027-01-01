@@ -1,5 +1,7 @@
 'use strict';
 
+const { png } = require( './fixtures/rasterImages.js' );
+
 require( '../../resources/ext.layers.shared/InlineAppearance.js' );
 const render = require( '../../resources/ext.layers/viewer/PageOwnedRevisionRenderer.js' );
 const LayerRenderer = require( '../../resources/ext.layers.shared/LayerRenderer.js' );
@@ -7,7 +9,7 @@ const CustomShapeRenderer = require( '../../resources/ext.layers.shared/CustomSh
 
 describe( 'Authorized inline appearance', () => {
 	const photo = Object.freeze( { type: 'image', id: 'photo', width: 90, height: 45, x: 20, y: 10,
-		link: 'Pump', src: 'data:image/png;base64,example', opacity: 0.25, hoverOpacity: 1,
+		link: 'Pump', src: png, opacity: 0.25, hoverOpacity: 1,
 		rotation: 33, shadow: true, revealOnHover: true } );
 	let canvas, context, painter, interaction, dispose;
 	const mount = ( layers, inline = true ) => {
@@ -129,10 +131,12 @@ describe( 'Authorized inline appearance', () => {
 			expect( interaction.artwork( symbol, 90, 45 ) ).toBeNull();
 			expect( HTMLCanvasElement.prototype.getContext ).not.toHaveBeenCalled();
 			const image = {};
-			renderer._customShapeRenderer.svgImageCache.set( 'icon||#00f', image );
+			const cache = renderer._customShapeRenderer;
+			cache.svgImageCache.set( cache.svgKey( symbol.svg, symbol ), image );
 			expect( interaction.artwork( symbol, 90, 45 ) ).not.toBeNull();
 			expect( mask.drawImage ).toHaveBeenCalledWith( image, 0, 0, 90, 45 );
 			expect( interaction.artwork( { ...symbol, fill: 'red' }, 90, 45 ) ).toBeNull();
+			expect( interaction.artwork( { ...symbol, svg: '<svg><rect/></svg>' }, 90, 45 ) ).toBeNull();
 			expect( mask.scale ).toHaveBeenCalledWith( 1, 1 );
 			expect( mask.shadowColor ).toBeUndefined();
 		} );

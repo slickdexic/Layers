@@ -59,6 +59,11 @@
 			const surface = this.original.surfaces.find( s => s.id === data.surface.id );
 			requireProof( data.binding === this.binding && data.revisionId === this.scope.baseRevisionId &&
 				data.stored && surface && same( surface.source, data.surface.source ) );
+			if ( data.exactSource ) {
+				const Background = typeof module !== 'undefined' && module.require ?
+					module.require( './PageOwnedPdfBackground.js' ) : window.Layers.Editor.PageOwnedPdfBackground;
+				return Background.reviewedContext( data, this.base, surface );
+			}
 			return { ...data, revisionId: this.base, surface };
 		}
 

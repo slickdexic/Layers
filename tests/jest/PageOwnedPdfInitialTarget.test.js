@@ -5,8 +5,8 @@ const Bridge = require( '../../resources/ext.layers.editor/PageOwnedEditorBridge
 const Coordinator = require( '../../resources/ext.layers.editor/PageOwnedPdfEditorCoordinator.js' );
 const PdfClient = require( '../../resources/ext.layers.editor/PageOwnedPdfEditorReadClient.js' );
 
-async function entry( page = 1 ) {
-	const work = await fixture( true );
+async function entry( page = 1, sparse = true ) {
+	const work = await fixture( sparse );
 	const dependencies = { reader: work.session._reader, publisher: work.session._publisher,
 		adapter: work.session._adapter };
 	const options = { ...work.editor.config.pageOwned, pdfEntryPage: page };
@@ -21,7 +21,70 @@ async function entry( page = 1 ) {
 	return { ...work, session, bridge, close };
 }
 
+function announcements( work ) {
+	require( '../../resources/ext.layers.editor/LayerPanel.js' );
+	const editor = work.editor;
+	editor.stateManager.set( 'layers', [] );
+	const view = Object.assign( Object.create( window.Layers.UI.LayerPanel.prototype ), {
+		editor, stateSubscriptions: [], announceToScreenReader: jest.fn(), renderLayerList: jest.fn(),
+		updateLayers: jest.fn(), updateCodePanel: jest.fn(), updatePropertiesPanel: jest.fn(), msg: key => key
+	} );
+	editor.layerPanel = view;
+	view.subscribeToState();
+	return view.announceToScreenReader;
+}
+
 describe( 'Saved PDF entry targets an empty internal page', () => {
+	it( 'announces the admitted anchor total and then the exact blank destination of an initial PDF turn', async () => {
+		const work = await entry();
+		const originalMsg = mw.msg;
+		mw.msg = ( key, ...args ) => [ key, ...args ].join( '/' );
+		const say = announcements( work );
+		try {
+			await work.bridge.load( true );
+			await Promise.resolve();
+			expect( say.mock.calls.flat() ).toEqual( [ 'layers-aria-layer-count', 'layers-aria-pdf-page-count/1/0' ] );
+			expect( work.editor.stateManager.get( 'layers' ) ).toEqual( [] );
+			work.editor.stateManager.set( 'layers', [ { id: 'first', type: 'text', text: 'First addition' } ] );
+			work.editor.stateManager.set( 'layers', [] );
+			expect( say.mock.calls.flat().slice( -2 ) ).toEqual( [ 'layers-aria-layer-addedlayers-aria-layer-count',
+				'layers-aria-layer-removedlayers-aria-layer-count' ] );
+		} finally { mw.msg = originalMsg; work.close(); }
+	} );
+
+	it( 'keeps an equal-count initial PDF turn quiet and reports the first subsequent edit', async () => {
+		const work = await entry( 1, false );
+		const say = announcements( work );
+		try {
+			await work.bridge.load( true );
+			await Promise.resolve();
+			expect( say.mock.calls.flat() ).toEqual( [ 'layers-aria-layer-count' ] );
+			expect( work.editor.page ).toBe( 1 );
+			work.editor.stateManager.set( 'layers', [] );
+			expect( say.mock.calls.flat().slice( -1 ) ).toEqual( [ 'layers-aria-layer-removedlayers-aria-layer-count' ] );
+		} finally { work.close(); }
+	} );
+
+	it( 'leaves a refused startup quiet before any admitted base or announces only the genuinely installed base if the entry turn fails', async () => {
+		const invalid = await entry( 3 );
+		const refused = announcements( invalid );
+		try {
+			await expect( invalid.bridge.load( true ) ).rejects.toThrow( 'layers-editor-session-unavailable' );
+			expect( refused ).not.toHaveBeenCalled();
+		} finally { invalid.close(); }
+		const changed = await entry();
+		const say = announcements( changed ), get = changed.api.get.getMockImplementation();
+		changed.api.get.mockImplementation( params => params.editorpage ?
+			Promise.resolve( { layersread: { editor: changed.context( 1, 13 ) } } ) : get( params ) );
+		try {
+			await expect( changed.bridge.load( true ) ).rejects.toThrow( 'layers-editor-session-unavailable' );
+			await Promise.resolve();
+			expect( say.mock.calls.flat() ).toEqual( [ 'layers-aria-layer-count' ] );
+			expect( changed.editor.stateManager.get( 'layers' )[ 0 ].text ).toBe( 'Page 2' );
+			expect( changed.editor.page ).toBe( 2 );
+		} finally { changed.close(); }
+	} );
+
 	it( 'opens page one through real navigation and preserves the stored page-two anchor', async () => {
 		const work = await entry();
 		try {

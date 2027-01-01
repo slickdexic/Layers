@@ -19,12 +19,14 @@ use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Parser\ParserOutputFlags;
 use MediaWiki\Revision\RevisionRecord;
+use MediaWiki\Title\Title;
 
 /** Page output carries only binding identities; each reader's browser fetches authorized drawings. */
 class BoundSlideHooks {
 	private const UNAVAILABLE_PIN = 'layers-pdf-pin-unavailable';
 
 	public const DATA_KEY = 'layers-bound-slides-v1';
+	private const MERGEABLE_DATA_KEY = 'layers-bound-slides-v2';
 	public const ADOPTABLE_KEY = 'layers-shared-slides-v1';
 	public const CREATABLE_KEY = 'layers-missing-drawings-v1';
 	public const COPYABLE_KEY = 'layers-foreign-drawings-v1';
@@ -59,23 +61,58 @@ class BoundSlideHooks {
 	 */
 	public static function register( Parser $parser, array $binding ): array {
 		// Save-time and edit-stash renders lack the new revision ID; core must re-render after insertion.
-		$parser->getOutput()->setOutputFlag( ParserOutputFlags::VARY_REVISION );
+		$output = $parser->getOutput();
+		$output->setOutputFlag( ParserOutputFlags::VARY_REVISION );
 		if ( $parser->getRevisionId() === null && !PageFormsPreview::active( $parser ) ) {
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
 		// Native parsing may supply revisionId=0 with an exact revision callback. Never query latest here.
-		$revision = PageFormsPreview::revision( $parser );
+		[ $value, $revisionId ] = self::registerForRevision(
+			$parser->getTitle(), PageFormsPreview::revision( $parser ), $output, $binding
+		);
+		// Preserve the existing legacy metadata shape for installed readers and previously parsed pages.
+		$data = $output->getExtensionData( self::DATA_KEY ) ?? [];
+		$data[$value] = [ 'revisionId' => $revisionId, 'pageId' => $binding['pageId'] ];
+		$output->setExtensionData( self::DATA_KEY, $data );
+		return [ $value, $revisionId ];
+	}
+
+	/** Record an exact revision binding in a form core can merge across separately parsed fragments. */
+	public static function registerForRevision( Title $title, ?RevisionRecord $revision, ParserOutput $output,
+		array $binding
+	): array {
+		$output->setOutputFlag( ParserOutputFlags::VARY_REVISION );
 		if ( !$revision || $revision->getId() <= 0 || $revision->getPageId() !== $binding['pageId'] ||
-			!self::scope()->includesRevision( $parser->getTitle(), $revision )
+			!self::scope()->includesRevision( $title, $revision )
 		) {
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
 		$value = 'v1:' . $binding['pageId'] . ':' . $binding['surfaceId'];
-		$output = $parser->getOutput();
-		$data = $output->getExtensionData( self::DATA_KEY ) ?? [];
-		$data[$value] = [ 'revisionId' => $revision->getId(), 'pageId' => $binding['pageId'] ];
-		$output->setExtensionData( self::DATA_KEY, $data );
+		$output->appendExtensionData( self::MERGEABLE_DATA_KEY,
+			json_encode( [ $value, $revision->getId(), $binding['pageId'] ], JSON_THROW_ON_ERROR ) );
 		return [ $value, $revision->getId() ];
+	}
+
+	/** @return array<string,array{revisionId:int,pageId:int}> Exact contexts in current or cached output */
+	public static function bindings( ParserOutput $output ): array {
+		$existing = $output->getExtensionData( self::DATA_KEY );
+		$bindings = is_array( $existing ) ? $existing : [];
+		$merged = $output->getExtensionData( self::MERGEABLE_DATA_KEY );
+		$conflicts = [];
+		foreach ( is_array( $merged ) ? array_keys( $merged ) : [] as $encoded ) {
+			$entry = is_string( $encoded ) ? json_decode( $encoded, true ) : null;
+			if ( !is_array( $entry ) || count( $entry ) !== 3 || !is_string( $entry[0] ?? null ) ||
+				!is_int( $entry[1] ?? null ) || !is_int( $entry[2] ?? null ) ) {
+				continue;
+			}
+			[ $binding, $revisionId, $pageId ] = $entry;
+			$context = [ 'revisionId' => $revisionId, 'pageId' => $pageId ];
+			if ( isset( $bindings[$binding] ) && $bindings[$binding] !== $context ) {
+				$conflicts[$binding] = true;
+			}
+			$bindings[$binding] = $context;
+		}
+		return array_diff_key( $bindings, $conflicts );
 	}
 
 	/**
@@ -92,40 +129,48 @@ class BoundSlideHooks {
 	public static function named( Parser $parser, array $named, ?string $kind, ?string $fileTitle,
 		?int $sourcePage = null, ?int $requestedPage = null
 	): array {
+		return self::namedForRevision( PageFormsPreview::revision( $parser ), $parser->getOutput(), $named,
+			$kind, $fileTitle, $sourcePage, $requestedPage );
+	}
+
+	/** Resolve a named surface using the exact revision and native parse metadata. */
+	public static function namedForRevision( ?RevisionRecord $revision, ParserOutput $output, array $named,
+		?string $kind, ?string $fileTitle, ?int $sourcePage = null, ?int $requestedPage = null
+	): array {
 		// As in register(): renders without the revision must not be cached as the answer.
-		$parser->getOutput()->setOutputFlag( ParserOutputFlags::VARY_REVISION );
-		$revision = PageFormsPreview::revision( $parser );
+		$output->setOutputFlag( ParserOutputFlags::VARY_REVISION );
 		if ( !$revision || $revision->getId() <= 0 ) {
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
 		if ( $revision->getPageId() !== $named['pageId'] ) {
 			// Another page's drawing never shows here; output() offers editors to copy it.
-			$parser->getOutput()->setExtensionData( self::COPYABLE_KEY, true );
+			$output->setExtensionData( self::COPYABLE_KEY, true );
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
-		$surfaces = self::pageDrawings( $parser );
+		$surfaces = self::pageDrawingsForRevision( $revision );
 		if ( $kind === 'file' && $fileTitle !== null && $requestedPage !== null ) {
-			$sourcePage = self::pinnedPage( $parser, $surfaces, $fileTitle, $named['name'], $requestedPage )
+			$sourcePage = self::pinnedPage( $output, $surfaces, $fileTitle, $named['name'], $requestedPage )
 				?? $sourcePage;
 		}
 		$surfaceId = PageOwnedBinding::resolveNamed( $named, $surfaces, $kind, $fileTitle,
 			$sourcePage );
 		if ( $surfaceId === null ) {
 			// The page names a drawing it does not have yet; output() offers editors to create it.
-			$parser->getOutput()->setExtensionData( self::CREATABLE_KEY, true );
+			$output->setExtensionData( self::CREATABLE_KEY, true );
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
 		return [ 'pageId' => $named['pageId'], 'surfaceId' => $surfaceId ];
 	}
 
-	/** RejectParserCacheValue must retry a PDF omitted while its archived upload was unavailable. */
+	/** Retry unavailable archived PDF pins and older missing-slide geometry metadata. */
 	public static function acceptCachedPins( ParserOutput $output ): bool {
-		return !$output->getExtensionData( self::UNAVAILABLE_PIN );
+		return !$output->getExtensionData( self::UNAVAILABLE_PIN ) &&
+			CreationOverlayControls::acceptCachedCanvases( $output );
 	}
 
 	/** Resolve the stored PDF without caching a temporary refusal as a plain embed. */
 	private static function pinnedPage(
-		Parser $parser, array $surfaces, string $fileTitle, string $name, int $requestedPage
+		ParserOutput $output, array $surfaces, string $fileTitle, string $name, int $requestedPage
 	): ?int {
 		$services = MediaWikiServices::getInstance();
 		try {
@@ -133,7 +178,7 @@ class BoundSlideHooks {
 				$services->getRepoGroup()->getLocalRepo(), $services->getTitleFactory() );
 		} catch ( \DomainException $e ) {
 			// Restoring the archived upload need not change the owning page's revision.
-			$parser->getOutput()->setExtensionData( self::UNAVAILABLE_PIN, true );
+			$output->setExtensionData( self::UNAVAILABLE_PIN, true );
 			throw $e;
 		}
 	}
@@ -150,12 +195,19 @@ class BoundSlideHooks {
 	public static function emptyPdfPage( Parser $parser, array $named, string $fileTitle,
 		int $requestedPage
 	): ?array {
-		$revision = PageFormsPreview::revision( $parser );
+		return self::emptyPdfPageForRevision( PageFormsPreview::revision( $parser ), $parser->getOutput(), $named,
+			$fileTitle, $requestedPage );
+	}
+
+	/** Resolve a missing internal PDF page against the exact saved revision. */
+	public static function emptyPdfPageForRevision( ?RevisionRecord $revision, ParserOutput $output, array $named,
+		string $fileTitle, int $requestedPage
+	): ?array {
 		if ( !$revision || $revision->getPageId() !== $named['pageId'] ) {
 			return null;
 		}
-		$surfaces = self::pageDrawings( $parser );
-		$page = self::pinnedPage( $parser, $surfaces, $fileTitle, $named['name'], $requestedPage );
+		$surfaces = self::pageDrawingsForRevision( $revision );
+		$page = self::pinnedPage( $output, $surfaces, $fileTitle, $named['name'], $requestedPage );
 		if ( $page === null || PageOwnedBinding::resolveNamed( $named, $surfaces, 'file', $fileTitle,
 			$page ) !== null ) {
 			return null;
@@ -207,7 +259,11 @@ class BoundSlideHooks {
 	 * @throws \DomainException layers-page-binding-unavailable
 	 */
 	public static function pageDrawings( Parser $parser ): array {
-		$revision = PageFormsPreview::revision( $parser );
+		return self::pageDrawingsForRevision( PageFormsPreview::revision( $parser ) );
+	}
+
+	/** @return array[] Layers surfaces on the exact supplied owner revision */
+	public static function pageDrawingsForRevision( ?RevisionRecord $revision ): array {
 		if ( !$revision || $revision->getId() <= 0 ) {
 			throw new \DomainException( 'layers-page-binding-unavailable' );
 		}
@@ -253,9 +309,8 @@ class BoundSlideHooks {
 			return;
 		}
 		CreationOverlayControls::output( $out, $parsed, $pilot );
-		$data = $parsed->getExtensionData( self::DATA_KEY );
 		$displayed = false;
-		foreach ( is_array( $data ) ? $data : [] as $context ) {
+		foreach ( self::bindings( $parsed ) as $context ) {
 			$displayed = $displayed ||
 				( is_array( $context ) && ( $context['revisionId'] ?? null ) === $out->getRevisionId() );
 		}

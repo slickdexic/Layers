@@ -594,8 +594,8 @@ class LayersEditor {
 		const initialSetName = this.config.initialSetName;
 		const autoCreate = this.config.autoCreate || false;
 		const loadPromise = !this.config.pageOwned && initialSetName
-			? this.apiManager.loadLayersBySetName( initialSetName )
-			: this.apiManager.loadLayers();
+			? this.apiManager.loadLayersBySetName( initialSetName, { initial: true } )
+			: this.apiManager.loadLayers( true );
 
 		if ( initialSetName ) {
 			this.debugLog( '[LayersEditor] Loading initial set via deep link:', initialSetName,
@@ -626,6 +626,7 @@ class LayersEditor {
 
 			if ( data && data.layers ) {
 				const normalizedLayers = this.normalizeLayers( data.layers );
+				this.layerPanel?.markInitialSavedLayers?.( normalizedLayers );
 				this.stateManager.set( 'layers', normalizedLayers );
 			} else {
 				this.stateManager.set( 'layers', [] );
@@ -1621,11 +1622,11 @@ class LayersEditor {
 
 	/** Drop both the in-memory page and its crash-recovery draft. */
 	discardPageChanges () {
-		if ( this.draftManager && typeof this.draftManager.clearDraft === 'function' ) {
+		if ( this.draftManager ) {
 			const currentSetName = this.stateManager ?
 				this.stateManager.get( 'currentSetName' ) :
 				'';
-			this.draftManager.clearDraft( {
+			this.draftManager.clearOwnedDraft( {
 				filename: this.filename,
 				setName: currentSetName,
 				page: this.page
@@ -2079,9 +2080,7 @@ class LayersEditor {
 				return writeNext( index + 1 );
 			}
 			const draftTarget = { filename: this.filename, setName: entry.setName, page: page };
-			const expectedDraft = this.draftManager &&
-				typeof this.draftManager.captureDraft === 'function' ?
-				this.draftManager.captureDraft( draftTarget ) : undefined;
+			const expectedDraft = this.draftManager?.captureOwnedDraft( draftTarget );
 			return this.apiManager.savePageLayers( entry )
 				.then( () => {
 					// Navigation may have stashed newer work under the same page
@@ -2092,11 +2091,8 @@ class LayersEditor {
 						failed.push( page );
 						return;
 					}
-					if ( this.draftManager && typeof this.draftManager.clearDraft === 'function' ) {
-						this.draftManager.clearDraft( {
-							...draftTarget,
-							expectedDraft: expectedDraft
-						} );
+					if ( expectedDraft && this.draftManager ) {
+						this.draftManager.clearOwnedDraft( draftTarget, expectedDraft );
 					}
 				} )
 				.catch( ( error ) => {
@@ -2339,9 +2335,6 @@ class LayersEditor {
 		};
 
 		const completeClose = () => {
-			if ( this.draftManager ) {
-				this.draftManager.clearDraft();
-			}
 			this._closeCompleted = true;
 			if ( this.layerPanel && typeof this.layerPanel.settleGradientControls === 'function' ) {
 				this.layerPanel.settleGradientControls( false, true );
@@ -2361,8 +2354,8 @@ class LayersEditor {
 				const dirtyPages = this.pageBuffer.dirtyPages ? this.pageBuffer.dirtyPages() : [];
 				dirtyPages.forEach( ( p ) => {
 					const entry = this.pageBuffer.get( p );
-					if ( this.draftManager && typeof this.draftManager.clearDraft === 'function' ) {
-						this.draftManager.clearDraft( {
+					if ( this.draftManager ) {
+						this.draftManager.clearOwnedDraft( {
 							filename: this.filename,
 							setName: entry ? entry.setName : undefined,
 							page: p
@@ -2371,8 +2364,8 @@ class LayersEditor {
 				} );
 				this.pageBuffer.clear();
 			}
-			if ( this.draftManager && typeof this.draftManager.clearDraft === 'function' ) {
-				this.draftManager.clearDraft();
+			if ( this.draftManager ) {
+				this.draftManager.clearOwnedDraft();
 			}
 			if ( this.eventManager && typeof this.eventManager.destroy === 'function' ) {
 				this.eventManager.destroy();
@@ -2381,7 +2374,7 @@ class LayersEditor {
 		} );
 
 		if ( !this.hasUnsavedChanges() ) {
-			// No unsaved changes - clear any stale draft and close
+			// A clean editor may still have a preserved, unreviewed backup.
 			close();
 			return;
 		}

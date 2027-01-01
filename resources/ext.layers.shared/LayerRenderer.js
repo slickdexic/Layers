@@ -17,6 +17,8 @@
  */
 ( function () {
 	'use strict';
+	const rasterLimits = ( typeof window !== 'undefined' && window.Layers?.RasterImageLimits ) ||
+		( typeof module !== 'undefined' && module.exports ? require( './RasterImageLimits.js' ) : null );
 
 	// Get ShadowRenderer - it should be loaded before this module
 	const ShadowRenderer = ( typeof window !== 'undefined' && window.Layers && window.Layers.ShadowRenderer ) ||
@@ -95,6 +97,7 @@ class LayerRenderer {
 		this.baseWidth = this.config.baseWidth || null;
 		this.baseHeight = this.config.baseHeight || null;
 		this.onImageLoad = this.config.onImageLoad || null;
+		this.rasterBudget = new rasterLimits.SceneBudget();
 
 		// Create ShadowRenderer instance for shadow operations
 		if ( ShadowRenderer ) {
@@ -206,6 +209,7 @@ class LayerRenderer {
 		// Create ImageLayerRenderer instance for image layer operations
 		if ( ImageLayerRenderer ) {
 			this.imageLayerRenderer = new ImageLayerRenderer( ctx, {
+				rasterBudget: this.rasterBudget,
 				shadowRenderer: this.shadowRenderer,
 				onImageLoad: this.onImageLoad
 			} );
@@ -480,6 +484,11 @@ class LayerRenderer {
 		if ( this.shapeRenderer ) { this.shapeRenderer.setContext( this.ctx ); this.shapeRenderer.drawPath( layer, this._prepareRenderOptions( options ) ); }
 	}
 
+	setActiveLayers( layers ) {
+		this.rasterBudget.setLayers( Array.isArray( layers ) ? layers : [] );
+		this.imageLayerRenderer?.setActiveLayers( layers );
+	}
+
 	/** Start the same per-renderer decodes used by drawLayer, without touching the canvas. */
 	prepareLayer( layer ) {
 		if ( layer.type === 'image' ) {
@@ -524,7 +533,7 @@ class LayerRenderer {
 
 		if ( CustomShapeRenderer ) {
 			if ( !this._customShapeRenderer ) {
-				this._customShapeRenderer = new CustomShapeRenderer();
+				this._customShapeRenderer = new CustomShapeRenderer( { rasterBudget: this.rasterBudget } );
 			}
 			const shapeData = { id: layer.shapeId, viewBox: layer.viewBox, fillRule: layer.fillRule };
 			const key = hasSvg ? 'svg' : ( hasPaths ? 'paths' : 'path' );
@@ -973,6 +982,7 @@ class LayerRenderer {
 
 		// Clean up own resources
 		this.ctx = null;
+		this.rasterBudget = null;
 		this.config = null;
 		this.backgroundImage = null;
 		this.canvas = null;

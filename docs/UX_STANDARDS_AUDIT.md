@@ -1,5 +1,7 @@
 # UX Standards Audit - Layers Editor vs Industry Standards
 
+**December 27, 2026 review note.** This historical assessment is not current WCAG conformance evidence or a verified industry feature parity claim. The [fresh review](FRESH_CODEBASE_REVIEW_2026_12_27.md) documents concrete keyboard, screen-reader status, reading order, folder transfer and export issues, plus the approved remediation and remaining device acceptance.
+
 > **Historical record:** Preserved as a dated audit, design or postmortem. Counts, status claims, branch advice and file locations below describe that earlier work, not current guarantees. See [current status](https://github.com/slickdexic/Layers/blob/main/docs/CURRENT_STATUS.md) and the active roadmap before acting on it.
 
 **Date:** February 12, 2026  

@@ -44,8 +44,12 @@
 
 	// Only emit deprecation warnings in debug mode to avoid console spam in production
 	// Developers can enable by setting localStorage.layersDebug = 'true'
-	const debugEnabled = typeof localStorage !== 'undefined' &&
-		localStorage.getItem( 'layersDebug' ) === 'true';
+	let debugEnabled = false;
+	try {
+		debugEnabled = localStorage.getItem( 'layersDebug' ) === 'true';
+	} catch ( e ) {
+		// Debug logging is optional, even when storage is denied.
+	}
 
 	if ( debugEnabled ) {
 		const found = [];

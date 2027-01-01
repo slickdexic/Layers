@@ -49,8 +49,15 @@ test( 'denied or unavailable IndexedDB remains a generic storage failure', async
 } );
 
 test( 'prefix discovery excludes other wiki, user and owner records', async () => {
-	const db = database(), adapter = new Adapter( db.factory ); db.records.set( key, '{}' ); db.records.set( 'foreign', '{}' );
-	expect( Array.from( ( await adapter.list( 'layers-page-owned-draft-v1:["wiki","user","Page",' ) ).keys() ) ).toEqual( [ key ] );
+	const db = database(), adapter = new Adapter( db.factory );
+	const secondRevision = key.replace( ',1,', ',2,' );
+	db.records.set( key, '{}' ); db.records.set( secondRevision, '{}' );
+	for ( const foreign of [ 'foreign', key.replace( '"wiki"', '"other"' ), key.replace( '"user"', '"other"' ),
+		key.replace( '"Page"', '"Page/Other"' ) ] ) {
+		db.records.set( foreign, '{}' );
+	}
+	expect( Array.from( ( await adapter.list( 'layers-page-owned-draft-v1:["wiki","user","Page",' ) ).keys() ) ).toEqual( [ key, secondRevision ] );
+	expect( db.cursorKeys ).toEqual( [ key, secondRevision ] );
 } );
 
 test( 'blocked opening rejects and closes a connection that arrives after refusal', async () => {

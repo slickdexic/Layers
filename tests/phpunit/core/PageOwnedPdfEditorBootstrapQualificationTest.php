@@ -189,7 +189,7 @@ class PageOwnedPdfEditorBootstrapQualificationTest extends RealAssetTestCase {
 				public string $boundary;
 
 				public function preparePdfEditorPage( Title $owner, int $revisionId, string $binding,
-					int $targetPage, Authority $authority
+					int $targetPage, Authority $authority, bool $exactSource = false
 				): array {
 					if ( $this->boundary === 'count' ) {
 						parent::preparePdfEditorPage( $owner, $revisionId, $binding, $targetPage, $authority );

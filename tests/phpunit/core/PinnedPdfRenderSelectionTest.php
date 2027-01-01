@@ -62,7 +62,7 @@ class PinnedPdfRenderSelectionTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$output = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $title,
 			ParserOptions::newFromAnon(), true, true, $revision );
 		$this->assertSame( $cacheable, BoundSlideHooks::acceptCachedPins( $output ) );
-		$html = $output->getRawText();
+		$html = $output->getContentHolderText();
 		$this->assertStringNotContainsString( 'Original page', $html );
 		$this->assertStringNotContainsString( 'data-layer-data', $html );
 		$this->assertStringNotContainsString( 'layers-m2-', json_encode( $output->toJsonArray() ) );
@@ -86,19 +86,33 @@ class PinnedPdfRenderSelectionTest extends \MediaWiki\Tests\Api\ApiTestCase {
 	/**
 	 * @dataProvider providePinnedOccurrences
 	 * @param string $options
-	 * @param int $expected
+	 * @param int|null $expected Null for the handler-specific acceptance of a later zero option
 	 * @param string $mode
 	 * @param int[] $members
 	 * @param string $original
 	 * @param string $language
 	 */
-	public function testNativeOccurrenceUsesSavedPdfPage( string $options, int $expected,
+	public function testNativeOccurrenceUsesSavedPdfPage( string $options, ?int $expected,
 		string $mode = 'direct', array $members = [ 1, 2 ], string $original = 'test-multipage.pdf',
 		string $language = 'en'
 	): void {
 		$file = $this->upload( 'Pinned_render_' . wfRandomString() . '.pdf', $original );
 		$surfaces = array_map( fn ( int $page ): array => $this->surface( $file, $page ), $members );
 		$owner = $this->getExistingTestPage();
+		if ( $expected === null ) {
+			$this->assertSame( 'page=2|page=0', $options );
+			// Some registered PdfHandlers accept zero as a digit string. Core then
+			// selects the final accepted option and clamps it to its first page.
+			$expected = $file->getHandler()->validateParam( 'page', '0' ) ? 1 : 2;
+			// Independently witness the actual native rendition of the original PDF
+			// before replacing it. The pinned set must select that same original page.
+			$plainLine = "File:{$file->getName()}|$options|Native PDF";
+			$plain = $mode === 'gallery' ? "<gallery>\n$plainLine\n</gallery>" : "[[$plainLine]]";
+			$native = $this->getServiceContainer()->getParserFactory()->create()->parse( $plain, $owner->getTitle(),
+				ParserOptions::newFromAnon(), true, true, $owner->getLatest() )->getContentHolderText();
+			$this->assertStringNotContainsString( 'data-layers-binding', $native );
+			$this->assertStringContainsString( "page$expected-", $native );
+		}
 		$id = $owner->getId();
 		$line = "File:{$file->getName()}|$options|layerset=$id:abc|alt=Saved PDF|[[Main Page|Caption]]";
 		$embed = $mode === 'gallery' ? "<gallery>\n$line\n$line\n</gallery>" :
@@ -138,7 +152,10 @@ class PinnedPdfRenderSelectionTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			'gallery space' => [ 'page 2', 2, 'gallery' ],
 			'direct last valid' => [ 'page=2|page=1', 1 ],
 			'gallery last valid' => [ 'page=2|page=1', 1, 'gallery' ],
-			'invalid later option' => [ 'page=2|page=0', 2 ],
+			'handler-specific later zero option' => [ 'page=2|page=0', null ],
+			'gallery handler-specific later zero option' => [ 'page=2|page=0', null, 'gallery' ],
+			'invalid later option' => [ 'page=2|page=oops', 2 ],
+			'gallery invalid later option' => [ 'page=2|page=oops', 2, 'gallery' ],
 			'pinned upper bound' => [ 'page=3', 2 ],
 			'gallery upper bound' => [ 'page=3', 2, 'gallery' ],
 			'sparse page 2' => [ 'page=2', 2, 'direct', [ 2 ] ],

@@ -6,10 +6,11 @@ These small, locally authored assets exercise storage and publication in the iso
 | --- | --- |
 | `test-image.png` | Valid 1×1 RGB blue pixel, 72 bytes |
 | `test-image-replacement.png` | Valid 1×1 RGB orange pixel, 72 bytes; genuinely different pixel data |
+| `test-standalone-image.png` | Original 160×120 RGB light-blue fixture for native historical and preview media geometry, browser paint and keyboard controls |
 | `test-multipage.pdf` | Two labeled pages, 840 bytes; page 1 is 200×100 points, page 2 is 100×200 points |
 | `test-multipage-replacement.pdf` | One labeled page, 593 bytes; page 1 is 300×150 points (distinct geometry and page count) |
 
-Regenerate from the repository root with `php tests/fixtures/assets/generate.php`. Verify byte-for-byte reproducibility without writes with `php tests/fixtures/assets/generate.php --check`. The generator uses only PHP standard functions, explicit PNG checksums and computed PDF object/cross-reference offsets. It writes only these four files beside itself.
+Regenerate from the repository root with `php tests/fixtures/assets/generate.php`. Verify byte-for-byte reproducibility without writes with `php tests/fixtures/assets/generate.php --check`. The generator uses only PHP standard functions, explicit PNG checksums and computed PDF object/cross-reference offsets. It writes only the five listed fixtures beside itself.
 
 The September 11 lead review verified PNG chunk CRCs and decoded pixel streams independently, then ran the installed `pdfinfo` and decoded both PDF pages with `pdftoppm`. Both pages parsed without repair warnings. The original submitted PNG had an invalid IDAT checksum, and the original PDF had incorrect offsets; those files were replaced rather than treating parser recovery as fixture validity.
 

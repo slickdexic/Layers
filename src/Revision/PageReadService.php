@@ -45,15 +45,18 @@ class PageReadService {
 	}
 
 	/**
-	 * Resolve several bindings of one displayed revision with a single snapshot read.
+	 * Resolve several bindings of one displayed revision together. Recheck admission after renditions.
 	 * Same rules as readBoundSurface(); unavailable, foreign or malformed bindings are omitted.
 	 * @param Title $owner Native displayed owner
 	 * @param int $revisionId Exact displayed revision
 	 * @param string[] $bindings Canonical bindings from the displayed revision's embeddings
 	 * @param Authority $authority Reader
+	 * @param bool $exactSource Include the authorized original media route when supported
 	 * @return array[] Exact selected surfaces keyed by binding
 	 */
-	public function readBoundSurfaces( Title $owner, int $revisionId, array $bindings, Authority $authority ): array {
+	public function readBoundSurfaces( Title $owner, int $revisionId, array $bindings, Authority $authority,
+		bool $exactSource = false
+	): array {
 		$ownerId = $owner->getArticleID( IDBAccessObject::READ_LATEST );
 		if ( $revisionId < 1 || $revisionId > 2147483647 || $owner->hasFragment() || $owner->isExternal() ||
 			$ownerId < 1 ) {
@@ -78,7 +81,7 @@ class PageReadService {
 		} catch ( \DomainException $e ) {
 			return [];
 		}
-		$bundles = [];
+		$bundles = $sourceLocations = [];
 		$surfaces = $this->snapshot( $content )['surfaces'];
 		$fileIds = [];
 		foreach ( $surfaces as $surface ) {
@@ -95,18 +98,84 @@ class PageReadService {
 			if ( !in_array( $surface['id'], $wanted, true ) ) {
 				continue;
 			}
-			if ( $surface['kind'] !== 'slide' && !isset( $files[$surface['id']] ) ) {
+			$id = $surface['id'];
+			$file = $files[$id] ?? null;
+			if ( $surface['kind'] !== 'slide' && !$file ) {
 				continue;
 			}
-			try {
-				$source = isset( $files[$surface['id']] ) && $this->renditions ?
-					$this->renditions->forSurface( $files[$surface['id']], $surface ) : null;
-			} catch ( \DomainException $e ) {
-				continue;
+			$source = null;
+			if ( $file && $this->renditions ) {
+				$location = null;
+				try {
+					$location = SourceRenditions::location( $file );
+					$source = $this->renditions->forSurface( $file, $surface );
+				} catch ( \DomainException $e ) {
+					if ( !$exactSource || $surface['kind'] !== 'pdf' || !$location || !$location[0] ) {
+						continue;
+					}
+					// A raw-only preview still requires fresh admission and native geometry.
+					$page = $surface['source']['page'];
+					$width = $file->getWidth( $page );
+					$height = $file->getHeight( $page );
+					if ( !is_int( $width ) || $width < 1 || !is_int( $height ) || $height < 1 ) {
+						continue;
+					}
+					$source = [ 'width' => $width, 'height' => $height ];
+				}
+				$sourceLocations[$id] = $location;
 			}
 			foreach ( array_keys( $wanted, $surface['id'], true ) as $binding ) {
 				$bundles[$binding] = [ 'pageId' => $ownerId, 'revisionId' => $revisionId, 'surface' => $surface ] +
-					( $source ? [ 'source' => $source ] : [] );
+					( $source !== null ? [ 'source' => $source ] : [] );
+			}
+		}
+		if ( $sourceLocations ) {
+			// Reauthorize after native transforms, and reject a rendition whose source moved
+			// during generation even when the same pinned upload can still be resolved.
+			try {
+				$fresh = $this->access->read( $owner, $revisionId, $authority, $ownerId );
+				if ( $fresh->getText() !== $content->getText() ) {
+					return [];
+				}
+				$visibleFiles = $this->sources->resolveIndividually( $fresh, $authority,
+					array_keys( $sourceLocations ) );
+			} catch ( \DomainException $e ) {
+				return [];
+			}
+			foreach ( $bundles as $binding => $bundle ) {
+				$id = $bundle['surface']['id'];
+				if ( !isset( $sourceLocations[$id] ) ) {
+					continue;
+				}
+				try {
+					$file = $visibleFiles[$id] ?? null;
+					$source = SourceRenditions::confirmLocation( $bundle['source'],
+						$sourceLocations[$id], $file );
+					if ( $exactSource && $file ) {
+						$kind = $bundle['surface']['kind'];
+						$archivePreview = $kind === 'pdf' && $sourceLocations[$id][0];
+						$assetUrl = SourceRenditions::assetUrl( $owner, $revisionId, $binding,
+							$kind, $file, $archivePreview );
+						if ( $kind === 'pdf' && $assetUrl !== null ) {
+							$pageCount = $file->pageCount();
+							if ( !is_int( $pageCount ) || $pageCount < $bundle['surface']['source']['page'] ) {
+								$assetUrl = null;
+							} else {
+								$source['pageCount'] = $pageCount;
+							}
+						}
+						if ( $assetUrl !== null ) {
+							$source['assetUrl'] = $assetUrl;
+							$source['exactVersion'] = true;
+						}
+					}
+					if ( !isset( $source['url'] ) && !isset( $source['assetUrl'] ) ) {
+						throw new \DomainException( 'layers-source-unavailable' );
+					}
+					$bundles[$binding]['source'] = $source;
+				} catch ( \DomainException $e ) {
+					unset( $bundles[$binding] );
+				}
 			}
 		}
 		return $bundles;
@@ -124,11 +193,13 @@ class PageReadService {
 	 * @param Authority $authority Original reader authority
 	 * @param int|null $expectedPageId Required identity when resolving a page binding
 	 * @param string[]|null $surfaceIds Surfaces whose sources to resolve; null means all
+	 * @param bool $includeRenditions Prepare native thumbnails in addition to verified geometry
+	 * @param bool $includePdfRenditions Include PDF thumbnails where needed by compatibility readers
 	 * @return array Internal bundle; source dimensions are handler pixels, not canvas units
 	 * @throws \DomainException Generic unavailable result for denied/missing revision or source
 	 */
 	public function read( Title $owner, int $revisionId, Authority $authority, ?int $expectedPageId = null,
-		?array $surfaceIds = null
+		?array $surfaceIds = null, bool $includeRenditions = true, bool $includePdfRenditions = true
 	): array {
 		try {
 			$content = $this->access->read( $owner, $revisionId, $authority, $expectedPageId );
@@ -156,12 +227,24 @@ class PageReadService {
 				'height' => $height,
 				'units' => 'file-handler-pixels'
 			];
-			if ( $this->renditions ) {
+			if ( $this->renditions && $includeRenditions && ( $includePdfRenditions || $surface['kind'] !== 'pdf' ) ) {
 				try {
 					$renditions[$surface['id']] = $this->renditions->forSurface( $file, $surface );
 				} catch ( \DomainException $e ) {
 					throw new \DomainException( 'layers-revision-unavailable', 0, $e );
 				}
+			}
+		}
+		if ( $files && $this->renditions ) {
+			// The rendition is prepared, not authority to deliver it.
+			try {
+				$fresh = $this->access->read( $owner, $revisionId, $authority, $expectedPageId );
+				if ( $fresh->getText() !== $content->getText() ) {
+					throw new \DomainException( 'layers-revision-unavailable' );
+				}
+				$this->sources->resolve( $fresh, $authority, $surfaceIds );
+			} catch ( \DomainException $e ) {
+				throw new \DomainException( 'layers-revision-unavailable', 0, $e );
 			}
 		}
 		return [ 'revisionId' => $revisionId, 'snapshot' => $snapshot, 'sourceGeometry' => $geometry ] +

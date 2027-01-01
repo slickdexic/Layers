@@ -12,6 +12,18 @@ class DirectEmbeddingRewriterTest extends \MediaWikiUnitTestCase {
 		return preg_match( '/\A(?:File|Image):([^#]+)\z/D', $target, $match ) ? 'File:' . $match[1] : null;
 	}
 
+	public function testFindsOnlyActualTopLevelFileOptionSourceRanges(): void {
+		$source = '[[File:Example.png|thumb|{{Outer|value={{Nested|prior|value}}}}|' .
+			'{{Caption|text=One}}|layerset=Review]]';
+		$parts = ( new DirectEmbeddingRewriter() )->fileOptionRanges( $source );
+		$this->assertSame( [ 'thumb', '{{Outer|value={{Nested|prior|value}}}}', '{{Caption|text=One}}',
+			'layerset=Review' ], array_column( $parts, 'raw' ) );
+		foreach ( $parts as $part ) {
+			$this->assertSame( $part['raw'], substr( $source, $part['start'], strlen( $part['raw'] ) ) );
+		}
+		$this->assertNotContains( 'prior', array_column( $parts, 'raw' ) );
+	}
+
 	public function testRewritesOnlySelectedIdenticalEmbedUsingByteOffsets(): void {
 		$embed = '[[File:A.jpg| thumb |layers=one|caption 🐈]]';
 		$prefix = '😀 café 漢字 ' . $embed . "\n";

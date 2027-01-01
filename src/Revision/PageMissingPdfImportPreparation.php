@@ -15,6 +15,11 @@ class PageMissingPdfImportPreparation {
 	) {
 	}
 
+	/** Repeat the current target selection before first Save, independently of source citations. */
+	public function assertCurrentTarget( array $admission, Authority $authority ): void {
+		$this->missing->assertCurrentSelection( $admission, $authority );
+	}
+
 	/**
 	 * Read a complete source group and admit a completely absent target group.
 	 * Exact saved embedding admission is repeated after source rendering. The original

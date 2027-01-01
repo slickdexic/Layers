@@ -1,5 +1,19 @@
 # Page-history release security review
 
+## December 30 · Candidate security checkpoint
+
+**SEC-1–7, DATA-1–3, HIST-6/8, CARGO-4, OPS-1–4.** The
+[2.0 candidate security review](V2_SECURITY_REVIEW_2026_12_30.md)
+records current native read reauthorization, hidden legacy-author
+and resolved-file protection, guarded migration recovery, release
+tooling and qualification evidence. The mandatory native suite
+now includes the new captured-parent, reauthorization, migration
+safety and metadata cases. The broader release remains open for
+pending reader/editor quota and embedded-raster behavior decisions,
+supported patched core/PHP qualification, missing full browser
+fixture coverage and owner/physical acceptance. Compatibility
+results keep their exact candidate identities and environments.
+
 ## December 17 review of the M4 checkpoint
 
 **SEC-1 through SEC-7, DATA-1 and OPS-3.** Scope is the exact

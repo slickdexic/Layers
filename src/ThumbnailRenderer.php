@@ -15,6 +15,7 @@ use MediaWiki\Config\Config;
 use MediaWiki\Extension\Layers\Revision\DocumentSchema;
 use MediaWiki\Extension\Layers\Utility\ForeignFileHelper;
 use MediaWiki\Extension\Layers\Utility\RenderCache;
+use MediaWiki\Extension\Layers\Validation\EmbeddedRaster;
 use MediaWiki\Extension\Layers\Validation\SvgResourceGuard;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\MediaWikiServices;
@@ -25,7 +26,7 @@ use Wikimedia\AtEase\AtEase;
 
 class ThumbnailRenderer {
 	/** Bump when rendered output changes so older thumbnails and PDF exports are not reused. */
-	public const CACHE_VERSION = 7;
+	public const CACHE_VERSION = 8;
 
 	/**
 	 * Layer types this renderer has no ImageMagick primitive for.
@@ -74,6 +75,10 @@ class ThumbnailRenderer {
 	 * @var string[]
 	 */
 	private array $tempFiles = [];
+	/** Decoded embedded raster work admitted for the current render. */
+	private int $embeddedRasterPixels = 0;
+	/** Private directory for converter inputs and intermediate output during one render. */
+	private ?string $tempDirectory = null;
 
 	/**
 	 * Render dimensions of the current canvas (set during overlayLayers).
@@ -126,8 +131,10 @@ class ThumbnailRenderer {
 				return null;
 			}
 
-			$thumbDir = RenderCache::getThumbDir( $this->config );
-			if ( !RenderCache::ensureDir( $this->config, $thumbDir ) ) {
+			// Composites used only for private PDF delivery must not enter the upload tree.
+			$thumbDir = $exportFresh ? RenderCache::getPrivateExportDir( $this->config, true ) :
+				RenderCache::getThumbDir( $this->config );
+			if ( $thumbDir === null || !RenderCache::ensureDir( $this->config, $thumbDir ) ) {
 				if ( $this->logger ) {
 					$this->logger->error( 'Layers: failed to create thumb directory' );
 				}
@@ -213,49 +220,49 @@ class ThumbnailRenderer {
 		$this->renderWidth = $targetW;
 		$this->renderHeight = $targetH;
 		$this->droppedTypes = [];
-
-		$args = [ $convert, $basePath ];
-		// Grayscale destinations can discard a colored image during compositing.
-		// Convert the destination before drawing when an imported image is visible.
-		foreach ( $layers as $layer ) {
-			if ( ( $layer['type'] ?? '' ) === 'image' &&
-				( $layer['visible'] ?? true ) !== false && ( $layer['visible'] ?? true ) !== 0 ) {
-				$args[] = '-colorspace';
-				$args[] = 'sRGB';
-				break;
-			}
-		}
-
-		// Draw back-to-front: earlier array entries are background; later entries are on top
-		// Render in given order so top-most (last) are applied last
-		foreach ( $layers as $layer ) {
-			// Handle both boolean false and integer 0 (API serialization)
-			$visible = $layer['visible'] ?? true;
-			if ( $visible === false || $visible === 0 ) {
-				continue;
-			}
-			$args = array_merge( $args, $this->buildLayerArguments( $layer, $scaleX, $scaleY ) );
-		}
-
-		$args[] = $outputPath;
-
-		// Use MediaWiki Shell abstraction for safety and resource limits
-		$limits = [];
-		try {
-			$limits = [
-				'memory' => $this->config->get( 'MaxShellMemory' ),
-				'time' => min(
-					(int)$this->config->get( 'MaxShellTime' ),
-					(int)$this->config->get( 'LayersImageMagickTimeout' )
-				),
-				'filesize' => $this->config->get( 'MaxShellFileSize' ),
-			];
-		} catch ( \Throwable $e ) {
-			// If config keys missing, proceed with defaults
-			$limits = [ 'time' => (int)( $this->config->get( 'LayersImageMagickTimeout' ) ?? 30 ) ];
-		}
+		$this->embeddedRasterPixels = 0;
 
 		try {
+			$args = [ $convert, $basePath ];
+			// Grayscale destinations can discard a colored image during compositing.
+			// Convert the destination before drawing when an imported image is visible.
+			foreach ( $layers as $layer ) {
+				if ( ( $layer['type'] ?? '' ) === 'image' &&
+					( $layer['visible'] ?? true ) !== false && ( $layer['visible'] ?? true ) !== 0 ) {
+					$args[] = '-colorspace';
+					$args[] = 'sRGB';
+					break;
+				}
+			}
+
+			// Draw back-to-front: earlier array entries are background; later entries are on top
+			// Render in given order so top-most (last) are applied last
+			foreach ( $layers as $layer ) {
+				// Handle both boolean false and integer 0 (API serialization)
+				$visible = $layer['visible'] ?? true;
+				if ( $visible === false || $visible === 0 ) {
+					continue;
+				}
+				$args = array_merge( $args, $this->buildLayerArguments( $layer, $scaleX, $scaleY ) );
+			}
+
+			$args[] = $outputPath;
+
+			// Use MediaWiki Shell abstraction for safety and resource limits
+			try {
+				$limits = [
+					'memory' => $this->config->get( 'MaxShellMemory' ),
+					'time' => min(
+						(int)$this->config->get( 'MaxShellTime' ),
+						(int)$this->config->get( 'LayersImageMagickTimeout' )
+					),
+					'filesize' => $this->config->get( 'MaxShellFileSize' ),
+				];
+			} catch ( \Throwable $e ) {
+				// If config keys missing, proceed with defaults
+				$limits = [ 'time' => (int)( $this->config->get( 'LayersImageMagickTimeout' ) ?? 30 ) ];
+			}
+
 			$command = Shell::command( ...$args );
 			// Core's exec logger can include the complete command and converter output.
 			$command->setLogger( new NullLogger() );
@@ -279,12 +286,11 @@ class ThumbnailRenderer {
 			}
 		} catch ( \Throwable $e ) {
 			if ( $this->logger ) {
-				$this->logger->error( 'Layers: Shell execution failed' );
+				$this->logger->error( 'Layers: image compositing failed' );
 			}
 			return false;
 		} finally {
-			// Image layers are staged on disk for ImageMagick to read; every exit
-			// from here must remove them.
+			// Image layers and SVG conversions may stage files during argument preparation.
 			$this->cleanupTempFiles();
 		}
 
@@ -1303,20 +1309,36 @@ class ThumbnailRenderer {
 			return null;
 		}
 		$ext = strtolower( $m[1] ) === 'jpg' ? 'jpeg' : strtolower( $m[1] );
-		$path = tempnam( sys_get_temp_dir(), 'layers-img-' );
-		if ( $path === false ) {
+		$pixels = EmbeddedRaster::pixels( $binary, 'image/' . $ext );
+		if ( !$this->hasEmbeddedRasterCapacity( $pixels ) ) {
 			return null;
 		}
 		// ImageMagick picks the decoder from the extension, so the format must be
 		// stated rather than guessed from content.
-		$typed = $path . '.' . $ext;
-		if ( file_put_contents( $typed, $binary ) === false ) {
-			unlink( $path );
+		$path = $this->newTemporaryRenderPath( $ext );
+		if ( $path === null || file_put_contents( $path, $binary ) !== strlen( $binary ) ) {
 			return null;
 		}
-		unlink( $path );
-		$this->tempFiles[] = $typed;
-		return $typed;
+		$this->embeddedRasterPixels += $pixels;
+		return $path;
+	}
+
+	private function hasEmbeddedRasterCapacity( ?int $pixels ): bool {
+		return $pixels !== null && $pixels <= EmbeddedRaster::MAX_LAYER_SET_PIXELS - $this->embeddedRasterPixels;
+	}
+
+	/** Allocate a path within an owner-only directory, recording it before a write starts. */
+	private function newTemporaryRenderPath( string $extension ): ?string {
+		if ( $this->tempDirectory === null ) {
+			$directory = rtrim( sys_get_temp_dir(), '/\\' ) . '/layers-render-' . bin2hex( random_bytes( 16 ) );
+			if ( !AtEase::quietCall( 'mkdir', $directory, 0700 ) ) {
+				return null;
+			}
+			$this->tempDirectory = $directory;
+		}
+		$path = $this->tempDirectory . '/' . count( $this->tempFiles ) . '.' . $extension;
+		$this->tempFiles[] = $path;
+		return $path;
 	}
 
 	/**
@@ -1329,6 +1351,10 @@ class ThumbnailRenderer {
 			}
 		}
 		$this->tempFiles = [];
+		if ( $this->tempDirectory !== null ) {
+			AtEase::quietCall( 'rmdir', $this->tempDirectory );
+			$this->tempDirectory = null;
+		}
 	}
 
 	/**
@@ -1337,9 +1363,8 @@ class ThumbnailRenderer {
 	 * ImageMagick's `-draw path` takes the same path grammar as SVG, so no SVG
 	 * delegate is required. Only `path`/`paths` are drawn: those are character-
 	 * whitelisted by ServerSideLayerValidator::validateSvgPath(), which is a
-	 * provable safety property. A raw `svg` blob is sanitised by blacklist
-	 * instead, so it is still reported as dropped rather than handed to a
-	 * server-side renderer.
+	 * provable safety property. Complete SVG documents follow the native SVG
+	 * converter route after the resource and raster admission checks.
 	 *
 	 * @param array $layer Layer data
 	 * @param float $scaleX Horizontal scale
@@ -1482,12 +1507,8 @@ class ThumbnailRenderer {
 		// New writes retain the validator's 100 KiB limit. Existing stored documents
 		// previously had no renderer byte cap; preserve their larger bundled shapes
 		// within the existing snapshot ceiling while refusing resource lookups.
-		if ( !SvgResourceGuard::isSelfContained( $svg, DocumentSchema::MAX_BYTES ) ) {
-			return null;
-		}
-		// Entity and DOCTYPE declarations are the XXE vector; the shape library
-		// never emits them, so refuse rather than try to clean them.
-		if ( preg_match( '/<!DOCTYPE|<!ENTITY/i', $svg ) ) {
+		$pixels = SvgResourceGuard::rasterPixels( $svg, DocumentSchema::MAX_BYTES );
+		if ( !$this->hasEmbeddedRasterCapacity( $pixels ) ) {
 			return null;
 		}
 		$maxSize = (int)$this->configValue( 'SVGMaxSize', 5120 );
@@ -1500,18 +1521,15 @@ class ThumbnailRenderer {
 			return null;
 		}
 
-		$base = tempnam( sys_get_temp_dir(), 'layers-shape-' );
-		if ( $base === false ) {
+		$input = $this->newTemporaryRenderPath( 'svg' );
+		if ( $input === null || file_put_contents( $input, $svg ) !== strlen( $svg ) ) {
 			return null;
 		}
-		$input = $base . '.svg';
-		$output = $base . '.png';
-		AtEase::quietCall( 'unlink', $base );
-		if ( file_put_contents( $input, $svg ) === false ) {
+		$this->embeddedRasterPixels += $pixels;
+		$output = $this->newTemporaryRenderPath( 'png' );
+		if ( $output === null ) {
 			return null;
 		}
-		$this->tempFiles[] = $input;
-		$this->tempFiles[] = $output;
 
 		$converterPath = (string)$this->configValue( 'SVGConverterPath', '' );
 		$prefix = $converterPath !== '' ? rtrim( $converterPath, '/' ) . '/' : '';

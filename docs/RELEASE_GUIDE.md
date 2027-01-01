@@ -1,5 +1,9 @@
 # Release guide
 
+## Proposed 2.0 beta milestone
+
+The [native expansion and beta readiness qualification](V2_BETA_READINESS_AND_SECURITY_2026_12_31.md) recommends a first beta with SemVer manifest `2.0.0-beta.1` after exact local and hosted security, native and browser checks, package verification, and owner authorization. Scope the beta to backed-up test and staging installations, give testers the qualified migration routes and unresolved native expansion limits, and retain stable release acceptance as a separate gate. Review the newly reachable public Git objects and documentation before any hosted push. If a sanitized public snapshot is approved, qualify its exact public commit/package digest and its source/test equivalence to the reviewed local integration.
+
 ## 2.0 preparation
 
 Use the [trial notes](RELEASE_NOTES_2_0_TRIAL.md) and [release checks](RELEASE_CHECKS.md)

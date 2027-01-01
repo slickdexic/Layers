@@ -42,6 +42,6 @@ class SecondarySlotLinkProofContentHandler extends LayersDocumentContentHandler 
 			}
 		}
 
-		$parserOutput->setRawText( $cpoParams->getGenerateHtml() ? '' : null );
+		$this->setEmptySlotBody( $parserOutput, $cpoParams->getGenerateHtml() );
 	}
 }

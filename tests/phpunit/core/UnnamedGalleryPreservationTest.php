@@ -16,6 +16,7 @@ use MediaWiki\Title\Title;
 
 require_once __DIR__ . '/LegacyMigrationFixtures.php';
 require_once __DIR__ . '/IsolatedLocalRepoFixture.php';
+require_once __DIR__ . '/DeferredLegacyEmbedFixture.php';
 
 /**
  * @covers \MediaWiki\Extension\Layers\Hooks\WikitextHooks
@@ -27,6 +28,7 @@ require_once __DIR__ . '/IsolatedLocalRepoFixture.php';
 class UnnamedGalleryPreservationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 	use LegacyMigrationFixtures;
 	use IsolatedLocalRepoFixture;
+	use DeferredLegacyEmbedFixture;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -133,7 +135,7 @@ class UnnamedGalleryPreservationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			if ( $migrated ) {
 				$cache = json_encode( $output->toJsonArray() );
 				foreach ( [ 'J115C-Payload-', 'data-layer-data', 'layers-m2-', 'UNIQ-' ] as $private ) {
-					$this->assertStringNotContainsString( $private, $output->getRawText() );
+					$this->assertStringNotContainsString( $private, $output->getContentHolderText() );
 					$this->assertStringNotContainsString( $private, $cache );
 				}
 			}
@@ -147,7 +149,7 @@ class UnnamedGalleryPreservationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 	/** @param ParserOutput $output @return array */
 	private function images( ParserOutput $output ): array {
 		$document = new DOMDocument();
-		$document->loadHTML( $output->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$document->loadHTML( $output->getContentHolderText(), LIBXML_NOERROR | LIBXML_NOWARNING );
 		$images = [];
 		foreach ( $document->getElementsByTagName( 'img' ) as $image ) {
 			$images[] = [ 'binding' => $image->getAttribute( 'data-layers-binding' ),
@@ -155,6 +157,21 @@ class UnnamedGalleryPreservationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 				'width' => $image->getAttribute( 'width' ), 'height' => $image->getAttribute( 'height' ),
 				'link' => $image->parentNode->nodeName === 'a' ?
 					$image->parentNode->getAttribute( 'href' ) : '' ];
+		}
+		return $images;
+	}
+
+	/** @return array */
+	private function legacyImageAttributes( ParserOutput $output ): array {
+		$document = new DOMDocument();
+		$document->loadHTML( $output->getContentHolderText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$images = [];
+		foreach ( $document->getElementsByTagName( 'img' ) as $image ) {
+			$attributes = [];
+			foreach ( $image->attributes as $attribute ) {
+				$attributes[$attribute->name] = $attribute->value;
+			}
+			$images[] = $attributes;
 		}
 		return $images;
 	}
@@ -198,9 +215,9 @@ class UnnamedGalleryPreservationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			array_column( $images, 'binding' ) );
 		$this->assertSame( 'Implicit alt', $images[0]['alt'] );
 		$this->assertStringContainsString( 'Main_Page', $images[0]['link'] );
-		$this->assertStringContainsString( 'Implicit caption', $output->getRawText() );
-		$this->assertStringContainsString( 'Named caption', $output->getRawText() );
-		$this->assertStringNotContainsString( 'layerset=', $output->getRawText() );
+		$this->assertStringContainsString( 'Implicit caption', $output->getContentHolderText() );
+		$this->assertStringContainsString( 'Named caption', $output->getContentHolderText() );
+		$this->assertStringNotContainsString( 'layerset=', $output->getContentHolderText() );
 	}
 
 	public function testRegisteredHintsAndBeforeCompletionPathsRemainNamed(): void {
@@ -211,8 +228,32 @@ class UnnamedGalleryPreservationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			"File:$key|layerset=off|Hidden\n</gallery>";
 		$owner = $this->owner( $text, [ [ 'file', $key, 'Alpha' ], [ 'file', $key, 'Beta' ] ] );
 		$legacy = $this->parseOwner( $owner, null, false );
-		$this->assertStringContainsString( 'J115C-Payload-Beta-page-1', $legacy->getRawText() );
-		$this->assertStringContainsString( 'J115C-Payload-Alpha-page-1', $legacy->getRawText() );
+		$images = $this->legacyImageAttributes( $legacy );
+		$this->assertCount( 4, $images );
+		foreach ( [ 'J115C-Payload-', 'data-layer-data', 'data-layer-setname' ] as $private ) {
+			$this->assertStringNotContainsString( $private, $legacy->getContentHolderText() );
+			$this->assertStringNotContainsString( $private, json_encode( $legacy->toJsonArray() ) );
+		}
+		$this->assertSame( [ 'name:Beta', 'name:Alpha', 'on', null ],
+			array_map( static fn ( $image ) => $image['data-layers-intent'] ?? null, $images ) );
+		$this->assertSame( [ '1', '1', null, null ],
+			array_map( static fn ( $image ) => $image['data-layers-gallery'] ?? null, $images ) );
+		$this->assertSame( [ '1', '1', '1', null ],
+			array_map( static fn ( $image ) => $image['data-layers-deferred'] ?? null, $images ) );
+		$this->assertSame( [ 'gallery' => true ], $legacy->getJsConfigVars()['wgLayersViewerSources'] );
+		// Before completion, the legacy 'on' shortcut still selects the latest set. Only
+		// the specific named occurrences opt in to the gallery viewer on this page.
+		foreach ( [ 'Beta', 'Alpha', 'Beta' ] as $index => $expected ) {
+			$data = json_decode( $this->deferredPayload( $images[$index] ), true, 64, JSON_THROW_ON_ERROR );
+			$this->assertSame( "J115C-Payload-$expected-page-1", $data['layers'][0]['text'] );
+		}
+		$this->assertSame( '', $this->deferredPayload( $images[3] ) );
+		$missing = $this->parseOwner( $owner,
+			str_replace( 'layerset=on|Missing Default', 'layerset=Default|Missing Default', $text ), false );
+		$missingImage = $this->legacyImageAttributes( $missing )[2];
+		$this->assertSame( 'name:Default', $missingImage['data-layers-intent'] );
+		$this->assertSame( '1', $missingImage['data-layers-gallery'] );
+		$this->assertSame( '', $this->deferredPayload( $missingImage ) );
 		MigrationState::markComplete( $this->getDb() );
 		$this->assertSame( [ $this->binding( $owner, $file, 'Beta' ),
 			$this->binding( $owner, $file, 'Alpha' ), '', '' ],
@@ -303,8 +344,8 @@ class UnnamedGalleryPreservationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		foreach ( [ 1, 2 ] as $parse ) {
 			$output = $this->parseOwner( $owner );
 			$this->assertSame( $expected, array_column( $this->images( $output ), 'binding' ), "Parse $parse" );
-			$this->assertStringContainsString( 'Template Alpha', $output->getRawText() );
-			$this->assertStringContainsString( 'Nested Default', $output->getRawText() );
+			$this->assertStringContainsString( 'Template Alpha', $output->getContentHolderText() );
+			$this->assertStringContainsString( 'Nested Default', $output->getContentHolderText() );
 		}
 	}
 

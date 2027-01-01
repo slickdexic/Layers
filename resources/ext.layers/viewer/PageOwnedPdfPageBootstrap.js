@@ -1,7 +1,7 @@
 /** Inline controls for an untouched page in a page-owned PDF layer set. */
 ( function () {
 	'use strict';
-	const MARKERS = 'img.layers-bound-pdf-page';
+	const MARKERS = 'img.layers-bound-pdf-page:not([data-layers-pdf-preview])';
 	const mounted = new WeakMap();
 	const unavailable = () => new Error( 'layers-revision-unavailable' );
 	const positive = value => Number.isSafeInteger( value ) && value > 0 && value <= 2147483647;
@@ -42,18 +42,20 @@
 		}
 		return { binding, pageId: Number( match[ 1 ] ), surfaceId: match[ 2 ], targetPage };
 	}
-	function sameOccurrence( image, record ) {
+	function sameMarker( image, record ) {
 		return image.isConnected && image.classList.contains( 'layers-bound-pdf-page' ) &&
-			image.getAttribute( 'src' ) === record.originalSrc &&
-			image.getAttribute( 'srcset' ) === record.originalSrcset &&
-			image.getAttribute( 'sizes' ) === record.originalSizes &&
 			image.getAttribute( 'data-layers-pdf-anchor' ) === record.originalBinding &&
 			image.getAttribute( 'data-layers-pdf-revision' ) === record.originalRevision &&
 			image.getAttribute( 'data-layers-pdf-page' ) === record.originalTargetPage;
 	}
-	function requestBundle( api, owner, revisionId, binding ) {
+	function sameOccurrence( image, record ) {
+		return sameMarker( image, record ) && image.getAttribute( 'src' ) === record.originalSrc &&
+			image.getAttribute( 'srcset' ) === record.originalSrcset &&
+			image.getAttribute( 'sizes' ) === record.originalSizes;
+	}
+	function requestBundle( api, owner, revisionId, binding, preview ) {
 		return Promise.resolve().then( () => api.get( { action: 'layersread', formatversion: 2,
-			owner, revid: revisionId, binding, controls: 1 } ) ).then( response => {
+			owner, revid: revisionId, binding, ...( preview ? {} : { controls: 1 } ) } ) ).then( response => {
 			const bindings = response && response.layersread && response.layersread.bindings;
 			if ( !bindings || !Object.prototype.hasOwnProperty.call( bindings, binding ) ) {
 				throw unavailable();
@@ -116,8 +118,6 @@
 					cleanup( image, record );
 					return;
 				}
-				record.display = display;
-				record.renditionUrl = display.rendition.url;
 				finish();
 			};
 			preload.onerror = () => finish( unavailable() );
@@ -127,24 +127,26 @@
 	function mountOverlay( image, wrapper, bundle, data, api, fields, record ) {
 		const Overlay = window.Layers && window.Layers.Viewer && window.Layers.Viewer.Overlay;
 		const Adapter = window.Layers && window.Layers.Viewer && window.Layers.Viewer.PageOwnedViewerAdapter;
-		const lightbox = window.Layers && window.Layers.lightbox;
-		if ( typeof Overlay !== 'function' || typeof Adapter !== 'function' || !lightbox ) {
+		const Intent = window.Layers?.Viewer?.PageOwnedViewerIntent;
+		if ( typeof Overlay !== 'function' || typeof Adapter !== 'function' || !Intent ) {
 			throw unavailable();
 		}
 		const editUrl = editUrlForPage( bundle.editUrl, data.targetPage );
 		const overlay = new Overlay( { container: wrapper,
-			canEdit: !!editUrl && editAllowed( bundle, image, data.targetPage ),
+			canEdit: !record.preview && !!editUrl && editAllowed( bundle, image, data.targetPage ),
 			onEdit: () => { if ( !record.disposed && editUrl ) { window.location.href = editUrl; } },
-			onView: opener => {
-				if ( record.disposed ) {
-					return;
-				}
-				record.context = new Adapter( { api, bundle, binding: data.binding, fields, targetPage: data.targetPage } );
-				lightbox.open( { filename: bundle.surface.label, pageOwned: record.context, opener } );
-				record.lightboxSession = lightbox._sessionToken;
-			} } );
+			onView: opener => intent.activate( opener ) } );
 		overlay.init();
 		record.overlay = overlay;
+		const occurrence = Intent.occurrence( overlay, wrapper );
+		const intent = record.intent = Intent.create( opener => !record.disposed && mounted.get( image ) === record &&
+			occurrence( opener ) && record.root.contains( image ) && wrapper.contains( image ) && sameMarker( image, record ) &&
+			image.getAttribute( 'src' ) === record.renditionUrl && !image.hasAttribute( 'srcset' ) && !image.hasAttribute( 'sizes' ),
+		( lightbox, opener ) => {
+			record.context = new Adapter( { api, bundle, binding: data.binding, fields, targetPage: data.targetPage } );
+			lightbox.open( { filename: bundle.surface.label, pageOwned: record.context, opener } );
+			record.lightboxSession = lightbox._sessionToken;
+		} );
 	}
 	function replaceWithError( image, record ) {
 		if ( record.disposed || !image.isConnected ) {
@@ -166,6 +168,7 @@
 			return;
 		}
 		record.disposed = true;
+		record.intent?.dispose();
 		if ( record.preload ) {
 			if ( record.cancelPreload ) {
 				record.cancelPreload();
@@ -236,15 +239,16 @@
 		}
 	}
 	async function activate( image, api, owner, revisionId, fields, record ) {
+		const current = () => {
+			if ( record.disposed ) { return false; }
+			if ( record.root.contains( image ) && sameOccurrence( image, record ) ) { return true; }
+			cleanup( image, record );
+			return false;
+		};
 		try {
 			const data = markerData( image, owner, revisionId );
-			record.data = data;
-			const bundle = await requestBundle( api, owner, revisionId, data.binding );
-			if ( record.disposed ) {
-				return;
-			}
-			if ( !sameOccurrence( image, record ) ) {
-				cleanup( image, record );
+			const bundle = await requestBundle( api, owner, revisionId, data.binding, record.preview );
+			if ( !current() ) {
 				return;
 			}
 			if ( !bundle || ownerKey( bundle.owner ) !== ownerKey( owner ) || bundle.pageId !== data.pageId ||
@@ -259,11 +263,7 @@
 			}
 			record.adapter = new Adapter( { api, bundle, binding: data.binding, fields, targetPage: data.targetPage } );
 			const viewer = await record.adapter.read();
-			if ( record.disposed ) {
-				return;
-			}
-			if ( !sameOccurrence( image, record ) ) {
-				cleanup( image, record );
+			if ( !current() ) {
 				return;
 			}
 			if ( viewer.pages.some( entry => entry.page === data.targetPage ) ||
@@ -271,7 +271,7 @@
 				throw unavailable();
 			}
 			await displayImage( image, viewer.display, record );
-			if ( record.disposed ) {
+			if ( !current() ) {
 				return;
 			}
 			const computed = window.getComputedStyle( image );
@@ -302,16 +302,19 @@
 				record.removedSizes = true;
 			}
 			image.setAttribute( 'src', viewer.display.rendition.url );
+			record.renditionUrl = viewer.display.rendition.url;
 			image.before( wrapper );
 			wrapper.append( image );
 			mountOverlay( image, wrapper, bundle, data, api, fields, record );
 		} catch ( error ) {
-			if ( !record.disposed ) {
-				replaceWithError( image, record );
+			// Before publication a rejection still belongs only to the captured occurrence.
+			if ( record.wrapper ? !record.disposed : current() ) {
+				if ( record.preview ) { cleanup( image, record ); }
+				else { replaceWithError( image, record ); }
 			}
 		}
 	}
-	function load( root, api, owner, revisionId, fields ) {
+	function load( root, api, owner, revisionId, fields, preview = false ) {
 		const disposers = [];
 		if ( !root || !api || typeof api.get !== 'function' || typeof owner !== 'string' || !owner || !positive( revisionId ) ) {
 			return Promise.resolve( () => {} );
@@ -320,7 +323,7 @@
 			if ( mounted.has( image ) ) {
 				return;
 			}
-			const record = { disposed: false, originalSrc: image.getAttribute( 'src' ),
+			const record = { root, preview, disposed: false, originalSrc: image.getAttribute( 'src' ),
 				originalSrcset: image.getAttribute( 'srcset' ), originalSizes: image.getAttribute( 'sizes' ),
 				originalBinding: image.getAttribute( 'data-layers-pdf-anchor' ),
 				originalRevision: image.getAttribute( 'data-layers-pdf-revision' ),
@@ -335,6 +338,9 @@
 		} );
 		return Promise.resolve( () => disposers.forEach( dispose => dispose() ) );
 	}
+	window.Layers = window.Layers || {};
+	window.Layers.Viewer = window.Layers.Viewer || {};
+	window.Layers.Viewer.pdfPageEditUrl = editUrlForPage;
 	if ( typeof module !== 'undefined' && module.exports ) {
 		module.exports = load;
 		module.exports.load = load;
@@ -343,12 +349,9 @@
 	}
 	if ( typeof $ === 'function' && typeof mw !== 'undefined' ) {
 		$( () => {
-			if ( !document.querySelector( MARKERS ) ) {
-				return;
-			}
-			const disposePromise = load( document, new mw.Api(), mw.config.get( 'wgPageName' ),
-				mw.config.get( 'wgRevisionId' ), window.Layers && window.Layers.DrawingFields ?
-					window.Layers.DrawingFields.fromConfig( mw.config.get( 'wgLayersDrawingFields' ) ) : {} );
+			if ( !document.querySelector( MARKERS ) ) { return; }
+			const { root, owner, revisionId, fields, preview } = window.Layers.Viewer.history.articleContext();
+			const disposePromise = load( root, new mw.Api(), owner, revisionId, fields, preview );
 			let disposed = false;
 			let dispose = () => {};
 			disposePromise.then( cleanupAll => {

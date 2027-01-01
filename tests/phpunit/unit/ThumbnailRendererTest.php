@@ -447,6 +447,61 @@ namespace MediaWiki\Extension\Layers\Tests {
 			$this->assertNull( $method->invoke( $renderer, 'data:text/html;base64,PGI+' ) );
 		}
 
+		/** @covers ::materializeImageLayer @covers ::cleanupTempFiles */
+		public function testImageLayerStagingIsPrivateAndRemoved(): void {
+			$renderer = $this->newRenderer();
+			$materialize = $this->getPrivateMethod( 'materializeImageLayer' );
+			$cleanup = $this->getPrivateMethod( 'cleanupTempFiles' );
+			$bytes = file_get_contents( __DIR__ . '/../../fixtures/assets/test-image.png' );
+			$source = 'data:image/png;base64,' . base64_encode( $bytes );
+			try {
+				$first = $materialize->invoke( $renderer, $source );
+				$second = $materialize->invoke( $renderer, $source );
+				$this->assertIsString( $first );
+				$this->assertIsString( $second );
+				$this->assertNotSame( $first, $second );
+				$this->assertSame( dirname( $first ), dirname( $second ) );
+				$this->assertNotSame( realpath( sys_get_temp_dir() ), realpath( dirname( $first ) ) );
+				if ( PHP_OS_FAMILY !== 'Windows' ) {
+					$this->assertSame( 0700, fileperms( dirname( $first ) ) & 0777 );
+				}
+				$this->assertSame( $bytes, file_get_contents( $first ) );
+			} finally {
+				$cleanup->invoke( $renderer );
+			}
+			$this->assertDirectoryDoesNotExist( dirname( $first ) );
+		}
+
+		/** @covers ::overlayLayers @covers ::cleanupTempFiles */
+		public function testImageLayerStagingIsCleanedWhenLaterArgumentPreparationFails(): void {
+			$logger = $this->createMock( \Psr\Log\LoggerInterface::class );
+			$config = new \HashConfig( [ 'UseImageMagick' => true,
+				'ImageMagickConvertCommand' => '/unused', 'LayersMaxImageBytes' => 1048576 ] );
+			$renderer = new ThumbnailRenderer( $config, $logger );
+			$staged = new \ReflectionProperty( ThumbnailRenderer::class, 'tempFiles' );
+			$staged->setAccessible( true );
+			$paths = [];
+			$logger->expects( $this->once() )->method( 'error' )->willReturnCallback(
+				function () use ( $renderer, $staged, &$paths ): void {
+					$paths = $staged->getValue( $renderer );
+					$this->assertCount( 1, $paths );
+					$this->assertFileExists( $paths[0] );
+				}
+			);
+			$bytes = file_get_contents( __DIR__ . '/../../fixtures/assets/test-image.png' );
+			$layers = [ [ 'type' => 'image', 'src' => 'data:image/png;base64,' . base64_encode( $bytes ),
+				'x' => 0, 'y' => 0, 'width' => 10, 'height' => 10 ], null ];
+			try {
+				$result = $this->getPrivateMethod( 'overlayLayers' )->invoke( $renderer,
+					'/unused.png', $layers, '/unused-output.png', 1.0, 1.0, 10, 10 );
+				$this->assertFalse( $result );
+				$this->assertFileDoesNotExist( $paths[0] );
+				$this->assertDirectoryDoesNotExist( dirname( $paths[0] ) );
+			} finally {
+				$this->getPrivateMethod( 'cleanupTempFiles' )->invoke( $renderer );
+			}
+		}
+
 		/**
 		 * @covers ::buildLayerArguments
 		 */

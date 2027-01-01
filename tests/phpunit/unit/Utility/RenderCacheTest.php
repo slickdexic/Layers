@@ -139,6 +139,70 @@ class RenderCacheTest extends MediaWikiUnitTestCase {
 		$this->assertTrue( RenderCache::ensureDir( $config, $dir ) );
 	}
 
+	public function testPrivateExportDirectoryProtectsNewFilesAndRejectsUploadPaths(): void {
+		$uploads = $this->uploadDir . '/uploads';
+		mkdir( $uploads );
+		$config = new Config( [ 'UploadDirectory' => $uploads,
+			'LayersExportDirectory' => $this->uploadDir . '/export' ] );
+		$private = RenderCache::getPrivateExportDir( $config, true );
+		$this->assertNotNull( $private );
+		$this->assertSame( realpath( $this->uploadDir . '/export/private-v1' ), $private );
+		$this->assertSame( $private, RenderCache::getPrivateExportDir( $config ) );
+		if ( DIRECTORY_SEPARATOR !== '\\' ) {
+			$this->assertSame( 0700, fileperms( $private ) & 0777 );
+			chmod( $private, 0755 );
+			clearstatcache();
+			$this->assertNull( RenderCache::getPrivateExportDir( $config, true ) );
+			chmod( $private, 0700 );
+			clearstatcache();
+		}
+		$unsafe = new Config( [ 'UploadDirectory' => $uploads, 'LayersExportDirectory' => $uploads . '/exports' ] );
+		$this->assertNull( RenderCache::getPrivateExportDir( $unsafe, true ) );
+		$this->assertDirectoryDoesNotExist( $uploads . '/exports/private-v1' );
+	}
+
+	public function testPrivateExportDirectoryRejectsDocumentRootAndSymlinkIntoIt(): void {
+		$wasRoot = $_SERVER['DOCUMENT_ROOT'] ?? null;
+		$root = $this->uploadDir . '/web';
+		mkdir( $root );
+		$_SERVER['DOCUMENT_ROOT'] = $root;
+		$alias = $this->uploadDir . '/alias';
+		try {
+			$config = new Config( [ 'LayersExportDirectory' => $root . '/export' ] );
+			$this->assertNull( RenderCache::getPrivateExportDir( $config, true ) );
+			if ( \Wikimedia\AtEase\AtEase::quietCall( 'symlink', $root, $alias ) ) {
+				$config = new Config( [ 'LayersExportDirectory' => $alias . '/export' ] );
+				$this->assertNull( RenderCache::getPrivateExportDir( $config, true ) );
+			}
+		} finally {
+			if ( is_link( $alias ) ) {
+				unlink( $alias );
+			}
+			if ( $wasRoot === null ) {
+				unset( $_SERVER['DOCUMENT_ROOT'] );
+			} else {
+				$_SERVER['DOCUMENT_ROOT'] = $wasRoot;
+			}
+		}
+	}
+
+	public function testPrivateExportManifestParticipatesInNormalCacheCleanup(): void {
+		$config = new Config( [ 'UploadDirectory' => $this->uploadDir . '/uploads',
+			'LayersExportDirectory' => $this->uploadDir . '/export' ] );
+		$dir = RenderCache::getPrivateExportDir( $config, true );
+		$this->assertNotNull( $dir );
+		$old = time() - 7200;
+		$pdf = $this->writeArtefact( $dir, 'abc123_rev1.pdf', $old );
+		$manifest = $this->writeArtefact( $dir, 'abc123_rev1.pdf.json', $old );
+		$this->assertSame( 2, RenderCache::purgeOlderThan( $config, 3600 )['deleted'] );
+		$this->assertFileDoesNotExist( $manifest );
+		$this->assertFileDoesNotExist( $pdf );
+		$this->writeArtefact( $dir, 'abc123_rev2.pdf' );
+		$manifest = $this->writeArtefact( $dir, 'abc123_rev2.pdf.json' );
+		$this->assertSame( 2, RenderCache::purgeBySha1( $config, 'abc123' ) );
+		$this->assertFileDoesNotExist( $manifest );
+	}
+
 	public function testPurgeBySha1RemovesOnlyMatchingArtefacts(): void {
 		$config = $this->makeConfig();
 		$thumbDir = RenderCache::getThumbDir( $config );

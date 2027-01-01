@@ -17,6 +17,7 @@ use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Title\Title;
 
 require_once __DIR__ . '/LegacyMigrationFixtures.php';
+require_once __DIR__ . '/DeferredLegacyEmbedFixture.php';
 
 /**
  * Native PDF metadata producer evidence verifying rendered thumbnail pages,
@@ -32,6 +33,7 @@ require_once __DIR__ . '/LegacyMigrationFixtures.php';
  */
 class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 	use LegacyMigrationFixtures;
+	use DeferredLegacyEmbedFixture;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -82,7 +84,7 @@ class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 		$document->loadHTML( $html, LIBXML_NOERROR | LIBXML_NOWARNING );
 		$images = [];
 		foreach ( $document->getElementsByTagName( 'img' ) as $image ) {
-			$images[] = [
+			$attributes = [
 				'src' => $image->getAttribute( 'src' ),
 				'data-layer-data' => $image->getAttribute( 'data-layer-data' ),
 				'data-layers-large' => $image->getAttribute( 'data-layers-large' ),
@@ -91,7 +93,11 @@ class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 				'data-file-name' => $image->getAttribute( 'data-file-name' ),
 				'data-layer-setname' => $image->getAttribute( 'data-layer-setname' ),
 				'data-layers-intent' => $image->getAttribute( 'data-layers-intent' ),
+				'data-layers-deferred' => $image->getAttribute( 'data-layers-deferred' ),
+				'data-layers-source' => $image->getAttribute( 'data-layers-source' ),
 			];
+			$attributes['resolved-layer-data'] = $this->deferredPayload( $attributes );
+			$images[] = $attributes;
 		}
 		return $images;
 	}
@@ -104,7 +110,7 @@ class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 				'text' => $page === 1 ? 'Notes page one payload' : 'Notes page two payload' ] ],
 			'backgroundVisible' => true, 'backgroundOpacity' => 1,
 			'baseWidth' => $page === 1 ? 416 : 208, 'baseHeight' => $page === 1 ? 208 : 416
-		], json_decode( $image['data-layer-data'], true, 64, JSON_THROW_ON_ERROR ) );
+		], json_decode( $image['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR ) );
 		$this->assertSame( $page > 1 ? (string)$page : '', $image['data-page'] );
 	}
 
@@ -132,7 +138,7 @@ class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 			'{{' . $templateTitle->getText() . '}}';
 
 		$output = $this->parseWikitext( $wikitext, $pageTitle );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 6, $images, 'Interleaved direct, template and hinted gallery thumbnails' );
 
 		foreach ( [ 1, 2, 2, 1, 2, 2 ] as $index => $page ) {
@@ -154,15 +160,15 @@ class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 		$output = $this->parseWikitext(
 			"[[File:$name|thumb|120px|page=2|layerset=OnlyFirst]]\n" .
 			"[[File:$name|thumb|120px|page=1|layerset=OnlySecond]]" );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 		foreach ( [ [ 2, 'OnlyFirst' ], [ 1, 'OnlySecond' ] ] as $index => [ $page, $set ] ) {
 			$this->assertStringContainsString( "page$page-", $images[$index]['src'] );
-			$this->assertSame( '', $images[$index]['data-layer-data'] );
-			$this->assertSame( '', $images[$index]['data-layers-large'] );
+			$this->assertSame( '', $images[$index]['resolved-layer-data'] );
+			$this->assertSame( '1', $images[$index]['data-layers-large'] );
 			$this->assertSame( $page === 2 ? '2' : '', $images[$index]['data-page'] );
 			$this->assertSame( $name, $images[$index]['data-file-name'] );
-			$this->assertSame( $set, $images[$index]['data-layers-intent'] );
+			$this->assertSame( 'name:' . $set, $images[$index]['data-layers-intent'] );
 			$this->assertSame( '', $images[$index]['data-layer-setname'] );
 		}
 		$this->assertSame( [ [ 'file', $name, 'OnlyFirst' ], [ 'file', $name, 'OnlySecond' ] ],
@@ -185,7 +191,7 @@ class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 			"[[File:$fileName|thumb|120px|page=2|layerset=Notes]]";
 
 		$output = $this->parseWikitext( $wikitext );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 4, $images, 'Four thumbnails across ordinary embeds and galleries' );
 
 		foreach ( [ 1, 2, 2, 2 ] as $index => $page ) {
@@ -209,22 +215,22 @@ class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 
 		// The last valid native option selects both the thumbnail and its member payload.
 		$output1 = $this->parseWikitext( "[[File:$fileName|thumb|120px|page=1|page=2|layerset=Notes]]" );
-		$images1 = $this->extractImages( $output1->getRawText() );
+		$images1 = $this->extractImages( $output1->getContentHolderText() );
 		$this->assertNotesMember( $file, $images1[0], 2 );
 
 		// Repeated options: page=2|page=1| (page 1 thumbnail wins, page 1 payload)
 		$output2 = $this->parseWikitext( "[[File:$fileName|thumb|120px|page=2|page=1|layerset=Notes]]" );
-		$images2 = $this->extractImages( $output2->getRawText() );
+		$images2 = $this->extractImages( $output2->getContentHolderText() );
 		$this->assertNotesMember( $file, $images2[0], 1 );
 
 		// Invalid options do not erase the prior valid page.
 		$output3 = $this->parseWikitext( "[[File:$fileName|thumb|120px|page=2|page=oops|layerset=Notes]]" );
-		$images3 = $this->extractImages( $output3->getRawText() );
+		$images3 = $this->extractImages( $output3->getContentHolderText() );
 		$this->assertNotesMember( $file, $images3[0], 2 );
 
 		// Out of range: page=3| on a 2-page document clamps to page 2 in native render
 		$output4 = $this->parseWikitext( "[[File:$fileName|thumb|120px|page=3|layerset=Notes]]" );
-		$images4 = $this->extractImages( $output4->getRawText() );
+		$images4 = $this->extractImages( $output4->getContentHolderText() );
 		$this->assertNotesMember( $file, $images4[0], 2 );
 
 		// The pure option adapter validates order; native rendering separately clamps to page count.
@@ -276,7 +282,7 @@ class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 		} );
 
 		$output = $this->parseWikitext( "<$tag/>" );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 		// Both rows render default page 1 (no per-row page selector exists in Cargo field contract)
 		$this->assertNotesMember( $file, $images[0], 1 );
@@ -298,29 +304,29 @@ class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 
 		// 1. Named gallery: metadata intent and exact rendered member payload.
 		$outNamed = $this->parseWikitext( "<gallery>\nFile:$fileName|page=2|layerset=Notes\n</gallery>" );
-		$imgNamed = $this->extractImages( $outNamed->getRawText() );
+		$imgNamed = $this->extractImages( $outNamed->getContentHolderText() );
 		$this->assertNotesMember( $file, $imgNamed[0], 2 );
 		$this->assertSame( [ [ 'file', $fileName, 'Notes' ] ],
 			ShownLayerSets::decode( $outNamed->getPageProperty( ShownLayerSets::PROPERTY ) ) );
 
 		// 2. Latest gallery retains its empty selector and selects the rendered member.
 		$outLatest = $this->parseWikitext( "<gallery>\nFile:$fileName|page=2|layerset=on\n</gallery>" );
-		$imgLatest = $this->extractImages( $outLatest->getRawText() );
+		$imgLatest = $this->extractImages( $outLatest->getContentHolderText() );
 		$this->assertNotesMember( $file, $imgLatest[0], 2 );
 		$this->assertSame( [ [ 'file', $fileName, '' ] ],
 			ShownLayerSets::decode( $outLatest->getPageProperty( ShownLayerSets::PROPERTY ) ) );
 
 		// 3. Hide intent (layerset=off): NOT noted in metadata, no layer payload
 		$outHide = $this->parseWikitext( "<gallery>\nFile:$fileName|page=2|layerset=off\n</gallery>" );
-		$imgHide = $this->extractImages( $outHide->getRawText() );
-		$this->assertSame( '', $imgHide[0]['data-layer-data'] );
+		$imgHide = $this->extractImages( $outHide->getContentHolderText() );
+		$this->assertSame( '', $imgHide[0]['resolved-layer-data'] );
 		$this->assertSame( [], ShownLayerSets::decode( $outHide->getPageProperty( ShownLayerSets::PROPERTY ) ) );
 
 		// 4. Missing named set (layerset=NonExistentSet): scan-time syntactic intent IS noted,
 		// but no payload is rendered because the set does not exist
 		$outMissing = $this->parseWikitext( "<gallery>\nFile:$fileName|page=2|layerset=NonExistentSet\n</gallery>" );
-		$imgMissing = $this->extractImages( $outMissing->getRawText() );
-		$this->assertSame( '', $imgMissing[0]['data-layer-data'] );
+		$imgMissing = $this->extractImages( $outMissing->getContentHolderText() );
+		$this->assertSame( '', $imgMissing[0]['resolved-layer-data'] );
 		$this->assertSame( [ [ 'file', $fileName, 'NonExistentSet' ] ],
 			ShownLayerSets::decode( $outMissing->getPageProperty( ShownLayerSets::PROPERTY ) ) );
 
@@ -328,7 +334,7 @@ class ShownPdfMetadataProducerTest extends \MediaWikiIntegrationTestCase {
 		$failed = "[[File:$fileName|thumb=Missing_" . wfRandomString() . ".png|page=2|layerset=Notes]]";
 		$validGallery = "<gallery>\nFile:$fileName|page=2|layerset=Notes\n</gallery>";
 		$outCombined = $this->parseWikitext( $failed . "\n" . $validGallery );
-		$imgCombined = $this->extractImages( $outCombined->getRawText() );
+		$imgCombined = $this->extractImages( $outCombined->getContentHolderText() );
 		$this->assertNotSame( [], $imgCombined );
 		$validImg = end( $imgCombined );
 		$this->assertNotesMember( $file, $validImg, 2 );

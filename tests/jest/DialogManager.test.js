@@ -704,11 +704,42 @@ describe( 'DialogManager', () => {
 				defaultValue: 'Enter Test'
 			} );
 
-			const event = new KeyboardEvent( 'keydown', { key: 'Enter' } );
-			document.dispatchEvent( event );
+			const input = document.querySelector( '.layers-modal-input' );
+			const event = new KeyboardEvent( 'keydown', { key: 'Enter', bubbles: true, cancelable: true } );
+			input.dispatchEvent( event );
+			expect( event.defaultPrevented ).toBe( true );
 
 			const result = await promise;
 			expect( result ).toBe( 'Enter Test' );
+		} );
+
+		it.each( [ false, true ] )( 'preserves native Enter activation on Cancel and OK (rename=%s)', async ( rename ) => {
+			for ( const [ selector, result ] of [ [ '.layers-btn-secondary', null ], [ '.layers-btn-primary', 'Name' ] ] ) {
+				const promise = dialogManager.showPromptDialogAsync( { defaultValue: 'Name', message: 'Enter name', rename } );
+				const button = document.querySelector( selector );
+				expect( document.querySelector( '.layers-modal-input' ).getAttribute( 'aria-label' ) ).toBe( 'Enter name' );
+				button.focus();
+				const key = new KeyboardEvent( 'keydown', { key: 'Enter', bubbles: true, cancelable: true } );
+				button.dispatchEvent( key );
+				expect( key.defaultPrevented ).toBe( false );
+				expect( button.isConnected ).toBe( true );
+				// jsdom does not synthesize the button click from native key activation.
+				button.click();
+				expect( await promise ).toBe( result );
+			}
+		} );
+
+		it( 'allows composition Enter/Escape before cancelling an input prompt', async () => {
+			const promise = dialogManager.showPromptDialogAsync( { defaultValue: 'Name' } );
+			const input = document.querySelector( '.layers-modal-input' );
+			for ( const key of [ 'Enter', 'Escape' ] ) {
+				const event = new KeyboardEvent( 'keydown', { key, isComposing: true, bubbles: true, cancelable: true } );
+				input.dispatchEvent( event );
+				expect( event.defaultPrevented ).toBe( false );
+				expect( input.isConnected ).toBe( true );
+			}
+			document.querySelector( '.layers-btn-secondary' ).click();
+			expect( await promise ).toBeNull();
 		} );
 
 		it( 'should resolve with null when Escape pressed', async () => {

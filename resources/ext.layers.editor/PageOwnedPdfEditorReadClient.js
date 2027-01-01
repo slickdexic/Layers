@@ -23,11 +23,12 @@
 		}
 	}
 	class PageOwnedPdfEditorReadClient {
-		constructor( api ) {
+		constructor( api, exactSource = false ) {
 			if ( !api || typeof api.get !== 'function' ) {
 				throw failure( 'layers-invalid-read-request' );
 			}
 			this.api = api;
+			this.exactSource = exactSource === true;
 		}
 
 		read( options ) {
@@ -51,7 +52,8 @@
 					.then( data => review.context( data ) );
 			}
 			return new Promise( resolve => resolve( this.api.get( {
-				action: 'layersread', formatversion: 2, owner, revid: revisionId, binding, editorpage: page
+				action: 'layersread', formatversion: 2, owner, revid: revisionId, binding, editorpage: page,
+				...( this.exactSource ? { exactsource: true } : {} )
 			} ) ) ).then( response => {
 				if ( response && response.error ) {
 					throw response;
@@ -105,6 +107,11 @@
 					!/^(?:https?:\/\/[^/\s]+\/|\/)[^\s]*$/.test( rendition.url ) || controls( rendition.url ) ||
 					!positive( rendition.width ) || !positive( rendition.height ) ) {
 					throw failure( 'layers-reading-failed' );
+				}
+				if ( this.exactSource || Object.hasOwn( data, 'exactSource' ) ) {
+					const Background = typeof module !== 'undefined' && module.require ?
+						module.require( './PageOwnedPdfBackground.js' ) : window.Layers.Editor.PageOwnedPdfBackground;
+					if ( !Background.exactUrl( data ) || Object.hasOwn( data.exactSource, 'sourceKey' ) ) { throw failure( 'layers-reading-failed' ); }
 				}
 				return data;
 			} ).catch( error => {

@@ -36,7 +36,7 @@ class DirectSlideSelectionTest extends \MediaWikiIntegrationTestCase {
 	public function testLiteralSlideParserOutputAndCandidateCorrespondence(): void {
 		$wikitext = '{{#Slide:WelcomePresentation|layerset=Drawing_A}}';
 		$output = $this->parseWikitext( $wikitext );
-		$html = $output->getRawText();
+		$html = $output->getContentHolderText();
 
 		// Confirm actual container and canvas classes from source
 		$containers = $this->extractSlideContainers( $html );
@@ -107,7 +107,7 @@ class DirectSlideSelectionTest extends \MediaWikiIntegrationTestCase {
 
 		// Verify native parser emits two distinct slide containers
 		$output = $this->parseWikitext( $wikitext );
-		$containers = $this->extractSlideContainers( $output->getRawText() );
+		$containers = $this->extractSlideContainers( $output->getContentHolderText() );
 		$this->assertCount( 2, $containers );
 		$this->assertSame( 'WelcomePresentation', $containers[0]['slideName'] );
 		$this->assertSame( 'Drawing_A', $containers[0]['layerset'] );
@@ -175,7 +175,7 @@ class DirectSlideSelectionTest extends \MediaWikiIntegrationTestCase {
 		// 3a: name=Other
 		$wikitext1 = '{{#Slide:PositionalName|name=Other|layerset=Drawing_A}}';
 		$output1 = $this->parseWikitext( $wikitext1 );
-		$containers1 = $this->extractSlideContainers( $output1->getRawText() );
+		$containers1 = $this->extractSlideContainers( $output1->getContentHolderText() );
 		$this->assertCount( 1, $containers1 );
 		$this->assertSame(
 			'Other',
@@ -207,7 +207,7 @@ class DirectSlideSelectionTest extends \MediaWikiIntegrationTestCase {
 		// 3b: mixed-case NAME=OtherMixed
 		$wikitext2 = '{{#Slide:PositionalName|NAME=OtherMixed|layerset=Drawing_A}}';
 		$output2 = $this->parseWikitext( $wikitext2 );
-		$containers2 = $this->extractSlideContainers( $output2->getRawText() );
+		$containers2 = $this->extractSlideContainers( $output2->getContentHolderText() );
 		$this->assertCount( 1, $containers2 );
 		$this->assertSame(
 			'OtherMixed',
@@ -251,7 +251,7 @@ class DirectSlideSelectionTest extends \MediaWikiIntegrationTestCase {
 		// 4a: Different duplicate values
 		$wikitextDiff = '{{#Slide:WelcomePresentation|layerset=Drawing_First|layerset=Drawing_Last}}';
 		$outputDiff = $this->parseWikitext( $wikitextDiff );
-		$containersDiff = $this->extractSlideContainers( $outputDiff->getRawText() );
+		$containersDiff = $this->extractSlideContainers( $outputDiff->getContentHolderText() );
 		$this->assertCount( 1, $containersDiff );
 		$this->assertSame(
 			'Drawing_Last',
@@ -285,7 +285,7 @@ class DirectSlideSelectionTest extends \MediaWikiIntegrationTestCase {
 		// 4b: Identical duplicate values
 		$wikitextSame = '{{#Slide:WelcomePresentation|layerset=Drawing_Same|layerset=Drawing_Same}}';
 		$outputSame = $this->parseWikitext( $wikitextSame );
-		$containersSame = $this->extractSlideContainers( $outputSame->getRawText() );
+		$containersSame = $this->extractSlideContainers( $outputSame->getContentHolderText() );
 		$this->assertCount( 1, $containersSame );
 		$this->assertSame( 'Drawing_Same', $containersSame[0]['layerset'] );
 
@@ -327,7 +327,7 @@ class DirectSlideSelectionTest extends \MediaWikiIntegrationTestCase {
 
 		// Native parser expands template and renders the slide container
 		$output = $this->parseWikitext( $transclusionWikitext );
-		$containers = $this->extractSlideContainers( $output->getRawText() );
+		$containers = $this->extractSlideContainers( $output->getContentHolderText() );
 		$this->assertCount( 1, $containers, 'Template-generated slide must render natively' );
 		$this->assertSame( 'TemplatedSlide', $containers[0]['slideName'] );
 		$this->assertSame( 'TemplateSet', $containers[0]['layerset'] );
@@ -339,9 +339,9 @@ class DirectSlideSelectionTest extends \MediaWikiIntegrationTestCase {
 		// 5b: Comments containing a slide embed
 		$commentWikitext = "<!-- {{#Slide:CommentedSlide|layerset=CommentSet}} -->\nVisible Text";
 		$commentOutput = $this->parseWikitext( $commentWikitext );
-		$commentContainers = $this->extractSlideContainers( $commentOutput->getRawText() );
+		$commentContainers = $this->extractSlideContainers( $commentOutput->getContentHolderText() );
 		$this->assertSame( [], $commentContainers, 'Commented slide must not render natively' );
-		$this->assertStringNotContainsString( 'CommentedSlide', $commentOutput->getRawText() );
+		$this->assertStringNotContainsString( 'CommentedSlide', $commentOutput->getContentHolderText() );
 
 		$commentCandidates = $rewriter->scan( $commentWikitext, $resolveFile );
 		$this->assertSame( [], $commentCandidates, 'Commented slide must be excluded from direct candidates' );
@@ -349,7 +349,7 @@ class DirectSlideSelectionTest extends \MediaWikiIntegrationTestCase {
 		// 5c: Nowiki-wrapped slide embed
 		$nowikiWikitext = "<nowiki>{{#Slide:NowikiSlide|layerset=NowikiSet}}</nowiki>";
 		$nowikiOutput = $this->parseWikitext( $nowikiWikitext );
-		$nowikiContainers = $this->extractSlideContainers( $nowikiOutput->getRawText() );
+		$nowikiContainers = $this->extractSlideContainers( $nowikiOutput->getContentHolderText() );
 		$this->assertSame( [], $nowikiContainers, 'Nowiki slide must not render as a slide container' );
 
 		$nowikiCandidates = $rewriter->scan( $nowikiWikitext, $resolveFile );
@@ -362,7 +362,7 @@ class DirectSlideSelectionTest extends \MediaWikiIntegrationTestCase {
 			"<nowiki>{{#Slide:NowikiSlide|layerset=NowikiSet}}</nowiki>";
 
 		$mixedOutput = $this->parseWikitext( $mixedWikitext );
-		$mixedContainers = $this->extractSlideContainers( $mixedOutput->getRawText() );
+		$mixedContainers = $this->extractSlideContainers( $mixedOutput->getContentHolderText() );
 		$this->assertCount( 2, $mixedContainers, 'Only literal and template slides render natively' );
 		$this->assertSame( 'LiteralSlide', $mixedContainers[0]['slideName'] );
 		$this->assertSame( 'TemplatedSlide', $mixedContainers[1]['slideName'] );
@@ -396,7 +396,7 @@ class DirectSlideSelectionTest extends \MediaWikiIntegrationTestCase {
 			'layersbinding=v1:123:Drawing_A|layerset=Drawing_A',
 			'layersbinding=v1:123:Drawing_A|layersbinding=v1:123:Drawing_B'
 		] as $options ) {
-			$html = $this->parseWikitext( '{{#Slide:WelcomePresentation|' . $options . '}}' )->getRawText();
+			$html = $this->parseWikitext( '{{#Slide:WelcomePresentation|' . $options . '}}' )->getContentHolderText();
 			$this->assertSame( [], $this->extractSlideContainers( $html ) );
 			$this->assertStringContainsString( 'layers-slide-error', $html );
 			$this->assertStringNotContainsString( 'layers-slide-canvas', $html );

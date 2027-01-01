@@ -50,3 +50,9 @@ previews, the reordered photo, PDF turns, slide, Cancel, stale layer-only
 base, Save and history passed. Refer to the [engineering record](IMPLEMENTATION_HANDOFF_PLAN.md#draft-previews-and-export-access)
 for the access comparison and remaining checks. Owner screen review and
 the unavailable file-pin case remain open.
+
+## December 30 native Parsoid follow-up
+
+The [native preview qualification](V2_PARSOID_FORM_PREVIEW_QUALIFICATION_2026_12_30.md) records the exact saved-base
+handoff and native preview tests on MediaWiki 1.47.2. The approved
+behavior and optional extension boundaries continue to apply.

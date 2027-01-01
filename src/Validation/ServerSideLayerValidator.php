@@ -382,11 +382,17 @@ class ServerSideLayerValidator {
 
 		$validatedLayers = [];
 		$layerIndex = 0;
+		$rasterPixels = 0;
 
 		foreach ( $layersData as $layer ) {
 			$layerResult = $this->validateLayer( $layer );
 
 			if ( $layerResult->isValid() ) {
+				$rasterPixels += $layerResult->getMetadata()['rasterPixels'] ?? 0;
+				if ( $rasterPixels > EmbeddedRaster::MAX_LAYER_SET_PIXELS ) {
+					$result->addError( 'Embedded images exceed the decoded pixel limit for the layer set' );
+					return $result;
+				}
 				$validatedLayers[] = $layerResult->getData();
 			} else {
 				foreach ( $layerResult->getErrors() as $error ) {
@@ -470,6 +476,7 @@ class ServerSideLayerValidator {
 		}
 
 		// Validate each property
+		$rasterPixels = 0;
 		foreach ( self::ALLOWED_PROPERTIES as $property => $expectedType ) {
 			if ( !isset( $layer[$property] ) ) {
 				if ( in_array( $property, [
@@ -495,6 +502,7 @@ class ServerSideLayerValidator {
 
 			if ( $validationResult['valid'] ) {
 				$cleanLayer[$property] = $validationResult['value'];
+				$rasterPixels += $validationResult['rasterPixels'] ?? 0;
 			} else {
 				if ( $this->isStrictProperty( $property, $type ) ) {
 					$result->addError( "Invalid property '$property': " . $validationResult['error'] );
@@ -523,6 +531,9 @@ class ServerSideLayerValidator {
 			return $result;
 		}
 
+		if ( $rasterPixels > 0 ) {
+			$result->setMetadata( 'rasterPixels', $rasterPixels );
+		}
 		return ValidationResult::success( $cleanLayer, $result->getWarnings(), $result->getMetadata() );
 	}
 
@@ -667,6 +678,13 @@ class ServerSideLayerValidator {
 
 		// Handle different string types
 		if ( $property === 'name' ) {
+			// Page-owned snapshots must preserve a safe literal layer name. The strict
+			// document comparison refuses even a silent trim or entity/tag rewrite.
+			if ( $this->pageFields ) {
+				return $this->textSanitizer->isSafeLiteralLayerText( $value ) ?
+					[ 'valid' => true, 'value' => $value ] :
+					[ 'valid' => false, 'error' => 'Unsafe or invalid literal layer name' ];
+			}
 			return [ 'valid' => true, 'value' => $this->textSanitizer->sanitizeText( $value ) ];
 		}
 
@@ -767,10 +785,8 @@ class ServerSideLayerValidator {
 
 		// SECURITY: the declared media type is attacker-controlled, so it proves
 		// nothing on its own. Require base64 (percent-encoded payloads cannot be
-		// checked cheaply and no client produces them) and verify that the decoded
-		// bytes actually start with the signature of the declared format. Without
-		// this, an SVG or HTML document labelled "data:image/png;base64," would be
-		// stored and later re-served to a browser that sniffs it as active content.
+		// checked cheaply and no client produces them). Verify the type, dimensions
+		// and frame charge from the binary container before allowing publication.
 		if ( !isset( $matches[2] ) ) {
 			return [ 'valid' => false, 'error' => 'Image data must be base64-encoded' ];
 		}
@@ -783,36 +799,12 @@ class ServerSideLayerValidator {
 		if ( $decoded === false ) {
 			return [ 'valid' => false, 'error' => 'Invalid base64 image data' ];
 		}
-		if ( !$this->matchesImageSignature( $mimeType, $decoded ) ) {
-			return [ 'valid' => false, 'error' => 'Image content does not match declared type: ' . $mimeType ];
+		$pixels = EmbeddedRaster::pixels( $decoded, $mimeType );
+		if ( $pixels === null ) {
+			return [ 'valid' => false, 'error' => 'Invalid image or decoded image dimensions exceed supported limits' ];
 		}
 
-		return [ 'valid' => true, 'value' => $value ];
-	}
-
-	/**
-	 * Check that decoded image bytes carry the magic number of the declared type.
-	 *
-	 * @param string $mimeType One of the allowed image MIME types
-	 * @param string $bytes Decoded image payload
-	 * @return bool
-	 */
-	private function matchesImageSignature( string $mimeType, string $bytes ): bool {
-		switch ( $mimeType ) {
-			case 'image/png':
-				return strncmp( $bytes, "\x89PNG\r\n\x1a\n", 8 ) === 0;
-			case 'image/jpeg':
-				return strncmp( $bytes, "\xFF\xD8\xFF", 3 ) === 0;
-			case 'image/gif':
-				return strncmp( $bytes, 'GIF87a', 6 ) === 0 || strncmp( $bytes, 'GIF89a', 6 ) === 0;
-			case 'image/webp':
-				// RIFF container: "RIFF" <uint32 size> "WEBP"
-				return strlen( $bytes ) >= 12
-					&& strncmp( $bytes, 'RIFF', 4 ) === 0
-					&& strncmp( substr( $bytes, 8, 4 ), 'WEBP', 4 ) === 0;
-			default:
-				return false;
-		}
+		return [ 'valid' => true, 'value' => $value, 'rasterPixels' => $pixels ];
 	}
 
 	/**
@@ -1049,6 +1041,9 @@ class ServerSideLayerValidator {
 	 */
 	private function isStrictProperty( string $property, string $layerType ): bool {
 		if ( in_array( $property, self::STRICT_PROPERTIES, true ) ) {
+			return true;
+		}
+		if ( $property === 'src' && $layerType === 'image' ) {
 			return true;
 		}
 
@@ -1584,14 +1579,7 @@ class ServerSideLayerValidator {
 						return $shapeDataValidation;
 					}
 				}
-				// Validate SVG string if present (basic XSS prevention)
-				if ( $hasSvg ) {
-					$svgValidation = $this->validateSvgString( $layer['svg'] );
-					if ( !$svgValidation['valid'] ) {
-						return $svgValidation;
-					}
-				}
-				// Paths are already structurally validated and normalized in validateArrayProperty().
+				// SVG and paths were already checked during property validation.
 				break;
 		}
 
@@ -1826,10 +1814,11 @@ class ServerSideLayerValidator {
 		if ( preg_match( '/@import\b/i', $svg ) || preg_match( '/@import\b/i', $decodedSvg ) ) {
 			return [ 'valid' => false, 'error' => 'SVG must not contain CSS @import' ];
 		}
-		if ( !SvgResourceGuard::isSelfContained( $svg ) ) {
+		$pixels = SvgResourceGuard::rasterPixels( $svg );
+		if ( $pixels === null ) {
 			return [ 'valid' => false, 'error' => 'SVG must be self-contained without external resources' ];
 		}
 
-		return [ 'valid' => true, 'value' => $svg ];
+		return [ 'valid' => true, 'value' => $svg, 'rasterPixels' => $pixels ];
 	}
 }

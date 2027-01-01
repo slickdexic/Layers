@@ -26,6 +26,7 @@ use MediaWiki\Title\Title;
 use Wikimedia\Rdbms\IDBAccessObject;
 
 require_once __DIR__ . '/LegacyMigrationFixtures.php';
+require_once __DIR__ . '/DeferredLegacyEmbedFixture.php';
 require_once __DIR__ . '/TestingAdmissionRegistration.php';
 require_once __DIR__ . '/IsolatedLocalRepoFixture.php';
 
@@ -45,6 +46,7 @@ require_once __DIR__ . '/IsolatedLocalRepoFixture.php';
 class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 	use IsolatedLocalRepoFixture;
 	use LegacyMigrationFixtures;
+	use DeferredLegacyEmbedFixture;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -109,7 +111,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			$parent = $image->parentNode;
 			$linkHref = ( $parent && $parent->nodeName === 'a' ) ? $parent->getAttribute( 'href' ) : '';
 			$linkTitle = ( $parent && $parent->nodeName === 'a' ) ? $parent->getAttribute( 'title' ) : '';
-			$images[] = [
+			$attributes = [
 				'src' => $image->getAttribute( 'src' ),
 				'alt' => $image->getAttribute( 'alt' ),
 				'data-layer-data' => $image->getAttribute( 'data-layer-data' ),
@@ -121,9 +123,13 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 				'data-file-name' => $image->getAttribute( 'data-file-name' ),
 				'data-layer-setname' => $image->getAttribute( 'data-layer-setname' ),
 				'data-layers-intent' => $image->getAttribute( 'data-layers-intent' ),
+				'data-layers-deferred' => $image->getAttribute( 'data-layers-deferred' ),
+				'data-layers-source' => $image->getAttribute( 'data-layers-source' ),
 				'link-href' => $linkHref,
 				'link-title' => $linkTitle,
 			];
+			$attributes['resolved-layer-data'] = $this->deferredPayload( $attributes );
+			$images[] = $attributes;
 		}
 		return $images;
 	}
@@ -134,14 +140,14 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			'layers' => [ [ 'id' => 'note', 'type' => 'text', 'x' => 10, 'y' => 20, 'text' => $text ] ],
 			'backgroundVisible' => true, 'backgroundOpacity' => 1,
 			'baseWidth' => $page === 1 ? 416 : 208, 'baseHeight' => $page === 1 ? 208 : 416,
-		], json_decode( $image['data-layer-data'], true, 64, JSON_THROW_ON_ERROR ) );
+		], json_decode( $image['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR ) );
 		$this->assertStringContainsString( "page$page-", $image['src'] );
 		$this->assertSame( $page === 1 ? '' : (string)$page, $image['data-page'] );
 	}
 
 	/** @param ParserOutput $output */
 	private function assertNoOccurrenceTokens( ParserOutput $output ): void {
-		$this->assertStringNotContainsString( 'layers-m2-', $output->getRawText() );
+		$this->assertStringNotContainsString( 'layers-m2-', $output->getContentHolderText() );
 		$this->assertStringNotContainsString( 'layers-m2-',
 			json_encode( $output->toJsonArray(), JSON_THROW_ON_ERROR ) );
 	}
@@ -163,14 +169,14 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"</gallery>";
 
 		$output = $this->parseWikitext( $galleryWikitext );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 
 		$this->assertCount( 2, $images );
 
 		// Occurrence 0 must receive Alpha payload
-		$this->assertStringContainsString( 'Alpha first set payload', $images[0]['data-layer-data'],
+		$this->assertStringContainsString( 'Alpha first set payload', $images[0]['resolved-layer-data'],
 			'First occurrence payload must match Alpha layer set' );
-		$decoded0 = json_decode( $images[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$decoded0 = json_decode( $images[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( [
 			'layers' => [ [ 'id' => 'note', 'type' => 'text', 'x' => 10, 'y' => 20,
 				'text' => 'Alpha first set payload' ] ],
@@ -182,9 +188,9 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$this->assertSame( '', $images[0]['data-page'] );
 
 		// Occurrence 1 must receive Beta payload
-		$this->assertStringContainsString( 'Beta second set payload', $images[1]['data-layer-data'],
+		$this->assertStringContainsString( 'Beta second set payload', $images[1]['resolved-layer-data'],
 			'Second occurrence payload must match Beta layer set' );
-		$decoded1 = json_decode( $images[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$decoded1 = json_decode( $images[1]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( [
 			'layers' => [ [ 'id' => 'note', 'type' => 'text', 'x' => 10, 'y' => 20,
 				'text' => 'Beta second set payload' ] ],
@@ -216,11 +222,11 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"File:$fileName|alt=layerset=Alpha|Literal caption mentions layerset=Alpha\n" .
 			"File:$fileName|layerset=Beta|alt=layerset=Alpha|Explicit Beta caption mentions layerset=Alpha\n" .
 			'</gallery>' );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 
 		$document = new DOMDocument();
-		$document->loadHTML( $output->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$document->loadHTML( $output->getContentHolderText(), LIBXML_NOERROR | LIBXML_NOWARNING );
 		$captions = [];
 		foreach ( $document->getElementsByTagName( 'div' ) as $element ) {
 			if ( $element->getAttribute( 'class' ) === 'gallerytext' ) {
@@ -240,9 +246,9 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 				'payload' => $expectedBetaPayload ],
 		], [
 			[ 'alt' => $images[0]['alt'], 'caption' => $captions[0],
-				'payload' => json_decode( $images[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR ) ],
+				'payload' => json_decode( $images[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR ) ],
 			[ 'alt' => $images[1]['alt'], 'caption' => $captions[1],
-				'payload' => json_decode( $images[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR ) ],
+				'payload' => json_decode( $images[1]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR ) ],
 		] );
 		$this->assertCompletePdfPayload( $images[0], 'Beta independent payload' );
 		$this->assertCompletePdfPayload( $images[1], 'Beta independent payload' );
@@ -274,7 +280,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"</gallery>";
 
 		$output = $this->parseWikitext( $wikitext );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 5, $images );
 
 		$expectedSets = [
@@ -287,7 +293,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 
 		foreach ( $expectedSets as $idx => [ $page, $setName, $payloadText, $width, $height, $pageAttr ] ) {
 			$this->assertStringContainsString( "page$page-", $images[$idx]['src'] );
-			$decoded = json_decode( $images[$idx]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+			$decoded = json_decode( $images[$idx]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 			$this->assertSame( $payloadText, $decoded['layers'][0]['text'] );
 			$this->assertSame( $width, $decoded['baseWidth'] );
 			$this->assertSame( $height, $decoded['baseHeight'] );
@@ -308,19 +314,19 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"</gallery>";
 
 		$outputIntent = $this->parseWikitext( $wikitextIntent );
-		$imagesIntent = $this->extractImages( $outputIntent->getRawText() );
+		$imagesIntent = $this->extractImages( $outputIntent->getContentHolderText() );
 		$this->assertCount( 3, $imagesIntent );
 
 		// Hide: no layer data
-		$this->assertSame( '', $imagesIntent[0]['data-layer-data'] );
+		$this->assertSame( '', $imagesIntent[0]['resolved-layer-data'] );
 
 		// Latest: loads latest set on page 2 (Diagram was inserted last)
 		$this->assertStringContainsString( 'page2-', $imagesIntent[1]['src'] );
-		$decodedLatest = json_decode( $imagesIntent[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$decodedLatest = json_decode( $imagesIntent[1]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Diagram page two payload', $decodedLatest['layers'][0]['text'] );
 
 		// Missing set: no payload rendered
-		$this->assertSame( '', $imagesIntent[2]['data-layer-data'] );
+		$this->assertSame( '', $imagesIntent[2]['resolved-layer-data'] );
 
 		// Part C: Unhinted gallery line falling back to persistent helper hint
 		$wikitextHelper = "{{#layers_hint:$fileName|Notes}}\n<gallery>\n" .
@@ -331,23 +337,23 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"</gallery>";
 
 		$outputHelper = $this->parseWikitext( $wikitextHelper );
-		$imagesHelper = $this->extractImages( $outputHelper->getRawText() );
+		$imagesHelper = $this->extractImages( $outputHelper->getContentHolderText() );
 		$this->assertCount( 4, $imagesHelper );
 
 		// Image 0: Explicit Diagram page 1
-		$dec0 = json_decode( $imagesHelper[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec0 = json_decode( $imagesHelper[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Diagram page one payload', $dec0['layers'][0]['text'] );
 
 		// Image 1: Unhinted line falls back to Notes on page 2
-		$dec1 = json_decode( $imagesHelper[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec1 = json_decode( $imagesHelper[1]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Notes page two payload', $dec1['layers'][0]['text'] );
 
 		// Image 2: Unhinted line falls back to Notes on page 1
-		$dec2 = json_decode( $imagesHelper[2]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec2 = json_decode( $imagesHelper[2]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Notes page one payload', $dec2['layers'][0]['text'] );
 
 		// Image 3: Explicit Diagram page 2
-		$dec3 = json_decode( $imagesHelper[3]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec3 = json_decode( $imagesHelper[3]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Diagram page two payload', $dec3['layers'][0]['text'] );
 	}
 
@@ -378,7 +384,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"<gallery>\nFile:$fileName|layerset=Alpha|Block 2 Alpha\n</gallery>";
 
 		$output = $this->parseWikitext( $wikitext );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 5, $images );
 
 		$expectedOrder = [
@@ -390,7 +396,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		];
 
 		foreach ( $expectedOrder as $idx => $expectedText ) {
-			$dec = json_decode( $images[$idx]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+			$dec = json_decode( $images[$idx]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 			$this->assertSame( $expectedText, $dec['layers'][0]['text'],
 				"Image at index $idx in interleaved sequence must have expected payload" );
 		}
@@ -404,12 +410,12 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"</gallery>";
 
 		$outputComplex = $this->parseWikitext( $wikitextComplex );
-		$imagesComplex = $this->extractImages( $outputComplex->getRawText() );
+		$imagesComplex = $this->extractImages( $outputComplex->getContentHolderText() );
 		// The two missing files do not render successful images; only the two valid occurrences do.
 		$this->assertCount( 2, $imagesComplex );
-		$decA = json_decode( $imagesComplex[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$decA = json_decode( $imagesComplex[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Alpha set payload', $decA['layers'][0]['text'] );
-		$decB = json_decode( $imagesComplex[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$decB = json_decode( $imagesComplex[1]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Beta set payload', $decB['layers'][0]['text'] );
 
 		// Subsequent independent parser instance isolation
@@ -422,9 +428,9 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			true,
 			true
 		);
-		$img1 = $this->extractImages( $out1->getRawText() );
+		$img1 = $this->extractImages( $out1->getContentHolderText() );
 		$this->assertCount( 1, $img1 );
-		$dec1 = json_decode( $img1[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec1 = json_decode( $img1[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Alpha set payload', $dec1['layers'][0]['text'] );
 
 		$parser2 = $this->getServiceContainer()->getParserFactory()->create();
@@ -436,9 +442,9 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			true,
 			true
 		);
-		$img2 = $this->extractImages( $out2->getRawText() );
+		$img2 = $this->extractImages( $out2->getContentHolderText() );
 		$this->assertCount( 1, $img2 );
-		$dec2 = json_decode( $img2[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec2 = json_decode( $img2[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Beta set payload', $dec2['layers'][0]['text'] );
 	}
 
@@ -462,14 +468,14 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"</gallery>";
 
 		$output = $this->parseWikitext( $wikitext );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 
-		$dec0 = json_decode( $images[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec0 = json_decode( $images[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Second saved set payload', $dec0['layers'][0]['text'],
 			'Explicit line receives its requested set' );
 
-		$dec1 = json_decode( $images[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec1 = json_decode( $images[1]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'First saved set payload', $dec1['layers'][0]['text'],
 			'Unhinted line preserves persistent filename hint' );
 	}
@@ -487,7 +493,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$rows = array_map( static fn ( $name ) => [ 'Image' => $file->getName(), 'layerset' => $name ], $sets );
 		$markup = $this->cargoTag( $rows );
 		$output = $this->parseWikitext( $markup );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 		foreach ( $sets as $i => $name ) {
 			$text = $name === 'FirstSaved' ? 'First saved set payload' : 'Second saved set payload';
@@ -495,7 +501,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			if ( $kind === 'pdf' ) {
 				$this->assertCompletePdfPayload( $images[$i], $text );
 			} else {
-				$data = json_decode( $images[$i]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+				$data = json_decode( $images[$i]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 				$this->assertSame( $text, $data['layers'][0]['text'] );
 			}
 		}
@@ -559,10 +565,10 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			$source = "<gallery>\nFile:$imageName|layerset=FirstSaved\nFile:$pdfName|layerset=FirstSaved\n</gallery>";
 		}
 		$output = $this->parseWikitext( $source );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 		foreach ( [ 'Standalone image note', 'Standalone PDF note' ] as $index => $note ) {
-			$payload = json_decode( $images[$index]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+			$payload = json_decode( $images[$index]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 			$this->assertSame( $note, $payload['layers'][0]['text'] );
 			$this->assertSame( '1', $images[$index]['data-layers-gallery'] );
 		}
@@ -585,14 +591,14 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$file = 'File:' . $image->getName();
 		$plain = "$file\n$file|layerset=on\n$file|layerset=Missing\n$file|layerset=off\n$file|layerset=none";
 		$output = $this->parseWikitext( "<gallery>\n$plain\n</gallery>" );
-		$this->assertNotContains( 'ext.layers', $output->getModules() );
-		$this->assertArrayNotHasKey( 'wgLayersViewerSources', $output->getJsConfigVars() );
+		$this->assertContains( 'ext.layers', $output->getModules() );
+		$this->assertSame( [ 'gallery' => true ], $output->getJsConfigVars()['wgLayersViewerSources'] );
 
 		$gallery = "<gallery>\n$plain\n$file|layerset=Saved\n$file\n</gallery>";
 		$output = $this->parseWikitext( $gallery );
-		$images = $this->extractImages( $output->getRawText() );
-		$this->assertSame( [ '', '', '', '', '', '1', '' ], array_column( $images, 'data-layers-gallery' ) );
-		$this->assertNotSame( '', $images[0]['data-layer-data'] );
+		$images = $this->extractImages( $output->getContentHolderText() );
+		$this->assertSame( [ '', '', '1', '', '', '1', '' ], array_column( $images, 'data-layers-gallery' ) );
+		$this->assertNotSame( '', $images[0]['resolved-layer-data'] );
 		$this->assertSame( [ 'gallery' => true ], $output->getJsConfigVars()['wgLayersViewerSources'] );
 
 		$direct = "[[$file|layerset=Saved]]";
@@ -609,13 +615,13 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$this->saveSet( $pdf, 'Large', 1, str_repeat( 'A', 100001 ), 2 );
 		$file = 'File:' . $pdf->getName();
 		$output = $this->parseWikitext( "<gallery>\n$file|page=2|layerset=Large\n</gallery>" );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 1, $images );
 		$this->assertSame( '2', $images[0]['data-page'] );
 		$this->assertSame( '', $images[0]['data-layer-data'] );
 		$this->assertSame( '1', $images[0]['data-layers-large'] );
 		$this->assertSame( '1', $images[0]['data-layers-gallery'] );
-		$this->assertSame( 'Large', $images[0]['data-layers-intent'] );
+		$this->assertSame( 'name:Large', $images[0]['data-layers-intent'] );
 		$this->assertContains( 'ext.layers', $output->getModules() );
 	}
 
@@ -652,7 +658,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		MigrationState::markComplete( $this->getDb() );
 		$output = $this->getServiceContainer()->getParserFactory()->create()->parse(
 			$markup, $title, ParserOptions::newFromAnon(), true, true, $revision );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 		foreach ( $sets as $i => $name ) {
 			$this->assertSame( "v1:$pageId:surface_$name", $images[$i]['data-layers-binding'] );
@@ -688,10 +694,10 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$output = $this->parseWikitext(
 			"{{#layers_hint:$name|Alpha}}\n$markup\n$second\n<gallery>\nFile:$name\n</gallery>"
 		);
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 7, $images );
 		foreach ( [ 'second', 'first', 'first', 'first', 'second', 'second', 'first' ] as $i => $text ) {
-			$data = json_decode( $images[$i]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+			$data = json_decode( $images[$i]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 			$this->assertSame( $text, $data['layers'][0]['text'], "Gallery card $i" );
 		}
 		$this->assertSame( $name, $images[0]['alt'] );
@@ -714,9 +720,9 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		], [ 'mode' => 'packed' ] );
 		$plain = $this->cargoTag( [ [ 'Image' => $name ] ] );
 		$output = $this->parseWikitext( "$markup\n$plain" );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 3, $images );
-		$this->assertSame( '', $images[0]['data-layer-data'] );
+		$this->assertSame( '', $images[0]['resolved-layer-data'] );
 		$this->assertSame( '', $images[0]['data-layers-binding'] );
 		$this->assertSame( '', $images[0]['data-layers-intent'] );
 		$this->assertCompletePdfPayload( $images[1], 'first' );
@@ -746,7 +752,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"</gallery>";
 
 		$output = $this->parseWikitext( $galleryWikitext );
-		$rawHtml = $output->getRawText();
+		$rawHtml = $output->getContentHolderText();
 
 		// layerset= must NOT be visible in HTML as caption or attribute
 		$this->assertStringNotContainsString( 'layerset=', $rawHtml,
@@ -759,7 +765,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$images = $this->extractImages( $rawHtml );
 		$this->assertCount( 1, $images );
 		$this->assertSame( 'My Accessible Alt Text', $images[0]['alt'] );
-		$dec = json_decode( $images[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec = json_decode( $images[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Alpha set payload', $dec['layers'][0]['text'] );
 	}
 
@@ -783,20 +789,20 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$this->editPage( $template, $tplWikitext );
 
 		$output = $this->parseWikitext( '{{' . $template->getText() . '}}' );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 
 		// Image 0 must be Alpha
-		$this->assertStringContainsString( 'Alpha template payload', $images[0]['data-layer-data'] );
-		$dec0 = json_decode( $images[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$this->assertStringContainsString( 'Alpha template payload', $images[0]['resolved-layer-data'] );
+		$dec0 = json_decode( $images[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Alpha template payload', $dec0['layers'][0]['text'] );
 		$this->assertSame( 416, $dec0['baseWidth'] );
 		$this->assertSame( 208, $dec0['baseHeight'] );
 		$this->assertSame( '', $images[0]['data-page'] );
 
 		// Image 1 must be Beta
-		$this->assertStringContainsString( 'Beta template payload', $images[1]['data-layer-data'] );
-		$dec1 = json_decode( $images[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$this->assertStringContainsString( 'Beta template payload', $images[1]['resolved-layer-data'] );
+		$dec1 = json_decode( $images[1]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Beta template payload', $dec1['layers'][0]['text'] );
 		$this->assertSame( 416, $dec1['baseWidth'] );
 		$this->assertSame( 208, $dec1['baseHeight'] );
@@ -842,26 +848,26 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"</gallery>";
 
 		$output = $this->parseWikitext( $wikitext );
-		$rawHtml = $output->getRawText();
+		$rawHtml = $output->getContentHolderText();
 		$images = $this->extractImages( $rawHtml );
 		$this->assertCount( 3, $images );
 
 		// Image 0: Outer 1 receives Alpha
-		$this->assertStringContainsString( 'Alpha outer payload', $images[0]['data-layer-data'] );
-		$dec0 = json_decode( $images[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$this->assertStringContainsString( 'Alpha outer payload', $images[0]['resolved-layer-data'] );
+		$dec0 = json_decode( $images[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Alpha outer payload', $dec0['layers'][0]['text'] );
 		$this->assertSame( 416, $dec0['baseWidth'] );
 		$this->assertSame( 208, $dec0['baseHeight'] );
 
 		// Image 1: Nested caption gallery receives Beta
-		$this->assertStringContainsString( 'Beta nested payload', $images[1]['data-layer-data'] );
-		$dec1 = json_decode( $images[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$this->assertStringContainsString( 'Beta nested payload', $images[1]['resolved-layer-data'] );
+		$dec1 = json_decode( $images[1]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Beta nested payload', $dec1['layers'][0]['text'] );
 		$this->assertStringContainsString( 'Nested Beta Caption', $rawHtml );
 
 		// Image 2: Outer 2 receives Beta
-		$this->assertStringContainsString( 'Beta nested payload', $images[2]['data-layer-data'] );
-		$dec2 = json_decode( $images[2]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$this->assertStringContainsString( 'Beta nested payload', $images[2]['resolved-layer-data'] );
+		$dec2 = json_decode( $images[2]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Beta nested payload', $dec2['layers'][0]['text'] );
 		$this->assertStringContainsString( 'Outer Beta Caption', $rawHtml );
 		$this->assertCompletePdfPayload( $images[0], 'Alpha outer payload' );
@@ -906,17 +912,17 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"</gallery>";
 
 		$output = $this->parseWikitext( $wikitext );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 
 		// Image 0 (Block 1 Line 2) must receive Beta, NOT displaced Alpha
-		$this->assertStringContainsString( 'Beta second payload', $images[0]['data-layer-data'] );
-		$dec0 = json_decode( $images[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$this->assertStringContainsString( 'Beta second payload', $images[0]['resolved-layer-data'] );
+		$dec0 = json_decode( $images[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Beta second payload', $dec0['layers'][0]['text'] );
 
 		// Image 1 (Block 2 Line 1) must receive Alpha
-		$this->assertStringContainsString( 'Alpha first payload', $images[1]['data-layer-data'] );
-		$dec1 = json_decode( $images[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$this->assertStringContainsString( 'Alpha first payload', $images[1]['resolved-layer-data'] );
+		$dec1 = json_decode( $images[1]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Alpha first payload', $dec1['layers'][0]['text'] );
 		$this->assertCompletePdfPayload( $images[0], 'Beta second payload' );
 		$this->assertCompletePdfPayload( $images[1], 'Alpha first payload' );
@@ -961,20 +967,20 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"</gallery>";
 
 		$output = $this->parseWikitext( $wikitext );
-		$rawHtml = $output->getRawText();
+		$rawHtml = $output->getContentHolderText();
 		$images = $this->extractImages( $rawHtml );
 		$this->assertCount( 3, $images );
 
 		// Outer 1: Alpha
-		$dec0 = json_decode( $images[0]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec0 = json_decode( $images[0]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Alpha outer payload', $dec0['layers'][0]['text'] );
 
 		// Nested Cargo: Gamma
-		$dec1 = json_decode( $images[1]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec1 = json_decode( $images[1]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Gamma cargo payload', $dec1['layers'][0]['text'] );
 
 		// Outer 2: Beta
-		$dec2 = json_decode( $images[2]['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+		$dec2 = json_decode( $images[2]['resolved-layer-data'], true, 64, JSON_THROW_ON_ERROR );
 		$this->assertSame( 'Beta outer payload', $dec2['layers'][0]['text'] );
 		$this->assertCompletePdfPayload( $images[0], 'Alpha outer payload' );
 		$this->assertCompletePdfPayload( $images[1], 'Gamma cargo payload' );
@@ -1030,7 +1036,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			}
 			$output = $this->getServiceContainer()->getParserFactory()->create()->parse(
 				$markup, $title, ParserOptions::newFromAnon(), true, true, $revision );
-			$images = $this->extractImages( $output->getRawText() );
+			$images = $this->extractImages( $output->getContentHolderText() );
 			$this->assertCount( 4, $images );
 			$this->assertNoOccurrenceTokens( $output );
 			$this->assertGalleryDestinations( $title, $revision, $images, array_keys( $cards ), $surfaces );
@@ -1155,7 +1161,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			$revisionId
 		);
 
-		$rawHtml = $output->getRawText();
+		$rawHtml = $output->getContentHolderText();
 
 		// layerset= must NOT leak into HTML
 		$this->assertStringNotContainsString( 'layerset=', $rawHtml );
@@ -1190,11 +1196,11 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$bareText = str_replace( "layerset=$pageId:Notes", 'layerset=Notes', $galleryWikitext );
 		$bareOutput = $this->getServiceContainer()->getParserFactory()->create()->parse(
 			$bareText, $title, ParserOptions::newFromAnon(), true, true, $revisionId );
-		$bareImages = $this->extractImages( $bareOutput->getRawText() );
+		$bareImages = $this->extractImages( $bareOutput->getContentHolderText() );
 		$this->assertCount( 1, $bareImages );
 		$this->assertSame( "v1:$pageId:surface_page2", $bareImages[0]['data-layers-binding'] );
 		$this->assertStringContainsString( 'page2-', $bareImages[0]['src'] );
-		$this->assertSame( '', $bareImages[0]['data-layer-data'] );
+		$this->assertSame( '', $bareImages[0]['resolved-layer-data'] );
 		$this->assertSame( $output->getExtensionData( BoundSlideHooks::DATA_KEY ),
 			$bareOutput->getExtensionData( BoundSlideHooks::DATA_KEY ) );
 		$pilot = new PageOwnedPilot( $this->getServiceContainer(), [ $title->getPrefixedDBkey() ] );
@@ -1213,7 +1219,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$output = $this->parseWikitext( "<gallery mode=\"$mode\" showfilename>\n" .
 			"File:$name|layerset=Alpha|alt=First alternative|link=|First caption\n" .
 			"File:$name|page=2|layerset=Beta|alt=Second alternative|link=Main Page|Second caption\n</gallery>" );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 		$this->assertCompletePdfPayload( $images[0], 'Alpha page one' );
 		$this->assertCompletePdfPayload( $images[1], 'Beta page two', 2 );
@@ -1221,8 +1227,8 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$this->assertSame( 'First alternative', $images[0]['alt'] );
 		$this->assertSame( 'Second alternative', $images[1]['alt'] );
 		$this->assertStringContainsString( 'Main_Page', $images[1]['link-href'] );
-		$this->assertStringContainsString( 'First caption', $output->getRawText() );
-		$this->assertStringContainsString( 'Second caption', $output->getRawText() );
+		$this->assertStringContainsString( 'First caption', $output->getContentHolderText() );
+		$this->assertStringContainsString( 'Second caption', $output->getContentHolderText() );
 		$this->assertSame( [ [ 'file', $name, 'Alpha' ], [ 'file', $name, 'Beta' ] ],
 			ShownLayerSets::decode( $output->getPageProperty( ShownLayerSets::PROPERTY ) ) );
 		$this->assertNoOccurrenceTokens( $output );
@@ -1251,7 +1257,8 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			$seenIds[$pid] = true;
 			$output = $parser->parse( "<gallery>\nFile:$name|layerset=Alpha\n</gallery>",
 				$title, ParserOptions::newFromAnon(), true, true );
-			$this->assertCompletePdfPayload( $this->extractImages( $output->getRawText() )[0], 'Lifetime Alpha' );
+			$images = $this->extractImages( $output->getContentHolderText() );
+			$this->assertCompletePdfPayload( $images[0], 'Lifetime Alpha' );
 			$this->assertNoOccurrenceTokens( $output );
 			$weak = \WeakReference::create( $parser );
 			unset( $parser, $output );
@@ -1264,7 +1271,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		foreach ( [ $parser, $cloned ] as $instance ) {
 			$output = $instance->parse( "<gallery>\nFile:$name|layerset=Alpha\nFile:$name|layerset=Beta\n</gallery>",
 				$title, ParserOptions::newFromAnon(), true, true );
-			$images = $this->extractImages( $output->getRawText() );
+			$images = $this->extractImages( $output->getContentHolderText() );
 			$this->assertCount( 2, $images );
 			$this->assertCompletePdfPayload( $images[0], 'Lifetime Alpha' );
 			$this->assertCompletePdfPayload( $images[1], 'Lifetime Beta' );
@@ -1290,7 +1297,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$output = $parser->parse( "<gallery>\nFile:$name|layerset=Alpha\nFile:$name|layerset=Beta\n</gallery>",
 			$this->getExistingTestPage()->getTitle(), ParserOptions::newFromAnon(), true, true );
 		$this->assertSame( 1, $calls );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 		$this->assertCompletePdfPayload( $images[0], 'Callback Alpha' );
 		$this->assertCompletePdfPayload( $images[1], 'Callback Beta' );
@@ -1314,7 +1321,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$parser = $this->getServiceContainer()->getParserFactory()->create();
 		$output = $parser->parse( "<gallery>\nFile:$name|layerset=Alpha\nFile:$name|layerset=Beta\n</gallery>",
 			$this->getExistingTestPage()->getTitle(), ParserOptions::newFromAnon(), true, true );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 1, $images );
 		$this->assertSame( 2, $calls );
 		$this->assertCompletePdfPayload( $images[0], 'First surviving payload' );
@@ -1382,7 +1389,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 			"Image:$alias|layerset=Beta|Redirect caption\n" .
 			"Category:Gallery_boundary_category|Category caption\n" .
 			"File:[invalid|Invalid caption\n</gallery>" );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 		$this->assertCompletePdfPayload( $images[0], 'Title Alpha' );
 		$this->assertCompletePdfPayload( $images[1], 'Title Beta' );
@@ -1404,7 +1411,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$this->assertSame( $name, $nativeTitle->getDBkey() );
 		$output = $this->parseWikitext( "<gallery>\nDatei:$name|layerset=Alpha\n" .
 			"Datei:$name|layerset=Beta\n</gallery>" );
-		$images = $this->extractImages( $output->getRawText() );
+		$images = $this->extractImages( $output->getContentHolderText() );
 		$this->assertCount( 2, $images );
 		$this->assertCompletePdfPayload( $images[0], 'Datei Alpha payload' );
 		$this->assertCompletePdfPayload( $images[1], 'Datei Beta payload' );
@@ -1435,7 +1442,7 @@ class GalleryLayerSetOccurrenceTest extends \MediaWikiIntegrationTestCase {
 		$output = $this->parseWikitext( "<gallery>\nFile:$name#outer-alpha|layerset=Alpha|Outer alpha\n" .
 			"File:$name#outer-beta|layerset=Beta|Following beta\n</gallery>" );
 		$this->assertSame( 2, $alphaFetches );
-		$outer = $this->extractImages( $output->getRawText() );
+		$outer = $this->extractImages( $output->getContentHolderText() );
 		$nested = $this->extractImages( $nestedHtml );
 		$this->assertCount( 2, $outer );
 		$this->assertCount( 1, $nested );

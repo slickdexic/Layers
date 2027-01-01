@@ -7,6 +7,7 @@
  */
 ( function () {
 	'use strict';
+	let folderDeleteMessageId = 0;
 
 	/**
 	 * FolderOperationsController class
@@ -186,10 +187,12 @@
 			dialog.appendChild( title );
 
 			const text = document.createElement( 'p' );
+			text.id = 'layers-folder-delete-message-' + ++folderDeleteMessageId;
 			text.textContent = t(
 				'layers-delete-folder-message',
 				'This folder contains ' + childCount + ' layer(s). What would you like to do?'
 			).replace( '$1', childCount );
+			dialog.setAttribute( 'aria-describedby', text.id );
 			dialog.appendChild( text );
 
 			const buttons = document.createElement( 'div' );
@@ -248,6 +251,13 @@
 
 			cancelBtn.addEventListener( 'click', cleanup );
 			overlay.addEventListener( 'click', cleanup );
+			dialog.addEventListener( 'keydown', ( event ) => {
+				if ( event.key === 'Escape' && !event.isComposing && event.keyCode !== 229 ) {
+					event.preventDefault();
+					event.stopPropagation();
+					cleanup();
+				}
+			} );
 
 			// Focus the cancel button for accessibility
 			cancelBtn.focus();

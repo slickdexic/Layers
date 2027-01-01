@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Layers\Revision;
 
 use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\FileRepo\File\File;
+use MediaWiki\MediaWikiServices;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Revision\RevisionRecord;
@@ -59,6 +60,18 @@ class PageMissingPdfSetPreparation {
 		} catch ( \Throwable $error ) {
 			throw new \DomainException( 'layers-editor-unavailable' );
 		}
+	}
+
+	/** Re-admit the selected current source without regenerating all page thumbnails. */
+	public function assertCurrentSelection( array $admission, Authority $authority ): void {
+		$target = $admission['target'];
+		$selection = $admission['selection'];
+		$selected = $admission['pages'][$admission['initialPage'] - 1]['surface'];
+		$key = PageMissingMediaViewerReadService::sourceKey( $target['pageId'], $target['revisionId'],
+			$selection['start'], $selection['expected'], $selected );
+		( new PageMissingPdfViewerReadService( MediaWikiServices::getInstance(), $this->pilot->getScope() ) )
+			->assertCurrentCreation( $target['pageId'], $target['revisionId'], $selection['start'],
+				$selection['expected'], $key, $authority );
 	}
 
 	private function owner( int $pageId, int $revisionId, Authority $authority ): Title {

@@ -71,7 +71,8 @@
 			this.updateActionButton();
 			this.panel.addTargetListener( button, 'click', () => {
 				const id = this.selectedLayerId();
-				if ( id || ( window.Layers?.SelectionJson && this.getSelectedLayerIds().length > 1 ) ) {
+				if ( id || ( window.Layers?.SelectionJson && this.getSelectedLayerIds().length > 1 ) ||
+					window.Layers?.UI?.EditorActionDialogs?.readingAvailable( this.editor ) ) {
 					this.openForLayer( button, id && this.panel.layerListRenderer?.findLayerRow( id ), id );
 				}
 			} );
@@ -86,7 +87,8 @@
 		updateActionButton() {
 			if ( this.actionButton ) {
 				this.actionButton.disabled = !this.selectedLayerId() &&
-					!( window.Layers?.SelectionJson && this.getSelectedLayerIds().length > 1 );
+					!( window.Layers?.SelectionJson && this.getSelectedLayerIds().length > 1 ) &&
+					!window.Layers?.UI?.EditorActionDialogs?.readingAvailable( this.editor );
 			}
 		}
 
@@ -227,6 +229,12 @@
 
 			window.Layers?.Editor?.PdfPageTransfer?.menu( this.editor, selectedIds, addMenuItem,
 				opener || layerItem?.querySelector( '.layer-grab-area' ) || this.actionButton );
+			window.Layers?.UI?.EditorActionDialogs?.folderMenu( this.editor, selectedIds, addMenuItem,
+				opener || layerItem?.querySelector( '.layer-grab-area' ) || this.actionButton );
+			if ( window.Layers?.UI?.EditorActionDialogs?.readingAvailable( this.editor ) ) {
+				addMenuItem( mw.msg( 'layers-reading-order' ), null,
+					() => window.Layers.UI.EditorActionDialogs.readingOrder( this.editor, opener || this.actionButton ) );
+			}
 			addMenuItem(
 				this.msg( 'layers-context-delete', 'Delete' ),
 				'🗑️',

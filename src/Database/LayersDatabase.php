@@ -328,23 +328,25 @@ class LayersDatabase {
 	 * Get a layer set by its ID
 	 *
 	 * @param int $layerSetId Layer set ID
+	 * @param bool $includeSource Include the private source hash for authorization checks
+	 * @param bool $fresh Read the primary database without reusing the in-process cache
 	 * @return ?array Layer set data or null if not found
 	 */
-	public function getLayerSet( int $layerSetId ): ?array {
+	public function getLayerSet( int $layerSetId, bool $includeSource = false, bool $fresh = false ): ?array {
 		if ( $layerSetId <= 0 ) {
 			return null;
 		}
 
 		$cacheKey = 'layerset_' . $layerSetId;
-		if ( isset( $this->layerSetCache[$cacheKey] ) ) {
+		if ( !$fresh && isset( $this->layerSetCache[$cacheKey] ) ) {
 			// Promote to MRU position so array_shift evicts least-recently-used
 			$value = $this->layerSetCache[$cacheKey];
 			unset( $this->layerSetCache[$cacheKey] );
 			$this->layerSetCache[$cacheKey] = $value;
-			return $value;
+			return $includeSource ? $value : array_diff_key( $value, [ 'imgSha1' => true ] );
 		}
 
-		$dbr = $this->getReadDb();
+		$dbr = $fresh ? $this->getWriteDb() : $this->getReadDb();
 		if ( !$dbr ) {
 			return null;
 		}
@@ -352,7 +354,7 @@ class LayersDatabase {
 		$row = $dbr->selectRow(
 			'layer_sets',
 			[
-				'ls_id', 'ls_img_name', 'ls_json_blob', 'ls_user_id',
+				'ls_id', 'ls_img_name', 'ls_img_sha1', 'ls_json_blob', 'ls_user_id',
 				'ls_timestamp', 'ls_revision', 'ls_name', 'ls_page'
 			],
 			[ 'ls_id' => $layerSetId ],
@@ -381,6 +383,7 @@ class LayersDatabase {
 		$result = [
 			'id' => (int)$row->ls_id,
 			'imgName' => $row->ls_img_name,
+			'imgSha1' => $row->ls_img_sha1,
 			'userId' => (int)$row->ls_user_id,
 			'timestamp' => $row->ls_timestamp,
 			'revision' => (int)$row->ls_revision,
@@ -390,7 +393,67 @@ class LayersDatabase {
 		];
 
 		$this->addToCache( $cacheKey, $result );
-		return $result;
+		return $includeSource ? $result : array_diff_key( $result, [ 'imgSha1' => true ] );
+	}
+
+	/** Source identity alone, fresh from the primary, for repeated native asset admission. */
+	public function getLegacySourceIdentity( int $id ): ?array {
+		$db = $this->getWriteDb();
+		if ( !$db || $id < 1 ) {
+			return null;
+		}
+		$row = $db->newSelectQueryBuilder()->select( [ 'ls_img_name', 'ls_img_sha1', 'ls_page' ] )
+			->from( 'layer_sets' )->where( [ 'ls_id' => $id ] )->caller( __METHOD__ )->fetchRow();
+		return $row ? [ 'imgName' => $row->ls_img_name, 'imgSha1' => $row->ls_img_sha1, 'page' => (int)$row->ls_page ] : null;
+	}
+
+	/** Select one page's retained export row on the primary, without loading its layer payload. */
+	public function getLegacyExportPageIdentity( string $imgName, string $sha1, int $page, ?string $name ): ?array {
+		$db = $this->getWriteDb();
+		if ( !$db ) {
+			throw new \RuntimeException( 'Primary layer database unavailable' );
+		}
+		$conditions = [ 'ls_img_name' => $this->buildImageNameLookup( $imgName ), 'ls_img_sha1' => $sha1,
+			'ls_page' => $page ];
+		if ( $name !== null ) {
+			$conditions['ls_name'] = $name;
+		}
+		$row = $db->newSelectQueryBuilder()->select( [ 'ls_id', 'ls_img_name', 'ls_img_sha1', 'ls_name',
+			'ls_page', 'ls_revision', 'ls_timestamp' ] )->from( 'layer_sets' )->where( $conditions )
+			->orderBy( [ $name === null ? 'ls_timestamp DESC' : 'ls_revision DESC', 'ls_id DESC' ] )
+			->caller( __METHOD__ )->fetchRow();
+		return $row ? self::legacyExportIdentity( $row ) : null;
+	}
+
+	/** Fresh retained identities for all contributing export rows, keyed by ID. */
+	public function getLegacyExportIdentities( array $ids ): array {
+		if ( !$ids ) {
+			return [];
+		}
+		$db = $this->getWriteDb();
+		if ( !$db ) {
+			throw new \RuntimeException( 'Primary layer database unavailable' );
+		}
+		$result = $db->newSelectQueryBuilder()->select( [ 'ls_id', 'ls_img_name', 'ls_img_sha1', 'ls_name',
+			'ls_page', 'ls_revision', 'ls_timestamp' ] )->from( 'layer_sets' )->where( [ 'ls_id' => $ids ] )
+			->caller( __METHOD__ )->fetchResultSet();
+		$rows = [];
+		foreach ( $result as $row ) {
+			$rows[(int)$row->ls_id] = self::legacyExportIdentity( $row );
+		}
+		return $rows;
+	}
+
+	/**
+	 * Normalize the retained primary row for exact export identity comparison.
+	 *
+	 * @param \stdClass $row Retained legacy layer set row
+	 * @return array Exact row identity and revision metadata
+	 */
+	private static function legacyExportIdentity( $row ): array {
+		return [ 'id' => (int)$row->ls_id, 'imgName' => (string)$row->ls_img_name,
+			'imgSha1' => (string)$row->ls_img_sha1, 'name' => (string)$row->ls_name,
+			'page' => (int)$row->ls_page, 'revision' => (int)$row->ls_revision, 'timestamp' => (string)$row->ls_timestamp ];
 	}
 
 	/**
@@ -445,12 +508,15 @@ class LayersDatabase {
 	 * @param string $sha1 Image SHA1 hash
 	 * @param string|null $setName Optional set name to filter by (e.g., 'Paul', 'default')
 	 * @param int $page Page number for multi-page files (1-based)
+	 * @param bool $fresh Resolve current retained rows from the primary
 	 * @return ?array Layer set data or null if not found
 	 */
-	public function getLatestLayerSet( string $imgName, string $sha1, ?string $setName = null, int $page = 1 ): ?array {
+	public function getLatestLayerSet( string $imgName, string $sha1, ?string $setName = null, int $page = 1,
+		bool $fresh = false
+	): ?array {
 		$this->logDebug( "getLatestLayerSet called: imgName=$imgName, setName=" . ( $setName ?? 'null' ) );
 
-		$dbr = $this->getReadDb();
+		$dbr = $fresh ? $this->getWriteDb() : $this->getReadDb();
 		if ( !$dbr ) {
 			return null;
 		}
@@ -612,10 +678,11 @@ class LayersDatabase {
 	 *
 	 * @param string $imgName Image name
 	 * @param string $sha1 Image SHA1 hash
+	 * @param bool $fresh Use the primary for source-bound reads
 	 * @return int[] Sorted, unique 1-based page numbers
 	 */
-	public function getPagesWithLayers( string $imgName, string $sha1 ): array {
-		$dbr = $this->getReadDb();
+	public function getPagesWithLayers( string $imgName, string $sha1, bool $fresh = false ): array {
+		$dbr = $fresh ? $this->getWriteDb() : $this->getReadDb();
 		if ( !$dbr ) {
 			return [];
 		}
@@ -682,10 +749,11 @@ class LayersDatabase {
 	 * @param string $imgName Image name
 	 * @param string $sha1 Image SHA1 hash
 	 * @param int $page Page number (1-based)
+	 * @param bool $fresh Use the primary for source-bound reads
 	 * @return array Array of named set summaries
 	 */
-	public function getNamedSetsForImage( string $imgName, string $sha1, int $page = 1 ): array {
-		$dbr = $this->getReadDb();
+	public function getNamedSetsForImage( string $imgName, string $sha1, int $page = 1, bool $fresh = false ): array {
+		$dbr = $fresh ? $this->getWriteDb() : $this->getReadDb();
 		if ( !$dbr ) {
 			return [];
 		}
@@ -771,12 +839,13 @@ class LayersDatabase {
 	 * @param string $setName Named set name
 	 * @param int $limit Maximum number of revisions to return
 	 * @param int $page Page number (1-based)
+	 * @param bool $fresh Use the primary for source-bound reads
 	 * @return array Array of revision summaries
 	 */
 	public function getSetRevisions(
-		string $imgName, string $sha1, string $setName, int $limit = 50, int $page = 1
+		string $imgName, string $sha1, string $setName, int $limit = 50, int $page = 1, bool $fresh = false
 	): array {
-		$dbr = $this->getReadDb();
+		$dbr = $fresh ? $this->getWriteDb() : $this->getReadDb();
 		if ( !$dbr ) {
 			return [];
 		}
@@ -890,8 +959,10 @@ class LayersDatabase {
 		return $deleted;
 	}
 
-	public function getLayerSetsForImageWithOptions( string $imgName, string $sha1, array $options = [] ): array {
-		$dbr = $this->getReadDb();
+	public function getLayerSetsForImageWithOptions( string $imgName, string $sha1, array $options = [],
+		bool $fresh = false
+	): array {
+		$dbr = $fresh ? $this->getWriteDb() : $this->getReadDb();
 		if ( !$dbr ) {
 			return [];
 		}
@@ -1290,10 +1361,12 @@ class LayersDatabase {
 		}
 	}
 
-	public function getLayerSetByName( string $imgName, string $sha1, string $setName, int $page = 1 ): ?array {
+	public function getLayerSetByName( string $imgName, string $sha1, string $setName, int $page = 1,
+		bool $fresh = false
+	): ?array {
 		$this->logDebug( "getLayerSetByName called: imgName=$imgName, sha1=$sha1, setName=$setName" );
 
-		$dbr = $this->getReadDb();
+		$dbr = $fresh ? $this->getWriteDb() : $this->getReadDb();
 		if ( !$dbr ) {
 			$this->logError( "getLayerSetByName: no database connection" );
 			return null;

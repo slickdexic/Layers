@@ -10,6 +10,7 @@ use MediaWiki\Extension\Layers\Hooks\UIHooks;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Extension\Layers\SpecialPages\SpecialEditSlide;
 use MediaWiki\Extension\Layers\SpecialPages\SpecialSlides;
+use MediaWiki\Extension\Layers\Utility\LegacyRowSelection;
 use MediaWiki\Page\Article;
 use MediaWiki\Page\ImagePage;
 use MediaWiki\Request\FauxRequest;
@@ -71,6 +72,33 @@ class LegacyEntryPointsAfterMigrationTest extends \MediaWikiIntegrationTestCase 
 		$context = $this->context( $title, $this->actor, [ 'action' => 'editlayers' ] + $params );
 		( new EditLayersAction( Article::newFromTitle( $title, $context ), $context ) )->show();
 		return $context->getOutput();
+	}
+
+	public function testCachedEditorLinkRefusesAReplacementEvenWithIdenticalBytes(): void {
+		$name = 'Cached-editor-' . wfRandomString( 8 ) . '.png';
+		$original = $this->upload( $name );
+		$originalWitness = LegacyRowSelection::sourceWitness( $original );
+		$this->assertNotNull( $originalWitness );
+		$open = $this->editLayers( $original->getTitle(), [ 'sourcewitness' => $originalWitness ] );
+		$this->assertSame( $original->getSha1(), $open->getJsConfigVars()['wgLayersEditorInit']['sourceSha1'] );
+		$this->assertSame( $originalWitness, $open->getJsConfigVars()['wgLayersEditorInit']['sourceWitness'] );
+		$invalid = $this->editLayers( $original->getTitle(), [ 'sourcewitness' => 'invalid-source-witness' ] );
+		$this->assertArrayNotHasKey( 'wgLayersEditorInit', $invalid->getJsConfigVars() );
+		$this->assertStringContainsString( 'revision is unavailable', $invalid->getHTML() );
+
+		// Core refuses a consecutive byte-identical upload. Re-upload the original
+		// bytes after a different version, so the hash repeats at a new timestamp.
+		$current = $this->repeatOriginalUpload( $name );
+		$this->assertSame( $original->getSha1(), $current->getSha1() );
+		$currentWitness = LegacyRowSelection::sourceWitness( $current );
+		$this->assertNotSame( $originalWitness, $currentWitness );
+		// The current witness cannot grant access to legacy rows whose hash is
+		// ambiguous across uploads. Keep that established refusal as well.
+		foreach ( [ $originalWitness, $currentWitness, 'invalid-source-witness' ] as $witness ) {
+			$refused = $this->editLayers( $current->getTitle(), [ 'sourcewitness' => $witness ] );
+			$this->assertArrayNotHasKey( 'wgLayersEditorInit', $refused->getJsConfigVars() );
+			$this->assertStringContainsString( 'revision is unavailable', $refused->getHTML() );
+		}
 	}
 
 	/**

@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import time
@@ -13,6 +14,18 @@ WORKER = ROOT / "tests" / "release" / "fixtures" / "atomic_pdf_worker.php"
 
 
 class AtomicPdfConcurrencyTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("php-cgi"), "PHP CGI is unavailable")
+    def test_worker_refuses_non_cli_invocation(self):
+        env = {**os.environ, "SCRIPT_FILENAME": str(WORKER),
+               "REQUEST_METHOD": "GET", "QUERY_STRING": "", "REDIRECT_STATUS": "1"}
+        result = subprocess.run(
+            ["php-cgi", "-n", "-d", "cgi.force_redirect=0"], env=env,
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("Status: 404", result.stdout)
+        self.assertEqual("", result.stderr)
+
     def test_failed_overlapping_render_cannot_expose_or_replace_partial_pdf(self):
         with tempfile.TemporaryDirectory(prefix="layers-pdf-concurrent-") as folder:
             root = Path(folder)

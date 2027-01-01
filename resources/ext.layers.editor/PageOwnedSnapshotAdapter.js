@@ -339,6 +339,15 @@
 	class PageOwnedSnapshotAdapter {
 		// Restore canvas, layers and optional reading order on one existing image or slide in a detached copy.
 		withWorkingCopyRestore( snapshot, surfaceId, state ) {
+			return this._restoreSurfaceState( snapshot, surfaceId, state, false );
+		}
+
+		/** Restore one PDF member's finite working fields, retaining the exact source identity. */
+		withPdfWorkingCopyRestore( snapshot, surfaceId, state ) {
+			return this._restoreSurfaceState( snapshot, surfaceId, state, true );
+		}
+
+		_restoreSurfaceState( snapshot, surfaceId, state, pdf ) {
 			try {
 				if ( !importIsId( surfaceId ) ) {
 					throw createInvalidSnapshotError();
@@ -349,7 +358,7 @@
 					throw createInvalidSnapshotError();
 				}
 				const result = validateAndCloneSnapshot( snapshot ), target = result.surfaces.find( surface => surface.id === surfaceId );
-				if ( !target || ![ 'image', 'slide' ].includes( target.kind ) ||
+				if ( !target || !( pdf ? target.kind === 'pdf' : [ 'image', 'slide' ].includes( target.kind ) ) ||
 					( target.kind === 'image' && ( !importIsObject( copied.canvas ) ||
 						copied.canvas.width !== target.canvas.width || copied.canvas.height !== target.canvas.height ) ) ) {
 					throw createInvalidSnapshotError();

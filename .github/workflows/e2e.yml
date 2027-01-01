@@ -4,7 +4,10 @@ on:
   pull_request:
     branches: [ main ]
   push:
-    branches: [ main, 'codex/l01-publication-admission', 'codex/v1.8-successor' ]
+    branches: [ main, 'codex/l01-publication-admission', 'codex/v1.8-successor', 'codex/v2-cargo-optional' ]
+
+permissions:
+  contents: read
 
 jobs:
   # Smoke tests run without MediaWiki - quick sanity check
@@ -13,11 +16,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
 
       - name: Install npm dependencies
@@ -44,12 +49,18 @@ jobs:
   # These tests require a working MediaWiki instance with database
   editor:
     runs-on: ubuntu-24.04
+    env:
+      # Independent checksum for the official release archive:
+      # https://github.com/freebsd/freebsd-ports/blob/d9f4c33dff0731922e0feb8c4d0dba02349ac7e8/www/mediawiki144/distinfo
+      MEDIAWIKI_ARCHIVE_SHA256: '581cc1f7ed9f8e302e38eacea74cc63ff9f2ed5d8412f3920e7d7118351832ff'
     # Track status separately from workflow pass/fail
     outputs:
       result: ${{ job.status }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Start disposable database with generated credentials
         run: |
@@ -82,31 +93,37 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
 
-      - name: Cache MediaWiki
+      - name: Cache verified MediaWiki release archive
         id: cache-mediawiki
         uses: actions/cache@v4
         with:
-          path: ~/mediawiki
-          key: mediawiki-1.44.3-${{ hashFiles('.github/workflows/e2e.yml') }}
+          path: ~/mediawiki-downloads/mediawiki-1.44.3.tar.gz
+          key: mediawiki-archive-1.44.3-${{ env.MEDIAWIKI_ARCHIVE_SHA256 }}
 
       - name: Download MediaWiki
         if: steps.cache-mediawiki.outputs.cache-hit != 'true'
         run: |
-          mkdir -p ~/mediawiki
-          cd ~/mediawiki
-          wget -q https://releases.wikimedia.org/mediawiki/1.44/mediawiki-1.44.3.tar.gz
-          tar -xzf mediawiki-1.44.3.tar.gz --strip-components=1
-          rm mediawiki-1.44.3.tar.gz
+          mkdir -p "$HOME/mediawiki-downloads"
+          curl --fail --location --silent --show-error --proto '=https' \
+            --output "$HOME/mediawiki-downloads/mediawiki-1.44.3.tar.gz" \
+            https://releases.wikimedia.org/mediawiki/1.44/mediawiki-1.44.3.tar.gz
+
+      - name: Verify release and extract a fresh wiki
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$HOME/mediawiki-downloads/mediawiki-1.44.3.tar.gz"
+          printf '%s  %s\n' "$MEDIAWIKI_ARCHIVE_SHA256" "$archive" | sha256sum --check --strict
+          mkdir "$HOME/mediawiki"
+          tar -xzf "$archive" --strip-components=1 -C "$HOME/mediawiki"
 
       - name: Install MediaWiki
         run: |
           cd ~/mediawiki
-          # Always reinstall - the database is fresh on each run (services don't cache)
-          # Remove old LocalSettings.php if it exists from cache
-          rm -f LocalSettings.php
+          # Both wiki files and database are newly created for this runner.
           umask 077
           printf '%s' "$LAYERS_E2E_DB_PASSWORD" > "$RUNNER_TEMP/layers-db-password"
           printf '%s' "$LAYERS_E2E_PASSWORD" > "$RUNNER_TEMP/layers-wiki-password"
@@ -121,10 +138,13 @@ jobs:
             "Layers Test Wiki" \
             "Admin"
 
-      - name: Install Layers extension
+      - name: Install Layers extension from the event commit
+        shell: bash
         run: |
-          mkdir -p ~/mediawiki/extensions/Layers
-          cp -r . ~/mediawiki/extensions/Layers/
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$HOME/mediawiki/extensions/Layers"
+          git archive --format=tar "$GITHUB_SHA" | tar -xf - -C "$HOME/mediawiki/extensions/Layers"
           echo "wfLoadExtension( 'Layers' );" >> ~/mediawiki/LocalSettings.php
           echo "\$wgGroupPermissions['user']['editlayers'] = true;" >> ~/mediawiki/LocalSettings.php
           echo "\$wgGroupPermissions['user']['createlayers'] = true;" >> ~/mediawiki/LocalSettings.php
@@ -161,7 +181,7 @@ jobs:
       - name: Start MediaWiki server
         run: |
           cd ~/mediawiki
-          php -S 0.0.0.0:8080 &
+          php -S 127.0.0.1:8080 &
           sleep 5
           # Verify server is running (accepts 200, 301, 302 redirects)
           curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/ | grep -qE "200|301|302" || exit 1

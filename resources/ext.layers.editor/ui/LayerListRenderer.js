@@ -87,12 +87,12 @@
 		 */
 		_findScrollContainer() {
 			let el = this.layerList;
-			while ( el && el.parentElement ) {
-				el = el.parentElement;
+			while ( el ) {
 				const style = window.getComputedStyle( el );
 				if ( style.overflowY === 'auto' || style.overflowY === 'scroll' ) {
 					return el;
 				}
+				el = el.parentElement;
 			}
 			return null;
 		}

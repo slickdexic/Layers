@@ -2939,12 +2939,14 @@ body.layers-resize-cursor {
 	background: #2980b9;
 }
 
-.layers-rename-dialog .layers-btn-primary {
+.layers-rename-dialog .layers-btn-primary,
+.layers-action-dialog .layers-btn-primary {
 	background: #36c;
 	color: #fff;
 }
 
-.layers-rename-dialog .layers-btn-primary:hover {
+.layers-rename-dialog .layers-btn-primary:hover,
+.layers-action-dialog .layers-btn-primary:hover:not( :disabled ) {
 	background: #3056a9;
 }
 
@@ -5068,7 +5070,7 @@ html.skin-theme-clientpref-night .layers-text-toolbar-color {
 	padding: 8px 12px;
 	margin-bottom: 14px;
 	font-size: 0.85em;
-	color: #e65100;
+	color: #9d3700;
 	border-radius: 2px;
 }
 
@@ -5225,4 +5227,76 @@ html.skin-theme-clientpref-night .layers-legacy-dest-row {
 	html.skin-theme-clientpref-os .layers-legacy-dest-row {
 		color: #cfd8dc;
 	}
+}
+
+.layers-modal-dialog.layers-action-dialog {
+	box-sizing: border-box;
+	width: min( 440px, calc( 100vw - 24px ) );
+	min-width: 0;
+	max-height: calc( 100vh - 24px );
+	overflow: auto;
+}
+
+.layers-action-dialog h3 {
+	margin: 0 0 16px;
+}
+
+.layers-action-field {
+	display: grid;
+	gap: 6px;
+	margin-bottom: 16px;
+}
+
+.layers-action-dialog .layers-action-field input,
+.layers-action-dialog .layers-action-field select {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 36px;
+	padding: 6px 8px;
+	color: var( --color-base, #202122 );
+	background: var( --background-color-base, #fff );
+	border: 1px solid var( --border-color-base, #72777d );
+	border-radius: 2px;
+}
+
+.layers-action-dialog .layers-reading-preview {
+	box-sizing: border-box;
+	max-height: 7em;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	padding: 8px;
+	margin-bottom: 16px;
+	border: 1px solid var( --border-color-base, #72777d );
+	border-radius: 2px;
+}
+
+.layers-action-dialog .layers-folder-path-preview {
+	overflow-wrap: anywhere;
+}
+
+.layers-action-field :focus-visible,
+.layers-action-dialog button:focus-visible,
+.layers-action-dialog .layers-reading-preview:focus-visible {
+	outline: 2px solid #36c;
+	outline-offset: 2px;
+}
+
+.layers-action-dialog .layers-btn:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.layers-reading-controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 16px;
+}
+
+.toolbar-button.layers-export-jpeg {
+	width: auto;
+	min-width: 44px;
+	padding-inline: 6px;
+	font: inherit;
 }

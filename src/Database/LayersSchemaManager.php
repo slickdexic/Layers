@@ -184,46 +184,110 @@ class LayersSchemaManager {
 			$updater->output( "  ...skipping CHECK constraints (SQLite: not supported via ALTER TABLE).\n" );
 			return true;
 		}
+		$isMariaDB = stripos( $dbw->getServerInfo(), 'MariaDB' ) !== false;
+		if ( !$isMariaDB && version_compare( $dbw->getServerVersion(), '8.0.16', '<' ) ) {
+			$updater->output( "  ...skipping CHECK constraints (this MySQL version does not enforce them).\n" );
+			return true;
+		}
 
+		$tableName = $dbw->tableName( 'layer_sets' );
+		$rawTableName = $dbw->tableName( 'layer_sets', 'raw' );
+		$existing = self::getLayerSetChecks( $dbw, $rawTableName, $isMariaDB );
+		// MySQL requires CHECK names to be unique within a database, not just a table.
+		// A bounded deterministic suffix distinguishes every MediaWiki table prefix.
+		$suffix = '_' . substr( hash( 'sha256', $rawTableName ), 0, 20 );
 		$constraints = [
-			'layer_sets' => [
-				'chk_ls_size_positive' => 'CHECK (ls_size >= 0)',
-				// Hard safety ceiling (50MB) - actual limits enforced by PHP config ($wgLayersMaxBytes)
-				'chk_ls_size_reasonable' => 'CHECK (ls_size <= 52428800)',
-				'chk_ls_layer_count_positive' => 'CHECK (ls_layer_count >= 0)',
-				// Hard safety ceiling (1000) - actual limits enforced by PHP config ($wgLayersMaxLayerCount)
-				'chk_ls_layer_count_reasonable' => 'CHECK (ls_layer_count <= 1000)',
-				'chk_ls_revision_positive' => 'CHECK (ls_revision >= 1)',
-				'chk_ls_img_name_not_empty' => "CHECK (ls_img_name != '')",
-				'chk_ls_img_sha1_format' => 'CHECK (ls_img_sha1 IS NULL OR LENGTH(ls_img_sha1) <= 40)',
-			],
+			'chk_ls_size_positive' => 'ls_size >= 0',
+			// Hard safety ceiling (50MB) - actual limits enforced by PHP config ($wgLayersMaxBytes)
+			'chk_ls_size_reasonable' => 'ls_size <= 52428800',
+			'chk_ls_layer_count_positive' => 'ls_layer_count >= 0',
+			// Hard safety ceiling (1000) - actual limits enforced by PHP config ($wgLayersMaxLayerCount)
+			'chk_ls_layer_count_reasonable' => 'ls_layer_count <= 1000',
+			'chk_ls_revision_positive' => 'ls_revision >= 1',
+			'chk_ls_img_name_not_empty' => "ls_img_name != ''",
 		];
-
-		foreach ( $constraints as $tableNameSuffix => $tableConstraints ) {
-			$tableName = $dbw->tableName( $tableNameSuffix );
-			$updater->output( "Applying constraints for {$tableName}...\n" );
-			foreach ( $tableConstraints as $constraintName => $checkClause ) {
-				try {
-					$dbw->query(
-						"ALTER TABLE {$tableName} ADD CONSTRAINT {$constraintName} {$checkClause}",
-						__METHOD__
-					);
-					$updater->output( "   Added constraint {$constraintName}.\n" );
-				} catch ( \Wikimedia\Rdbms\DBQueryError $e ) {
-					$message = $e->getMessage();
-					// MySQL uses error 3822 for duplicate CHECK constraint
-					// MariaDB uses error 1826 for duplicate CHECK constraint name
-					if ( preg_match( '/^Error\s+(\d+):/i', $message, $matches ) &&
-						 in_array( (int)$matches[1], [ 3822, 1826 ] ) ) {
-						$updater->output( "   ...constraint {$constraintName} already exists.\n" );
-					} else {
-						throw $e;
-					}
-				}
+		$changes = [];
+		foreach ( $constraints as $legacyName => $clause ) {
+			$name = $legacyName . $suffix;
+			// Retain established constraints on this exact table, including earlier
+			// limits and site-specific checks. A name on a sibling table is irrelevant.
+			if ( !isset( $existing[$legacyName] ) && !isset( $existing[$name] ) ) {
+				$changes[] = 'ADD CONSTRAINT ' . $dbw->addIdentifierQuotes( $name ) . " CHECK ($clause)";
 			}
 		}
 
+		// The released constraint admitted at most 40 bytes, although the stored
+		// foreign-file identifier is "foreign_" plus 40 hexadecimal characters.
+		// Replace only that specific old expression, never an unrelated site check.
+		$legacyIdentifier = 'chk_ls_img_sha1_format';
+		$identifierName = $legacyIdentifier . $suffix;
+		$widened = false;
+		foreach ( [ $legacyIdentifier, $identifierName ] as $name ) {
+			if ( isset( $existing[$name] ) && self::isObsoleteFileIdentifierCheck( $existing[$name] ) ) {
+				$drop = $isMariaDB ? 'DROP CONSTRAINT ' : 'DROP CHECK ';
+				$changes[] = $drop . $dbw->addIdentifierQuotes( $name );
+				unset( $existing[$name] );
+				$widened = true;
+			}
+		}
+		if ( !isset( $existing[$legacyIdentifier] ) && !isset( $existing[$identifierName] ) ) {
+			$limit = $widened ? 48 : self::getMissingIdentifierCheckLimit( $dbw, $rawTableName );
+			$changes[] = 'ADD CONSTRAINT ' . $dbw->addIdentifierQuotes( $identifierName ) .
+				" CHECK (ls_img_sha1 IS NULL OR LENGTH(ls_img_sha1) <= $limit)";
+		}
+
+		if ( !$changes ) {
+			$updater->output( "  ...layer set CHECK constraints already present.\n" );
+			return true;
+		}
+		// Replace obsolete checks and add missing checks in one ALTER. A duplicate
+		// name elsewhere in the database may not be treated as success.
+		$dbw->query( "ALTER TABLE {$tableName} " . implode( ', ', $changes ), __METHOD__ );
+		$updater->output( "  ...updated CHECK constraints for {$tableName}.\n" );
 		return true;
+	}
+
+	/** Return check clauses belonging to this exact physical table. */
+	private static function getLayerSetChecks( IDatabase $dbw, string $table, bool $isMariaDB ): array {
+		// MariaDB exposes TABLE_NAME in CHECK_CONSTRAINTS. MySQL does not,
+		// but MySQL CHECK names cannot be repeated within a schema.
+		$tableJoin = $isMariaDB ? ' AND cc.TABLE_NAME = tc.TABLE_NAME' : '';
+		$result = $dbw->query(
+			'SELECT tc.CONSTRAINT_NAME AS constraint_name, cc.CHECK_CLAUSE AS check_clause' .
+			' FROM information_schema.TABLE_CONSTRAINTS AS tc' .
+			' JOIN information_schema.CHECK_CONSTRAINTS AS cc' .
+			' ON cc.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA AND cc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME' .
+			$tableJoin . ' WHERE tc.TABLE_SCHEMA = DATABASE() AND tc.TABLE_NAME = ' . $dbw->addQuotes( $table ) .
+			" AND tc.CONSTRAINT_TYPE = 'CHECK'",
+			__METHOD__
+		);
+		$checks = [];
+		foreach ( $result as $row ) {
+			$checks[$row->constraint_name] = $row->check_clause;
+		}
+		return $checks;
+	}
+
+	private static function isObsoleteFileIdentifierCheck( string $clause ): bool {
+		$normalized = strtolower( preg_replace( '/[\s`()]+/', '', $clause ) );
+		return in_array( $normalized, [
+			'ls_img_sha1isnullorlengthls_img_sha1<=40',
+			'ls_img_sha1isnulloroctet_lengthls_img_sha1<=40'
+		], true );
+	}
+
+	/** Avoid narrowing a deliberately wider custom column when adding a missing check. */
+	private static function getMissingIdentifierCheckLimit( IDatabase $dbw, string $table ): int {
+		$row = $dbw->query(
+			'SELECT CHARACTER_MAXIMUM_LENGTH AS character_limit, CHARACTER_OCTET_LENGTH AS byte_limit' .
+			' FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ' .
+			$dbw->addQuotes( $table ) . " AND COLUMN_NAME = 'ls_img_sha1'",
+			__METHOD__
+		)->fetchObject();
+		if ( !$row || !is_numeric( $row->character_limit ) || !is_numeric( $row->byte_limit ) ) {
+			throw new \RuntimeException( 'Cannot determine layer set identifier check limit' );
+		}
+		return (int)$row->character_limit > 48 ? max( 48, (int)$row->byte_limit ) : 48;
 	}
 
 	/**

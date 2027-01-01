@@ -18,8 +18,18 @@ final class SvgResourceGuard {
 	 * @return bool
 	 */
 	public static function isSelfContained( string $svg, int $maxBytes = 102400 ): bool {
-		if ( strlen( $svg ) > $maxBytes || preg_match( '/<!DOCTYPE|<!ENTITY/i', $svg ) ) {
-			return false;
+		return self::rasterPixels( $svg, $maxBytes ) !== null;
+	}
+
+	/**
+	 * Inspect self-contained SVG and count each embedded raster occurrence.
+	 * @param string $svg Inline SVG document
+	 * @param int $maxBytes Existing caller's SVG byte ceiling
+	 * @return int|null Decoded raster charge, or null when the document is refused
+	 */
+	public static function rasterPixels( string $svg, int $maxBytes = 102400 ): ?int {
+		if ( $svg === '' || strlen( $svg ) > $maxBytes || preg_match( '/<!DOCTYPE|<!ENTITY/i', $svg ) ) {
+			return null;
 		}
 		$document = new \DOMDocument();
 		$document->resolveExternals = false;
@@ -27,59 +37,63 @@ final class SvgResourceGuard {
 		if ( !$document->loadXML( $svg, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING ) ||
 			$document->doctype || !$document->documentElement || $document->documentElement->localName !== 'svg'
 		) {
-			return false;
+			return null;
 		}
+		$pixels = 0;
 		$pending = [ $document ];
 		while ( $pending ) {
 			$node = array_pop( $pending );
 			if ( $node instanceof \DOMProcessingInstruction ) {
-				return false;
+				return null;
 			}
 			if ( $node instanceof \DOMElement ) {
 				foreach ( $node->attributes as $attribute ) {
 					$name = strtolower( $attribute->localName );
 					$value = trim( $attribute->value );
 					if ( $name === 'base' && $attribute->namespaceURI === 'http://www.w3.org/XML/1998/namespace' ) {
-						return false;
+						return null;
 					}
-					if ( in_array( $name, [ 'href', 'src' ], true ) && !self::safeReference( $value ) ) {
-						return false;
+					if ( $name === 'href' || $name === 'src' ) {
+						$referencePixels = self::referencePixels( $value );
+						if ( $referencePixels === null ||
+							$referencePixels > EmbeddedRaster::MAX_LAYER_SET_PIXELS - $pixels
+						) {
+							return null;
+						}
+						$pixels += $referencePixels;
 					}
 					if ( in_array( $name, self::CSS_ATTRIBUTES, true ) && !self::safeCss( $value ) ) {
-						return false;
+						return null;
 					}
 					if ( $name === 'attributename' && in_array( strtolower( $node->localName ),
 						[ 'animate', 'set' ], true ) &&
 						in_array( strtolower( substr( $value, strrpos( ':' . $value, ':' ) ) ),
 							array_merge( self::CSS_ATTRIBUTES, [ 'href', 'src', 'base' ] ), true )
 					) {
-						return false;
+						return null;
 					}
 				}
 				// Stylesheet rules can introduce resource lookups outside presentation attributes.
 				if ( strtolower( $node->localName ) === 'style' && !self::safeCss( $node->textContent ) ) {
-					return false;
+					return null;
 				}
 			}
 			foreach ( $node->childNodes as $child ) {
 				$pending[] = $child;
 			}
 		}
-		return true;
+		return $pixels;
 	}
 
-	/** @param string $value XML-decoded resource reference @return bool */
-	private static function safeReference( string $value ): bool {
+	private static function referencePixels( string $value ): ?int {
 		if ( $value === '' || str_starts_with( $value, '#' ) ) {
-			return true;
+			return 0;
 		}
 		if ( !preg_match( '#^data:image/(png|jpeg|gif|webp);base64,([a-z0-9+/=\r\n]+)$#i', $value, $match ) ) {
-			return false;
+			return null;
 		}
 		$bytes = base64_decode( $match[2], true );
-		// phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged -- Invalid embedded images are refused.
-		$info = $bytes !== false ? @getimagesizefromstring( $bytes ) : false;
-		return $info && ( $info['mime'] ?? '' ) === 'image/' . strtolower( $match[1] );
+		return $bytes !== false ? EmbeddedRaster::pixels( $bytes, 'image/' . strtolower( $match[1] ) ) : null;
 	}
 
 	/** @param string $value XML-decoded CSS attribute @return bool */

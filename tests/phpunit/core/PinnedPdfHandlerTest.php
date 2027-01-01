@@ -11,6 +11,7 @@ use MediaWiki\Extension\Layers\Rest\PinnedPdfHandler;
 use MediaWiki\Extension\Layers\Rest\PinnedPdfResponseBody;
 use MediaWiki\Extension\Layers\Revision\PageHistoryAccess;
 use MediaWiki\Extension\Layers\Revision\PageOwnedScope;
+use MediaWiki\Extension\Layers\Revision\PinnedImageSource;
 use MediaWiki\Extension\Layers\Revision\PinnedPdfSource;
 use MediaWiki\Extension\Layers\Revision\SourceVersionResolver;
 use MediaWiki\Extension\Layers\Security\RateLimiter;
@@ -38,6 +39,7 @@ require_once getenv( 'MW_INSTALL_PATH' ) . '/tests/phpunit/unit/includes/Rest/Re
  * @covers \MediaWiki\Extension\Layers\Rest\PinnedPdfResponseBody
  * @covers \MediaWiki\Extension\Layers\Revision\PinnedPdfStream
  * @covers \MediaWiki\Extension\Layers\Revision\PinnedPdfSource
+ * @covers \MediaWiki\Extension\Layers\Revision\PinnedImageSource
  * @group Database
  */
 class PinnedPdfHandlerTest extends RealAssetTestCase {
@@ -76,7 +78,7 @@ class PinnedPdfHandlerTest extends RealAssetTestCase {
 
 	private function handler( array $fixture, array $query, string $method = 'GET',
 		array $headers = [], bool $limited = false, ?PinnedPdfSource $source = null, bool $initialize = true,
-		bool $persistent = true
+		bool $persistent = true, bool $emitCookie = false
 	): PinnedPdfHandler {
 		$services = $this->getServiceContainer();
 		$observe = function ( string $path ) {
@@ -105,21 +107,88 @@ class PinnedPdfHandlerTest extends RealAssetTestCase {
 				'userClass' => get_class( $user ) ];
 			return !$limited;
 		} );
-		$handler = new PinnedPdfHandler( $source, $services->getTitleFactory(),
-			$services->getUserFactory(), $limiter );
+		$handlerArguments = [ $source, $services->getTitleFactory(), $services->getUserFactory(), $limiter ];
+		if ( $emitCookie ) {
+			$handler = new class( ...$handlerArguments ) extends PinnedPdfHandler {
+				public function execute(): ResponseInterface {
+					$response = parent::execute();
+					$response->setHeader( 'Set-Cookie', 'layers-test=isolated; HttpOnly; SameSite=Lax' );
+					return $response;
+				}
+			};
+		} else {
+			$handler = new PinnedPdfHandler( ...$handlerArguments );
+		}
 		if ( !$initialize ) {
 			return $handler;
 		}
-		$handler->initContext( $this->createMock( Module::class ), '/layers/v0/pdf', [] );
-		$formatter = $services->getMessageFormatterFactory()->getTextFormatter( 'en' );
-		$handler->initServices( $fixture['actor'], new ResponseFactory( [ 'en' => $formatter ] ),
-			$services->getHookContainer() );
+		$route = $source instanceof PinnedImageSource ? '/layers/v0/image' : '/layers/v0/pdf';
+		$handler->initContext( $this->createMock( Module::class ), $route, [] );
 		$session = $this->createMock( Session::class );
 		$session->method( 'isPersistent' )->willReturn( $persistent );
-		$handler->initSession( $session );
-		$handler->initForExecute( new RequestData( [ 'method' => $method, 'queryParams' => $query,
-			'headers' => $headers, 'parsedBody' => $method === 'POST' ? [] : null ] ) );
+		$request = new RequestData( [ 'method' => $method, 'queryParams' => $query,
+			'headers' => $headers, 'parsedBody' => $method === 'POST' ? [] : null ] );
+		RestHandlerTestInitialization::forRequest( $handler, $services, $fixture['actor'], $session, $request );
 		return $handler;
+	}
+
+	public function testStoredRasterRouteRetainsExactOriginalAndRechecksArchiveVisibility(): void {
+		$fixture = $this->fixture();
+		$name = 'Exact-source-' . wfRandomString() . '.png';
+		$originalPath = __DIR__ . '/../../fixtures/assets/test-image.png';
+		$original = $this->uploadFixtureFile( $originalPath, 'File:' . $name, '20261005100000' );
+		$stamp = $original->getTimestamp();
+		$surface = $this->makeImageSurface( 'pinned-image', 'Raster', 'File:' . $name,
+			$stamp, $original->getSha1() );
+		$page = $fixture['page'];
+		$revision = $this->publisher->publish( $page->getTitle(), $fixture['actor'], $fixture['revision'],
+			$this->buildDocument( [ $surface, $fixture['surface'] ] ), 'Authorize exact raster and PDF' );
+		$query = [ 'owner' => $page->getTitle()->getPrefixedDBkey(), 'revid' => (string)$revision,
+			'binding' => 'v1:' . $page->getId() . ':pinned-image' ];
+		$services = $this->getServiceContainer();
+		$source = new PinnedImageSource( new PageHistoryAccess( $services->getRevisionLookup() ),
+			$this->resolver, PageOwnedScope::newFromServices( $services, [] ) );
+		$this->assertSame( 404, $this->handler( $fixture, $query )->execute()->getStatusCode() );
+		$pdf = array_replace( $fixture['query'], [ 'revid' => (string)$revision ] );
+		$wrongKind = $this->handler( $fixture, $pdf, 'HEAD', [], false, $source );
+		$this->assertSame( 404, $wrongKind->execute()->getStatusCode() );
+		$missing = $this->handler( $fixture, $query + [ 'sourcewitness' => str_repeat( '0', 64 ) ],
+			'GET', [], false, $source );
+		$this->assertSame( 404, $missing->execute()->getStatusCode() );
+
+		$head = $this->handler( $fixture, $query, 'HEAD', [], false, $source );
+		$response = $head->execute();
+		$head->applyCacheControl( $response );
+		$this->assertSame( 200, $response->getStatusCode() );
+		$this->assertSame( 'image/png', $response->getHeaderLine( 'Content-Type' ) );
+		$this->assertSame( (string)filesize( $originalPath ), $response->getHeaderLine( 'Content-Length' ) );
+		$this->assertSame( '', (string)$response->getBody() );
+		$this->assertPrivate( $response );
+
+		$this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image-replacement.png',
+			'File:' . $name, '20261005110000' );
+		$get = $this->handler( $fixture, $query, 'GET', [], false, $source );
+		$positive = $get->execute();
+		$get->applyCacheControl( $positive );
+		$this->assertSame( 200, $positive->getStatusCode() );
+		$this->assertFalse( $positive->hasHeader( 'Location' ) );
+		$this->assertPrivate( $positive );
+		$this->assertSame( file_get_contents( $originalPath ), $this->deliveredBytes( $positive ) );
+		$pending = $get->execute();
+		$this->assertSame( 200, $pending->getStatusCode() );
+		$this->getDb()->newUpdateQueryBuilder()->update( 'oldimage' )
+			->set( [ 'oi_deleted' => File::DELETED_FILE ] )->where( [ 'oi_name' => $name, 'oi_timestamp' => $stamp ] )
+			->caller( __METHOD__ )->execute();
+		$get->applyCacheControl( $pending );
+		$this->assertSame( 404, $pending->getStatusCode() );
+		$this->assertPrivate( $pending );
+		$this->assertFalse( $pending->hasHeader( 'Content-Length' ) );
+	}
+
+	public function testScriptableImageIsOutsideOriginalRasterDelivery(): void {
+		$file = $this->createMock( File::class );
+		$file->method( 'getMimeType' )->willReturn( 'image/svg+xml' );
+		$this->assertFalse( PinnedImageSource::supportsMime( $file ) );
 	}
 
 	private function assertPrivate( ResponseInterface $response ): void {
@@ -231,9 +300,11 @@ class PinnedPdfHandlerTest extends RealAssetTestCase {
 			'basicAuth' => new MWBasicAuthorizer( $fixture['actor'] ), 'session' => $session,
 			'hookContainer' => $services->getHookContainer() ] );
 		if ( $options['cors'] ?? false ) {
-			$router->setCors( new CorsUtils( new ServiceOptions( CorsUtils::CONSTRUCTOR_OPTIONS,
-				$services->getMainConfig() ), $factory,
-				$services->getUserFactory()->newFromUserIdentity( $fixture['actor']->getUser() ) ) );
+			$corsOptions = new ServiceOptions( CorsUtils::CONSTRUCTOR_OPTIONS, $services->getMainConfig() );
+			$user = $services->getUserFactory()->newFromUserIdentity( $fixture['actor']->getUser() );
+			// MediaWiki 1.47 supplies the response factory when creating a preflight response.
+			$router->setCors( ( new \ReflectionMethod( CorsUtils::class, '__construct' ) )->getNumberOfParameters() === 2 ?
+				new CorsUtils( $corsOptions, $user ) : new CorsUtils( $corsOptions, $factory, $user ) );
 		}
 		return $router;
 	}
@@ -415,6 +486,34 @@ class PinnedPdfHandlerTest extends RealAssetTestCase {
 		}
 	}
 
+	public function testArchivedPreviewRouteRefusesCurrentAndRevokedOriginals(): void {
+		$fixture = $this->fixture();
+		$query = $fixture['query'] + [ 'archivepreview' => '1' ];
+		$refused = $this->dispatch( $fixture, $query, 'HEAD' );
+		$this->assertSame( 404, $refused->getStatusCode() );
+		$this->assertSame( [], $this->copyPaths );
+		$this->assertPrivate( $refused );
+		$archiveName = $fixture['file']->getName();
+		$current = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
+			$fixture['fileTitle'], '20261005120000' );
+		$response = $this->dispatch( $fixture, $query );
+		$this->assertSame( 200, $response->getStatusCode() );
+		$this->assertPrivate( $response );
+		$this->assertSame( file_get_contents( __DIR__ . '/../../fixtures/assets/test-multipage.pdf' ),
+			$this->deliveredBytes( $response ) );
+
+		$handler = $this->handler( $fixture, $query );
+		$pending = $handler->execute();
+		$this->assertSame( 200, $pending->getStatusCode() );
+		$this->getDb()->newUpdateQueryBuilder()->update( 'oldimage' )->set( [ 'oi_deleted' => File::DELETED_FILE ] )
+			->where( [ 'oi_name' => $archiveName ] )->caller( __METHOD__ )->execute();
+		$current->purgeCache();
+		$handler->applyCacheControl( $pending );
+		$this->assertSame( 404, $pending->getStatusCode() );
+		$this->assertPrivate( $pending );
+		$this->assertReleased();
+	}
+
 	/** @return array */
 	public static function provideNativeRequests(): array {
 		return [ 'GET persistent' => [ 'GET', [], true, 200 ], 'GET nonpersistent' => [ 'GET', [], false, 200 ],
@@ -500,9 +599,11 @@ class PinnedPdfHandlerTest extends RealAssetTestCase {
 	public static function provideEarlyEmission(): array {
 		return [
 			'unmatched PDF descendant' => [ 'GET', [ 'uri' => '/rest/layers/v0/pdf/missing' ], 404 ],
+			'unmatched image descendant' => [ 'GET', [ 'uri' => '/rest/layers/v0/image/missing' ], 404 ],
 			'router method refusal' => [ 'GET', [ 'methods' => [ 'POST' ] ], 405 ],
 			'session refusal' => [ 'GET', [ 'session-error' => true ], 403 ],
-			'missing request body' => [ 'POST', [ 'unparsed' => true ], 411 ],
+			'missing request body' => [ 'POST', [ 'unparsed' => true ],
+				version_compare( MW_VERSION, '1.47', '>=' ) ? 400 : 411 ],
 			'CORS preflight' => [ 'OPTIONS', [ 'cors' => true ], 204 ]
 		];
 	}
@@ -816,20 +917,9 @@ class PinnedPdfHandlerTest extends RealAssetTestCase {
 		}
 		$request = new RequestData( [ 'uri' => new Uri( '/rest/layers/v0/pdf' ),
 			'queryParams' => $query, 'method' => $method ] );
-		$handler = $this->handler( $fixture, $query, $method, [], false, null, false );
+		$handler = $this->handler( $fixture, $query, $method, initialize: false, emitCookie: $cookie );
 		$services = $this->getServiceContainer();
-		$formatters = [ 'en' => $services->getMessageFormatterFactory()->getTextFormatter( 'en' ) ];
-		$factory = new ResponseFactory( $formatters );
-		if ( $cookie ) {
-			$nativeFactory = $factory;
-			$factory = $this->getMockBuilder( ResponseFactory::class )->setConstructorArgs( [ $formatters ] )
-				->onlyMethods( [ 'create' ] )->getMock();
-			$factory->method( 'create' )->willReturnCallback( static function ( ...$arguments ) use ( $nativeFactory ) {
-				$response = $nativeFactory->create( ...$arguments );
-				$response->setHeader( 'Set-Cookie', 'layers-test=isolated; HttpOnly; SameSite=Lax' );
-				return $response;
-			} );
-		}
+		$factory = new ResponseFactory( [ 'en' => $services->getMessageFormatterFactory()->getTextFormatter( 'en' ) ] );
 		$router = $this->newRouter( [ 'routeFiles' => [], 'extraRoutes' => [
 			[ 'path' => '/layers/v0/pdf', 'method' => $method, 'factory' => static fn () => $handler ]
 		], 'request' => $request, 'authority' => $fixture['actor'], 'responseFactory' => $factory,
@@ -842,6 +932,7 @@ class PinnedPdfHandlerTest extends RealAssetTestCase {
 		$entry->enableOutputCapture();
 		try {
 			$entry->run();
+			$emitted = $entry->getCapturedOutput();
 			$environment->assertStatusCode( $unavailable ? 404 : 200 );
 			$environment->assertHeaderValue( 'private, no-store, no-cache, max-age=0, s-maxage=0, must-revalidate',
 				'Cache-Control' );
@@ -853,7 +944,6 @@ class PinnedPdfHandlerTest extends RealAssetTestCase {
 			if ( $cookie ) {
 				$environment->assertHeaderValue( 'layers-test=isolated; HttpOnly; SameSite=Lax', 'Set-Cookie' );
 			}
-			$emitted = $entry->getCapturedOutput();
 			$this->assertSame( $method === 'GET' ?
 				file_get_contents( __DIR__ . '/../../fixtures/assets/test-multipage.pdf' ) : '', $emitted );
 			$this->assertCount( $unavailable ? 0 : 1, $this->copyPaths );

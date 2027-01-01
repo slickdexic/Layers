@@ -40,9 +40,14 @@ class SpecialCopyLayersDrawing extends SpecialPage {
 	 * @param TitleFactory $titles
 	 */
 	public function __construct( PageOwnedPilot $pilot, TitleFactory $titles ) {
-		parent::__construct( 'CopyLayersDrawing', '', false );
+		parent::__construct( 'CopyLayersDrawing' );
 		$this->pilot = $pilot;
 		$this->titles = $titles;
+	}
+
+	/** @inheritDoc */
+	public function isListed(): bool {
+		return false;
 	}
 
 	/** @inheritDoc */

@@ -12,6 +12,18 @@ Available built-ins depend on the tool. Examples include **Default Arrow** and *
 
 Custom presets have a delete button and confirmation. Built-ins cannot be deleted. The dropdown has no rename action; save under a new name before deleting the old preset.
 
+### Keyboard operation
+
+With the **Presets** button focused, press Enter, Space or Down to open the
+list and focus the first style. Use Up/Down or Home/End among style choices,
+then Enter or Space to apply the focused style. Tab and Shift+Tab move among
+the style, default, delete and **Save current style…** buttons.
+
+Escape closes the open preset list and returns focus to **Presets**. Cancel
+in a preset dialog returns focus to the action that opened it. After removing
+a preset, focus moves to a remaining style or the save action. On compact
+screens, the list scrolls independently of the editor.
+
 ## What a preset stores
 
 A preset stores supported style properties for its tool, such as colors, stroke width, font settings and shadows. It does not copy a layer's text, position or geometry. Applying one tool's properties to another type may have no effect. Arrow direction (`arrowStyle`, such as `single`) is distinct from line dash styling.

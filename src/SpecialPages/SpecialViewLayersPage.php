@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Layers\SpecialPages;
 
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
 use MediaWiki\Extension\Layers\Revision\PublicationException;
+use MediaWiki\Extension\Layers\Security\RateLimiter;
 use MediaWiki\Html\Html;
 use MediaWiki\HTMLForm\HTMLForm;
 use MediaWiki\Logger\LoggerFactory;
@@ -25,8 +26,13 @@ class SpecialViewLayersPage extends SpecialPage {
 
 	/** @param PageOwnedPilot $pilot Shared native pilot composition */
 	public function __construct( PageOwnedPilot $pilot ) {
-		parent::__construct( 'ViewLayersPage', '', false );
+		parent::__construct( 'ViewLayersPage' );
 		$this->pilot = $pilot;
+	}
+
+	/** @inheritDoc */
+	public function isListed(): bool {
+		return false;
 	}
 
 	/** @inheritDoc */
@@ -52,6 +58,11 @@ class SpecialViewLayersPage extends SpecialPage {
 				( $subPage !== null && $subPage !== '' )
 			) {
 				throw new \DomainException( 'layers-revision-unavailable' );
+			}
+			if ( !( new RateLimiter() )->checkRateLimit( $this->getUser(), 'info' ) ) {
+				$out->setStatusCode( 429 );
+				$out->addWikiMsg( 'layers-rate-limited' );
+				return;
 			}
 			$init = $this->pilot->prepareViewer( $owner, (int)$revision, $surface, $this->getAuthority() );
 		} catch ( \DomainException $e ) {

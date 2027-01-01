@@ -7,13 +7,13 @@ declare( strict_types=1 );
 $chunk = static function ( string $type, string $data ): string {
 	return pack( 'N', strlen( $data ) ) . $type . $data . pack( 'N', crc32( $type . $data ) );
 };
-$png = static function ( string $pixel ) use ( $chunk ): string {
-	$scanline = "\0" . $pixel;
+$png = static function ( string $pixel, int $width = 1, int $height = 1 ) use ( $chunk ): string {
+	$scanline = str_repeat( "\0" . str_repeat( $pixel, $width ), $height );
 	// One uncompressed DEFLATE block inside a zlib stream; stable across zlib versions.
 	$compressed = "\x78\x01\x01" . pack( 'vv', strlen( $scanline ), 65535 - strlen( $scanline ) ) .
 		$scanline . hash( 'adler32', $scanline, true );
 	return "\x89PNG\r\n\x1a\n" .
-		$chunk( 'IHDR', pack( 'NNCCCCC', 1, 1, 8, 2, 0, 0, 0 ) ) .
+		$chunk( 'IHDR', pack( 'NNCCCCC', $width, $height, 8, 2, 0, 0, 0 ) ) .
 		$chunk( 'IDAT', $compressed ) . $chunk( 'IEND', '' );
 };
 $pdf = static function ( array $pages ): string {
@@ -57,6 +57,7 @@ $pdf = static function ( array $pages ): string {
 $fixtures = [
 	'test-image.png' => $png( "\x20\x60\xc0" ),
 	'test-image-replacement.png' => $png( "\xc0\x60\x20" ),
+	'test-standalone-image.png' => $png( "\xc6\xe2\xf2", 160, 120 ),
 	'test-multipage.pdf' => $pdf( [
 		[ 'width' => 200, 'height' => 100, 'label' => 'Page one' ],
 		[ 'width' => 100, 'height' => 200, 'label' => 'Page two' ]

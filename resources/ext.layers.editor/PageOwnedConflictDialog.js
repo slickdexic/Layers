@@ -71,6 +71,7 @@
 		painter = new window.Layers.LayerRenderer( context, {
 			canvas, baseWidth: base.width, baseHeight: base.height, zoom: 1, onImageLoad: draw
 		} );
+		painter.setActiveLayers?.( state.layers );
 		draw();
 		document.fonts?.ready.then( draw );
 		return () => {

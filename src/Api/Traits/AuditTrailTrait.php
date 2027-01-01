@@ -6,6 +6,8 @@ namespace MediaWiki\Extension\Layers\Api\Traits;
 
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\MediaWikiServices;
+use MediaWiki\Revision\RevisionRecord;
+use MediaWiki\Revision\SlotRecord;
 use MediaWiki\User\UserIdentity;
 
 /**
@@ -58,7 +60,13 @@ trait AuditTrailTrait {
 
 			$wikiPageFactory = $services->getWikiPageFactory();
 			$wikiPage = $wikiPageFactory->newFromTitle( $title );
-			$content = $wikiPage->getContent();
+			$updater = $wikiPage->newPageUpdater( $user );
+			// Capture the primary parent before reading its content. Core rejects
+			// an intervening edit instead of saving content from a stale revision.
+			$parent = $updater->grabParentRevision();
+			$content = $parent ? $parent->getContent(
+				SlotRecord::MAIN, RevisionRecord::FOR_PUBLIC
+			) : null;
 
 			if ( $content === null ) {
 				return;
@@ -66,9 +74,8 @@ trait AuditTrailTrait {
 
 			// Perform a null edit — re-saves the same content with a new edit summary.
 			// EDIT_INTERNAL suppresses patrol requirements; EDIT_MINOR marks as minor.
-			$updater = $wikiPage->newPageUpdater( $user );
 			$updater->setContent(
-				\MediaWiki\Revision\SlotRecord::MAIN,
+				SlotRecord::MAIN,
 				$content
 			);
 			$updater->addTag( 'layers-data-change' );

@@ -71,7 +71,7 @@ class PageOwnedPdfEditorBootstrapTest extends RealAssetTestCase {
 		$before = $this->witness( $owner );
 		$pilot = new class( $this->getServiceContainer() ) extends PageOwnedPilot {
 			public function preparePdfEditorPage( Title $owner, int $revisionId, string $binding,
-				int $targetPage, Authority $authority
+				int $targetPage, Authority $authority, bool $exactSource = false
 			): array {
 				throw new \DomainException( 'private source unavailable' );
 			}

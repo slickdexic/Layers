@@ -3555,7 +3555,7 @@ describe( 'ViewerManager', () => {
 			await expect( manager.initializeFilePageFallback() ).resolves.not.toThrow();
 		} );
 
-		it( 'should resolve when api not available', () => {
+		it( 'should resolve when api not available', async () => {
 			mockUrlParser.getNamespaceNumber.mockReturnValue( 6 );
 			mockUrlParser.getPageLayersParam.mockReturnValue( 'on' );
 			mockMw.config.get.mockImplementation( ( key ) => {
@@ -3578,7 +3578,7 @@ describe( 'ViewerManager', () => {
 			manager._getApi = jest.fn( () => null );
 
 			const result = manager.initializeFilePageFallback();
-			expect( result ).toEqual( Promise.resolve() );
+			await expect( result ).resolves.toBeUndefined();
 		} );
 	} );
 

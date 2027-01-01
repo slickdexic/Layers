@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Layers\SpecialPages;
 
 use MediaWiki\Extension\Layers\Fields\PageFieldDiscovery;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
+use MediaWiki\Extension\Layers\Security\RateLimiter;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\SpecialPage\SpecialPage;
@@ -17,8 +18,13 @@ class SpecialEditLayersPage extends SpecialPage {
 
 	/** @param PageOwnedPilot $pilot Shared native pilot composition */
 	public function __construct( PageOwnedPilot $pilot ) {
-		parent::__construct( 'EditLayersPage', '', false );
+		parent::__construct( 'EditLayersPage' );
 		$this->pilot = $pilot;
+	}
+
+	/** @inheritDoc */
+	public function isListed(): bool {
+		return false;
 	}
 
 	/** @inheritDoc */
@@ -41,20 +47,26 @@ class SpecialEditLayersPage extends SpecialPage {
 			}
 			$values = $request->getValues();
 			$bound = array_key_exists( 'pageid', $values ) || array_key_exists( 'start', $values ) ||
-				array_key_exists( 'expected', $values );
+				array_key_exists( 'expected', $values ) || array_key_exists( 'sourcekey', $values );
 			if ( $bound ) {
 				// Never reinterpret malformed bound requests as the older owner/surface route.
 				$pageId = $request->getVal( 'pageid' );
 				$start = $request->getVal( 'start' );
 				$expected = $request->getVal( 'expected' );
-				if ( array_key_exists( 'owner', $values ) || array_key_exists( 'surface', $values ) ||
+				$sourceKey = $values['sourcekey'] ?? null;
+				if ( ( array_key_exists( 'sourcekey', $values ) &&
+					( !is_string( $sourceKey ) || !preg_match( '/\A[0-9a-f]{64}\z/D', $sourceKey ) ) ) ||
+					array_key_exists( 'owner', $values ) || array_key_exists( 'surface', $values ) ||
 					array_key_exists( 'pdfpage', $values ) ||
 					!self::isDecimal( $pageId, false ) || !self::isDecimal( $revision, false ) ||
 					!self::isDecimal( $start, true ) || !is_string( $expected ) || $expected === '' ) {
 					throw new \DomainException( 'layers-editor-unavailable' );
 				}
+				if ( !$this->admitInformationRequest() ) {
+					return;
+				}
 				$init = $this->pilot->prepareBoundEditorEntry( (int)$pageId, (int)$revision, (int)$start,
-					$expected, $this->getAuthority() );
+					$expected, $this->getAuthority(), $sourceKey, true );
 				$newSurface = $init['pageOwned']['newSurface'] ?? null;
 				if ( is_array( $newSurface ) && ( $newSurface['kind'] ?? null ) === 'pdf' ) {
 					$targetPage = $newSurface['source']['page'] ?? null;
@@ -62,7 +74,8 @@ class SpecialEditLayersPage extends SpecialPage {
 						throw new \DomainException( 'layers-editor-unavailable' );
 					}
 					$pdfCreation = $this->pilot->prepareMissingPdfEditor( (int)$pageId, (int)$revision,
-						(int)$start, $expected, $targetPage, $this->getAuthority() );
+						(int)$start, $expected, $targetPage, $this->getAuthority(),
+						$init['pageOwned']['creationSourceKey'] ?? null );
 					$target = $pdfCreation['target'] ?? null;
 					$selection = $pdfCreation['selection'] ?? null;
 					$anchor = $pdfCreation['anchorSurface'] ?? null;
@@ -70,11 +83,17 @@ class SpecialEditLayersPage extends SpecialPage {
 					$surface = is_array( $context ) ? ( $context['surface'] ?? null ) : null;
 					$rendition = is_array( $context ) ? ( $context['rendition'] ?? null ) : null;
 					$owner = $init['pageOwned']['owner'] ?? null;
+					$admittedKey = $init['pageOwned']['creationSourceKey'] ?? null;
+					$exactSource = $context['exactSource'] ?? null;
 					if ( !is_array( $target ) || !is_array( $selection ) || !is_array( $anchor ) ||
 						!is_array( $context ) || !is_array( $surface ) || !is_array( $rendition ) ||
 						$target !== [ 'pageId' => (int)$pageId, 'owner' => $owner,
 							'revisionId' => (int)$revision, 'surfaceId' => $init['pageOwned']['surfaceId'] ] ||
-						$owner === null || $anchor !== $newSurface ||
+						$owner === null || $anchor !== $newSurface || !is_string( $admittedKey ) ||
+						!is_array( $exactSource ) || ( $exactSource['sourceKey'] ?? null ) !== $admittedKey ||
+						( $exactSource['exactVersion'] ?? null ) !== true ||
+						( $exactSource['pageCount'] ?? null ) !== ( $context['pageCount'] ?? null ) ||
+						( $exactSource['url'] ?? null ) !== ( $rendition['url'] ?? null ) ||
 						$selection !== [ 'start' => (int)$start, 'expected' => $expected ] ||
 						( $context['owner'] ?? null ) !== $owner || ( $context['pageId'] ?? null ) !== (int)$pageId ||
 						( $context['revisionId'] ?? null ) !== (int)$revision ||
@@ -104,13 +123,18 @@ class SpecialEditLayersPage extends SpecialPage {
 					!is_string( $owner ) || !is_string( $surface ) ) {
 					throw new \DomainException( 'layers-editor-unavailable' );
 				}
-				if ( $request->getCheck( 'pdfpage' ) && $revision === 'current' ) {
+				$hasPdfPage = $request->getCheck( 'pdfpage' );
+				if ( $hasPdfPage && $revision === 'current' ) {
 					throw new \DomainException( 'layers-editor-unavailable' );
 				}
+				$pdfPage = $hasPdfPage ? self::pdfPage( $request->getVal( 'pdfpage' ) ) : null;
+				if ( !$this->admitInformationRequest() ) {
+					return;
+				}
 				$init = $revision === 'current' ?
-					$this->pilot->prepareCurrentEditor( $owner, $surface, $this->getAuthority() ) :
-					$this->pilot->prepareEditor( $owner, (int)$revision, $surface, $this->getAuthority(),
-						$request->getCheck( 'pdfpage' ) ? self::pdfPage( $request->getVal( 'pdfpage' ) ) : null );
+					$this->pilot->prepareCurrentEditor( $owner, $surface, $this->getAuthority(), true ) :
+					$this->pilot->prepareEditor( $owner, (int)$revision, $surface,
+						$this->getAuthority(), $pdfPage, true );
 			}
 			// The admitted owner is the return page, independent of the edited file.
 			$returnTitle = Title::newFromText( $init['pageOwned']['owner'] );
@@ -151,6 +175,16 @@ class SpecialEditLayersPage extends SpecialPage {
 		] );
 		$out->addModules( [ 'ext.layers.editor', 'ext.layers.editor.pageOwned' ] );
 		$out->addHTML( '<div id="layers-editor-container"></div>' );
+	}
+
+	private function admitInformationRequest(): bool {
+		if ( ( new RateLimiter() )->checkRateLimit( $this->getUser(), 'info' ) ) {
+			return true;
+		}
+		$out = $this->getOutput();
+		$out->setStatusCode( 429 );
+		$out->addWikiMsg( 'layers-rate-limited' );
+		return false;
 	}
 
 	/**

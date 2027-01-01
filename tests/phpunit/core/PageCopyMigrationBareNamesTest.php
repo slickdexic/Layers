@@ -143,7 +143,7 @@ class PageCopyMigrationBareNamesTest extends \MediaWikiIntegrationTestCase {
 				$revision->getContent( 'main' )->getText(), $title, $options, true, true, $revision->getId() );
 			$binding = 'data-layers-binding="v1:' . $title->getArticleID() . ':' .
 				FilePageMigration::surfaceId( $second, $title->getArticleID() ) . '"';
-			$this->assertSame( 2, substr_count( $output->getRawText(), $binding ) );
+			$this->assertSame( 2, substr_count( $output->getContentHolderText(), $binding ) );
 		}
 		$this->assertSame( $templateBase, $lookup->getRevisionByTitle( $template )->getId() );
 		$this->assertSame( $templateText,

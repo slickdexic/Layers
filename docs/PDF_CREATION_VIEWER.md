@@ -36,6 +36,14 @@ The endpoint uses the existing native rate limiter and private/no-store/nosniff
 response policy. It delivers a verified complete body, ignores Range rather than
 returning an unverified partial PDF, and refuses conditional validators.
 
+Supported repeated and template-generated media use exact current-source
+creation delivery too. The server-supplied URL for generated media includes
+the exact selection, with start zero. The same private original-read policy
+applies to `/layers/v0/image/creation` for supported local raster images. The
+[repeated/template qualification](V2_PARSOID_REPEATED_TEMPLATE_CREATION_AND_POLYGON_2026_12_31.md)
+records admission, reauthorization, first Save and the remaining PDF editor
+background-delivery gate.
+
 ## Qualification and remaining work
 
 Client coverage includes exact admission, changed-source refusal, both-page
@@ -53,3 +61,5 @@ not qualify its own on-page entry. Desktop toolbar Save clipping also remains;
 the native check used keyboard Save. Native Print-frame/OS-dialog acceptance,
 mobile, MediaWiki 1.44, whole-PDF Import and owner acceptance remain open.
 These are explicit milestone-1 gaps; page ownership/history is not yet complete.
+
+The [exact background qualification](V2_PARSOID_PDF_EDITOR_AND_TEMPLATE_EXPANSION_2026_12_31.md) documents the private original PDF editor preparation and page-loading lifecycle, including current remaining gates.

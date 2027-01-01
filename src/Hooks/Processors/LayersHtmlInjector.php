@@ -138,6 +138,44 @@ class LayersHtmlInjector {
 		) ?? $html;
 	}
 
+	/** Public selector only. A private API resolves the row, name, source and geometry. */
+	public function injectExactSelection( string $html, int $id, string $filename ): string {
+		$html = $this->injectIntentMarker( $html, 'id:' . $id );
+		return preg_replace_callback( '/<img\b([^>]*)>/i', function ( array $matches ) use ( $id, $filename ): string {
+			$attrs = $this->addOrUpdateAttribute( $matches[1], 'data-layer-setid', (string)$id );
+			$attrs = $this->addOrUpdateAttribute( $attrs, 'data-file-name', htmlspecialchars( $filename, ENT_QUOTES ) );
+			return '<img' . $attrs . '>';
+		}, $html, 1 ) ?? $html;
+	}
+
+	/** Public native image selector and source witness, with no saved layer payload. */
+	public function injectDeferredSelection( string $html, array $attributes ): string {
+		return preg_replace_callback( '/<img\b([^>]*)>/i', function ( array $matches ) use ( $attributes ): string {
+			$attrs = $this->addOrUpdateClass( $matches[1], 'layers-thumbnail' );
+			foreach ( $attributes as $key => $value ) {
+				$attrs = $this->addOrUpdateAttribute( $attrs, $key, htmlspecialchars( $value, ENT_QUOTES ) );
+			}
+			return '<img' . $attrs . '>';
+		}, $html, 1 ) ?? $html;
+	}
+
+	/** Preserve an authorized legacy row identity across client-side viewer operations. */
+	public function injectRowIdentity( string $html, int $id, string $name, int $page = 1 ): string {
+		return preg_replace_callback(
+			'/<img\b([^>]*)>/i',
+			function ( array $matches ) use ( $id, $name, $page ): string {
+				$attrs = $this->addOrUpdateAttribute( $matches[1], 'data-layer-setid', (string)$id );
+				$attrs = $this->addOrUpdateAttribute( $attrs, 'data-layer-setname',
+					htmlspecialchars( $name, ENT_QUOTES ) );
+				if ( $page > 1 ) {
+					$attrs = $this->addOrUpdateAttribute( $attrs, 'data-page', (string)$page );
+				}
+				return '<img' . $attrs . '>';
+			},
+			$html, 1
+		) ?? $html;
+	}
+
 	/**
 	 * Process an <img> tag's attributes to add layer data
 	 *

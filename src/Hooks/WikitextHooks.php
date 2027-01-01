@@ -14,16 +14,23 @@ use MediaWiki\Extension\Layers\Hooks\Processors\LayersParamExtractor;
 use MediaWiki\Extension\Layers\Hooks\Processors\ThumbnailProcessor;
 use MediaWiki\Extension\Layers\Logging\StaticLoggerAwareTrait;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
+use MediaWiki\Extension\Layers\Parsoid\MediaPostProcessor;
+use MediaWiki\Extension\Layers\Parsoid\NativeGalleryHints;
 use MediaWiki\Extension\Layers\Revision\CreationOverlayControls;
 use MediaWiki\Extension\Layers\Revision\ExpandedFileOptions;
 use MediaWiki\Extension\Layers\Revision\PageOwnedBindingOptions;
 use MediaWiki\Extension\Layers\Search\ShownLayerSets;
+use MediaWiki\Extension\Layers\Utility\LegacyRowSelection;
 use MediaWiki\Extension\Layers\Utility\SetNameResolver;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Parser\Parser;
+use MediaWiki\Parser\ParserOutputLinkTypes;
 use MediaWiki\Title\Title;
 
 class WikitextHooks {
+	/** RevisionOutputCache hashes every cache-varying option and has no rejection hook. */
+	public const LEGACY_CACHE_EPOCH_OPTION = 'layersLegacyCacheEpoch';
+
 	/**
 	 * Keep independent reasons for loading the viewer across cached and nested parses.
 	 * A direct embed or slide retains its ordinary page-wide scan in either parse order.
@@ -46,9 +53,17 @@ class WikitextHooks {
 	 * @param array &$lazyLoad
 	 */
 	public static function onParserOptionsRegister( &$defaults, &$inCacheKey, &$lazyLoad ): void {
+		// A request-local witness, used only on non-cacheable submitted previews.
+		$defaults[PageFormsPreview::PARSER_OPTION] = null;
 		$defaults[MigrationState::PARSER_OPTION] = null;
 		$inCacheKey[MigrationState::PARSER_OPTION] = true;
 		$lazyLoad[MigrationState::PARSER_OPTION] = [ MigrationState::class, 'parserOptionValue' ];
+		// A non-canonical lazy value separates historical parse output containing private
+		// exact-row data. Do not store it as the canonical default: defaults are omitted
+		// from MediaWiki's parser options hash.
+		$defaults[self::LEGACY_CACHE_EPOCH_OPTION] = null;
+		$inCacheKey[self::LEGACY_CACHE_EPOCH_OPTION] = true;
+		$lazyLoad[self::LEGACY_CACHE_EPOCH_OPTION] = static fn (): int => 2;
 	}
 
 	/**
@@ -476,6 +491,9 @@ class WikitextHooks {
 					return true;
 				}
 			}
+			if ( !$file instanceof \MediaWiki\FileRepo\File\File ) {
+				return true;
+			}
 			if ( self::isFilePageContext() ) {
 				return true;
 			}
@@ -541,6 +559,9 @@ class WikitextHooks {
 	 * @return bool
 	 */
 	public static function onLinkerMakeMediaLinkFile( $title, $file, &$res, &$attribs, $time, ...$rest ): bool {
+		if ( !$file instanceof \MediaWiki\FileRepo\File\File ) {
+			return true;
+		}
 		$processor = self::getImageLinkProcessor();
 		$result = $processor->processMediaLink( $file, $res, $attribs );
 
@@ -804,7 +825,7 @@ class WikitextHooks {
 	 * @return string Empty string
 	 */
 	public static function parserFunctionLayersHint( $parser, string $filename = '', string $setname = '' ): string {
-		self::registerGalleryHint( $filename, $setname, $parser );
+		self::registerGalleryHint( $filename, $setname, $parser, true );
 		return '';
 	}
 
@@ -816,8 +837,11 @@ class WikitextHooks {
 	 * @param string $filename File name (with or without "File:"/"Image:" prefix)
 	 * @param string $setname Layer set name (e.g. 'anatomy', 'default')
 	 * @param Parser|null $parser
+	 * @param bool $function Whether the actual parser function registered this hint
 	 */
-	public static function registerGalleryHint( string $filename, string $setname, ?Parser $parser = null ): void {
+	public static function registerGalleryHint( string $filename, string $setname, ?Parser $parser = null,
+		bool $function = false
+	): void {
 		$filename = trim( $filename );
 		$setname  = trim( $setname );
 		if ( $filename === '' || $setname === '' ) {
@@ -828,9 +852,7 @@ class WikitextHooks {
 		// not enough: it left the wiki-casing and the space/underscore difference
 		// alone, so "somepdf.pdf" or "Some pdf.pdf" registered under a key the
 		// render side never asks for, and localised prefixes were not stripped at all.
-		$normalized = self::normalizeFileKey(
-			preg_replace( '/^' . self::fileNsPattern() . ':\s*/i', '', $filename ) ?? $filename
-		);
+		$normalized = self::galleryHintFileKey( $filename );
 		if ( $normalized === '' ) {
 			return;
 		}
@@ -838,9 +860,19 @@ class WikitextHooks {
 			self::$parserHints ??= new \WeakMap();
 			self::$parserHints[$parser] ??= [];
 			self::$parserHints[$parser][$normalized] = $setname;
+			if ( $function && version_compare( MW_VERSION, '1.47.0', '>=' ) ) {
+				NativeGalleryHints::noteExecuted( $parser, $normalized, $setname );
+			}
 		} else {
 			self::$galleryHints[$normalized] = $setname;
 		}
+	}
+
+	/** Canonical file key shared by the registered helper and native source proof. */
+	public static function galleryHintFileKey( string $filename ): string {
+		return self::normalizeFileKey(
+			preg_replace( '/^' . self::fileNsPattern() . ':\s*/i', '', trim( $filename ) ) ?? $filename
+		);
 	}
 
 	/**
@@ -868,6 +900,10 @@ class WikitextHooks {
 	 * @return bool
 	 */
 	public static function onThumbnailBeforeProduceHTML( $thumbnail, array &$attribs, &$linkAttribs ): bool {
+		if ( !is_object( $thumbnail ) || !method_exists( $thumbnail, 'getFile' ) ||
+			!$thumbnail->getFile() instanceof \MediaWiki\FileRepo\File\File ) {
+			return true;
+		}
 		$creation = CreationOverlayControls::renderedImage( $thumbnail );
 		if ( $creation !== null ) {
 			BoundFileHooks::markImage( $attribs, $creation );
@@ -934,21 +970,27 @@ class WikitextHooks {
 			$noEdit = false;
 			$galleryState = $parser ? ( self::$galleryStates[$parser] ?? null ) : null;
 			$desc = $galleryState ? $galleryState->staged : null;
+			$nativeGallery = false;
 			$file = method_exists( $thumbnail, 'getFile' ) ? $thumbnail->getFile() : null;
 			if ( $desc !== null && $file && $desc['actualFile'] === $filename &&
 				$desc['sha1'] === $file->getSha1() && $desc['timestamp'] === $file->getTimestamp() &&
 				in_array( $desc['invocation'], $galleryState->invocations, true )
 			) {
 				$galleryState->staged = null;
+				$nativeGallery = empty( $desc['cargo'] );
 				$requestedPage = $desc['requestedPage'] ?? null;
 				$noEdit = $desc['noEdit'] ?? false;
 				$hint = $desc['setName'];
 			}
 			if ( $hint === null && $filename !== null ) {
 				$hint = $parser ? ( self::$parserHints[$parser][$filename] ?? null ) : null;
+				if ( $hint !== null && $parser && $nativeGallery && version_compare( MW_VERSION, '1.47.0', '>=' ) ) {
+					NativeGalleryHints::noteConsumption( $parser->getOutput(), $filename, $hint,
+						$requestedPage ?? self::sourcePage( $thumbnail ), false );
+				}
 				$hint ??= self::$galleryHints[$filename] ?? null;
 			}
-			if ( $parser && ( MigrationState::forParser( $parser ) ||
+			if ( $parser && !LegacyRowSelection::isExplicit( $hint ) && ( MigrationState::forParser( $parser ) ||
 				( $hint !== null && preg_match( '/\A\s*[0-9]+:/', $hint ) ) )
 			) {
 				self::markGalleryDrawing( $parser, $filename, $hint, $attribs,
@@ -975,6 +1017,9 @@ class WikitextHooks {
 
 		// Convert false to empty array for processor compatibility (MW 1.39-1.43 LTS compat)
 		$linkAttribsForProcessor = $linkAttribsIsArray ? $linkAttribs : [];
+		if ( $parser instanceof Parser && LegacyRowSelection::isExplicit( $fileParams['setName'] ) ) {
+			$parser->getOutput()->updateCacheExpiry( 0 );
+		}
 
 		$result = $processor->processThumbnail(
 			$thumbnail,
@@ -989,21 +1034,21 @@ class WikitextHooks {
 			$linkAttribs = $linkAttribsForProcessor;
 		}
 
-		if ( $processor->pageHasLayers() ) {
+		if ( $processor->pageHasLayers() && ( $isWikitextRender || !$parser ||
+			SetNameResolver::isSpecificName( $fileParams['setName'] ) ) ) {
 			self::$pageHasLayers = true;
 		}
 		if ( !$isWikitextRender && $parser && $filename ) {
 			if ( $hint === null ) {
-				$payload = isset( $attribs['data-layer-data'] ) || isset( $attribs['data-layers-large'] );
 				ShownLayerSets::noteGalleryFallback( $parser, $filename, self::sourcePage( $thumbnail ),
-					$payload ? ( $attribs['data-layer-setname'] ?? '' ) : null );
+					$processor->lastSavedSetName() );
 			}
-			self::noteGallerySet( $parser, $filename, $fileParams['setName'], $attribs,
+			self::noteGallerySet( $parser, $filename, $fileParams['setName'], $processor->lastSavedSetName() !== null,
 				$requestedPage ?? self::sourcePage( $thumbnail ), $hint === null );
-			// Only the explicit occurrence or helper can opt in. Plain cards may carry
-			// the latest saved payload, and missing sets can carry creation intent.
+			// Only the explicit occurrence or helper can opt in. Plain cards carry a
+			// public latest-set selector, and the private reader decides whether a named set exists.
 			if ( SetNameResolver::isSpecificName( $hint ) &&
-				( isset( $attribs['data-layer-data'] ) || isset( $attribs['data-layers-large'] ) )
+				( isset( $attribs['data-layers-deferred'] ) || isset( $attribs['data-layers-large'] ) )
 			) {
 				$attribs['data-layers-gallery'] = '1';
 				self::registerViewer( $parser, true );
@@ -1018,17 +1063,17 @@ class WikitextHooks {
 	 * @param Parser $parser
 	 * @param string $filename DB key
 	 * @param string|null $setName The image's layerset= value, or 'on' for the latest set
-	 * @param array $attribs
+	 * @param bool $hasSavedRow Internally admitted set, never included in shared image markup
 	 * @param int $page Selected page for the migration collector
 	 * @param bool $fallback No selector or helper
 	 */
 	private static function noteGallerySet( Parser $parser, string $filename, ?string $setName,
-		array $attribs, int $page, bool $fallback
+		bool $hasSavedRow, int $page, bool $fallback
 	): void {
 		$named = $setName !== null && SetNameResolver::isSpecificName( $setName );
 		// A named set is noted even when missing, as for file embeds; the latest set only when there was one.
 		if ( $setName === null || SetNameResolver::isHideIntent( $setName ) || str_starts_with( $setName, 'id:' ) ||
-			( !$named && !isset( $attribs['data-layer-data'] ) && !isset( $attribs['data-layers-large'] ) )
+			( !$named && !$hasSavedRow )
 		) {
 			return;
 		}
@@ -1136,6 +1181,10 @@ class WikitextHooks {
 
 		// Normalize the layerset parameter value
 		$layersRaw = self::normalizeLayersParam( $params['layerset'] );
+		if ( $parser instanceof Parser && LegacyRowSelection::isExplicit( $layersRaw ) ) {
+			// Inline explicit rows are authorized for the current request only.
+			$parser->getOutput()->updateCacheExpiry( 0 );
+		}
 
 		// Handle disabled layers
 		if ( $layersRaw === false || $layersRaw === 'none' || $layersRaw === 'off' ) {
@@ -1155,7 +1204,10 @@ class WikitextHooks {
 			}
 		}
 		// Register viewer module via ParserOutput for reliable cached delivery
-		if ( $parser && method_exists( $parser, 'getOutput' ) ) {
+		if ( $parser && method_exists( $parser, 'getOutput' ) &&
+			( !$parser instanceof Parser || !MigrationState::forParser( $parser ) ||
+				LegacyRowSelection::isExplicit( $layersRaw ) )
+		) {
 			self::registerViewer( $parser );
 		}
 
@@ -1163,7 +1215,11 @@ class WikitextHooks {
 		$injector = self::getLayerInjector();
 
 		// Process based on parameter type
-		if ( $layersRaw === true || $layersRaw === 'on' || $layersRaw === 'all' ) {
+		if ( $parser instanceof Parser || $file instanceof \MediaWiki\FileRepo\File\File ) {
+			// The native render queue carries the public selector. Do not pass raw
+			// saved layer content to MediaWiki media transforms or parser output.
+			unset( $params['layerSetId'], $params['layerData'], $params['layersjson'], $params['layersetid'] );
+		} elseif ( $layersRaw === true || $layersRaw === 'on' || $layersRaw === 'all' ) {
 			// Show latest/default set
 			if ( $file ) {
 				// Use peek to avoid consuming the queue entry (it will be consumed in MakeImageLink2)
@@ -1209,7 +1265,11 @@ class WikitextHooks {
 		}
 
 		// Finalize params
-		$params['layerset'] = 'on';
+		$explicitId = is_string( $layersRaw ) && LegacyRowSelection::isExplicit( $layersRaw );
+		if ( $explicitId && !$file ) {
+			unset( $params['layerSetId'], $params['layerData'], $params['layersjson'], $params['layersetid'] );
+		}
+		$params['layerset'] = $explicitId ? $layersRaw : 'on';
 		if ( isset( $params['layerData'] ) && is_array( $params['layerData'] ) ) {
 			$params['layersjson'] = json_encode( $params['layerData'], JSON_UNESCAPED_UNICODE );
 		}
@@ -1458,12 +1518,59 @@ class WikitextHooks {
 	 */
 	public static function onParserBeforeInternalParse( $parser, &$text, $stripState ): bool {
 		if ( $parser instanceof Parser ) {
+			$parser->getOptions()->getOption( self::LEGACY_CACHE_EPOCH_OPTION );
+			$parser->getOutput()->setExtensionData( 'layers-exact-row-reference-version', 2 );
+			$parser->getOutput()->setExtensionData( 'layers-viewer-module-version', 1 );
 			if ( is_string( $text ) ) {
 				CreationOverlayControls::seed( $parser, $text );
 			}
 			self::wrapGalleryHook( $parser );
 		}
 		return true;
+	}
+
+	/** Discard old shared markup and retry migrated pages with redundant viewer modules. */
+	public static function acceptCachedExactReferences( \MediaWiki\Parser\ParserOutput $output ): bool {
+		// Previously cached Parsoid articles could omit reader annotations entirely. Only
+		// retry older Parsoid output with media, a Layers module or a slide error.
+		// Before native first-save support, a slide error could omit its module.
+		if ( defined( 'MW_VERSION' ) && version_compare( MW_VERSION, '1.47', '>=' ) &&
+			$output->getExtensionData( 'core:parsoid-version' ) !== null &&
+			$output->getExtensionData( MediaPostProcessor::CACHE_KEY ) !== true &&
+			( $output->getLinkList( ParserOutputLinkTypes::MEDIA, NS_FILE ) ||
+				array_intersect( [ 'ext.layers', 'ext.layers.history' ], $output->getModules() ) ||
+				( $output->hasText() &&
+					str_contains( $output->getContentHolderText(), 'class="layers-slide-error"' ) ) )
+		) {
+			return false;
+		}
+		// Restrict the performance refresh to old mixed-module current parser
+		// cache entries. Other pages retain the existing security cache epoch.
+		$oldMixedModules = $output->getExtensionData( 'layers-viewer-module-version' ) !== 1 &&
+			in_array( 'ext.layers', $output->getModules(), true ) &&
+			in_array( 'ext.layers.history', $output->getModules(), true ) &&
+			MigrationState::isCompleteNow();
+		$hasCurrentReferences = $output->getExtensionData( 'layers-exact-row-reference-version' ) === 2;
+		if ( ( $hasCurrentReferences && !$oldMixedModules ) || !$output->hasText() ) {
+			return true;
+		}
+		$html = $output->getContentHolderText();
+		if ( $oldMixedModules && !self::hasLegacyViewerMarkup( $html ) ) {
+			return false;
+		}
+		// Older output may also contain an intent-only refusal, which must be reparsed
+		// so an authorized reader can retrieve the archived source.
+		return $hasCurrentReferences || !preg_match(
+			'/\bdata-layer-(?:setid|data|setname|revision)\s*=|\bdata-layers-(?:intent|large)\s*=/i', $html );
+	}
+
+	/** Older media-link hooks can request the legacy reader without registering a parser module. */
+	public static function hasLegacyViewerMarkup( string $html ): bool {
+		return str_contains( $html, 'data-layer-data' ) || str_contains( $html, 'data-layer-setid' ) ||
+			str_contains( $html, 'data-layers-deferred' ) || str_contains( $html, 'data-layers-intent' ) ||
+			str_contains( $html, 'data-layers-large' ) || str_contains( $html, 'data-layers-link' ) ||
+			str_contains( $html, 'layers-thumbnail' ) || str_contains( $html, 'layers-slide-container' ) ||
+			str_contains( $html, 'layers=' );
 	}
 
 	/**
@@ -1599,7 +1706,9 @@ class WikitextHooks {
 					$output->setPageProperty( 'layers-present', '1' );
 				}
 			}
-			if ( $matchCount > 0 && $parser && method_exists( $parser, 'getOutput' ) ) {
+			if ( $matchCount > 0 && $parser && method_exists( $parser, 'getOutput' ) &&
+				( !$parser instanceof Parser || !MigrationState::forParser( $parser ) )
+			) {
 				self::registerViewer( $parser );
 			}
 			if ( $matchCount ) {
@@ -1652,6 +1761,9 @@ class WikitextHooks {
 						unset( $layersMap[$filename][$offset] );
 					}
 				}
+				if ( $parser instanceof Parser && LegacyRowSelection::isExplicit( $layersValue ) ) {
+					$parser->getOutput()->updateCacheExpiry( 0 );
+				}
 
 				if ( isset( $defaults[$offset] ) ) {
 					$revision = PageFormsPreview::revision( $parser );
@@ -1682,6 +1794,7 @@ class WikitextHooks {
 					$layersValue = null;
 					self::$pageHasLayers = true;
 				} elseif ( $layersValue !== null && $parser instanceof Parser && MigrationState::forParser( $parser ) &&
+					!LegacyRowSelection::isExplicit( $layersValue ) &&
 					!SetNameResolver::isHideIntent( $layersValue )
 				) {
 					// After the migration a bare name is this page's drawing too; shared sets are never shown.
@@ -1695,6 +1808,11 @@ class WikitextHooks {
 
 				if ( $layersValue !== null ) {
 					self::$pageHasLayers = true;
+					// After migration only explicit shared-row IDs use the old reader.
+					// BoundFileHooks registers the owner-page history reader separately.
+					if ( $parser instanceof Parser && LegacyRowSelection::isExplicit( $layersValue ) ) {
+						self::registerViewer( $parser );
+					}
 					$normalized = strtolower( $layersValue );
 					$isBoolean = in_array( $normalized, [ 'on', 'off', 'none', 'true', 'false', 'all' ], true );
 					if ( !in_array( $normalized, [ 'off', 'none', 'false' ], true ) && $parser instanceof Parser ) {

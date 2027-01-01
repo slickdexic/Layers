@@ -17,6 +17,7 @@ use MediaWiki\Extension\Layers\Hooks\WikitextHooks;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Extension\Layers\Revision\PagePublicationService;
 use MediaWiki\Extension\Layers\Utility\ForeignFileHelper;
+use MediaWiki\Extension\Layers\Utility\LegacyRowSelection;
 use MediaWiki\Extension\Layers\Utility\RenderCache;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\MediaWikiServices;
@@ -91,11 +92,23 @@ class Hooks {
 			//    by cached ParserOutput (parser hooks don't re-run on cached views)
 			// 4. Persisted page property set during parsing for cached article views
 			$parserDetected = WikitextHooks::pageHasLayers();
-			$fromParserCache = in_array( 'ext.layers', $out->getModules() );
+			$modules = $out->getModules();
+			$fromParserCache = in_array( 'ext.layers', $modules, true );
 			$fromPageProperty = method_exists( $out, 'getProperty' )
 				? (bool)$out->getProperty( 'layers-present' )
 				: false;
-			$needsLayers = $isFilePage || $parserDetected || $fromParserCache || $fromPageProperty;
+			// Owner-page readers carry their own module. The generic parser flag
+			// and property still describe them, so they cannot alone justify the
+			// legacy reader on a migrated page that already uses native history.
+			$legacyFallback = $parserDetected || $fromPageProperty;
+			if ( !$isFilePage && !$fromParserCache &&
+				in_array( 'ext.layers.history', $modules, true ) && MigrationState::isCompleteNow()
+			) {
+				$request = $out->getRequest();
+				$legacyFallback = WikitextHooks::hasLegacyViewerMarkup( $out->getHTML() ) ||
+					$request->getVal( 'layers' ) !== null || $request->getVal( 'Layers' ) !== null;
+			}
+			$needsLayers = $isFilePage || $fromParserCache || $legacyFallback;
 
 			// Reset the parser flag now that we've captured its value.
 			// This prevents stale state in long-running processes.
@@ -188,7 +201,9 @@ class Hooks {
 			// The parser flag may have been reset by onBeforePageDisplay, so also
 			// check whether ext.layers was already added to OutputPage (from parser
 			// cache or from onBeforePageDisplay itself).
-			$hasLayersModule = in_array( 'ext.layers', $out->getModules() );
+			$modules = $out->getModules();
+			$hasLayersModule = in_array( 'ext.layers', $modules, true ) ||
+				in_array( 'ext.layers.history', $modules, true );
 			$needsLayers = $isFilePage || $hasLayersModule || WikitextHooks::pageHasLayers();
 
 			// Only export Layers JS config vars on pages that need them
@@ -345,7 +360,7 @@ class Hooks {
 		try {
 			$repoGroup = MediaWikiServices::getInstance()->getRepoGroup();
 			$fileObj = $repoGroup->findFile( $file );
-			if ( !$fileObj || !$fileObj->exists() ) {
+			if ( !$fileObj || !$fileObj->exists() || !LegacyRowSelection::permitsForeignSource( $fileObj, 1 ) ) {
 				return '';
 			}
 

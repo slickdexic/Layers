@@ -1,5 +1,19 @@
 # Native page-history regression tests
 
+## December 31 · Native history, preview and helper proofs
+
+The [native expansion and beta readiness qualification](V2_BETA_READINESS_AND_SECURITY_2026_12_31.md) records the required historical and verified submitted Template default, generated/gallery-only helper ordering, repeated-frame refusal, hidden option and invalid metadata cases, and full migration admission. The native suites cover default and explicit expansion, exact saved source, native serialization, preview authorization and both supported installed cores. The current report identifies unsupported contexts and the hosted workflow status.
+
+## December 31 · Dynamic source and full migration regressions
+
+The [dynamic template and full migration qualification](V2_DYNAMIC_TEMPLATE_AND_FULL_MIGRATION_2026_12_31.md) records the newly mandatory exact dynamic gallery full/selective cases, nested defaulted and panel contexts, the standalone Template default, ordered gallery hints and exact native migration selection, and unindexed excluded/enrolled owner preflight. The 1.47 default-native selection includes `FileNamespaceCheckTest` and `PlainGalleryMigrationTest`. The complete earlier-release MySQL rehearsals use actual registered old release code and native commands with private synthetic ordinary tables and verified cleanup.
+
+## December 31 · Supported core native CI and installed compatibility
+
+The native CI workflow retains the historical `REL1_44` compatibility cohort and includes current `REL1_46` and `REL1_47`. MediaWiki 1.47 runs the existing legacy parser baseline and a separate default native Parsoid cohort (`tests/phpunit/ci-native-parsoid.xml`) with `LAYERS_REQUIRE_CARGO_FREE=1`. The same report guard accepts `--parsoid` for required native media/expansion/archive/cache cases and rejects skipped or unexecuted required cases. The installed 1.46.6 compatibility rehearsal uses its exact shipped core test bootstrap, private generated test configuration, isolated tables and verified native helper versions. See [the supported version and expansion qualification](V2_TEMPLATE_EXPANSION_AND_SUPPORTED_UPGRADE_2026_12_31.md) for the actual exact tests and remaining hosted release gate.
+
+The supported-core follow-up exercises the real whole-page EditPage preview on 1.46 and 1.47, including a transformed signature, same-text distinct content rejection, one-shot wrong-target rejection and stale current-base handling. The 1.44/1.45 smoke checks instantiate the registered compatible native ContentTransformer. The report records the complete installed 1.46 result and the corrected supported 1.47 matrix.
+
 **2.0 trial · CARGO-1/3/4, SEC-2, OPS-1.** Check the [shared report hold](SHARED_REPORT_UPGRADE.md) before deploying files. Both report projections remain testable. The trial publishes neither to Cargo. Earlier writer results below apply only to the named builds.
 
 These tests advance the independent page-history release's OPS-2/OPS-3 gate.

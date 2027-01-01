@@ -80,6 +80,11 @@ origin. If storage fails, leave the editor open and read the warning.
 
 ## Edit a folder together
 
+To move one selected layer or folder into another folder, open **Layer actions**
+or the layer's context menu, choose **Move to folder…**, and pick an eligible
+destination. **Remove from folder** moves that branch to the top level. Both
+actions keep layer coordinates and are undoable.
+
 Select the folder row to show one box around
 its layers, including nested folders. Drag inside the box to move them together,
 use the rotation handle to rotate about their shared center, or drag a corner to
@@ -92,6 +97,20 @@ supported limits rejects the whole gesture. Escape cancels a gesture; Undo
 reverses one completed gesture. Select a child row to edit it independently.
 Save publishes the result through the owning page's normal revision history.
 For PDFs, the operation affects the active page's folder only.
+
+## Set reading order and export images
+
+In an editable page-owned image or slide with the native working-copy history
+and draft recovery enabled, open **Layer actions** and choose **Reading order…**.
+Select a text layer, move it earlier or later, and select **Apply**. The reader
+uses the logical sequence independently of visual stacking. **Use automatic
+order** returns to spatial order. Undo, Redo and Save also cover this change.
+
+The toolbar's PNG action downloads an image immediately. Choose the adjacent
+**JPEG** button for a quality from 1 to 100 percent and a 50%, 100% or 200% size
+where supported. The dialog displays the dimensions and replaces transparent
+pixels with white. JPEG exports the current image, slide or PDF page, retaining
+the current visibility. Save is separate from downloading an image.
 
 ## View and share
 

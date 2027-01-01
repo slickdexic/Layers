@@ -14,6 +14,7 @@
  * Run via `npm run vendor:pdfjs`; this config is not part of `npm run build`.
  */
 const path = require( 'path' );
+const webpack = require( 'webpack' );
 
 const outDir = path.resolve( __dirname, '..', 'resources', 'lib', 'pdfjs' );
 
@@ -30,6 +31,11 @@ module.exports = {
 		},
 		globalObject: 'this'
 	},
+	// The legacy ESM API has two Node-only module.createRequire calls. Resolve
+	// them from the CommonJS artifact at runtime instead of allowing webpack
+	// to embed the build checkout's absolute file URL. The vendor loader
+	// verifies both upstream call sites before bundling.
+	plugins: [ new webpack.DefinePlugin( { 'import.meta.url': '__filename' } ) ],
 	optimization: {
 		// The upstream file is already minified; re-minifying only risks
 		// changing behaviour and makes the diff impossible to audit.

@@ -70,7 +70,7 @@ class ReaderSourceRevalidationTest extends RealAssetTestCase {
 			}
 
 			public function prepareEditor( string $ownerText, int $revisionId, string $surfaceId,
-				Authority $authority, ?int $targetPage = null
+				Authority $authority, ?int $targetPage = null, bool $exactPdf = false
 			): array {
 				$result = parent::prepareEditor( $ownerText, $revisionId, $surfaceId, $authority, $targetPage );
 				if ( $surfaceId === 'slide' ) {

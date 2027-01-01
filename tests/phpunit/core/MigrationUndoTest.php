@@ -6,6 +6,8 @@ namespace MediaWiki\Extension\Layers\Tests\Core;
 
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Extension\Layers\Revision\PagePublicationService;
+use MediaWiki\Extension\Layers\Revision\PublicationException;
+use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Title\Title;
 
 require_once __DIR__ . '/LegacyMigrationFixtures.php';
@@ -52,6 +54,7 @@ class MigrationUndoTest extends \MediaWikiIntegrationTestCase {
 		$this->assertSame( [ null, $before, 1 ],
 			[ $plan['problem'], $plan['baseRevisionId'], count( $plan['revisions'] ) ] );
 		$revisionId = $undo->commit( $plan, $this->actor );
+		$this->runDeferredUpdates();
 		$lookup = $this->getServiceContainer()->getRevisionLookup();
 		$revision = $lookup->getRevisionById( $revisionId );
 		$this->assertSame( $text, $revision->getContent( 'main' )->getText() );
@@ -97,6 +100,103 @@ class MigrationUndoTest extends \MediaWikiIntegrationTestCase {
 		$this->assertNull( $undo->commit( $plan, $this->actor ) );
 		$never = $this->getExistingTestPage( 'Undo never migrated' );
 		$this->assertSame( 'not-migrated', $undo->plan( $never->getId() )['problem'] );
+	}
+
+	public function testCreatedPageEditedAfterPlanningIsNotDeleted(): void {
+		$this->saveSlide( 'Undo_stale_created', 'default', 'Stale created' );
+		$slides = $this->pilot->newSlidePageMigration();
+		$pageId = $slides->commit( $slides->plan( 'Undo_stale_created' ), $this->actor );
+		$this->runDeferredUpdates();
+		$undo = $this->pilot->newMigrationUndo();
+		$plan = $undo->plan( $pageId );
+		$this->assertSame( [ null, 0 ], [ $plan['problem'], $plan['baseRevisionId'] ] );
+
+		$this->editPage( $plan['title'], 'Newer owner edit', '', $plan['title']->getNamespace(), $this->actor );
+		$lookup = $this->getServiceContainer()->getRevisionLookup();
+		$newer = $lookup->getRevisionByPageId( $pageId, 0, \IDBAccessObject::READ_LATEST );
+		$this->assertNotSame( $plan['latestRevisionId'], $newer->getId() );
+		try {
+			$undo->commit( $plan, $this->actor );
+			$this->fail( 'A stale deletion plan must refuse the newer owner revision.' );
+		} catch ( PublicationException $e ) {
+			$this->assertSame( 'layers-edit-conflict', $e->getMessage() );
+		}
+		$current = $lookup->getRevisionByPageId( $pageId, 0, \IDBAccessObject::READ_LATEST );
+		$this->assertSame( $newer->getId(), $current->getId() );
+		$this->assertSame( 'Newer owner edit', $current->getContent( 'main' )->getText() );
+	}
+
+	public function testHiddenPredecessorCannotBeRepublishedByUndo(): void {
+		$this->saveSlide( 'Undo_hidden', 'default', 'Slide' );
+		$page = Title::newFromText( 'Undo hidden predecessor' );
+		$this->editPage( $page, '{{#Slide:Undo_hidden}}', '', NS_MAIN, $this->actor );
+		$before = $page->getLatestRevID();
+		$copies = $this->pilot->newPageCopyMigration();
+		$copies->commit( $copies->plan( $page->getArticleID(), $this->actor ), $this->actor );
+		$this->runDeferredUpdates();
+		$undo = $this->pilot->newMigrationUndo();
+		$plan = $undo->plan( $page->getArticleID() );
+		$this->assertSame( [ null, $before ], [ $plan['problem'], $plan['baseRevisionId'] ] );
+		$this->getDb()->newUpdateQueryBuilder()->update( 'revision' )
+			->set( [ 'rev_deleted' => RevisionRecord::DELETED_TEXT | RevisionRecord::DELETED_RESTRICTED ] )
+			->where( [ 'rev_id' => $before ] )->caller( __METHOD__ )->execute();
+		try {
+			$undo->commit( $plan, $this->actor );
+			$this->fail( 'Undo must refuse a newly hidden predecessor.' );
+		} catch ( PublicationException $e ) {
+			$this->assertSame( 'layers-revision-unavailable', $e->getMessage() );
+		}
+		$lookup = $this->getServiceContainer()->getRevisionLookup();
+		$this->assertSame( $plan['latestRevisionId'],
+			$lookup->getRevisionByPageId( $plan['pageId'], 0, \IDBAccessObject::READ_LATEST )->getId() );
+		$this->assertSame( 'hidden-migration-parent', $undo->plan( $plan['pageId'] )['problem'] );
+	}
+
+	public function testCreatedPageReplacedAfterPlanningIsNotDeleted(): void {
+		$this->saveSlide( 'Undo_replaced', 'default', 'Replaced' );
+		$slides = $this->pilot->newSlidePageMigration();
+		$pageId = $slides->commit( $slides->plan( 'Undo_replaced' ), $this->actor );
+		$this->runDeferredUpdates();
+		$undo = $this->pilot->newMigrationUndo();
+		$plan = $undo->plan( $pageId );
+		$this->assertSame( [ null, 0 ], [ $plan['problem'], $plan['baseRevisionId'] ] );
+		$this->assertStatusGood( $this->getServiceContainer()->getDeletePageFactory()
+			->newDeletePage( $plan['title']->toPageIdentity(), $this->actor )->deleteIfAllowed( 'Test replacement' ) );
+		$this->runDeferredUpdates();
+		$replacement = Title::newFromText( 'Slide:Undo replaced' );
+		$this->editPage( $replacement, 'Replacement page', '', $replacement->getNamespace(), $this->actor );
+		$newId = $replacement->getArticleID( \IDBAccessObject::READ_LATEST );
+		$this->assertNotSame( $pageId, $newId );
+		try {
+			$undo->commit( $plan, $this->actor );
+			$this->fail( 'An old page identity must not delete its replacement.' );
+		} catch ( PublicationException $e ) {
+			$this->assertSame( 'layers-edit-conflict', $e->getMessage() );
+		}
+		$current = $this->getServiceContainer()->getRevisionLookup()
+			->getRevisionByPageId( $newId, 0, \IDBAccessObject::READ_LATEST );
+		$this->assertSame( 'Replacement page', $current->getContent( 'main' )->getText() );
+	}
+
+	public function testCreatedPageUndoRefusesNativeBatchedDeletion(): void {
+		$this->overrideConfigValue( 'DeleteRevisionsBatchSize', 1 );
+		$this->saveSlide( 'Undo_long', 'default', 'Long' );
+		$slides = $this->pilot->newSlidePageMigration();
+		$pageId = $slides->commit( $slides->plan( 'Undo_long' ), $this->actor );
+		$copies = $this->pilot->newPageCopyMigration();
+		$copies->commit( $copies->plan( $pageId, $this->actor ), $this->actor );
+		$this->runDeferredUpdates();
+		$undo = $this->pilot->newMigrationUndo();
+		$plan = $undo->plan( $pageId );
+		$this->assertSame( [ null, 0, 2 ],
+			[ $plan['problem'], $plan['baseRevisionId'], count( $plan['revisions'] ) ] );
+		try {
+			$undo->commit( $plan, $this->actor );
+			$this->fail( 'Undo must never schedule a partial page deletion.' );
+		} catch ( PublicationException $e ) {
+			$this->assertSame( 'layers-revision-save-failed', $e->getMessage() );
+		}
+		$this->assertSame( $plan['revisions'], $undo->plan( $pageId )['revisions'] );
 	}
 
 	public function testCompletionRecord(): void {

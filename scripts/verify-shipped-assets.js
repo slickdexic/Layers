@@ -140,6 +140,10 @@ assert( renderer.includes( "const PDFJS_VERSION = '" + manifest.pdfjs.version + 
 for ( const [ name, expected ] of Object.entries( manifest.pdfjs.files ) ) {
 	hash( 'resources/lib/pdfjs/' + name, expected );
 }
+const pdfBundle = fs.readFileSync( file( 'resources/lib/pdfjs/pdf.min.js' ), 'utf8' );
+assert( !/file:\/\/\//i.test( pdfBundle ), 'Absolute build file URL in pdf.js API bundle' );
+assert.strictEqual( ( pdfBundle.match( /createRequire\(__filename\)/g ) || [] ).length, 2,
+	'Unexpected pdf.js runtime filename references' );
 console.log( 'Shipped assets verified: ' + moduleFiles + ' ResourceLoader file references, ' +
 	manifest.fonts.length + ' fonts, ' + loaded.length + ' symbols, ' + emojiCount +
 	' emoji; notices and pinned pdf.js match.' );

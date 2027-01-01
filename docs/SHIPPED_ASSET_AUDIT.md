@@ -1,5 +1,47 @@
 # Shipped asset and notice audit
 
+## December 31 candidate security review
+
+**SEC-6/7, OPS-3.** The [native expansion and beta readiness qualification](V2_BETA_READINESS_AND_SECURITY_2026_12_31.md) records the fresh shipped-asset inventory, current public advisory review, production and development dependency checks and compatible high-severity lockfile corrections. Pinned PDF.js 4.10.38 is a production dependency. All 273 ResourceLoader references, 106 fonts, 1,385 symbols and 2,817 emoji passed the shipped verifier. The corrected npm high/critical gate and official Composer advisory checks passed. Eight moderate development dependency entries remain documented for compatible upstream toolchain updates. All shipped asset bytes are unchanged.
+
+## December 30 independent SEC-7 review
+
+The shipped PDF.js API, worker and package lock still identify 4.10.38.
+Mozilla's published [CVE-2024-4367](https://github.com/mozilla/pdf.js/security/advisories/GHSA-wgrm-67xf-hhpq)
+affects versions through 4.1.392; the [CVE-2026-16633](https://github.com/advisories/GHSA-hq66-cqwq-w95j)
+advisory affects versions from 5.6.83 through versions before 6.2.108. Neither
+range includes 4.10.38. The renderer disables evaluation for untrusted PDFs.
+The [current upstream release](https://github.com/mozilla/pdf.js/releases/tag/v6.5.438)
+is 6.5.438; a separately qualified major upgrade remains appropriate.
+
+The asset guard checks 269 ResourceLoader references, 106 WOFF2 files, 1,385
+symbols, 2,817 emoji, notices and locked PDF.js hashes. The fresh review decoded
+all font tables with checksums and examined the original SVGs and emoji data.
+The font catalog lacks immutable upstream revision references per file, and
+the emoji NOTICE records the missing original import revision. These remain
+provenance limitations. Browser and operating-system font-parser advisories
+are distinct from issues in the passive bundled font binaries.
+
+The prior API bundle reproduced only at the original build location because
+webpack substituted the absolute checkout file URL in two Node-only
+createRequire arguments. The vendor configuration now uses the CommonJS
+runtime filename, leaving all other API bytes identical and the worker and
+license byte-exact. The package guard and bundle test check for build file
+URLs. The exact lock is 4.10.38 and its npm entry is already a regular
+dependency so the runtime-only audit covers it. Installed browser PDF and
+worker-fallback qualification plus the final exact-candidate audit remain
+release gates.
+
+## December 27 independent review
+
+**SEC-6/7, OPS-3.** The exact integration lockfile audit found zero runtime
+vulnerabilities and 16 moderate development-tool entries, with zero high or
+critical entries. The three `glob`/`minimatch` advisories match the earlier
+review. An independent Packagist and Composer Semver check covered 66 local
+Composer development packages and nine advisory ranges with zero matches.
+The asset guard verified 265 ResourceLoader file references, 106 fonts, 1,385
+symbols, 2,817 emoji and pinned PDF.js. See the [fresh review](FRESH_CODEBASE_REVIEW_2026_12_27.md#dependency-and-operational-review).
+
 Recorded October 25, 2026 for Milestone 1 / OPS-2 / OPS-3 and SEC-7 inventory.
 Baseline: public source `dea0aba`; application runtime and artwork remain
 unchanged. This closes the package's asset-presence and notice review; it does

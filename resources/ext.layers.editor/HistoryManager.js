@@ -31,8 +31,16 @@
 
 	const workingCopyHistoryModes = new WeakMap();
 	const pdfImportHistoryRoutes = new WeakMap();
+	const pdfSurfaceOwners = new WeakMap();
 	const workingCopyTimelineCopies = new WeakMap();
 	const workingCopyDraftTimelineCertificates = new WeakSet();
+	const pdfWorkingSet = () => typeof module !== 'undefined' && module.require ?
+		module.require( './PageOwnedPdfWorkingSet.js' ) : window.Layers?.Editor?.PageOwnedPdfWorkingSet;
+
+	function pdfSurfaceOwner( history ) {
+		const owner = pdfSurfaceOwners.get( history );
+		return owner?.supportsPdfSurfaceHistory?.() ? owner : null;
+	}
 
 	function workingHistoryError() {
 		const error = new Error( 'Working-copy history unavailable' );
@@ -155,6 +163,18 @@
 	const creationHistoryCertificates = new WeakSet();
 
 	class HistoryManager {
+		/** The native PDF host owns complete local surface checkpoints. */
+		setPdfSurfaceOwner( owner ) {
+			pdfSurfaceOwners.set( this, owner );
+		}
+
+		hasPdfSurfaceHistory() {
+			try {
+				const owner = pdfSurfaceOwner( this ), entry = this.history[ this.historyIndex ];
+				return !!owner && !!entry?.pdfWorkingState &&
+					pdfWorkingSet().matches( entry, owner.inspectHistoryState(), workingHistoryEqual );
+			} catch ( error ) { return false; }
+		}
 		/** Register only a privately certified, same-editor opt-in PDF route. */
 		enablePdfImportHistory( application, route ) {
 			const Application = typeof window !== 'undefined' && window.Layers && window.Layers.Editor &&
@@ -454,14 +474,45 @@
 			} catch ( error ) { throw workingHistoryError(); }
 		}
 
-		_workingCopyRecord( description, action = 'save' ) {
+		/** Record author-controlled reading order in the same native history as layer edits. */
+		recordReadingOrder( order ) {
+			const pdf = pdfSurfaceOwner( this );
+			if ( pdf && this.hasPdfSurfaceHistory() && !this.batchMode && ( order === null || Array.isArray( order ) ) ) {
+				const description = mw.msg( 'layers-reading-order' );
+				const previous = pdf.inspectHistoryState();
+				const Pdf = pdfWorkingSet(), next = Pdf.edit( previous, previous, order );
+				if ( workingHistoryEqual( previous, next ) ) { return false; }
+				const timeline = this.captureTimeline();
+				appendState( timeline, Pdf.entry( next, description ) );
+				Pdf.validateTimeline( timeline, previous );
+				workingHistoryAssignments( this, timeline );
+				const display = Pdf.prepareDisplay( this.editor, next, false );
+				try {
+					pdf.captureHistoryState( order );
+					try { display.commit(); } catch ( error ) {
+						pdf.captureHistoryState( previous.readingOrder ?? null );
+						throw error;
+					}
+					workingHistoryAssign( this, timeline );
+					Pdf.refreshDisplay( display, () => this.updateUndoRedoButtons() );
+				} finally { display.release(); }
+				return true;
+			}
+			if ( !workingCopyHistoryModes.has( this ) || this.batchMode || ( order !== null && !Array.isArray( order ) ) ) {
+				throw workingHistoryError();
+			}
+			return this._workingCopyRecord( mw.msg( 'layers-reading-order' ), 'save', order );
+		}
+
+		_workingCopyRecord( description, action = 'save', readingOrder ) {
 			const mode = workingCopyHistoryModes.get( this );
 			let prepared, display;
 			try {
 				const guard = workingHistoryGuard( this, mode, { batch: action === 'batchEnd' || this.batchMode } );
 				workingHistoryCall( guard, mode.session, 'inspectWorkingCopyCheckpoint', mode.identityCheckpoint );
 				const live = workingHistoryCall( guard, mode.bridge, 'getWorkingCopyLiveState' );
-				prepared = workingHistoryCall( guard, mode.session, 'prepareWorkingCopyState', live );
+				prepared = workingHistoryCall( guard, mode.session, 'prepareWorkingCopyState', live,
+					...( readingOrder === undefined ? [] : [ readingOrder ] ) );
 				const preview = workingHistoryCall( guard, mode.session, 'inspectPreparedWorkingCopyState', prepared );
 				const entry = { layers: mode.Store.copyWorkingCopyValue( preview.editorState.layers ), description: description || 'Edit', timestamp: Date.now(),
 					workingState: mode.Store.copyWorkingCopyValue( preview.workingState ) };
@@ -695,7 +746,8 @@
 				timeline.history.some( state => !state || !Array.isArray( state.layers ) ) ) {
 				throw new Error( 'layers-editor-session-unavailable' );
 			}
-			return timeline;
+			return timeline.history.some( entry => Object.hasOwn( entry, 'pdfWorkingState' ) ) ?
+				pdfWorkingSet().validateTimeline( timeline ) : timeline;
 		}
 
 		captureTimeline( draft = false ) {
@@ -707,6 +759,15 @@
 				maxHistorySteps: this.maxHistorySteps, lastSaveHistoryIndex: this.lastSaveHistoryIndex } );
 			// A pending edit needs a matching PDF history entry only in the detached backup.
 			const inline = draft && this.getCanvasManager()?.inlineTextEditor;
+			const pdf = inline?.isEditing && pdfSurfaceOwner( this );
+			if ( pdf ) {
+				const state = pdf.inspectHistoryState();
+				if ( !pdfWorkingSet().matches( timeline.history[ timeline.historyIndex ], state, workingHistoryEqual ) ) {
+					appendState( timeline, pdfWorkingSet().entry( state, inline?.isEditing ? 'Edit text' : 'Edit',
+						inline?._draftTime ?? Date.now() ) );
+				}
+				return timeline;
+			}
 			if ( inline?.isEditing ) {
 				const { history, historyIndex } = timeline;
 				const layers = history[ historyIndex ]?.layers.map( layer => ( { ...layer } ) ) || [];
@@ -757,6 +818,12 @@
 				} );
 				// Keep alias in sync
 				this.batchOperations = this.batchChanges;
+				return;
+			}
+			const pdf = pdfSurfaceOwner( this );
+			if ( pdf ) {
+				appendState( this, pdfWorkingSet().entry( pdf.captureHistoryState(), description || 'Edit' ) );
+				this.updateUndoRedoButtons();
 				return;
 			}
 
@@ -852,6 +919,12 @@
 			}
 		}
 
+		/** @return {Object|null} Active private edit of an existing polygon. */
+		_pointEditor() {
+			const tool = this.getCanvasManager()?.freeformTool;
+			return tool?.layer ? tool : null;
+		}
+
 		/** @return {boolean} A page draft is being backed up, checked or published. */
 		_isPageHistoryBusy() {
 			const drafts = this.editor && this.editor.apiManager && this.editor.apiManager.pageOwnedDrafts;
@@ -865,6 +938,8 @@
 		 */
 		undo() {
 			if ( this._isPageHistoryBusy() ) { return false; }
+			const pointEditor = this._pointEditor();
+			if ( pointEditor ) { return !this.isDestroyed && pointEditor.undoEdit(); }
 			const transfer = window.Layers?.Editor?.PdfPageTransfer?.step( this, -1, true );
 			if ( transfer != null ) { return transfer; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
@@ -884,6 +959,8 @@
 		 */
 		redo() {
 			if ( this._isPageHistoryBusy() ) { return false; }
+			const pointEditor = this._pointEditor();
+			if ( pointEditor ) { return !this.isDestroyed && pointEditor.redoEdit(); }
 			const transfer = window.Layers?.Editor?.PdfPageTransfer?.step( this, 1, true );
 			if ( transfer != null ) { return transfer; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
@@ -907,8 +984,12 @@
 				}
 				return false;
 			}
+			const previous = this.historyIndex;
 			this.historyIndex = index;
-			this.restoreState( state );
+			if ( this.restoreState( state ) === false ) {
+				this.historyIndex = previous;
+				return false;
+			}
 			this.updateUndoRedoButtons();
 			return true;
 		}
@@ -919,6 +1000,8 @@
 		 * @return {boolean} True if can undo
 		 */
 		canUndo() {
+			const pointEditor = this._pointEditor();
+			if ( pointEditor ) { return pointEditor.canUndo(); }
 			const transfer = window.Layers?.Editor?.PdfPageTransfer?.step( this, -1, false );
 			if ( transfer != null ) { return transfer; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
@@ -932,6 +1015,8 @@
 		 * @return {boolean} True if can redo
 		 */
 		canRedo() {
+			const pointEditor = this._pointEditor();
+			if ( pointEditor ) { return pointEditor.canRedo(); }
 			const transfer = window.Layers?.Editor?.PdfPageTransfer?.step( this, 1, false );
 			if ( transfer != null ) { return transfer; }
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
@@ -948,6 +1033,17 @@
 			const pdfRoute = pdfImportHistoryRoutes.get( this );
 			if ( pdfRoute && !pdfRoute.route.allowsState( state ) ) { return false; }
 			if ( workingCopyHistoryModes.has( this ) ) { return this._workingCopyRestore( this.history.indexOf( state ) ); }
+			const pdf = pdfSurfaceOwner( this );
+			if ( pdf ) {
+				return pdf.restoreHistoryState( state, working => this._restoreLayerDisplay( {
+					layers: working.layers, legacyBackground: { visible: working.canvas.backgroundVisible,
+						opacity: working.canvas.backgroundOpacity }
+				}, true ) );
+			}
+			this._restoreLayerDisplay( state );
+		}
+
+		_restoreLayerDisplay( state, storeCommitted = false ) {
 			// Restore layers using efficient cloning if available
 			const cloneLayersEfficient = this._getCloneLayersEfficient();
 			const restored = cloneLayersEfficient ?
@@ -956,7 +1052,7 @@
 
 			const editor = this.getEditor();
 			const canvasMgr = this.getCanvasManager();
-			if ( state.legacyBackground && editor && editor.stateManager ) {
+			if ( !storeCommitted && state.legacyBackground && editor && editor.stateManager ) {
 				editor.stateManager.set( 'backgroundVisible', state.legacyBackground.visible );
 				editor.stateManager.set( 'backgroundOpacity', state.legacyBackground.opacity );
 			}
@@ -966,7 +1062,9 @@
 
 			// Restore layers via StateManager (this triggers the 'layers' listener
 			// which already calls renderLayerList(), so we don't call it explicitly)
-			if ( editor && editor.stateManager ) {
+			if ( storeCommitted ) {
+				usedStateManager = true;
+			} else if ( editor && editor.stateManager ) {
 				editor.stateManager.set( 'layers', restored );
 				usedStateManager = true;
 			} else if ( editor ) {
@@ -999,11 +1097,11 @@
 			}
 
 			// Mark editor as dirty (when available)
-			if ( editor && typeof editor.markDirty === 'function' ) {
+			if ( !storeCommitted && editor && typeof editor.markDirty === 'function' ) {
 				editor.markDirty();
 			}
 			const bridge = editor && editor.apiManager && editor.apiManager.pageOwnedBridge;
-			if ( bridge && bridge.pdfCoordinator ) {
+			if ( bridge && bridge.pdfCoordinator && !bridge.pdfCoordinator.committing ) {
 				bridge.pdfCoordinator.syncDirty();
 			}
 		}
@@ -1016,6 +1114,7 @@
 			if ( pdfRoute ) { pdfRoute.route.afterChange(); }
 			const canUndo = this.canUndo();
 			const canRedo = this.canRedo();
+			const pointEditor = this._pointEditor();
 			const editor = this.getEditor();
 
 			// Update toolbar buttons if available
@@ -1028,16 +1127,18 @@
 
 				if ( undoBtn ) {
 					undoBtn.disabled = !canUndo;
-					undoBtn.title = canUndo && this.historyIndex > 0 && this.history[ this.historyIndex - 1 ] ?
-						'Undo: ' + this.history[ this.historyIndex - 1 ].description :
-						'Nothing to undo';
+					undoBtn.title = pointEditor && canUndo ? ( editor.getMessage?.( 'layers-undo', 'Undo' ) || 'Undo' ) :
+						canUndo && this.historyIndex > 0 && this.history[ this.historyIndex - 1 ] ?
+							'Undo: ' + this.history[ this.historyIndex - 1 ].description :
+							'Nothing to undo';
 				}
 
 				if ( redoBtn ) {
 					redoBtn.disabled = !canRedo;
-					redoBtn.title = canRedo && this.history[ this.historyIndex + 1 ] ?
-						'Redo: ' + this.history[ this.historyIndex + 1 ].description :
-						'Nothing to redo';
+					redoBtn.title = pointEditor && canRedo ? ( editor.getMessage?.( 'layers-redo', 'Redo' ) || 'Redo' ) :
+						canRedo && this.history[ this.historyIndex + 1 ] ?
+							'Redo: ' + this.history[ this.historyIndex + 1 ].description :
+							'Nothing to redo';
 				}
 			}
 
@@ -1064,6 +1165,8 @@
 		 */
 		startBatch( description ) {
 			if ( workingCopyHistoryModes.has( this ) ) { return this._workingCopyRecord( description, 'batchStart' ); }
+			const pdf = pdfSurfaceOwner( this );
+			this.pdfBatchStart = pdf ? pdfWorkingSet().entry( pdf.captureHistoryState(), 'Edit' ) : null;
 			this.batchMode = true;
 			this.batchDescription = description || 'Batch operation';
 			this.batchChanges = [];
@@ -1081,6 +1184,7 @@
 				this.batchMode = false;
 				this.batchChanges = [];
 				this.batchOperations = this.batchChanges;
+				this.pdfBatchStart = null;
 				return;
 			}
 
@@ -1090,6 +1194,7 @@
 			this.batchChanges = [];
 			this.batchOperations = this.batchChanges;
 			this.batchStartSnapshot = null;
+			this.pdfBatchStart = null;
 		}
 
 		/**
@@ -1097,6 +1202,16 @@
 		 */
 		cancelBatch() {
 			if ( workingCopyHistoryModes.has( this ) ) { return this._workingCopyRestore( -1, true ); }
+			const pdf = pdfSurfaceOwner( this );
+			if ( pdf && this.pdfBatchStart ) {
+				this.batchMode = false;
+				pdf.restoreHistoryState( this.pdfBatchStart, working => this._restoreLayerDisplay( {
+					layers: working.layers, legacyBackground: { visible: working.canvas.backgroundVisible,
+						opacity: working.canvas.backgroundOpacity }
+				}, true ) );
+				this.batchStartSnapshot = null;
+				this.pdfBatchStart = null;
+			}
 			// Revert to snapshot from start of batch if available
 			if ( this.batchStartSnapshot ) {
 				const snapshot = JSON.parse( JSON.stringify( this.batchStartSnapshot ) );
@@ -1202,8 +1317,12 @@
 				return false;
 			}
 
+			const previous = this.historyIndex;
 			this.historyIndex = targetIndex;
-			this.restoreState( this.history[ this.historyIndex ] );
+			if ( this.restoreState( this.history[ this.historyIndex ] ) === false ) {
+				this.historyIndex = previous;
+				return false;
+			}
 			this.updateUndoRedoButtons();
 
 			return true;
@@ -1252,6 +1371,7 @@
 		 */
 		hasUnsavedChanges() {
 			if ( workingCopyHistoryModes.has( this ) ) { return this._workingCopyDirty(); }
+			if ( pdfSurfaceOwner( this ) ) { return this.editor.stateManager.get( 'isDirty' ); }
 			const editor = this.getEditor();
 
 			if ( this.history.length === 0 ) {

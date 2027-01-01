@@ -126,6 +126,8 @@ class ApiLayersInfoValidationTest extends TestCase {
 	public function testApiLayersInfoAllowsOmissionForRecencyFallback(): void {
 		$db = $this->createMock( LayersDatabase::class );
 		$db->method( 'isSchemaReady' )->willReturn( true );
+		$db->expects( $this->once() )->method( 'getLegacySourceIdentity' )->with( 42 )
+			->willReturn( [ 'imgName' => 'Test.png', 'imgSha1' => 'sha123', 'page' => 1 ] );
 		$db->expects( $this->once() )
 			->method( 'getLatestLayerSet' )
 			->with( 'Test.png', 'sha123', null, 1 )
@@ -160,6 +162,8 @@ class ApiLayersInfoValidationTest extends TestCase {
 	public function testApiLayersInfoAllowsEmptyStringForRecencyFallback(): void {
 		$db = $this->createMock( LayersDatabase::class );
 		$db->method( 'isSchemaReady' )->willReturn( true );
+		$db->expects( $this->once() )->method( 'getLegacySourceIdentity' )->with( 43 )
+			->willReturn( [ 'imgName' => 'Test.png', 'imgSha1' => 'sha123', 'page' => 1 ] );
 		$db->expects( $this->once() )
 			->method( 'getLatestLayerSet' )
 			->with( 'Test.png', 'sha123', null, 1 )
@@ -195,6 +199,8 @@ class ApiLayersInfoValidationTest extends TestCase {
 	public function testApiLayersInfoAllowsLiteralZero(): void {
 		$db = $this->createMock( LayersDatabase::class );
 		$db->method( 'isSchemaReady' )->willReturn( true );
+		$db->expects( $this->once() )->method( 'getLegacySourceIdentity' )->with( 99 )
+			->willReturn( [ 'imgName' => 'Test.png', 'imgSha1' => 'sha123', 'page' => 1 ] );
 		$db->expects( $this->once() )
 			->method( 'getLayerSetByName' )
 			->with( 'Test.png', 'sha123', '0', 1 )
@@ -231,6 +237,8 @@ class ApiLayersInfoValidationTest extends TestCase {
 	public function testApiLayersInfoAllowsUnicodeAndSpacedNames(): void {
 		$db = $this->createMock( LayersDatabase::class );
 		$db->method( 'isSchemaReady' )->willReturn( true );
+		$db->expects( $this->once() )->method( 'getLegacySourceIdentity' )->with( 101 )
+			->willReturn( [ 'imgName' => 'Test.png', 'imgSha1' => 'sha123', 'page' => 1 ] );
 		$db->expects( $this->once() )
 			->method( 'getLayerSetByName' )
 			->with( 'Test.png', 'sha123', 'набор данных', 1 )
@@ -262,6 +270,122 @@ class ApiLayersInfoValidationTest extends TestCase {
 		$this->assertArrayHasKey( 'layersinfo', $result->values );
 		$this->assertSame( 101, $result->values['layersinfo']['layerset']['id'] );
 		$this->assertSame( 'набор данных', $result->values['layersinfo']['layerset']['name'] );
+	}
+
+	/** @dataProvider provideLegacySourceAdmission */
+	public function testExplicitFileRowRequiresAdmissionOfStoredSource( string $sha1, int $page,
+		bool $allowed, bool $revoked = false, bool $retained = true
+	): void {
+		$db = $this->createMock( LayersDatabase::class );
+		$db->method( 'isSchemaReady' )->willReturn( true );
+		$row = [ 'id' => 42, 'imgName' => 'Test.png', 'imgSha1' => $sha1, 'userId' => 10,
+			'timestamp' => '20260910000000', 'revision' => 1, 'name' => 'set', 'page' => $page,
+			'data' => [ 'layers' => [ [ 'id' => 'note', 'type' => 'text', 'text' => 'Retained text' ] ] ] ];
+		$db->expects( $this->once() )->method( 'getLayerSet' )->with( 42, true )->willReturn( $row );
+		$db->expects( $allowed ? $this->once() : $this->never() )->method( 'getSetRevisions' )
+			->with( 'Test.png', $sha1, 'set', 50, $page, true )->willReturn( [] );
+		if ( $allowed && !$revoked ) {
+			$db->expects( $this->once() )->method( 'getLegacySourceIdentity' )->with( 42 )->willReturn(
+				$retained ? [ 'imgName' => 'Test.png', 'imgSha1' => $sha1, 'page' => $page ] : null
+			);
+		} else {
+			$db->expects( $this->never() )->method( 'getLegacySourceIdentity' );
+		}
+		$result = $this->createResultMock();
+		$api = $this->createMockApiLayersInfo( [ 'filename' => 'Test.png', 'layersetid' => 42 ], $db, $result );
+		$selected = new class( $sha1 ) {
+			public function __construct( private string $sha1 ) {
+			}
+
+			public function getSha1(): string {
+				return $this->sha1;
+			}
+
+			public function getTimestamp(): string {
+				return '20260910000000';
+			}
+
+			public function getRepo() {
+				return null;
+			}
+
+			public function getWidth( int $page ): int {
+				return 400 + $page;
+			}
+
+			public function getHeight( int $page ): int {
+				return 300 + $page;
+			}
+
+			public function getName(): string {
+				return 'Test.png';
+			}
+
+			public function getUrl(): string {
+				return 'https://example.invalid/exact-source.png';
+			}
+		};
+		$api->expects( $allowed ? $this->exactly( 2 ) : $this->once() )->method( 'resolveLegacySource' )
+			->with( $this->callback( static fn ( Title $title ): bool => $title->getDBkey() === 'Test.png' ),
+				$sha1, $page, $this->anything() )
+			->willReturnOnConsecutiveCalls( $allowed ? $selected : null, $revoked ? null : $selected );
+		if ( !$allowed || $revoked || !$retained ) {
+			try {
+				$api->execute();
+				$this->fail( 'Unavailable source row was returned' );
+			} catch ( \RuntimeException $e ) {
+				$this->assertSame( LayersConstants::ERROR_LAYERSET_NOT_FOUND, $e->getMessage() );
+				$this->assertSame( [], $result->values );
+			}
+			return;
+		}
+		$api->execute();
+		$actual = $result->values['layersinfo']['layerset'];
+		$this->assertSame( $row['data'], $actual['data'] );
+		$this->assertSame( $row['id'], $actual['id'] );
+		$this->assertSame( $page, $actual['page'] );
+		$this->assertSame( 400 + $page, $actual['baseWidth'] );
+		$this->assertSame( 300 + $page, $actual['baseHeight'] );
+		$this->assertSame( $page, $result->values['layersinfo']['page'] );
+		$this->assertSame( 'https://example.invalid/exact-source.png', $result->values['layersinfo']['imageUrl'] );
+		$this->assertSame( 'https://example.invalid/exact-source.png', $result->values['layersinfo']['sourceUrl'] );
+		$this->assertSame( $sha1 === 'sha123' ? 1 : 0, $result->values['layersinfo']['sourceIsCurrent'] );
+		$this->assertArrayNotHasKey( 'imgSha1', $actual );
+	}
+
+	public static function provideLegacySourceAdmission(): array {
+		return [
+			'current source' => [ 'sha123', 1, true ],
+			'readable archived source on its stored page' => [ 'archived-hash', 2, true ],
+			'unavailable archived source' => [ 'archived-hash', 2, false ],
+			'invalid source metadata' => [ '', 1, false ],
+			'source revoked during rendition' => [ 'archived-hash', 1, true, true ],
+			'row deleted during rendition' => [ 'archived-hash', 1, true, false, false ],
+		];
+	}
+
+	public function testNamedForeignReadNeverFallsBackToAnotherHash(): void {
+		$db = $this->createMock( LayersDatabase::class );
+		$db->method( 'isSchemaReady' )->willReturn( true );
+		$db->expects( $this->never() )->method( 'findSetSha1' );
+		$db->expects( $this->once() )->method( 'getLayerSetByName' )->with( 'Test.png', 'sha123', 'old', 1 )
+			->willReturn( null );
+		$result = $this->createResultMock();
+		$api = $this->createMockApiLayersInfo( [ 'filename' => 'Test.png', 'setname' => 'old' ], $db, $result,
+			true, true );
+		$api->execute();
+		$this->assertNull( $result->values['layersinfo']['layerset'] );
+	}
+
+	public function testNamedReadRefusesUnadmittedCurrentSourceBeforeReadingRows(): void {
+		$db = $this->createMock( LayersDatabase::class );
+		$db->method( 'isSchemaReady' )->willReturn( true );
+		$db->expects( $this->never() )->method( 'getLayerSetByName' );
+		$result = $this->createResultMock();
+		$api = $this->createMockApiLayersInfo( [ 'filename' => 'Test.png', 'setname' => 'notes' ], $db, $result,
+			false );
+		$this->expectExceptionMessage( LayersConstants::ERROR_LAYERSET_NOT_FOUND );
+		$api->execute();
 	}
 
 	public function testApiLayersInfoSlideAllowsLiteralZero(): void {
@@ -369,7 +493,9 @@ class ApiLayersInfoValidationTest extends TestCase {
 	private function createMockApiLayersInfo(
 		array $params,
 		?LayersDatabase $db = null,
-		?object $result = null
+		?object $result = null,
+		bool $currentSourceAllowed = true,
+		bool $foreign = false
 	): ApiLayersInfo {
 		if ( $db === null ) {
 			$db = $this->createMock( LayersDatabase::class );
@@ -405,6 +531,14 @@ class ApiLayersInfoValidationTest extends TestCase {
 			public function getSha1(): string {
 				return 'sha123';
 			}
+
+			public function getTimestamp(): string {
+				return '20260910000000';
+			}
+
+			public function getRepo() {
+				return null;
+			}
 		};
 
 		$repoGroup = $this->getMockBuilder( \stdClass::class )
@@ -417,8 +551,8 @@ class ApiLayersInfoValidationTest extends TestCase {
 			->onlyMethods( [
 				'getUser', 'createRateLimiter', 'extractRequestParams', 'getTitleFromFilename',
 				'getPermissionManager', 'getRepoGroup', 'getLayersDatabase', 'getLogger',
-				'resolvePageParam', 'getPageCount', 'getFileSha1', 'isForeignFile',
-				'getResult', 'getModuleName'
+				'resolvePageParam', 'getPageCount', 'getFileSha1', 'isForeignFile', 'resolveLegacySource',
+				'isExactCurrentLegacySource', 'protectResponse', 'getResult', 'getModuleName'
 			] )
 			->addMethods( [ 'msg' ] )
 			->getMock();
@@ -436,9 +570,14 @@ class ApiLayersInfoValidationTest extends TestCase {
 		$api->method( 'getLogger' )->willReturn( new NullLogger() );
 		$api->method( 'resolvePageParam' )->willReturn( (int)( $params['page'] ?? 1 ) );
 		$api->method( 'getPageCount' )->willReturn( 1 );
-		$api->method( 'getFileSha1' )->willReturn( 'sha123' );
-		$api->method( 'isForeignFile' )->willReturn( false );
+		$api->method( 'getFileSha1' )->willReturnCallback( static fn ( $file ) => $file->getSha1() );
+		$api->method( 'isForeignFile' )->willReturn( $foreign );
+		$api->method( 'isExactCurrentLegacySource' )->willReturn( $currentSourceAllowed );
 		$msgMock = new class {
+			public function inContentLanguage(): self {
+				return $this;
+			}
+
 			public function text(): string {
 				return 'No layers';
 			}

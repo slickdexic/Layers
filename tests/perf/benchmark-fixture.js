@@ -5,7 +5,25 @@
 const { isDeepStrictEqual } = require( 'node:util' );
 
 // Never drop a disposable wiki's script path and accidentally write to the host wiki.
-function benchmarkBase( base, disposable ) {
+// The maintained reference admits only its independently verified synthetic owner.
+function benchmarkBase( base, disposable, reference ) {
+	if ( reference !== undefined ) {
+		const expected = reference && (
+			( reference.reference8083 === true && reference.reference8084 !== true &&
+				base === 'http://localhost:8083' && reference.wikiId === 'layers_reference_8083' ) ||
+			( reference.reference8084 === true && reference.reference8083 !== true &&
+				base === 'http://localhost:8084' && reference.wikiId === 'layers_reference_8084' )
+		);
+		if ( !expected || disposable ||
+			!/^[a-f0-9]{40}$/.test( reference.commit ) || !/^[a-f0-9]{64}$/.test( reference.packageSha256 ) ||
+			typeof reference.layersVersion !== 'string' || !reference.layersVersion ||
+			reference.owner !== 'Layers browser acceptance' ||
+			!Number.isSafeInteger( reference.pageId ) || reference.pageId <= 3 ||
+			!Number.isSafeInteger( reference.revisionId ) || reference.revisionId < 1 ) {
+			throw new Error( 'Explicitly verified synthetic reference fixture required' );
+		}
+		return base;
+	}
 	const target = disposable ?
 		/^http:\/\/localhost:8080\/layers_m4_bench_[a-z0-9_]+$/ :
 		/^http:\/\/(?:localhost|127\.0\.0\.1):8080(?:\/(?:index\.php)?)?$/;
@@ -15,11 +33,17 @@ function benchmarkBase( base, disposable ) {
 	return disposable ? base : new URL( base ).origin;
 }
 
-async function verifyBenchmarkSite( api, base ) {
-	const info = await api( { action: 'query', meta: 'siteinfo', siprop: 'general' } );
+async function verifyBenchmarkSite( api, base, reference ) {
+	const info = await api( { action: 'query', meta: 'siteinfo', siprop: reference ? 'general|extensions' : 'general' } );
 	const url = new URL( base );
 	if ( info.query?.general?.scriptpath !== url.pathname.replace( /\/$/, '' ) ) {
 		throw new Error( 'The benchmark wiki returned a different script path' );
+	}
+	if ( reference && ( info.query.general.wikiid !== reference.wikiId ||
+		info.query.general.generator !== 'MediaWiki 1.45.3' || info.query.general.server !== base ||
+		info.query.general.layerspagehistorymigrated !== true ||
+		!info.query.extensions?.some( extension => extension.name === 'Layers' && extension.version === reference.layersVersion ) ) ) {
+		throw new Error( 'The reference wiki returned a different site or unverified Layers version' );
 	}
 }
 
@@ -94,6 +118,11 @@ async function saveBenchmarkEditor( page, api, apiUrl, seed, clickSave ) {
 	let refused = false;
 	const guard = ( route, request ) => {
 		if ( !isPublish( request ) ) {
+			if ( seed.reference === true && request.method() !== 'GET' ) {
+				attempted = true;
+				refused = true;
+				return route.abort();
+			}
 			return route.fallback();
 		}
 		const body = new URLSearchParams( request.postData() );
@@ -109,7 +138,9 @@ async function saveBenchmarkEditor( page, api, apiUrl, seed, clickSave ) {
 			return route.abort();
 		}
 		attempted = true;
-		return route.continue();
+		return seed.referenceTag ? route.continue( {
+			headers: { ...request.headers(), 'x-layers-perf5': seed.referenceTag }
+		} ) : route.continue();
 	};
 	await page.route( matchesEndpoint, guard );
 	try {

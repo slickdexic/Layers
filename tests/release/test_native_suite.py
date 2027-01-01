@@ -78,11 +78,71 @@ class NativeSuiteTest(unittest.TestCase):
                         else:
                             self.assertEqual(len(ET.parse(out / 'full.xml').findall('.//skipped')), 1)
 
+    def test_required_native_parsoid_cases_are_selected_and_cannot_skip(self):
+        project = Path(__file__).resolve().parents[2]
+        guard = runpy.run_path(str(project / 'scripts/verify-cargo-free.py'))
+        selection = ET.parse(project / 'tests/phpunit/ci-native-parsoid.xml')
+        files = [node.text for node in selection.iter('file')]
+        self.assertEqual(len(files), len(set(files)))
+        suite = ET.Element('testsuite')
+        required = guard['REQUIRED_PARSOID']
+        for cls, name in sorted(required):
+            self.assertIn(f'core/{cls}.php', files)
+            ET.SubElement(suite, 'testcase', {
+                'class': 'MediaWiki\\Extension\\Layers\\Tests\\Core\\' + cls,
+                'name': name,
+                'assertions': '1',
+            })
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'native-parsoid.xml'
+            report = ET.ElementTree(suite)
+            report.write(path)
+            guard['verify'](path, required)
+            ET.SubElement(suite[0], 'skipped')
+            report.write(path)
+            with self.assertRaisesRegex(ValueError, 'Required case did not pass'):
+                guard['verify'](path, required)
+
+    def test_cargo_free_guard_requires_exact_named_legacy_source_preview(self):
+        project = Path(__file__).resolve().parents[2]
+        guard = runpy.run_path(str(project / 'scripts/verify-cargo-free.py'))
+        cls = 'PageFormsPreviewTest'
+        base = 'testPreviewRequiresTheVerifiedBaseEvenWhenOnlyLayersChanged'
+        legacy = base + ' with data set "legacy"'
+        native = base + ' with data set "native source"'
+        required = {(cls, legacy)}
+        self.assertIn((cls, legacy), guard['REQUIRED'])
+        self.assertNotIn((cls, base), guard['REQUIRED'])
+        suite = ET.Element('testsuite')
+        namespace = 'MediaWiki\\Extension\\Layers\\Tests\\Core\\'
+        source_case = ET.SubElement(suite, 'testcase', {
+            'class': namespace + cls, 'name': legacy, 'assertions': '14',
+        })
+        native_case = ET.SubElement(suite, 'testcase', {
+            'class': namespace + cls, 'name': native, 'assertions': '0',
+        })
+        ET.SubElement(native_case, 'skipped')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'legacy-preview.xml'
+            report = ET.ElementTree(suite)
+            report.write(path)
+            guard['verify'](path, required)
+            ET.SubElement(source_case, 'error')
+            report.write(path)
+            with self.assertRaisesRegex(ValueError, 'Required case did not pass.*legacy'):
+                guard['verify'](path, required)
+            suite.remove(source_case)
+            report.write(path)
+            with self.assertRaisesRegex(ValueError, 'Missing required cases.*legacy'):
+                guard['verify'](path, required)
+
     def test_required_cargo_free_cases_are_selected_and_cannot_skip(self):
         project = Path(__file__).resolve().parents[2]
         guard = runpy.run_path(str(project / 'scripts/verify-cargo-free.py'))
         selection = ET.parse(project / 'tests/phpunit/ci-native.xml')
-        files = {node.text for node in selection.iter('file')}
+        selected = [node.text for node in selection.iter('file')]
+        files = set(selected)
+        self.assertEqual(len(selected), len(files), 'A native class is selected twice')
         suite = ET.Element('testsuite')
         for cls, name in sorted(guard['REQUIRED']):
             self.assertIn(f'core/{cls}.php', files)
@@ -104,6 +164,16 @@ class NativeSuiteTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'Required case did not pass'):
                         guard['verify'](path)
                     case.remove(skip)
+                    case.set('assertions', '0')
+                    report.write(path)
+                    with self.assertRaisesRegex(ValueError, 'Required case did not pass'):
+                        guard['verify'](path)
+                    case.set('assertions', '1')
+                    suite.append(case)
+                    report.write(path)
+                    with self.assertRaisesRegex(ValueError, 'Duplicate required case'):
+                        guard['verify'](path)
+                    suite.remove(case)
                     suite.remove(case)
                     report.write(path)
                     with self.assertRaisesRegex(ValueError, 'Missing required cases'):

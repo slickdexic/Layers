@@ -55,6 +55,7 @@ class ApiLayersSaveConfiguredSeedNameTest extends \MediaWikiUnitTestCase {
 				'getConfig',
 				'createRateLimiter',
 				'getRepoGroup',
+				'isExactCurrentLegacySource',
 				'invalidateCachesForFile',
 				'createAuditTrailEntry',
 				'getLogger',
@@ -73,6 +74,7 @@ class ApiLayersSaveConfiguredSeedNameTest extends \MediaWikiUnitTestCase {
 		);
 		$api->method( 'createRateLimiter' )->willReturn( $rateLimiter );
 		$api->method( 'getRepoGroup' )->willReturn( $repoGroup );
+		$api->method( 'isExactCurrentLegacySource' )->willReturn( true );
 		$api->method( 'getLogger' )->willReturn( new NullLogger() );
 		$api->method( 'getResult' )->willReturn( new SeedMockApiResult() );
 

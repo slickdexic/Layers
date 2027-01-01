@@ -34,11 +34,13 @@ class PageViewerReadService {
 	 * @param string $binding Canonical owner/anchor identity
 	 * @param Authority $authority Original reader
 	 * @param int|null $targetPage Optional occurrence page, separate from the stored anchor
+	 * @param bool $exactSource Include the authorized original media route when supported
+	 * @param bool $archivePreview Require a retained PDF and use its original for preview
 	 * @return array Viewer identity, exact annotated pages and source delivery
 	 * @throws \DomainException Generic unavailable result
 	 */
 	public function read( Title $owner, int $revisionId, string $binding, Authority $authority,
-		?int $targetPage = null
+		?int $targetPage = null, bool $exactSource = false, bool $archivePreview = false
 	): array {
 		try {
 			$identity = PageOwnedBinding::parse( $binding );
@@ -56,6 +58,9 @@ class PageViewerReadService {
 			throw new \DomainException( 'layers-revision-unavailable' );
 		}
 		$anchor = $selected[0];
+		if ( $archivePreview && ( !$exactSource || $anchor['kind'] !== 'pdf' ) ) {
+			throw new \DomainException( 'layers-revision-unavailable' );
+		}
 		$members = $anchor['kind'] === 'pdf' ? array_values( array_filter( $surfaces,
 			static fn ( array $surface ): bool => $surface['kind'] === 'pdf' &&
 				$surface['source']['fileTitle'] === $anchor['source']['fileTitle'] &&
@@ -73,19 +78,25 @@ class PageViewerReadService {
 		}
 		$ids = array_column( $members, 'id' );
 		$files = $this->sources->resolve( $content, $authority, $ids );
-		$source = null;
+		$source = $imageLocation = $displayLocation = $archiveLocation = null;
 		$pageCount = 1;
 		if ( $anchor['kind'] === 'pdf' ) {
-			$pageCount = $files[$anchor['id']]->pageCount();
+			$file = $files[$anchor['id']];
+			$pageCount = $archivePreview ? SourceRenditions::archivedPdfPageCount( $file ) : $file->pageCount();
 			if ( !is_int( $pageCount ) || $pageCount < 1 ||
 				!preg_match( '~^/(?!/)[^?#]*$~D', $this->pdfPath ) ) {
 				throw new \DomainException( 'layers-revision-unavailable' );
 			}
 			$source = [ 'url' => $this->pdfPath . '?' . wfArrayToCgi( [
 				'owner' => $owner->getPrefixedDBkey(), 'revid' => $revisionId, 'binding' => $binding
-			] ), 'exactVersion' => true ];
+			] + ( $archivePreview ? [ 'archivepreview' => '1' ] : [] ) ), 'exactVersion' => true ];
+			if ( $archivePreview ) {
+				$archiveLocation = SourceRenditions::location( $file );
+			}
 		} elseif ( $anchor['kind'] === 'image' ) {
-			$source = $this->renditions->forSurface( $files[$anchor['id']], $anchor, true );
+			$file = $files[$anchor['id']];
+			$imageLocation = SourceRenditions::location( $file );
+			$source = $this->renditions->forSurface( $file, $anchor, true );
 		}
 		$presentation = [];
 		if ( $targetPage !== null ) {
@@ -95,6 +106,7 @@ class PageViewerReadService {
 			$presentation['targetPage'] = $targetPage;
 			if ( !isset( $pages[$targetPage] ) ) {
 				$file = $files[$anchor['id']];
+				$displayLocation = SourceRenditions::location( $file );
 				$width = $file->getWidth( $targetPage );
 				$height = $file->getHeight( $targetPage );
 				if ( !is_int( $width ) || !is_int( $height ) || $width < 1 || $height < 1 ) {
@@ -105,9 +117,11 @@ class PageViewerReadService {
 					'height' => max( 1, (int)round( $height * $scale ) ) ];
 				$pin = array_replace( $anchor['source'], [ 'page' => $targetPage ] );
 				// Presentation only: no ID, layers, stored surface or publication input is invented.
-				$presentation['display'] = [ 'page' => $targetPage, 'canvas' => $canvas, 'source' => $pin,
-					'rendition' => $this->renditions->forSurface( $file,
-						[ 'kind' => 'pdf', 'source' => $pin, 'canvas' => $canvas ] ) ];
+				$presentation['display'] = [ 'page' => $targetPage, 'canvas' => $canvas, 'source' => $pin ];
+				if ( !$archivePreview ) {
+					$presentation['display']['rendition'] = $this->renditions->forSurface( $file,
+						[ 'kind' => 'pdf', 'source' => $pin, 'canvas' => $canvas ] );
+				}
 			}
 		}
 		// A transform or native file lookup may run hooks. Repeat admission before returning data.
@@ -115,7 +129,24 @@ class PageViewerReadService {
 		if ( $fresh->getText() !== $content->getText() ) {
 			throw new \DomainException( 'layers-revision-unavailable' );
 		}
-		$this->sources->resolve( $fresh, $authority, $ids );
+		$visible = $this->sources->resolve( $fresh, $authority, $ids );
+		$visibleAnchor = $visible[$anchor['id']] ?? null;
+		if ( $imageLocation !== null ) {
+			$source = SourceRenditions::confirmLocation( $source, $imageLocation, $visibleAnchor );
+		}
+		if ( $archiveLocation !== null ) {
+			$source = SourceRenditions::confirmLocation( $source, $archiveLocation, $visibleAnchor );
+		} elseif ( $displayLocation !== null ) {
+			SourceRenditions::assertLocation( $displayLocation, $visibleAnchor );
+		}
+		if ( $exactSource && $source && $visibleAnchor ) {
+			$assetUrl = $anchor['kind'] === 'pdf' ? $source['url'] :
+				SourceRenditions::assetUrl( $owner, $revisionId, $binding, $anchor['kind'], $visibleAnchor );
+			if ( $assetUrl !== null ) {
+				$source['assetUrl'] = $assetUrl;
+				$source['exactVersion'] = true;
+			}
+		}
 		ksort( $pages, SORT_NUMERIC );
 		return [ 'owner' => $owner->getPrefixedDBkey(), 'pageId' => $identity['pageId'],
 			'revisionId' => $revisionId, 'binding' => $binding, 'kind' => $anchor['kind'],

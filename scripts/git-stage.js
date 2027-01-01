@@ -1,24 +1,16 @@
 #!/usr/bin/env node
 /**
- * git-stage.js — stage files for commit, tolerating a real-time virus scanner.
+ * Stage files for commit, with bounded retries after Git object-write failures.
  *
  * Git writes each loose object to a temp file, marks it read-only, then renames
- * it into .git/objects. An on-access scanner that opens the new file in between
- * causes a Windows sharing violation, which git reports as:
+ * it into .git/objects. On Windows, a failed object write can be reported as:
  *
  *     error: unable to write file .git/objects/ab/cdef…: Permission denied
  *     error: <path>: failed to insert into database
  *     fatal: updating files failed
  *
- * It is intermittent, hits a different file each run, and gets more likely the
- * more files a single `git add` touches — so it shows up on exactly the large
- * commits you least want to retry by hand. On this project it also explains why
- * `git stash` had appeared "broken" for months.
- *
- * The real fix is an exclusion for the repository in the scanner's settings;
- * see docs/DEVELOPER_ONBOARDING.md. This script is the safety net for when that
- * has not been done, or an update silently resets it: it retries the failures
- * individually until the set stops shrinking.
+ * See docs/DEVELOPER_ONBOARDING.md for the measured Windows object-write
+ * investigation. Retry only the requested files until the set stops shrinking.
  *
  * Usage: node scripts/git-stage.js [pathspec…]     (default: -A)
  */
@@ -28,6 +20,7 @@
 const { execFileSync, spawnSync } = require( 'child_process' );
 
 const MAX_PASSES = 6;
+let lastGitError = '';
 
 /**
  * Run git and return stdout, or null when it failed.
@@ -37,20 +30,26 @@ const MAX_PASSES = 6;
  */
 function git( args ) {
 	const r = spawnSync( 'git', args, { encoding: 'utf8' } );
-	return r.status === 0 ? ( r.stdout || '' ) : null;
+	if ( r.status === 0 ) {
+		return r.stdout || '';
+	}
+	lastGitError = ( r.stderr || r.error?.message || '' ).trim();
+	return null;
 }
 
 /**
  * Paths that are modified, added, deleted or untracked but not yet staged.
  *
+ * @param {string[]} pathspec Requested Git pathspecs, or an empty array for all changes
  * @return {string[]} Repo-relative paths
  */
-function unstagedPaths() {
+function unstagedPaths( pathspec ) {
 	// -uall matters: without it git collapses an untracked directory into a
 	// single "sub/" entry, and retrying that re-runs the same bulk add that just
 	// failed. Individual retries only help if the paths are individual.
 	const out = execFileSync(
-		'git', [ 'status', '--porcelain', '-z', '-uall' ], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+		'git', [ 'status', '--porcelain', '-z', '-uall', '--', ...pathspec ],
+		{ encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
 	);
 	const paths = [];
 	// -z output is NUL-separated; a rename entry carries a second NUL-separated
@@ -63,8 +62,8 @@ function unstagedPaths() {
 		}
 		const worktreeStatus = entry[ 1 ];
 		const path = entry.slice( 3 );
-		if ( entry[ 0 ] === 'R' ) {
-			// Consume the rename source that follows.
+		if ( /[RC]/.test( entry.slice( 0, 2 ) ) ) {
+			// Consume the original path that follows a rename or copy.
 			i++;
 		}
 		if ( worktreeStatus !== ' ' ) {
@@ -74,28 +73,38 @@ function unstagedPaths() {
 	return paths;
 }
 
-const pathspec = process.argv.slice( 2 );
+const args = process.argv.slice( 2 );
+const addArgs = [ 'add', ...( args.length ? args : [ '-A' ] ) ];
 
 // One bulk attempt first: it succeeds outright on a machine without an
 // interfering scanner, and is far faster than staging file by file.
-if ( git( [ 'add', ...( pathspec.length ? pathspec : [ '-A' ] ) ] ) !== null ) {
+if ( git( addArgs ) !== null ) {
 	process.stdout.write( 'Staged in one pass.\n' );
 	process.exit( 0 );
 }
 
-process.stdout.write(
-	'Bulk `git add` failed; retrying individually.\n' +
-	'This is the on-access scanner holding new object files — see the header of\n' +
-	'scripts/git-stage.js for the permanent fix.\n\n'
-);
+// Individual staging is equivalent to the documented all-files and pathspec
+// forms. Options such as --update, --force or --intent-to-add have different
+// semantics, so a failed invocation with those options must not widen its scope.
+const allFiles = !args.length || ( args.length === 1 && [ '-A', '--all' ].includes( args[ 0 ] ) );
+const pathspec = allFiles ? [] : args[ 0 ] === '--' ? args.slice( 1 ) : args;
+if ( !allFiles && ( !pathspec.length || ( args[ 0 ] !== '--' && args.some( ( arg ) => arg.startsWith( '-' ) ) ) ) ) {
+	if ( lastGitError ) {
+		process.stderr.write( lastGitError + '\n' );
+	}
+	process.stderr.write( 'Git add failed with options; retry the original command.\n' );
+	process.exit( 1 );
+}
 
-let remaining = unstagedPaths();
+process.stdout.write( 'Bulk `git add` failed; retrying only the requested paths.\n' );
+
+let remaining = unstagedPaths( pathspec );
 for ( let pass = 1; pass <= MAX_PASSES && remaining.length; pass++ ) {
 	const before = remaining.length;
 	for ( const p of remaining ) {
-		git( [ 'add', '--', p ] );
+		git( [ 'add', '--', ':(top,literal)' + p ] );
 	}
-	remaining = unstagedPaths();
+	remaining = unstagedPaths( pathspec );
 	process.stdout.write(
 		`  pass ${ pass }: ${ before } \u2192 ${ remaining.length } remaining\n`
 	);
@@ -105,13 +114,18 @@ for ( let pass = 1; pass <= MAX_PASSES && remaining.length; pass++ ) {
 	}
 }
 
-if ( remaining.length ) {
+// Recheck the original invocation so an invalid pathspec or another persistent
+// Git error cannot be mistaken for success after the status scan is empty.
+if ( remaining.length || git( addArgs ) === null ) {
+	if ( lastGitError ) {
+		process.stderr.write( lastGitError + '\n' );
+	}
 	process.stdout.write(
-		'\n\u274c Could not stage ' + remaining.length + ' path(s):\n' +
+		'\n\u274c Git add did not complete. Remaining requested paths: ' + remaining.length + '\n' +
 		remaining.slice( 0, 20 ).map( ( p ) => '  ' + p ).join( '\n' ) + '\n\n' +
-		'Add a scanner exclusion for this repository and try again.\n'
+		'Inspect the Git error and retry the requested command.\n'
 	);
 	process.exit( 1 );
 }
 
-process.stdout.write( '\n\u2705 All changes staged.\n' );
+process.stdout.write( '\n\u2705 Requested changes staged.\n' );

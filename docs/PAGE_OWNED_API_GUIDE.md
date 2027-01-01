@@ -47,6 +47,8 @@ revision must not fall back to latest content.
 | `viewer` | Requires exactly one binding; prepares the full-size viewer. |
 | `viewpage` | Positive PDF page number; allowed only with `viewer`. |
 | `editorpage` | Positive PDF page number; requires one binding and excludes viewer/control modes. Preparation does not publish changes. |
+| `exactsource` | In saved PDF editor mode, request the authorized private original PDF descriptor and native raster target. Validate the context and render its requested page before admitting the background. |
+| `snapshotonly` | For the full revision snapshot, omit native thumbnail generation. Exact owner, revision, source visibility and geometry are still checked. Excludes bindings, viewer, editor and control modes. |
 
 The response is keyed by `layersread`. Its shape depends on the selected mode:
 an exact bundle, `bindings`, `viewer`, or `editor`. Preserve supplied geometry,
@@ -56,8 +58,9 @@ JPEG's rounded natural dimensions or substitute another stored PDF member.
 Metadata reads consume the existing `editlayers-info` quota. Source-render
 preparation retains `editlayers-render`. GET and HEAD on `/layers/v0/pdf`
 share [a separate saved PDF quota](../wiki/Configuration-Reference.md#saved-pdf-views)
-called `editlayers-pdf-view`. The `/layers/v0/pdf/creation` route retains
-`editlayers-render`. A limited PDF response is private HTTP 429. MediaWiki
+called `editlayers-pdf-view`. The `/layers/v0/pdf/creation` and
+`/layers/v0/image/creation` routes share `editlayers-render`. A limited
+creation response is private HTTP 429. MediaWiki
 exemptions still apply. An ordinary API HTTP 200 can contain an API error.
 Check MediaWiki's `error` result and the module-specific response.
 
@@ -77,6 +80,7 @@ earlier read grants no authority that survives those checks.
 | `maintext` | Optional main-slot wikitext. Omission preserves it; an explicit empty string is different. |
 | `summary` | Optional edit summary, up to 500 characters. |
 | `templateselection` | For a template-created target only. Use the server-supplied selection (up to 100 bytes) and current owner `pageid`. Omit `maintext`. The target and selection are rechecked against the base. |
+| `creationstart`, `creationexpected`, `creationsourcekey` | For a source-key-backed initial image/PDF Save, send all three original server-supplied values, current `pageid` and positive `baserevid`; omit `maintext`. `creationstart` is the UTF-8 offset (zero for templates), `creationexpected` the exact embed or template selection (2 MiB maximum), and `creationsourcekey` the 64-character lowercase hex digest. A template selection must also match `templateselection`. The native publisher verifies the current source before and after preparation. |
 | `importsources` | Optional guarded Import provenance, JSON up to 16384 bytes; requires existing owner identity/current base and excludes `maintext`. Do not invent descriptors. |
 
 The schema is defined by [DocumentSchema](../src/Revision/DocumentSchema.php)
@@ -145,8 +149,14 @@ partial output. A catalog or preparation response creates no page revision.
 
 `layerspdfcreationview` uses a read-only POST with `pageid`, `baserevid`,
 `embedstart` and the complete saved `embedtext`; it does not need a CSRF token.
-It admits the exact saved occurrence, not a caller-selected file version.
-See [PDF creation viewer](PDF_CREATION_VIEWER.md).
+It admits the exact saved occurrence.
+`layerspdfcreationread` additionally accepts the original editor's `sourcekey`
+when preparing an exact missing-PDF page. It reauthorizes the same current
+owner, occurrence and original PDF on each page request. `exacttext=1`
+returns the existing exact JSON envelope. Use the supplied private PDF route,
+page count and geometry for rendering. Publication rechecks authority.
+See [PDF creation viewer](PDF_CREATION_VIEWER.md) and
+[exact editor background qualification](V2_PARSOID_PDF_EDITOR_AND_TEMPLATE_EXPANSION_2026_12_31.md).
 
 ## Privacy and delivery
 

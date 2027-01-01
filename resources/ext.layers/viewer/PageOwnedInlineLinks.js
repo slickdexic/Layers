@@ -312,7 +312,8 @@
 		constructor( canvas, surface, links, interaction ) {
 			this.interaction = interaction;
 			this.items = [];
-			const figure = canvas.parentElement;
+			// Media actions can already have moved the native file link around this canvas.
+			const figure = canvas.closest( '.ext-layers-historical-view' ) || canvas.parentElement;
 			const host = figure.parentElement;
 			const fileLink = host.closest( 'a' );
 			if ( fileLink && ( fileLink !== host.parentElement || fileLink.children.length !== 1 ||

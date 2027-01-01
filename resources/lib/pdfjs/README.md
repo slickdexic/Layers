@@ -25,7 +25,8 @@ pdf.js stopped shipping a UMD build in 4.0 and `pdfjs-dist` is now ESM-only,
 which neither a classic `<script>` tag nor ResourceLoader can consume.
 `scripts/webpack.pdfjs.config.js` therefore wraps `legacy/build/pdf.min.mjs` in a
 UMD shell. The bundle is *not* re-minified, so the emitted code is
-byte-comparable to upstream apart from the wrapper.
+byte-comparable to upstream apart from the wrapper and the two documented
+vendor-build adaptations.
 
 One upstream call is patched during the vendor build by
 `scripts/pdfjs-worker-import-loader.js`: `await import( this.workerSrc )`, the
@@ -33,6 +34,13 @@ main-thread worker fallback, needs a `webpackIgnore` magic comment that does not
 survive upstream minification. Without it webpack rewrites the call into a
 context module and the fallback breaks. The loader throws if the call ever stops
 matching, so a future pdf.js release cannot regress this silently.
+
+The two Node-only canvas paths call module.createRequire(import.meta.url).
+Webpack otherwise embeds the absolute checkout path in the public UMD file.
+The webpack DefinePlugin substitutes the CommonJS __filename at runtime. The
+vendor loader checks that these are the only two import.meta.url occurrences.
+This preserves the Node CommonJS smoke test and produces identical API bytes
+across build checkout locations, without exposing a build host file URL.
 
 The **worker is not bundled**: pdf.js starts it with
 `new Worker( src, { type: 'module' } )`, so it must remain a standalone ES module.
@@ -63,18 +71,20 @@ static assets get no ResourceLoader versioning.
 
 ## Updating
 
-`pdfjs-dist` is pinned as a `devDependency` in the extension's `package.json`
-purely to re-vendor these files. To update:
+`pdfjs-dist` is listed under `dependencies` so the runtime-only advisory audit
+includes this shipped browser library. The lockfile pins its exact version.
+Node.js is used to re-vendor these files. To update:
 
 ```sh
-npm install --save-dev pdfjs-dist@<version>
+npm install --save-exact pdfjs-dist@<version>
 npm run vendor:pdfjs
 ```
 
 `npm run vendor:pdfjs` runs the webpack config and copies the worker and the
 `LICENSE`. Then bump the version noted above and `PDFJS_VERSION` in
 `resources/ext.layers/viewer/PdfRenderer.js`, update `THIRD_PARTY_LICENSES.md`,
-and re-run the test suite.
+update the reviewed PDF.js hashes in `resources/asset-licenses.json`,
+and re-run the test suite. Verify the installed PDF viewer and worker fallback.
 
 **Do not hand-edit `pdf.min.js` or `pdf.worker.min.js`.** They are build
 artifacts.

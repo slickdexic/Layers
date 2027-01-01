@@ -908,11 +908,11 @@ describe( 'ErrorHandler', function () {
 			expect( strategy.message ).toContain( 'try again' );
 		} );
 
-		it( 'should return refresh strategy for canvas errors', function () {
+		it( 'should return preserve strategy for canvas errors', function () {
 			const strategy = errorHandler.getRecoveryStrategy( { type: 'canvas' } );
 
 			expect( strategy ).not.toBeNull();
-			expect( strategy.action ).toBe( 'refresh' );
+			expect( strategy.action ).toBe( 'preserve' );
 		} );
 
 		it( 'should return notify strategy for validation errors', function () {
@@ -949,21 +949,17 @@ describe( 'ErrorHandler', function () {
 			expect( notifySpy ).toHaveBeenCalledWith( 'Check input' );
 		} );
 
-		it( 'should schedule reload for refresh action', function () {
+		it.each( [ true, false ] )( 'keeps the editor open when its backup returns %s', async function ( saved ) {
 			const notifySpy = jest.spyOn( errorHandler, 'showRecoveryNotification' );
-			// Note: window.location.reload cannot be mocked in JSDOM
-			// Just verify the notification is shown and timeout is set
-
-			const strategy = { action: 'refresh', message: 'Refreshing...' };
-			const errorInfo = { type: 'canvas' };
-
-			errorHandler.executeRecoveryStrategy( strategy, errorInfo );
-
-			expect( notifySpy ).toHaveBeenCalledWith( 'Refreshing...' );
-
-			// The setTimeout for reload was scheduled - advance past it
-			// (reload won't actually happen in test environment)
-			jest.advanceTimersByTime( 2500 );
+			const schedule = jest.spyOn( errorHandler, '_scheduleTimeout' );
+			window.layersEditorInstance = { draftManager: { saveDraft: jest.fn( () => saved ) } };
+			const strategy = errorHandler.getRecoveryStrategy( { type: 'canvas' } );
+			errorHandler.executeRecoveryStrategy( strategy, { type: 'canvas' } );
+			await errorHandler.canvasBackupPending;
+			expect( notifySpy ).toHaveBeenCalledWith( 'layers-error-canvas', true );
+			expect( window.layersEditorInstance.draftManager.saveDraft ).toHaveBeenCalled();
+			expect( schedule ).not.toHaveBeenCalled();
+			delete window.layersEditorInstance;
 		} );
 	} );
 
@@ -1346,17 +1342,44 @@ describe( 'ErrorHandler', function () {
 		} );
 	} );
 
-	describe( '_saveDraftBeforeReload', function () {
+	describe( '_backupAfterCanvasError', function () {
 		it( 'should call saveDraft on editor draftManager', function () {
 			const mockSaveDraft = jest.fn();
 			window.layersEditorInstance = {
 				draftManager: { saveDraft: mockSaveDraft }
 			};
 
-			errorHandler._saveDraftBeforeReload();
+			errorHandler._backupAfterCanvasError();
 
 			expect( mockSaveDraft ).toHaveBeenCalled();
 
+			delete window.layersEditorInstance;
+		} );
+
+		it( 'uses the native durable page-owned writer and leaves the legacy writer alone', async function () {
+			const legacy = jest.fn();
+			const flushDurably = jest.fn().mockResolvedValue( false );
+			window.layersEditorInstance = {
+				config: { pageOwned: true },
+				apiManager: { pageOwnedDrafts: { flushDurably } },
+				draftManager: { saveDraft: legacy }
+			};
+			await errorHandler._backupAfterCanvasError();
+			expect( flushDurably ).toHaveBeenCalledWith( true );
+			expect( legacy ).not.toHaveBeenCalled();
+			delete window.layersEditorInstance;
+		} );
+
+		it( 'uses the pending creation writer and catches a rejected local write', async function () {
+			const flushAsync = jest.fn().mockRejectedValue( new Error( 'storage denied' ) );
+			const flushDurably = jest.fn();
+			window.layersEditorInstance = { apiManager: {
+				pageOwnedCreation: { lifecycle: { flushAsync } },
+				pageOwnedDrafts: { flushDurably }
+			} };
+			await expect( errorHandler._backupAfterCanvasError() ).resolves.toBeUndefined();
+			expect( flushAsync ).toHaveBeenCalled();
+			expect( flushDurably ).not.toHaveBeenCalled();
 			delete window.layersEditorInstance;
 		} );
 
@@ -1364,7 +1387,7 @@ describe( 'ErrorHandler', function () {
 			delete window.layersEditorInstance;
 
 			expect( function () {
-				errorHandler._saveDraftBeforeReload();
+				errorHandler._backupAfterCanvasError();
 			} ).not.toThrow();
 		} );
 
@@ -1372,7 +1395,7 @@ describe( 'ErrorHandler', function () {
 			window.layersEditorInstance = { draftManager: null };
 
 			expect( function () {
-				errorHandler._saveDraftBeforeReload();
+				errorHandler._backupAfterCanvasError();
 			} ).not.toThrow();
 
 			delete window.layersEditorInstance;
@@ -1389,7 +1412,7 @@ describe( 'ErrorHandler', function () {
 
 			// Should not throw - error is caught internally
 			expect( function () {
-				errorHandler._saveDraftBeforeReload();
+				errorHandler._backupAfterCanvasError();
 			} ).not.toThrow();
 
 			delete window.layersEditorInstance;
@@ -1490,7 +1513,7 @@ describe( 'ErrorHandler', function () {
 		} );
 	} );
 
-	describe( 'executeRecoveryStrategy - _saveDraftBeforeReload integration', function () {
+	describe( 'executeRecoveryStrategy - _backupAfterCanvasError integration', function () {
 		beforeEach( function () {
 			jest.useFakeTimers();
 		} );
@@ -1499,17 +1522,17 @@ describe( 'ErrorHandler', function () {
 			jest.useRealTimers();
 		} );
 
-		it( 'should call _saveDraftBeforeReload on refresh strategy', function () {
-			const saveSpy = jest.spyOn( errorHandler, '_saveDraftBeforeReload' );
+		it( 'should call _backupAfterCanvasError on preserve strategy', function () {
+			const saveSpy = jest.spyOn( errorHandler, '_backupAfterCanvasError' );
 
-			const strategy = { action: 'refresh', message: 'Refreshing...' };
+			const strategy = { action: 'preserve', message: 'Refreshing...' };
 			errorHandler.executeRecoveryStrategy( strategy, { type: 'canvas' } );
 
 			expect( saveSpy ).toHaveBeenCalled();
 		} );
 
-		it( 'should not call _saveDraftBeforeReload on notify strategy', function () {
-			const saveSpy = jest.spyOn( errorHandler, '_saveDraftBeforeReload' );
+		it( 'should not call _backupAfterCanvasError on notify strategy', function () {
+			const saveSpy = jest.spyOn( errorHandler, '_backupAfterCanvasError' );
 
 			const strategy = { action: 'notify', message: 'Check input' };
 			errorHandler.executeRecoveryStrategy( strategy, { type: 'validation' } );

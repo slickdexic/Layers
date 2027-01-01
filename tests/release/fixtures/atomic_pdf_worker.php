@@ -2,6 +2,11 @@
 
 declare( strict_types=1 );
 
+if ( PHP_SAPI !== 'cli' ) {
+	http_response_code( 404 );
+	exit;
+}
+
 require $argv[1] . '/tests/phpunit/bootstrap.php';
 require_once $argv[1] . '/src/Utility/AtomicPdfCache.php';
 

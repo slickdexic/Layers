@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+### Native media and supported upgrades
+
+- Restore exact standalone Template default selectors in verified submitted previews and readable saved historical revisions.
+- Extend exact ordered gallery-helper proof to supported generated contexts and retain safe native presentation and migration holds when source or order is unresolved.
+- Bound invalid helper metadata, correct compatible high-severity development dependency entries and ensure hosted E2E uses the verified archive and exact event source.
+
+- Prove bounded dynamic gallery argument frames, defaulted local template parameters, exact literal panel groups and standalone template default selectors while preserving native captions, controls and authored serialization.
+- Restore the exact selection and precedence of verified legacy gallery hints during native parsing and migration.
+- Verify migration dependencies through fresh native discovery even when search metadata is absent, including existing enrolled owners outside the configured namespaces.
+- Qualify full first stable 1.5.0 image history and 1.5.95 image/PDF/slide migrations on both supported MediaWiki cores, including verified backup recovery.
+
+- Prove exact literal argument frames for repeated translated or differently captioned gallery templates and independent native media groups with ordinary surrounding prose. Retain native links, format, authored serialization and source authorization.
+- Preserve independent dependency, parser-option and expiry tracking. Leave uncertain frames and unresolved hidden options native.
+- Repair MySQL/MariaDB CHECK discovery for the exact prefixed layer-set table and atomically replace the obsolete 40-byte SHA identifier constraint with the existing supported 48-byte limit. Preserve established non-SHA checks.
+- Qualify released 1.8.5 upgrade data on supported core lines, add the maintained synthetic 1.46.6 lane and extend native CI coverage to supported core branches and the 1.47 default Parsoid guard.
+- Restore exact-source, read-only submitted previews through stock MediaWiki 1.44–1.46 pre-save transformation. Preserve verified current revision, transformed text, native 1.47 preview integration and strict refusal of unrelated or stale submissions.
+
+### Native Parsoid
+
+- Restore independently proved complex captions in native gallery rows and literal static gallery templates while preserving their original source, options and layout.
+- Resolve uniquely distinguishable generated media siblings through exact native transclusion and expanded occurrence proof, preserve publicly readable historical captions and verify submitted source/form preview context.
+- Preserve gallery caption template dependencies, used parser options and shorter dynamic cache expiry while retaining normal static cache lifetimes.
+- Keep ambiguous or unproved occurrences native. Qualify the owner-approved main development wiki activation with retained data, exact source, serialization, compatibility and browser evidence.
+
+- Recover supported native template captions and independently verify repeated direct media occurrences, preserving authored options and per-occurrence view-only behavior.
+- Follow the registered PDF handler's exact page-option rules for migration, reader routing and editor preparation.
+- Preserve explicitly authored standalone slide canvas dimensions and background from the initial View and Edit controls through the first Save.
+- Qualify the normal MediaWiki 1.47 default parser cache, page history, links and search behavior with the existing optional extension matrix. Record remaining unsupported expansion contexts and installation acceptance separately.
+
 ## [2.0.0-alpha.1] - 2026-12-23
 
 For new private test wikis only. Follow the [alpha guide](https://github.com/slickdexic/Layers/blob/v2.0.0-alpha.1/docs/TEST_DIAGRAM_LINKS.md).

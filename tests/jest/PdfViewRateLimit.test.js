@@ -75,7 +75,9 @@ describe( 'Saved PDF viewing limit message', () => {
 		lightbox.open( { filename: 'Saved.pdf', pageOwned } );
 		await lightbox._loadPromise;
 		expect( lightbox.overlay.querySelector( '.layers-lightbox-error' ).textContent ).toBe( unavailable );
-		expect( lightbox.overlay.querySelector( '[role=alert]' ) ).toBeNull();
+		// Ordinary PDF failures are now also announced, while keeping their own message.
+		expect( lightbox.overlay.querySelector( '[role=alert]' ).textContent ).toBe( unavailable );
+		expect( lightbox.overlay.querySelectorAll( '[role=alert]' ) ).toHaveLength( 1 );
 	} );
 
 	it( 'keeps the generic error when the metadata request returns a 429', async () => {

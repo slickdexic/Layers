@@ -1,0 +1,12 @@
+# Native template and gallery context behaviour brief
+
+**Owner approved December 31, 2026. SEC-2/6, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, PERF-6, OPS-1–4.**
+
+The current integration restores direct literal gallery hints and a direct current saved Template's literal defaulted layer selector. The remaining work extends that existing reader behavior only where the exact rendered occurrence, source and effective selector can be independently witnessed.
+
+- An ordinary readable historical Template revision containing a standalone literal defaulted layer selector should show the exact layer set from that saved owner revision, with its exact authorized media source and original caption. Existing history viewers remain read-only. A submitted preview may show an existing saved set when the native submitted source, current saved base and authorized preview context agree. Keep the existing preview controls and protect unsaved work. No new first-Save entry point is introduced in these additional contexts.
+- A generated or dynamic gallery helper should reproduce the existing legacy ordered per-file selection when the actual evaluated helper, gallery row and independent native source or frame proof establish the same result. The last verified preceding helper applies to its own file. Explicit named/show/hide row choices retain precedence. A hidden, ambiguous or unsupported row or helper cannot infer a different saved set. Ordinary media, captions, links and layouts remain available, with safe native presentation when proof is missing.
+- Keep the existing View and Edit controls, labels, layer set syntax and VisualEditor source serialization. Existing source, owner revision, permission, archive and cache safeguards apply. There are no new labels, dialogs or navigation actions.
+- Full migration uses the observed effective helper occurrences, including order where relevant. If the native and legacy meanings cannot be reconciled or older metadata conflicts, the existing incomplete-discovery hold stops full migration before it can declare completion. Original revisions and layer sets remain available.
+
+Qualify positive historical and preview readers, exact native dynamic/helper cases and negative ambiguous, changed-source, hidden and unauthorized cases in isolated synthetic tables. Verify native full and selective serialization and keyboard-accessible existing View controls. No existing wiki data or compatibility lane is altered in testing.

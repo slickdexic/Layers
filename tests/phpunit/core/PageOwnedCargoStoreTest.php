@@ -99,7 +99,7 @@ class PageOwnedCargoStoreTest extends RealAssetTestCase {
 		$parsed = $this->getServiceContainer()->getParserFactory()->create()->parse(
 			$function, $title, ParserOptions::newFromAnon(), true, true, $second );
 		$this->assertSame( class_exists( \CargoStore::class ) ? '' : $function,
-			trim( strip_tags( $parsed->getRawText() ) ) );
+			trim( strip_tags( $parsed->getContentHolderText() ) ) );
 	}
 
 	public function testHistoricalPdfPageTwoKeepsItsTextAndRevision(): void {
@@ -713,7 +713,7 @@ class PageOwnedCargoStoreTest extends RealAssetTestCase {
 			$options = ParserOptions::newFromAnon();
 			$options->setIsPreview( $preview );
 			$output = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $title, $options );
-			$this->assertSame( '', trim( strip_tags( $output->getRawText() ) ) );
+			$this->assertSame( '', trim( strip_tags( $output->getContentHolderText() ) ) );
 			$warnings = [];
 			foreach ( $output->getWarningMsgs() as $warning ) {
 				$warnings[] = $warning->getKey();
@@ -728,8 +728,8 @@ class PageOwnedCargoStoreTest extends RealAssetTestCase {
 		$parser = $this->getServiceContainer()->getParserFactory()->create();
 		$output = $parser->parse( '{{#layers_cargo_store:_rows=secret-unsupported-mode}}', $title,
 			ParserOptions::newFromAnon(), true, true );
-		$this->assertStringContainsString( 'Unsupported Cargo row mode', $output->getRawText() );
-		$this->assertStringNotContainsString( 'secret-unsupported-mode', $output->getRawText() );
-		$this->assertStringNotContainsString( 'surface_id=', $output->getRawText() );
+		$this->assertStringContainsString( 'Unsupported Cargo row mode', $output->getContentHolderText() );
+		$this->assertStringNotContainsString( 'secret-unsupported-mode', $output->getContentHolderText() );
+		$this->assertStringNotContainsString( 'surface_id=', $output->getContentHolderText() );
 	}
 }

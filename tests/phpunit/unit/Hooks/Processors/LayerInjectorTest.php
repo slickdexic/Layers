@@ -171,28 +171,16 @@ class LayerInjectorTest extends TestCase {
 	/**
 	 * @covers \MediaWiki\Extension\Layers\Hooks\Processors\LayerInjector::addSpecificLayersToImage
 	 */
-	public function testAddSpecificLayersById(): void {
+	public function testAddSpecificLayersByIdRefusesAReplacementSource(): void {
 		$file = $this->createMockFile();
-		$params = [];
+		$params = [ 'layerSetId' => 123, 'layerData' => [ 'layers' => [ [ 'id' => 'stale' ] ] ],
+			'layersjson' => 'previous payload', 'layersetid' => '123' ];
 
-		$layerSet = [
-			'id' => 123,
-			'imgName' => 'Test.jpg',
-			'data' => [
-				'layers' => [
-					[ 'id' => 'byId', 'type' => 'text' ]
-				]
-			]
-		];
-
-		$this->mockDb->expects( $this->once() )
-			->method( 'getLayerSet' )
-			->with( 123 )
-			->willReturn( $layerSet );
+		$this->mockDb->expects( $this->never() )->method( 'getLayerSet' );
 
 		$this->injector->addSpecificLayersToImage( $file, 'id:123', $params );
 
-		$this->assertSame( 123, $params['layerSetId'] );
+		$this->assertSame( [], $params );
 	}
 
 	/**

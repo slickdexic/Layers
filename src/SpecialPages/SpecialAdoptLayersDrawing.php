@@ -36,9 +36,14 @@ class SpecialAdoptLayersDrawing extends SpecialPage {
 	 * @param TitleFactory $titles
 	 */
 	public function __construct( PageOwnedPilot $pilot, TitleFactory $titles ) {
-		parent::__construct( 'AdoptLayersDrawing', '', false );
+		parent::__construct( 'AdoptLayersDrawing' );
 		$this->pilot = $pilot;
 		$this->titles = $titles;
+	}
+
+	/** @inheritDoc */
+	public function isListed(): bool {
+		return false;
 	}
 
 	/** @inheritDoc */

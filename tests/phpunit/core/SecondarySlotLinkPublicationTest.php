@@ -375,17 +375,40 @@ class SecondarySlotLinkPublicationTest extends \MediaWiki\Tests\Api\ApiTestCase 
 		$renderedRevision = $this->getServiceContainer()->getRevisionRenderer()
 			->getRenderedRevision( $revision, $options, $actor );
 		$layerOutput = $renderedRevision->getSlotParserOutput( PageRevisionWriter::SLOT );
-		$this->assertSame( '', $layerOutput->getRawText(),
+		$this->assertSame( '', $layerOutput->getContentHolderText(),
 			'HTML generation for the Layers slot must not render JsonContentHandler table output.' );
-		$this->assertStringNotContainsString( 'schemaVersion', $layerOutput->getRawText() );
-		$this->assertStringNotContainsString( '<table', $layerOutput->getRawText() );
+		$this->assertStringNotContainsString( 'schemaVersion', $layerOutput->getContentHolderText() );
+		$this->assertStringNotContainsString( '<table', $layerOutput->getContentHolderText() );
 
 		$parsoidOutput = $renderedRevision->getRevisionParserOutput( [ 'generate-html' => false ] );
+		$combinedLinks = array_map( static fn ( $item ) => $item['link']->getDBkey(),
+			$parsoidOutput->getLinkList( ParserOutputLinkTypes::LOCAL ) );
+		if ( version_compare( MW_VERSION, '1.47', '>=' ) ) {
+			$this->assertContains( $target->getDBkey(), $combinedLinks );
+			$this->assertArrayHasKey( 'https://example.org/parsoid', $parsoidOutput->getExternalLinks() );
+		} else {
+			$this->assertNotContains( $target->getDBkey(), $combinedLinks );
+			$this->assertSame( [], $parsoidOutput->getExternalLinks() );
+		}
+
+		// Prove the compatibility hook with real main-slot-only output even when
+		// the newer core already includes secondary-slot tracking in combined output.
+		$mainOutput = clone $renderedRevision->getSlotParserOutput( SlotRecord::MAIN, [ 'generate-html' => false ] );
 		$this->assertNotContains( $target->getDBkey(), array_map( static fn ( $item ) =>
-			$item['link']->getDBkey(), $parsoidOutput->getLinkList( ParserOutputLinkTypes::LOCAL ) ),
-			'MediaWiki 1.45 Parsoid combined output intentionally contains main-slot output only.' );
-		$this->assertSame( [], $parsoidOutput->getExternalLinks(),
-			'MediaWiki 1.45 Parsoid combined output intentionally omits secondary-slot external links.' );
+			$item['link']->getDBkey(), $mainOutput->getLinkList( ParserOutputLinkTypes::LOCAL ) ) );
+		$this->assertArrayNotHasKey( 'https://example.org/parsoid', $mainOutput->getExternalLinks() );
+		$mainUpdate = new LinksUpdate( $owner, $mainOutput, false, false );
+		$mainUpdate->setRevisionRecord( $revision );
+		$hook = new HookRunner( $this->getServiceContainer()->getHookContainer() );
+		$hook->onLinksUpdate( $mainUpdate );
+		$this->assertContains( $target->getDBkey(), array_map( static fn ( $item ) =>
+			$item['link']->getDBkey(), $mainOutput->getLinkList( ParserOutputLinkTypes::LOCAL ) ) );
+		$this->assertArrayHasKey( 'https://example.org/parsoid', $mainOutput->getExternalLinks() );
+		$beforeRetry = $mainOutput->getLinkList( ParserOutputLinkTypes::LOCAL );
+		$externalBeforeRetry = $mainOutput->getExternalLinks();
+		$hook->onLinksUpdate( $mainUpdate );
+		$this->assertEquals( $beforeRetry, $mainOutput->getLinkList( ParserOutputLinkTypes::LOCAL ) );
+		$this->assertSame( $externalBeforeRetry, $mainOutput->getExternalLinks() );
 
 		// Exercise core's supported LinksUpdate entry point with the actual Parsoid-mode output.
 		// The extension hook must restore only the current Layers slot's tracking metadata.
@@ -395,7 +418,7 @@ class SecondarySlotLinkPublicationTest extends \MediaWiki\Tests\Api\ApiTestCase 
 		( new HookRunner( $this->getServiceContainer()->getHookContainer() ) )->onLinksUpdate( $update );
 		$this->assertContains( $target->getDBkey(), array_map( static fn ( $item ) =>
 			$item['link']->getDBkey(), $update->getParserOutput()->getLinkList( ParserOutputLinkTypes::LOCAL ) ),
-			'The Layers hook restores link metadata to the Parsoid LinksUpdate output.' );
+			'The Parsoid LinksUpdate output retains the exact current Layers link metadata.' );
 		$update->doUpdate();
 		$this->runDeferredUpdates();
 		$this->assertCurrentPageLinks( $pageId, [ $target ] );

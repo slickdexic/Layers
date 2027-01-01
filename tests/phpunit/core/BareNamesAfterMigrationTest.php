@@ -4,11 +4,16 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Tests\Core;
 
+use MediaWiki\Context\RequestContext;
+use MediaWiki\Extension\Layers\Hooks;
 use MediaWiki\Extension\Layers\Hooks\BoundSlideHooks;
+use MediaWiki\Extension\Layers\Hooks\WikitextHooks;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Extension\Layers\Search\ShownLayerSets;
+use MediaWiki\Output\OutputPage;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
+use MediaWiki\Request\FauxRequest;
 use MediaWiki\Title\Title;
 
 require_once __DIR__ . '/LegacyMigrationFixtures.php';
@@ -72,10 +77,10 @@ class BareNamesAfterMigrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 	 * @param Title $page
 	 * @return ParserOutput
 	 */
-	private function parse( Title $page ): ParserOutput {
+	private function parse( Title $page, ?string $text = null ): ParserOutput {
 		$revision = $this->getServiceContainer()->getRevisionLookup()->getRevisionByTitle( $page );
 		return $this->getServiceContainer()->getParserFactory()->create()->parse(
-			$revision->getContent( 'main' )->getText(), $page, ParserOptions::newFromAnon(), true, true,
+			$text ?? $revision->getContent( 'main' )->getText(), $page, ParserOptions::newFromAnon(), true, true,
 			$revision->getId() );
 	}
 
@@ -84,7 +89,9 @@ class BareNamesAfterMigrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->assertNull( ParserOptions::newFromAnon()->getOption( MigrationState::PARSER_OPTION ) );
 		$this->assertStringNotContainsString( MigrationState::PARSER_OPTION,
 			ParserOptions::newFromAnon()->optionsHash( [ MigrationState::PARSER_OPTION ] ) );
-		$this->assertNull( $this->parse( $page )->getExtensionData( BoundSlideHooks::DATA_KEY ) );
+		$output = $this->parse( $page );
+		$this->assertNull( $output->getExtensionData( BoundSlideHooks::DATA_KEY ) );
+		$this->assertContains( 'ext.layers', $output->getModules() );
 	}
 
 	public function testAfterTheMigrationBareNamesMeanThePagesOwnDrawings(): void {
@@ -102,11 +109,63 @@ class BareNamesAfterMigrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->assertEqualsCanonicalizing( [ 'v1:' . $page->getArticleID() . ':' . $ids['anatomy'],
 			'v1:' . $page->getArticleID() . ':' . $ids['Bare_slide'] ], $bound,
 			'the named set finds anatomy; on targets missing Default; the slide finds its own layer set' );
-		$this->assertSame( 1, substr_count( $output->getRawText(),
+		$this->assertSame( 1, substr_count( $output->getContentHolderText(),
 			'data-layers-binding="v1:' . $page->getArticleID() . ':' . $ids['anatomy'] . '"' ) );
 		// "missing" names a drawing the page does not have: nothing is shown, and editors may create it.
 		$this->assertTrue( $output->getExtensionData( BoundSlideHooks::CREATABLE_KEY ) );
 		$this->assertNull( $output->getExtensionData( BoundSlideHooks::ADOPTABLE_KEY ) );
+		$this->assertContains( 'ext.layers.history', $output->getModules() );
+		$this->assertNotContains( 'ext.layers', $output->getModules() );
+	}
+
+	public function testMigratedOwnedModulesRetainExplicitLegacyReaderAndConfig(): void {
+		$page = $this->migratedTemplatePage();
+		$legacy = $this->upload( 'Owned_reader_legacy.png' );
+		$id = $this->saveSet( $legacy, 'Retained', 1, 'Retained legacy note' );
+		MigrationState::markComplete( $this->getDb() );
+		$revision = $this->getServiceContainer()->getRevisionLookup()->getRevisionByTitle( $page );
+		$owned = $this->parse( $page );
+		$this->assertContains( 'ext.layers.history', $owned->getModules() );
+		$this->assertNotContains( 'ext.layers', $owned->getModules() );
+		$display = function ( ParserOutput $parsed, string $extra = '', array $query = [] ) use ( $page, $revision ) {
+			$context = new RequestContext();
+			$context->setTitle( $page );
+			$context->setUser( $this->actor );
+			$context->setRequest( new FauxRequest( $query ) );
+			$out = new OutputPage( $context );
+			$out->setRevisionId( $revision->getId() );
+			$out->addParserOutput( $parsed, ParserOptions::newFromAnon() );
+			$out->addHTML( $extra );
+			Hooks::onBeforePageDisplay( $out, null );
+			$vars = [];
+			Hooks::onMakeGlobalVariablesScript( $vars, $out );
+			$this->assertTrue( $vars['wgLayersEnabled'] );
+			$this->assertArrayHasKey( 'wgLayersCanEdit', $vars );
+			$this->assertArrayHasKey( 'wgLayersMaxBytes', $vars );
+			$this->assertContains( 'ext.layers.history', $out->getModules() );
+			return $out->getModules();
+		};
+		$this->assertNotContains( 'ext.layers', $display( $owned ) );
+		$this->assertNotContains( 'ext.layers', $display( $owned ), 'A cached owner page also needs only history' );
+		// The media-link path may emit an explicit marker without a parser module.
+		$this->assertContains( 'ext.layers', $display( $owned, '<img data-layer-setid="' . $id . '">' ) );
+		$this->assertContains( 'ext.layers', $display( $owned, '', [ 'layers' => 'id:' . $id ] ) );
+		$mixed = $this->parse( $page, "{{Bare frame}}\n[[File:Owned_reader_legacy.png|thumb|layerset=id:$id]]" );
+		$this->assertStringContainsString( 'data-layer-setid="' . $id . '"', $mixed->getContentHolderText() );
+		$this->assertContains( 'ext.layers', $mixed->getModules() );
+		$this->assertContains( 'ext.layers', $display( $mixed ) );
+
+		// An old owner-only parse can be refreshed once without rejecting true mixed pages.
+		$cached = new ParserOutput();
+		$cached->addModules( [ 'ext.layers', 'ext.layers.history' ] );
+		$cached->setExtensionData( 'layers-exact-row-reference-version', 2 );
+		$cached->setContentHolderText( '<img class="layers-bound-file">' );
+		$this->assertFalse( WikitextHooks::acceptCachedExactReferences( $cached ) );
+		$cached->setContentHolderText( '<img class="layers-bound-file"><img data-layer-setid="' . $id . '">' );
+		$this->assertTrue( WikitextHooks::acceptCachedExactReferences( $cached ) );
+		$cached->setExtensionData( 'layers-viewer-module-version', 1 );
+		$cached->setContentHolderText( '<img class="layers-bound-file">' );
+		$this->assertTrue( WikitextHooks::acceptCachedExactReferences( $cached ) );
 	}
 
 	public function testATemplateShowingTwoFilesSetsOfOneNameFindsEachFilesCopy(): void {
@@ -202,10 +261,11 @@ class BareNamesAfterMigrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		// The HTML and legacy search property contain both saved sets. With only
 		// gallery activation, the viewer displays just the explicitly selected card.
 		$before = $this->parse( $page );
-		$this->assertSame( 2, substr_count( $before->getRawText(), 'data-layer-data=' ) );
-		$this->assertStringNotContainsString( '|layerset=', $before->getRawText() );
+		$this->assertSame( 3, substr_count( $before->getContentHolderText(), 'data-layers-large=' ) );
+		$this->assertStringNotContainsString( 'data-layer-data=', $before->getContentHolderText() );
+		$this->assertStringNotContainsString( '|layerset=', $before->getContentHolderText() );
 		$this->assertSame( [ 'gallery' => true ], $before->getJsConfigVars()['wgLayersViewerSources'] );
-		$this->assertSame( 1, substr_count( $before->getRawText(), 'data-layers-gallery=' ) );
+		$this->assertSame( 1, substr_count( $before->getContentHolderText(), 'data-layers-gallery=' ) );
 		$shown = $before->getPageProperty( ShownLayerSets::PROPERTY );
 		$this->assertSame( [ [ 'file', 'Gallery_one.png', 'anatomy' ], [ 'file', 'Gallery_two.png', '' ] ],
 			ShownLayerSets::decode( $shown ) );
@@ -233,8 +293,12 @@ class BareNamesAfterMigrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->assertSame( [ 'anatomy' ], array_keys( $ids ) );
 		$this->assertSame( [ 'v1:' . $page->getArticleID() . ':' . $ids['anatomy'] ],
 			array_keys( $after->getExtensionData( BoundSlideHooks::DATA_KEY ) ?? [] ) );
-		$this->assertSame( 1, substr_count( $after->getRawText(), 'data-layers-binding=' ) );
-		$this->assertStringNotContainsString( 'data-layer-data=', $after->getRawText(), 'never a shared set' );
+		$this->assertSame( 1, substr_count( $after->getContentHolderText(), 'data-layers-binding=' ) );
+		$this->assertStringNotContainsString( 'data-layer-data=', $after->getContentHolderText(),
+			'never a shared set' );
+		$this->assertContains( 'ext.layers', $before->getModules() );
+		$this->assertContains( 'ext.layers.history', $after->getModules() );
+		$this->assertNotContains( 'ext.layers', $after->getModules() );
 	}
 
 	public function testImagesOutsideAParseShowNoSharedSetAfterTheMigration(): void {
@@ -247,7 +311,10 @@ class BareNamesAfterMigrationTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			\MediaWiki\Extension\Layers\Hooks\WikitextHooks::onThumbnailBeforeProduceHTML( $thumb, $attribs, $link );
 			return $attribs;
 		};
-		$this->assertArrayHasKey( 'data-layer-data', $render(), 'a category gallery shows the latest set' );
+		$before = $render();
+		$this->assertSame( '1', $before['data-layers-deferred'], 'a category gallery requests the latest set' );
+		$this->assertSame( 'on', $before['data-layers-intent'] );
+		$this->assertArrayNotHasKey( 'data-layer-data', $before );
 		MigrationState::markComplete( $this->getDb() );
 		$this->assertSame( [], $render() );
 	}

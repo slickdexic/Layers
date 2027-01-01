@@ -482,8 +482,8 @@
 					message: 'Save failed. Please try again.'
 				},
 				'canvas': {
-					action: 'refresh',
-					message: 'Canvas error detected. Refreshing...'
+					action: 'preserve',
+					message: 'The canvas could not be rendered. Keep this editor open and save your changes before reopening it.'
 				},
 				'validation': {
 					action: 'notify',
@@ -502,13 +502,14 @@
 		 */
 		executeRecoveryStrategy( strategy, _errorInfo ) {
 			switch ( strategy.action ) {
-				case 'refresh':
-					this.showRecoveryNotification( strategy.message );
-					// Save draft before reload to prevent unsaved work loss
-					this._saveDraftBeforeReload();
-					this._scheduleTimeout( () => {
-						window.location.reload();
-					}, 2000 );
+				case 'preserve':
+					if ( !this.canvasBackupPending ) {
+						const message = window.mw && mw.message && mw.message( 'layers-error-canvas' );
+						this.showRecoveryNotification( message && message.exists() ? message.text() : strategy.message, true );
+						this.canvasBackupPending = this._backupAfterCanvasError().finally( () => {
+							this.canvasBackupPending = null;
+						} );
+					}
 					break;
 				case 'notify':
 					this.showRecoveryNotification( strategy.message );
@@ -517,20 +518,25 @@
 		}
 
 		/**
-		 * Attempt to save the current draft before a page reload.
-		 * This prevents data loss when the error handler triggers auto-reload.
+		 * Attempt the current editor's existing draft writer. Never reload an
+		 * editor based on the result, since further changes may be in memory.
 		 *
 		 * @private
 		 */
-		_saveDraftBeforeReload() {
+		async _backupAfterCanvasError() {
 			try {
 				const editor = window.layersEditorInstance;
-				if ( editor && editor.draftManager &&
-					typeof editor.draftManager.saveDraft === 'function' ) {
+				if ( !editor || editor.isDestroyed ) { return; }
+				const api = editor.apiManager;
+				if ( api && api.pageOwnedCreation && !api.pageOwnedCreation.transferred ) {
+					await api.pageOwnedCreation.lifecycle.flushAsync();
+				} else if ( api && api.pageOwnedDrafts ) {
+					await api.pageOwnedDrafts.flushDurably( true );
+				} else if ( !editor.config?.pageOwned && editor.draftManager ) {
 					editor.draftManager.saveDraft();
 				}
 			} catch ( e ) {
-				// Best-effort — don't let draft save failure block recovery
+				// Keep in-memory work available even when the local write fails.
 			}
 		}
 
@@ -538,10 +544,11 @@
 		 * Show recovery notification to user
 		 *
 		 * @param {string} message - Recovery message
+		 * @param {boolean} [persistent] Keep the recovery notice visible
 		 */
-		showRecoveryNotification( message ) {
+		showRecoveryNotification( message, persistent ) {
 			if ( window.mw && window.mw.notify ) {
-				mw.notify( message, { type: 'info', autoHide: true } );
+				mw.notify( message, { type: persistent ? 'warn' : 'info', autoHide: !persistent } );
 			}
 		}
 

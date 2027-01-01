@@ -8,6 +8,7 @@ use MediaWiki\Api\ApiBase;
 use MediaWiki\Api\ApiResult;
 use MediaWiki\Extension\Layers\Api\Traits\LayersContinuationTrait;
 use MediaWiki\Extension\Layers\LayersConstants;
+use MediaWiki\Extension\Layers\Security\LegacyAuthorMetadata;
 use MediaWiki\Extension\Layers\Security\RateLimiter;
 use MediaWiki\MediaWikiServices;
 use Psr\Log\LoggerInterface;
@@ -61,6 +62,9 @@ class ApiLayersList extends ApiBase {
 	 * Execute the API request.
 	 */
 	public function execute() {
+		// Account suppression and read rights can change between requests.
+		$this->getMain()->setCacheMode( 'private' );
+		$this->getMain()->setCacheMaxAge( 0 );
 		// P1.2 FIX: Require read permission to prevent anonymous slide enumeration
 		$this->checkUserRightsAny( 'read' );
 
@@ -109,8 +113,9 @@ class ApiLayersList extends ApiBase {
 			$this->dieWithError( LayersConstants::ERROR_DB, 'db-error' );
 		}
 
-		// Enrich with user names
-		$slides = $this->enrichWithUserNames( $slides );
+		[ $slides ] = LegacyAuthorMetadata::protect( [ $slides ], [
+			'createdById' => 'createdBy', 'modifiedById' => 'modifiedBy'
+		], $this->msg( 'layers-unknown-user' )->inContentLanguage()->text() );
 
 		// Build result
 		$result = [
@@ -124,69 +129,6 @@ class ApiLayersList extends ApiBase {
 		}
 
 		$this->getResult()->addValue( null, $this->getModuleName(), $result, ApiResult::NO_SIZE_CHECK );
-	}
-
-	/**
-	 * Enrich slides with user names from user IDs.
-	 *
-	 * @param array $slides Array of slide data
-	 * @return array Slides with user names added
-	 */
-	private function enrichWithUserNames( array $slides ): array {
-		if ( empty( $slides ) ) {
-			return $slides;
-		}
-
-		try {
-			// Collect unique user IDs
-			$userIds = [];
-			foreach ( $slides as $slide ) {
-				if ( isset( $slide['createdById'] ) && $slide['createdById'] > 0 ) {
-					$userIds[] = (int)$slide['createdById'];
-				}
-				if ( isset( $slide['modifiedById'] ) && $slide['modifiedById'] > 0 ) {
-					$userIds[] = (int)$slide['modifiedById'];
-				}
-			}
-
-			if ( empty( $userIds ) ) {
-				return $slides;
-			}
-
-			// Batch fetch user names via UserFactory
-			// Mirrors ApiLayersInfo::enrichRowsWithUserNames() pattern
-			$userIds = array_unique( $userIds );
-			$userFactory = MediaWikiServices::getInstance()->getUserFactory();
-			$userNames = [];
-			foreach ( $userIds as $userId ) {
-				$user = $userFactory->newFromId( $userId );
-				$user->load();
-				if ( $user->isRegistered() ) {
-					$userNames[$userId] = $user->getName();
-				}
-			}
-
-			// Apply user names with i18n fallback for unknown users
-			$fallback = $this->msg( 'layers-unknown-user' )
-				->inContentLanguage()->text();
-			foreach ( $slides as &$slide ) {
-				if ( isset( $slide['createdById'] ) ) {
-					$uid = (int)$slide['createdById'];
-					$slide['createdBy'] = $userNames[$uid] ?? $fallback;
-				}
-				if ( isset( $slide['modifiedById'] ) ) {
-					$uid = (int)$slide['modifiedById'];
-					$slide['modifiedBy'] = $userNames[$uid] ?? $fallback;
-				}
-			}
-			unset( $slide );
-		} catch ( \Throwable $e ) {
-			$this->getLogger()->warning(
-				'Failed to batch load user names for slides: ' . $e->getMessage()
-			);
-		}
-
-		return $slides;
 	}
 
 	/**

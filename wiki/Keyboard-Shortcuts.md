@@ -155,6 +155,12 @@ When a layer is selected in the Layer Panel:
 | `Ctrl+G` | Group selected layers into folder |
 | `Ctrl+Shift+G` | Ungroup selected folder |
 
+Use Tab to reach **Layer actions**, then the arrow keys and Enter to choose
+**Move to folder…** or **Remove from folder**. In qualified page-owned image
+and slide editors, **Reading order…** also opens from this menu. Select a text
+layer in the list and activate **Move earlier** or **Move later**. Tab reaches
+Apply and Cancel. Escape dismisses the dialog and returns focus.
+
 ---
 
 ## Help Shortcuts

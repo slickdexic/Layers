@@ -39,12 +39,14 @@ class RenderCache {
 
 	/** Subdirectory used when the export location is derived rather than configured. */
 	private const EXPORT_DIR_NAME = 'layers-export';
+	/** Dedicated directory for newly authorized exports, separate from pre-manifest artefacts. */
+	private const PRIVATE_EXPORT_DIR_NAME = 'private-v1';
 
 	/**
 	 * Artefact filenames are "<key>_<hash>.<ext>". Bulk deletion is restricted to
 	 * names matching this so a misconfigured directory cannot be emptied.
 	 */
-	private const ARTEFACT_PATTERN = '/^[0-9a-z]{4,40}_[0-9a-z]+\.[a-z0-9]{2,5}$/i';
+	private const ARTEFACT_PATTERN = '/^[0-9a-z]{4,40}_[0-9a-z]+\.(?:pdf\.json|[a-z0-9]{2,5})$/i';
 
 	/** Shape an artefact key must have to be safe in a filename and a glob. */
 	private const KEY_PATTERN = '/^[0-9a-z]{4,40}$/';
@@ -134,6 +136,78 @@ class RenderCache {
 			$tmp = sys_get_temp_dir();
 		}
 		return rtrim( $tmp, '/\\' ) . '/' . self::EXPORT_DIR_NAME;
+	}
+
+	/**
+	 * Resolve the protected export directory. Refuse public paths and symlink escapes.
+	 * Operators must also keep this path out of any custom web-server aliases.
+	 */
+	public static function getPrivateExportDir( Config $config, bool $create = false ): ?string {
+		$base = self::getExportDir( $config );
+		clearstatcache( true, $base );
+		if ( $create && !is_dir( $base ) &&
+			!AtEase::quietCall( 'mkdir', $base, 0700, true ) && !is_dir( $base ) ) {
+			return null;
+		}
+		$base = realpath( $base );
+		if ( $base === false || !is_dir( $base ) || self::isPublicPath( $config, $base ) ) {
+			return null;
+		}
+		// A writer in the parent directory could replace the protected child,
+		// even though the child itself has private permissions.
+		if ( DIRECTORY_SEPARATOR !== '\\' ) {
+			clearstatcache( false, $base );
+			$mode = AtEase::quietCall( 'fileperms', $base );
+			if ( $mode === false || ( $mode & 0022 ) !== 0 ) {
+				return null;
+			}
+		}
+		$path = $base . '/' . self::PRIVATE_EXPORT_DIR_NAME;
+		clearstatcache( true, $path );
+		if ( $create && !is_dir( $path ) && !AtEase::quietCall( 'mkdir', $path, 0700 ) && !is_dir( $path ) ) {
+			return null;
+		}
+		$resolved = realpath( $path );
+		if ( $resolved === false || !is_dir( $resolved ) || is_link( $path ) ||
+			self::normalizePath( $resolved ) !== self::normalizePath( $path ) ) {
+			return null;
+		}
+		if ( DIRECTORY_SEPARATOR !== '\\' ) {
+			$mode = AtEase::quietCall( 'fileperms', $resolved );
+			if ( $mode === false || ( $mode & 0077 ) !== 0 ) {
+				return null;
+			}
+			if ( function_exists( 'posix_geteuid' ) ) {
+				$uid = posix_geteuid();
+				if ( !( PHP_SAPI === 'cli' && $uid === 0 ) && AtEase::quietCall( 'fileowner', $resolved ) !== $uid ) {
+					return null;
+				}
+			}
+		}
+		return is_readable( $resolved ) && ( !$create || is_writable( $resolved ) ) ? $resolved : null;
+	}
+
+	private static function normalizePath( string $path ): string {
+		$path = rtrim( str_replace( '\\', '/', $path ), '/' );
+		return DIRECTORY_SEPARATOR === '\\' ? strtolower( $path ) : $path;
+	}
+
+	private static function isPublicPath( Config $config, string $path ): bool {
+		$roots = [ $_SERVER['DOCUMENT_ROOT'] ?? '', $GLOBALS['IP'] ?? '' ];
+		if ( $config->has( 'UploadDirectory' ) ) {
+			$roots[] = (string)$config->get( 'UploadDirectory' );
+		}
+		$path = self::normalizePath( $path );
+		foreach ( $roots as $root ) {
+			$resolved = $root !== '' ? realpath( $root ) : false;
+			if ( $resolved !== false ) {
+				$public = self::normalizePath( $resolved );
+				if ( $path === $public || str_starts_with( $path, $public . '/' ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -240,6 +314,11 @@ class RenderCache {
 	 * @return string[]
 	 */
 	private static function artefactDirs( Config $config ): array {
-		return array_unique( [ self::getThumbDir( $config ), self::getExportDir( $config ) ] );
+		$dirs = [ self::getThumbDir( $config ), self::getExportDir( $config ) ];
+		$private = self::getPrivateExportDir( $config );
+		if ( $private !== null ) {
+			$dirs[] = $private;
+		}
+		return array_unique( $dirs );
 	}
 }

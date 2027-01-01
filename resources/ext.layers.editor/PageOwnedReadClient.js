@@ -33,11 +33,12 @@
 		/**
 		 * @param {Object} api Injected MediaWiki API-compatible object with get method.
 		 */
-		constructor( api ) {
+		constructor( api, snapshotOnly = false ) {
 			if ( !api || typeof api.get !== 'function' ) {
 				throw createError( 'layers-invalid-read-request', 'A valid API instance with get is required' );
 			}
 			this.api = api;
+			this.snapshotOnly = snapshotOnly === true;
 		}
 
 		/**
@@ -73,7 +74,8 @@
 				// Snapshot values must survive an exact read/edit/publish round trip.
 				formatversion: 2,
 				owner: owner,
-				revid: revisionId
+				revid: revisionId,
+				...( this.snapshotOnly ? { snapshotonly: true } : {} )
 			};
 
 			// Invoke immediately, but route synchronous transport failures through safe error mapping too.

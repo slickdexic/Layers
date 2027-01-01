@@ -10,6 +10,8 @@
  */
 ( function () {
 	'use strict';
+	const rasterLimits = window.Layers?.RasterImageLimits ||
+		( typeof module !== 'undefined' && module.exports ? require( '../ext.layers.shared/RasterImageLimits.js' ) : null );
 
 	// Use shared namespace helper (loaded via utils/NamespaceHelper.js)
 	const getClass = ( window.Layers && window.Layers.Utils && window.Layers.Utils.getClass ) ||
@@ -161,6 +163,11 @@
 				this.editor?.canvasManager?.events?.localImages?.destinationGuard( 'layers-import-image-changed' );
 			try {
 				let dataUrl = await this.readFileAsDataURL( file );
+				if ( current && !current() ) { return; }
+				if ( rasterLimits.imageWork( dataUrl ) === null ) {
+					report( this.msg( 'layers-import-image-failed', 'Couldn’t add this image. Try another PNG, JPEG, GIF or WebP file.' ) );
+					return;
+				}
 				const img = await this.loadImage( dataUrl );
 				if ( current && !current() ) { return; }
 
@@ -214,6 +221,10 @@
 					locked: false,
 					preserveAspectRatio: true
 				};
+				if ( !rasterLimits.admitsNewLayers( this.editor?.layers || [], [ layer ] ) ) {
+					report( this.msg( 'layers-import-image-too-large', 'Image file is too large' ) );
+					return;
+				}
 
 				if ( input ) {
 					input.place( layer );
@@ -1614,6 +1625,7 @@
 		exportImageButton.title = t( 'layers-export-image-tooltip', 'Download the image with annotations (PNG)' );
 		exportImageButton.setAttribute( 'aria-label', t( 'layers-export-image', 'Export as PNG' ) );
 		actionGroup.appendChild( exportImageButton );
+		window.Layers?.UI?.EditorActionDialogs?.attachJpeg( this, exportImageButton );
 
 		// Import Image Layer button + hidden file input (icon-only with tooltip)
 		const importImageButton = document.createElement( 'button' );
@@ -1732,6 +1744,7 @@
 
 		// Import JSON - delegate to ImportExportManager
 		this.addListener( this.importButton, 'click', () => {
+			this.importTarget = this.importExportManager?.captureTarget?.();
 			this.importInput.click();
 		} );
 
@@ -1741,7 +1754,11 @@
 				return;
 			}
 			if ( this.importExportManager ) {
-				this.importExportManager.importFromFile( file )
+				const current = this.importTarget;
+				this.importTarget = null;
+				const imported = current ? this.importExportManager.importFromFile( file, { current } ) :
+					this.importExportManager.importFromFile( file );
+				imported
 					.catch( () => {
 						// Error already handled by ImportExportManager
 					} )

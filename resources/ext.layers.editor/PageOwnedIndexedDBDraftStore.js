@@ -67,7 +67,8 @@
 
 		async list( prefix ) {
 			return this.transaction( 'readonly', ( store, result, abort ) => {
-				const records = new Map(), request = store.openCursor();
+				// Read only the owner's revision-key range.
+				const records = new Map(), request = store.openCursor( window.IDBKeyRange.bound( prefix, prefix + '\uffff' ) );
 				request.onsuccess = () => {
 					const cursor = request.result;
 					if ( !cursor ) { result( records ); return; }

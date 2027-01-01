@@ -95,8 +95,11 @@ npm run git:add -- -A
 npm run git:add -- path/to/file.js
 ```
 
-It runs the normal bulk `git add` first and only falls back to per-file retries
-with backoff.
+It runs the normal bulk `git add` first and then retries only the requested
+paths, for up to six passes while progress continues. The final check repeats
+the original invocation to detect persistent Git errors. A failed invocation
+with other Git options is returned to the caller so its original semantics
+are preserved. The explicit `-A` form still stages all unignored changes.
 
 
 ## Key Conventions

@@ -3,6 +3,8 @@
 
 ( function () {
 	const CODE = 'layers-working-copy-import-unavailable';
+	const Pdf = typeof module !== 'undefined' && module.require ?
+		module.require( './PageOwnedPdfWorkingSet.js' ) : window.Layers.Editor.PageOwnedPdfWorkingSet;
 	const own = ( value, key ) => Object.prototype.hasOwnProperty.call( value, key );
 	function unavailable() { const error = new Error( CODE ); error.code = CODE; return error; }
 	function clone( value, depth = 0, seen = new Set() ) {
@@ -143,7 +145,7 @@
 				!Number.isInteger( mark.page ) || mark.page < 1 || markers.has( mark.id ) ) { throw unavailable(); }
 			markers.add( mark.id );
 		}
-		return input;
+		return Pdf.validateTimeline( input );
 	}
 	function rowMap( rows, maxPage ) {
 		if ( !Array.isArray( rows ) ) { throw unavailable(); }
@@ -196,7 +198,8 @@
 		for ( const [ page, value ] of rows ) {
 			if ( value.lastSaveHistoryIndex < 0 ) { continue; }
 			const original = baseGroup.find( member => member.source.page === page );
-			if ( !same( value.history[ value.lastSaveHistoryIndex ].layers, original ? original.layers : [] ) ) {
+			const saved = value.history[ value.lastSaveHistoryIndex ];
+			if ( !( original ? Pdf.matches( saved, original, same ) : same( saved.layers, [] ) ) ) {
 				const mark = value.history[ 0 ].pdfImportGroup;
 				// Native history trimming can clamp a removed saved index to its surviving barrier.
 				// That entry is retained, but cannot truthfully represent the exact saved page.
@@ -214,14 +217,19 @@
 			session.temporary.find( row => row[ 1 ].source.page === input.activePage )?.[ 1 ];
 		const activeTimeline = rows.get( input.activePage );
 		if ( !activeMember || !activeTimeline || ( activeTimeline.historyIndex >= 0 &&
-			!same( activeTimeline.history[ activeTimeline.historyIndex ].layers, activeMember.layers ) ) ) { throw unavailable(); }
+			!Pdf.matches( activeTimeline.history[ activeTimeline.historyIndex ], activeMember, same ) ) ) { throw unavailable(); }
+		for ( const [ page, row ] of rows ) {
+			const surface = currentGroup.find( member => member.source.page === page ) ||
+				session.temporary.find( value => value[ 1 ].source.page === page )?.[ 1 ];
+			if ( surface ) { Pdf.validateTimeline( row, surface ); }
+		}
 		for ( const member of currentGroup ) {
 			const original = baseGroup.find( value => value.id === member.id );
 			const dirty = !original || !same( { canvas: original.canvas, layers: original.layers, readingOrder: original.readingOrder },
 				{ canvas: member.canvas, layers: member.layers, readingOrder: member.readingOrder } );
 			const row = rows.get( member.source.page );
 			if ( ( dirty || input.activePage === member.source.page ) && !row ) { throw unavailable(); }
-			if ( row && row.historyIndex >= 0 && !same( row.history[ row.historyIndex ].layers, member.layers ) ) { throw unavailable(); }
+			if ( row && row.historyIndex >= 0 && !Pdf.matches( row.history[ row.historyIndex ], member, same ) ) { throw unavailable(); }
 		}
 		const currentMarkers = new Map(), groupIds = new Set();
 		for ( const value of input.groups ) {
@@ -254,7 +262,8 @@
 				const markerIndex = after && after.history.findIndex( entry => same( entry, markerRow.row.entry ) );
 				if ( !before || !after || !beforePoint || markerIndex < 1 ||
 					before.history.some( entry => entry.pdfImportGroup && entry.pdfImportGroup.id === value.id ) ||
-					!same( after.history[ markerIndex - 1 ].layers, beforePoint.layers ) ) { throw unavailable(); }
+					!same( after.history[ markerIndex - 1 ].layers, beforePoint.layers ) ||
+					!same( after.history[ markerIndex - 1 ].pdfWorkingState, beforePoint.pdfWorkingState ) ) { throw unavailable(); }
 			}
 			checkpoint( value.checkpoints.before, session, base, currentGroup ); checkpoint( value.checkpoints.after, session, base, currentGroup );
 			const expected = value.checkpoints[ value.phase ];
@@ -267,8 +276,10 @@
 					value.checkpoints.after.temporary.find( row => row[ 1 ].source.page === page )?.[ 1 ];
 				const afterMember = checkpointMember( value.checkpoints.after, session.scope, page );
 				const markerIndex = after.history.findIndex( entry => same( entry, entries.get( page ).row.entry ) );
-				if ( !beforeMember || !afterMember || markerIndex < 1 || !same( before.history[ before.historyIndex ].layers, beforeMember.layers ) ||
-					!same( after.history[ markerIndex ].layers, afterMember.layers ) ) { throw unavailable(); }
+				if ( !beforeMember || !afterMember || markerIndex < 1 || !Pdf.matches( before.history[ before.historyIndex ], beforeMember, same ) ||
+					!Pdf.matches( after.history[ markerIndex ], afterMember, same ) ) { throw unavailable(); }
+				Pdf.validateTimeline( before, beforeMember );
+				Pdf.validateTimeline( after, afterMember );
 			}
 		}
 		for ( const [ page, tl ] of rows ) {

@@ -1,10 +1,17 @@
 'use strict';
 
+// jsdom has no IndexedDB key ranges. Model the inclusive string bounds used by
+// scoped discovery so tests count only values the cursor would actually load.
+if ( !window.IDBKeyRange ) {
+	window.IDBKeyRange = { bound: ( lower, upper ) => ( { lower, upper } ) };
+}
+
 // Event-driven IDB test boundary: request success, commit and abort are distinct.
 // Writes live in a transaction snapshot and never reach records before commit.
 module.exports = function indexedDatabase() {
 	const records = new Map(), held = [], transactions = [];
-	const controls = { records, held, transactions, hold: false, commitError: null, read: value => value };
+	const cursorKeys = [];
+	const controls = { records, held, transactions, cursorKeys, hold: false, commitError: null, read: value => value };
 	const database = {
 		close: jest.fn(),
 		transaction: ( name, mode ) => {
@@ -50,13 +57,15 @@ module.exports = function indexedDatabase() {
 				get: key => request( () => mode === 'readonly' ? controls.read( snapshot.get( key ), key ) : snapshot.get( key ) ),
 				put: ( value, key ) => request( () => snapshot.set( key, value ) ),
 				delete: key => request( () => snapshot.delete( key ) ),
-				openCursor: () => {
-					const entries = Array.from( snapshot ), req = {}; let index = 0;
+				openCursor: range => {
+					const entries = Array.from( snapshot ).filter( ( [ key ] ) => !range || ( key >= range.lower && key <= range.upper ) ), req = {};
+					let index = 0;
 					const next = () => {
 						count++;
 						queueMicrotask( () => {
 							if ( ended ) return;
 							const entry = entries[ index++ ];
+							if ( entry ) cursorKeys.push( entry[ 0 ] );
 							req.result = entry ? { key: entry[ 0 ], value: entry[ 1 ], continue: next } : null;
 							if ( req.onsuccess ) req.onsuccess(); count--; check();
 						} );

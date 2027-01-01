@@ -94,9 +94,12 @@ class PageOwnedPdfEditorPublicationTest extends RealAssetTestCase {
 			if ( $surface['kind'] === 'pdf' && $surface['source']['fileTitle'] === $anchor['source']['fileTitle'] &&
 				$surface['label'] === 'ABC' ) {
 				$surface['label'] = 'Renamed whole set';
-				$surface['layers'] = [ [ 'id' => 'page-' . $surface['source']['page'], 'type' => 'text',
-					'text' => 'Edited page ' . $surface['source']['page'], 'x' => -17, 'y' => 29 ] ];
-				$surface['readingOrder'] = [ $surface['layers'][0]['id'] ];
+				$surface['layers'] = [
+					[ 'id' => 'page-' . $surface['source']['page'], 'type' => 'text',
+						'text' => 'Edited page ' . $surface['source']['page'], 'x' => -17, 'y' => 29 ],
+					[ 'id' => 'heading', 'type' => 'text', 'text' => 'Heading', 'x' => 17, 'y' => 6 ]
+				];
+				$surface['readingOrder'] = [ 'heading', $surface['layers'][0]['id'] ];
 			}
 		}
 		unset( $surface );
@@ -132,10 +135,41 @@ class PageOwnedPdfEditorPublicationTest extends RealAssetTestCase {
 			$this->assertTrue( $fresh['stored'] );
 			$this->assertSame( 'Renamed whole set', $fresh['label'] );
 			$this->assertSame( $page === 1 ? $missing['surface']['id'] : 'anchor', $fresh['surface']['id'] );
+			$this->assertSame( [ 'heading', 'page-' . $page ], $fresh['surface']['readingOrder'] );
+			$this->assertSame( [ 'page-' . $page, 'heading' ], array_column( $fresh['surface']['layers'], 'id' ) );
 			$this->assertSame( JsonSnapshotCodec::encode( $page === 1 ?
 				$missing['surface']['canvas'] : $stored['surface']['canvas'] ),
 				JsonSnapshotCodec::encode( $fresh['surface']['canvas'] ) );
 		}
 		$this->assertSame( $after, $this->publicationWitness( $owner, 'confirmed-read-after' ) );
+
+		// A reading-order-only edit must produce history and leave the other PDF page and all artwork intact.
+		$next = $expected;
+		foreach ( $next['surfaces'] as &$surface ) {
+			if ( $surface['id'] === 'anchor' ) {
+				$surface['readingOrder'] = [ 'page-2', 'heading' ];
+			}
+		}
+		unset( $surface );
+		$reordered = $this->publisher->publish( $owner, $actor, $after['revision'],
+			json_encode( $next ), 'Change logical reading order only' );
+		$afterReorder = $this->publicationWitness( $owner, 'reading-order-only-after' );
+		$this->assertSame( $reordered, $afterReorder['revision'] );
+		$this->assertNotSame( $after['revision'], $reordered );
+		$this->assertSame( $after['main'], $afterReorder['main'] );
+		$this->assertSame( JsonSnapshotCodec::encode( $next ), $afterReorder['layers'] );
+		$historic = $services->getRevisionLookup()->getRevisionById( $after['revision'] )
+			->getContent( 'layers', RevisionRecord::RAW )->serialize();
+		$this->assertSame( $after['layers'], $historic );
+		$oldSurfaces = array_column( json_decode( $historic, true )['surfaces'], null, 'id' );
+		foreach ( [ 1, 2 ] as $page ) {
+			$current = $pilot->preparePdfEditorPage( $owner, $reordered, $binding, $page, $actor );
+			$old = $oldSurfaces[$current['surface']['id']];
+			$this->assertSame( [ 'heading', 'page-' . $page ], $old['readingOrder'] );
+			$this->assertSame( $page === 2 ? [ 'page-2', 'heading' ] : $old['readingOrder'],
+				$current['surface']['readingOrder'] );
+			$this->assertSame( $old['layers'], $current['surface']['layers'] );
+			$this->assertSame( $old['canvas'], $current['surface']['canvas'] );
+		}
 	}
 }

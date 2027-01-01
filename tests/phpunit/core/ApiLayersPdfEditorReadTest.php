@@ -284,7 +284,7 @@ class ApiLayersPdfEditorReadTest extends RealAssetTestCase {
 		$fixture = $this->fixture();
 		$this->pilot = new class( $this->getServiceContainer() ) extends PageOwnedPilot {
 			public function preparePdfEditorPage( \MediaWiki\Title\Title $owner, int $revisionId,
-				string $binding, int $targetPage, Authority $authority
+				string $binding, int $targetPage, Authority $authority, bool $exactSource = false
 			): array {
 				throw new \RuntimeException( 'private path diagnostic' );
 			}

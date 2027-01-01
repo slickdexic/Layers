@@ -25,6 +25,28 @@ async function fixture() {
 }
 
 describe( 'opt-in working-copy history', () => {
+	test( 'records logical order independently, preserves it through deletion and supports Undo and Redo', async () => {
+		mw.msg = key => key;
+		const { history, session, bridge, store, snapshot } = await fixture();
+		history.enableWorkingCopyHistory( bridge );
+		const layers = [ { id: 'one', type: 'text', text: 'one' }, { id: 'two', type: 'text', text: 'two' } ];
+		store.set( 'layers', layers ); history.saveState( 'Add text' );
+		history.recordReadingOrder( [ 'two', 'one' ] );
+		expect( session.getDraft().snapshot.surfaces[ 0 ].readingOrder ).toEqual( [ 'two', 'one' ] );
+		expect( store.get( 'layers' ) ).toEqual( layers );
+		expect( session.getDraft().snapshot.surfaces[ 1 ] ).toEqual( snapshot.surfaces[ 1 ] );
+		expect( history.undo() ).toBe( true );
+		expect( session.getDraft().snapshot.surfaces[ 0 ].readingOrder ).toBeUndefined();
+		expect( history.redo() ).toBe( true );
+		expect( session.getDraft().snapshot.surfaces[ 0 ].readingOrder ).toEqual( [ 'two', 'one' ] );
+		history.recordReadingOrder( null );
+		expect( session.getDraft().snapshot.surfaces[ 0 ].readingOrder ).toBeUndefined();
+		expect( history.undo() ).toBe( true );
+		store.set( 'layers', [ layers[ 0 ] ] ); history.saveState( 'Delete' );
+		expect( session.getDraft().snapshot.surfaces[ 0 ].readingOrder ).toEqual( [ 'one' ] );
+		expect( () => history.recordReadingOrder( [ 'unknown' ] ) ).toThrow();
+		expect( session.getDraft().snapshot.surfaces[ 0 ].readingOrder ).toEqual( [ 'one' ] );
+	} );
 	test( 'promotes a prepared Session checkpoint without any earlier capture', async () => {
 		const { session } = await fixture();
 		const state = session.getEditorState(); state.canvas.width = 120;

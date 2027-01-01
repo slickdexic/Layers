@@ -55,7 +55,8 @@ class ApiLayersSaveExplicitSetNameTest extends \MediaWikiUnitTestCase {
 	private function createApiSaveMock(
 		array $requestParams,
 		LayersDatabase $db,
-		$mockFile = null
+		$mockFile = null,
+		array $sourceChecks = [ true, true ]
 	): ApiLayersSave {
 		$user = $this->createMockUser();
 		$rateLimiter = $this->createMockRateLimiter();
@@ -72,6 +73,7 @@ class ApiLayersSaveExplicitSetNameTest extends \MediaWikiUnitTestCase {
 				'getConfig',
 				'createRateLimiter',
 				'getRepoGroup',
+				'isExactCurrentLegacySource',
 				'invalidateCachesForFile',
 				'createAuditTrailEntry',
 				'getLogger',
@@ -89,9 +91,28 @@ class ApiLayersSaveExplicitSetNameTest extends \MediaWikiUnitTestCase {
 		);
 		$api->method( 'createRateLimiter' )->willReturn( $rateLimiter );
 		$api->method( 'getRepoGroup' )->willReturn( $repoGroup );
+		$api->method( 'isExactCurrentLegacySource' )->willReturnOnConsecutiveCalls( ...$sourceChecks );
 		$api->method( 'getLogger' )->willReturn( new NullLogger() );
 
 		return $api;
+	}
+
+	/** @dataProvider provideRefusedFileSourceChecks */
+	public function testLegacySaveRefusesUnavailableCurrentUpload( array $sourceChecks ): void {
+		$db = $this->createMock( LayersDatabase::class );
+		$db->method( 'isSchemaReady' )->willReturn( true );
+		$db->expects( $sourceChecks[0] ? $this->once() : $this->never() )->method( 'namedSetExists' )
+			->willReturn( true );
+		$db->expects( $this->never() )->method( 'saveLayerSet' );
+		$api = $this->createApiSaveMock( [ 'filename' => 'Photo.png', 'setname' => 'notes', 'data' => json_encode( [
+			'layers' => [ [ 'id' => 'l1', 'type' => 'text', 'text' => 'Keep my work', 'x' => 10, 'y' => 10 ] ]
+		] ) ], $db, new MockLayersFile( 1, 'image/png', 'sha1-photo' ), $sourceChecks );
+		$this->expectExceptionMessage( LayersConstants::ERROR_FILE_NOT_FOUND );
+		$api->execute();
+	}
+
+	public static function provideRefusedFileSourceChecks(): array {
+		return [ 'unverified source' => [ [ false ] ], 'source replaced before save' => [ [ true, false ] ] ];
 	}
 
 	/**
@@ -372,6 +393,8 @@ class ApiLayersSaveExplicitSetNameTest extends \MediaWikiUnitTestCase {
 	public function testApiLayersInfoQueriesLiteralSetByNameAcrossImageAndSlide( string $literalName ): void {
 		$db = $this->createMock( LayersDatabase::class );
 		$db->method( 'isSchemaReady' )->willReturn( true );
+		$db->expects( $this->once() )->method( 'getLegacySourceIdentity' )->with( 99 )
+			->willReturn( [ 'imgName' => 'Test.png', 'imgSha1' => 'sha1-test', 'page' => 1 ] );
 
 		$dbRow = [
 			'id' => 99,
@@ -387,12 +410,13 @@ class ApiLayersSaveExplicitSetNameTest extends \MediaWikiUnitTestCase {
 		$db->expects( $this->exactly( 2 ) )
 			->method( 'getLayerSetByName' )
 			->willReturnCallback(
-				static function ( $img, $sha, $setName, $page = 1 ) use ( $literalName, $dbRow ) {
+				static function ( $img, $sha, $setName, $page = 1, $fresh = false ) use ( $literalName, $dbRow ) {
 					\PHPUnit\Framework\Assert::assertSame(
 						$literalName,
 						$setName,
 						"Info must query literal set name '$literalName'"
 					);
+					\PHPUnit\Framework\Assert::assertSame( $img === 'Test.png', $fresh );
 					return $dbRow;
 				}
 			);
@@ -422,6 +446,8 @@ class ApiLayersSaveExplicitSetNameTest extends \MediaWikiUnitTestCase {
 				'getLayersDatabase',
 				'getPermissionManager',
 				'createRateLimiter',
+				'isExactCurrentLegacySource',
+				'protectResponse',
 				'getLogger',
 				'getResult',
 				'checkUserRightsAny',
@@ -439,6 +465,7 @@ class ApiLayersSaveExplicitSetNameTest extends \MediaWikiUnitTestCase {
 		$apiImage->method( 'getLayersDatabase' )->willReturn( $db );
 		$apiImage->method( 'getPermissionManager' )->willReturn( $permissionManager );
 		$apiImage->method( 'createRateLimiter' )->willReturn( $this->createMockRateLimiter() );
+		$apiImage->method( 'isExactCurrentLegacySource' )->willReturn( true );
 		$apiImage->method( 'getResult' )->willReturn( $resultMock );
 		$apiImage->method( 'getLogger' )->willReturn( new NullLogger() );
 
@@ -455,6 +482,7 @@ class ApiLayersSaveExplicitSetNameTest extends \MediaWikiUnitTestCase {
 				'getLogger',
 				'getResult',
 				'checkUserRightsAny',
+				'protectResponse',
 			] )
 			->getMock();
 

@@ -34,10 +34,11 @@ class PagePdfEditorReadService {
 	 * @param string $binding
 	 * @param int $targetPage
 	 * @param Authority $authority
+	 * @param bool $exactSource Return the private original instead of a native thumbnail
 	 * @return array
 	 */
 	public function read( Title $owner, int $revisionId, string $binding, int $targetPage,
-		Authority $authority
+		Authority $authority, bool $exactSource = false
 	): array {
 		try {
 			if ( $revisionId < 1 || $revisionId > 2147483647 || $targetPage < 1 ||
@@ -81,12 +82,12 @@ class PagePdfEditorReadService {
 					static fn ( array $candidate ): bool => $candidate['id'] === $members[$targetPage] ) )[0];
 				$file = $files[$surface['id']];
 				$geometry = $this->geometry( $file, $targetPage );
-				$rendition = $this->renditions->forSurface( $file, $surface );
+				$rendition = $exactSource ? null : $this->renditions->forSurface( $file, $surface );
 			} else {
 				$pin = (array)$anchor->source;
 				$prepared = $this->newSurface->prepare( $identity['pageId'], $revisionId,
 					[ 'kind' => 'file', 'target' => $pin['fileTitle'], 'options' => [] ],
-					$anchor->label, $authority, $targetPage, $pin );
+					$anchor->label, $authority, $targetPage, $pin, !$exactSource );
 				$surface = $prepared['surface'];
 				$pin['page'] = $targetPage;
 				if ( in_array( $surface['id'], array_column( $surfaces, 'id' ), true ) ||
@@ -123,6 +124,14 @@ class PagePdfEditorReadService {
 			) {
 				throw new \DomainException( 'layers-editor-unavailable' );
 			}
+			$delivery = [ 'rendition' => $rendition ];
+			if ( $exactSource ) {
+				$url = SourceRenditions::assetUrl( $owner, $revisionId, $binding, 'pdf', $freshFiles[$anchor->id] );
+				if ( $url === null ) {
+					throw new \DomainException( 'layers-editor-unavailable' );
+				}
+				$delivery = SourceRenditions::exactPdfEditor( $url, $count, $surface, $geometry );
+			}
 			ksort( $members, SORT_NUMERIC );
 			$inventory = [];
 			foreach ( $members as $page => $id ) {
@@ -132,7 +141,7 @@ class PagePdfEditorReadService {
 				'revisionId' => $revisionId, 'binding' => $binding, 'kind' => 'pdf', 'label' => $anchor->label,
 				'initialPage' => $anchor->source->page, 'pageCount' => $count, 'page' => $targetPage,
 				'members' => $inventory, 'surface' => $surface, 'stored' => $stored,
-				'sourceGeometry' => $geometry, 'rendition' => $rendition ];
+				'sourceGeometry' => $geometry ] + $delivery;
 		} catch ( \DomainException | \InvalidArgumentException | \JsonException $error ) {
 			throw new \DomainException( 'layers-editor-unavailable', 0, $error );
 		}

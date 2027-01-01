@@ -223,6 +223,10 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		const embedScreenshots = [];
 		for ( let i = 0; i < embedLocators.length; i++ ) {
 			const item = embedLocators[ i ];
+			const expected = expectedLayers[ fixturePages.indexOf( title ) ][ i ];
+			if ( expected ) {
+				await expect( item.locator.locator( 'canvas' ).first() ).toBeVisible();
+			}
 			const shot = await item.locator.screenshot();
 			const hasCanvas = ( await item.locator.locator( 'canvas' ).count() ) > 0;
 
@@ -230,19 +234,14 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 			let drawingData = null;
 			let embedInfo = {};
 			if ( item.type === 'figure' ) {
+				// Legacy file layers now arrive in a private, source-authorized viewer read.
+				await expect( item.locator.locator( '[data-layer-data]' ) ).toHaveCount( 0 );
 				embedInfo = await item.locator.evaluate( ( el ) => {
 					const img = el.querySelector( 'img' );
-					const raw = img?.getAttribute( 'data-layer-data' );
 					const intent = img?.getAttribute( 'data-layers-intent' );
-					return { rawData: raw, intent };
+					return { layers: img?.layersViewer?.layerData?.layers ?? null, intent };
 				} );
-				if ( embedInfo.rawData ) {
-					try {
-						drawingData = JSON.parse( embedInfo.rawData ).layers || null;
-					} catch ( e ) {
-						drawingData = null;
-					}
-				}
+				drawingData = embedInfo.layers;
 			} else if ( item.type === 'slide' ) {
 				embedInfo = await item.locator.evaluate( ( el ) => {
 					return {
@@ -257,7 +256,6 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 				}
 			}
 
-			const expected = expectedLayers[ fixturePages.indexOf( title ) ][ i ];
 			expect( normalizeLayers( drawingData ), title + ' legacy embed ' + i ).toEqual( normalizeLayers( expected ) );
 			expect( hasCanvas, title + ' legacy canvas ' + i ).toBe( Boolean( expected ) );
 			embedScreenshots.push( {
@@ -499,8 +497,9 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 		await test.info().attach( key, { body: await figure.screenshot(), contentType: 'image/png' } );
 		expect.soft( pixels.some( n => n > 0 ), key + ' must paint the visible label' ).toBe( true );
 		if ( phase === 'scoped' ) {
-			const raw = await figure.locator( 'img' ).first().getAttribute( 'data-layer-data' );
-			expect( normalizeLayers( JSON.parse( raw ).layers ) ).toEqual( normalizeLayers( anatomy ) );
+			await expect( figure.locator( '[data-layer-data]' ) ).toHaveCount( 0 );
+			const visibleLayers = await figure.locator( 'img' ).first().evaluate( img => img.layersViewer?.layerData?.layers );
+			expect( normalizeLayers( visibleLayers ) ).toEqual( normalizeLayers( anatomy ) );
 		}
 	};
 	for ( const title of excluded ) {
@@ -779,8 +778,9 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 
 		for ( let i = 0; i < embedLocators.length; i++ ) {
 			const item = embedLocators[ i ];
-			const postShot = await item.locator.screenshot();
 			const preEmbed = pre.embeds[ i ];
+			if ( preEmbed.hasCanvas ) { await expect( item.locator.locator( 'canvas' ).first() ).toBeVisible(); }
+			const postShot = await item.locator.screenshot();
 
 			if ( excluded.includes( title ) || title === 'Layers migration fixture/Template' ) {
 				await test.info().attach( attachment( title ) + '-initial',
@@ -820,8 +820,8 @@ test( 'migration steps 1 to 3 acceptance on seeded fixtures (HIST-8)', async ( {
 				}
 			}
 			if ( surfacesForPage.length === 0 ) {
-				const raw = await item.locator.locator( 'img' ).first().getAttribute( 'data-layer-data' );
-				actual = raw ? JSON.parse( raw ).layers : null;
+				await expect( item.locator.locator( '[data-layer-data]' ) ).toHaveCount( 0 );
+				actual = await item.locator.locator( 'img' ).first().evaluate( img => img.layersViewer?.layerData?.layers ?? null );
 			}
 			expect.soft( normalizeLayers( actual ), title + ' embed ' + i ).toEqual( normalizeLayers( preEmbed.drawingData ) );
 		}

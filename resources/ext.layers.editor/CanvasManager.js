@@ -363,7 +363,9 @@ class CanvasManager {
 		// Load background image if editor/filename is present; otherwise
 		// skip image detection during tests.
 		// Skip for slides - they use a solid background color, not an image.
-		if ( this.editor && this.editor.filename && !this.config.isSlide ) {
+		if ( this.editor && this.editor.filename && !this.config.isSlide &&
+			!this.editor.config?.pageOwned?.pdfCreation?.context?.exactSource &&
+			!this.editor.config?.pageOwned?.pdfContext?.exactSource ) {
 			this.loadBackgroundImage();
 		} else if ( this.config.isSlide ) {
 			// Slides don't have a background image - use canvas dimensions from config

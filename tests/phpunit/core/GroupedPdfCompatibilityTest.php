@@ -135,7 +135,7 @@ class GroupedPdfCompatibilityTest extends \MediaWikiIntegrationTestCase {
 		$revisionId = $revisionId ?? $this->revisionId;
 		$parsed = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $this->title,
 			$options ?? ParserOptions::newFromAnon(), true, true, $options === null ? $revisionId : 0 );
-		$html = $parsed->getRawText();
+		$html = $parsed->getContentHolderText();
 		$document = new \DOMDocument();
 		$document->loadHTML( $html, LIBXML_NOERROR | LIBXML_NOWARNING );
 		$images = $document->getElementsByTagName( 'img' );

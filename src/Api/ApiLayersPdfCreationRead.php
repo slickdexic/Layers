@@ -30,7 +30,8 @@ class ApiLayersPdfCreationRead extends ApiBase {
 		}
 		try {
 			$preparation = $this->reader->read( $params['pageid'], $params['baserevid'],
-				$params['embedstart'], $params['embedtext'], $params['pdfpage'], $this->getAuthority() );
+				$params['embedstart'], $params['embedtext'], $params['pdfpage'], $this->getAuthority(),
+				$params['sourcekey'] );
 			if ( $params['exacttext'] ) {
 				// ASCII JSON retains literal saved values through native API formatting.
 				$payload = json_encode( $preparation, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION );
@@ -61,7 +62,8 @@ class ApiLayersPdfCreationRead extends ApiBase {
 			'embedstart' => array_replace( $integer, [ self::PARAM_MIN => 0 ] ),
 			'embedtext' => [ self::PARAM_TYPE => 'raw', self::PARAM_REQUIRED => true,
 				self::PARAM_MAX_BYTES => DocumentSchema::MAX_BYTES ],
-			'pdfpage' => array_replace( $integer, [ self::PARAM_MAX => DocumentSchema::MAX_SURFACES ] )
+			'pdfpage' => array_replace( $integer, [ self::PARAM_MAX => DocumentSchema::MAX_SURFACES ] ),
+			'sourcekey' => [ self::PARAM_TYPE => 'string', self::PARAM_MAX_BYTES => 64 ]
 		];
 	}
 

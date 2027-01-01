@@ -162,6 +162,28 @@ test( 'directions that cannot reveal more media are disabled', () => {
 	expect( Object.values( controller.buttons ).every( b => b.disabled ) ).toBe( true );
 } );
 
+test.each( [ [ 'left', 'right' ], [ 'right', 'left' ], [ 'up', 'down' ], [ 'down', 'up' ] ] )(
+	'focused Pan %s retains modal focus on the enabled Pan %s when it reaches its edge', ( direction, opposite ) => {
+		box.setZoom( 2 );
+		const button = controller.buttons[ direction ];
+		button.focus();
+		for ( let i = 0; i < 30 && !button.disabled; i++ ) { button.click(); }
+		expect( button.disabled ).toBe( true );
+		expect( document.activeElement ).toBe( controller.buttons[ opposite ] );
+	}
+);
+
+test( 'when focused directions all become unavailable, return to Zoom without affecting other focus', () => {
+	box.setZoom( 2 );
+	controller.buttons.left.focus();
+	stage.getBoundingClientRect = () => rect( 140, 350, 100, 100 );
+	controller.update();
+	expect( document.activeElement ).toBe( box.zoomIndicator );
+	box.fitBtn.focus();
+	controller.update();
+	expect( document.activeElement ).toBe( box.fitBtn );
+} );
+
 test( 'Shift+arrows pan; unmodified PDF arrows still change the page', () => {
 	box.setZoom( 2 );
 	box.goToPage = jest.fn();

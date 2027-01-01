@@ -16,6 +16,7 @@ describe( 'Page-owned inline read scheduling', () => {
 		require( '../../resources/ext.layers.editor/PageOwnedSnapshotAdapter.js' );
 		require( '../../resources/ext.layers/viewer/PageOwnedRevisionView.js' );
 		require( '../../resources/ext.layers/viewer/ViewerOverlay.js' );
+		require( '../../resources/ext.layers/viewer/PageOwnedViewerIntent.js' );
 		require( '../../resources/ext.layers/viewer/PageOwnedViewerAdapter.js' );
 		window.Layers.Viewer.renderPageOwnedRevision = jest.fn( () => jest.fn() );
 		window.Layers.lightbox = { open: jest.fn(), close: jest.fn() };
@@ -46,6 +47,45 @@ describe( 'Page-owned inline read scheduling', () => {
 		return result;
 	}
 	async function settle() { for ( let i = 0; i < 12; i++ ) { await Promise.resolve(); } }
+
+	it( 'reads only the saved base within the submitted preview with draft fields and no edit controls', async () => {
+		const outside = host();
+		const preview = document.createElement( 'div' );
+		preview.id = 'wikiPreview';
+		document.body.append( preview );
+		const inside = host();
+		preview.append( inside );
+		config.wgPageName = 'Special:FormEdit';
+		config.wgRevisionId = 0;
+		config.wgLayersFormPreview = { owner: 'Owner', revisionId: 42,
+			fields: { '["presentation","Pressure","19 bar"]': true } };
+		bundle.surface = { ...bundle.surface, layers: [ { ...bundle.surface.layers[ 0 ], text: '{{Pressure}}' } ] };
+		install();
+		expect( api.get ).not.toHaveBeenCalled();
+		ready(); await settle();
+		expect( api.get ).toHaveBeenCalledTimes( 1 );
+		expect( api.get ).toHaveBeenCalledWith( { action: 'layersread', formatversion: 2,
+			owner: 'Owner', revid: 42, binding: [ 'v1:10:presentation' ] } );
+		expect( outside.querySelector( 'canvas' ) ).toBeNull();
+		expect( inside.querySelector( 'canvas' ) ).not.toBeNull();
+		expect( inside.querySelector( '.layers-viewer-overlay-btn--edit' ) ).toBeNull();
+		expect( inside.querySelector( '.layers-viewer-overlay-btn--view' ) ).not.toBeNull();
+		expect( window.Layers.Viewer.renderPageOwnedRevision.mock.calls[ 0 ][ 1 ].layers[ 0 ].text ).toBe( '19 bar' );
+	} );
+	it( 'does not read stale render markers after final preview admission is refused', async () => {
+		const preview = document.createElement( 'div' ); preview.id = 'wikiPreview';
+		document.body.append( preview ); preview.append( host() );
+		config.wgLayersFormPreview = { unavailable: true };
+		install(); ready(); await settle();
+		expect( api.get ).not.toHaveBeenCalled();
+		expect( preview.querySelector( 'canvas, .layers-viewer-overlay' ) ).toBeNull();
+	} );
+	it( 'does not fall back to a document-wide read if the preview root is absent', async () => {
+		host();
+		config.wgLayersFormPreview = { owner: 'Owner', revisionId: 42, fields: {} };
+		install(); ready(); await settle();
+		expect( api.get ).not.toHaveBeenCalled();
+	} );
 
 	it( 'starts one exact authorized read before ready but leaves mounting at ready', async () => {
 		host(); install();
@@ -111,6 +151,99 @@ describe( 'Page-owned inline read scheduling', () => {
 		if ( reason === 'other action' ) { config.wgAction = 'edit'; }
 		install(); expect( api.get ).not.toHaveBeenCalled();
 	} );
+	describe.each( [ true, false ] )( 'article reads with early startup %s', early => {
+		function start( count ) {
+			const nodes = Array.from( { length: count }, ( _, i ) => host( 'surface-' + i ) );
+			for ( const node of nodes ) {
+				node.dataset.layersUnavailable = 'Unavailable';
+				node.textContent = 'Waiting';
+			}
+			const requests = [];
+			api.get.mockImplementation( () => new Promise( ( resolve, reject ) => {
+				requests.push( { resolve, reject } );
+			} ) );
+			if ( early ) {
+				install();
+			} else {
+				require( '../../resources/ext.layers/viewer/PageOwnedRevisionBootstrap.js' );
+			}
+			ready();
+			return { nodes, requests };
+		}
+
+		it.each( [ 1, 2, 50, 51, 100 ] )( 'limits the retry hint to the refused group of %i slides', async count => {
+			const { nodes, requests } = start( count );
+			await settle();
+			const blocked = count === 51 ? 1 : 0;
+			requests[ blocked ].reject( 'ratelimited' );
+			await settle();
+			const denied = nodes[ blocked * 50 ];
+			expect( denied.textContent ).toBe( 'layers-slide-read-limit' );
+			expect( denied.querySelector( 'canvas, button, a, [role="alert"]' ) ).toBeNull();
+			if ( count > 50 ) {
+				const other = 1 - blocked;
+				const node = nodes[ other * 50 ];
+				const binding = node.dataset.layersBinding;
+				expect( node.textContent ).toBe( 'Waiting' );
+				requests[ other ].resolve( { layersread: { bindings: { [ binding ]: bundle } } } );
+				await settle();
+				expect( node.querySelector( 'canvas' ) ).not.toBeNull();
+				expect( nodes[ other * 50 + 1 ].textContent ).toBe( 'Unavailable' );
+				expect( denied.textContent ).toBe( 'layers-slide-read-limit' );
+			}
+			expect( api.get ).toHaveBeenCalledTimes( Math.ceil( count / 50 ) );
+		} );
+
+		it( 'keeps permission denials separate from rate limits', async () => {
+			const { nodes, requests } = start( 1 );
+			await settle();
+			requests[ 0 ].reject( 'permissiondenied' );
+			await settle();
+			expect( nodes[ 0 ].textContent ).toBe( 'Unavailable' );
+		} );
+
+		it.each( [ 'owner', 'revision', 'element', 'binding', 'host revision', 'pagehide' ] )(
+			'ignores a late result after a change to %s', async change => {
+				const { nodes, requests } = start( 1 );
+				await settle();
+				const node = nodes[ 0 ];
+				const binding = node.dataset.layersBinding;
+				if ( change === 'owner' ) { config.wgPageName = 'Other'; }
+				if ( change === 'revision' ) { config.wgRevisionId++; }
+				if ( change === 'element' ) { node.replaceWith( node.cloneNode( true ) ); }
+				if ( change === 'binding' ) { node.dataset.layersBinding = 'v1:10:other'; }
+				if ( change === 'host revision' ) { node.dataset.layersRevision = '43'; }
+				if ( change === 'pagehide' ) { window.dispatchEvent( new Event( 'pagehide' ) ); }
+				if ( change === 'owner' || change === 'element' ) {
+					requests[ 0 ].resolve( { layersread: { bindings: { [ binding ]: bundle } } } );
+				} else {
+					requests[ 0 ].reject( 'ratelimited' );
+				}
+				await settle();
+				expect( document.querySelector( '.layers-bound-slide' ).textContent ).toBe( 'Waiting' );
+				expect( document.querySelector( 'canvas' ) ).toBeNull();
+			}
+		);
+	} );
+
+	it( 'can consume one pending request from an earlier reader without a second read', async () => {
+		const node = host();
+		window.Layers.InlineRead = { take: () => Promise.resolve( { 'v1:10:presentation': bundle } ) };
+		const mount = require( '../../resources/ext.layers/viewer/PageOwnedRevisionBootstrap.js' );
+		const dispose = await mount.loadInline( document, api, 'Owner', 42 );
+		expect( node.querySelector( 'canvas' ) ).not.toBeNull();
+		expect( api.get ).not.toHaveBeenCalled();
+		dispose();
+	} );
+
+	it( 'accepts the binding list from an earlier renderer', async () => {
+		host();
+		install();
+		const read = window.Layers.InlineRead.take( document, 'Owner', 42, [ 'v1:10:presentation' ] );
+		expect( await read.batches[ 0 ].pending ).toEqual( { 'v1:10:presentation': bundle } );
+		expect( api.get ).toHaveBeenCalledTimes( 1 );
+	} );
+
 	it( 'keeps the existing fifty-binding batches and ignores duplicate or other-revision hosts', () => {
 		for ( let i = 0; i < 55; i++ ) { host( 'surface-' + i ); }
 		host( 'surface-0' ); host( 'not-current', 41 ); install();

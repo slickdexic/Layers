@@ -467,10 +467,10 @@ describe( 'Page-owned lightbox integration', () => {
 		const { lightbox, context, viewer } = supplied();
 		lightbox.open( { filename: 'Set', pageOwned: context } );
 		await lightbox._loadPromise;
-		expect( context.loadPage ).toHaveBeenCalledWith( viewer, 2, 1600 );
+		expect( context.loadPage ).toHaveBeenCalledWith( viewer, 2, 1600, expect.any( AbortSignal ) );
 		lightbox.goToPage( 3 );
 		await lightbox._loadPromise;
-		expect( context.loadPage ).toHaveBeenLastCalledWith( viewer, 3, 1600 );
+		expect( context.loadPage ).toHaveBeenLastCalledWith( viewer, 3, 1600, expect.any( AbortSignal ) );
 		expect( mockApi.get ).not.toHaveBeenCalled();
 		expect( mw.util.getUrl ).not.toHaveBeenCalled();
 		lightbox.close( true );
@@ -502,17 +502,92 @@ describe( 'Page-owned lightbox integration', () => {
 		opener.remove();
 	} );
 	it( 'keeps Tab focus in the supplied modal and sharpens from the exact context', async () => {
+		jest.useFakeTimers();
 		const { lightbox, context, viewer } = supplied();
-		lightbox.open( { filename: 'Set', pageOwned: context } ); await lightbox._loadPromise;
-		const buttons = Array.from( lightbox.overlay.querySelectorAll( 'button:not([disabled])' ) )
-			.filter( ( button ) => button.style.display !== 'none' );
-		buttons[ buttons.length - 1 ].focus();
-		lightbox.handleKeyDown( { key: 'Tab', preventDefault: jest.fn() } );
-		expect( document.activeElement ).toBe( buttons[ 0 ] );
-		lightbox.setZoom( 2 ); await lightbox._loadPromise;
-		expect( context.loadPage ).toHaveBeenLastCalledWith( viewer, 2, 3200 );
-		expect( mockApi.get ).not.toHaveBeenCalled(); expect( mw.util.getUrl ).not.toHaveBeenCalled();
-		lightbox.close( true );
+		try {
+			lightbox.open( { filename: 'Set', pageOwned: context } ); await lightbox._loadPromise;
+			const buttons = Array.from( lightbox.overlay.querySelectorAll( 'button:not([disabled])' ) )
+				.filter( ( button ) => button.style.display !== 'none' );
+			buttons[ buttons.length - 1 ].focus();
+			lightbox.handleKeyDown( { key: 'Tab', preventDefault: jest.fn() } );
+			expect( document.activeElement ).toBe( buttons[ 0 ] );
+			lightbox.setZoom( 2 ); await jest.advanceTimersByTimeAsync( 75 ); await lightbox._loadPromise;
+			expect( context.loadPage ).toHaveBeenLastCalledWith( viewer, 2, 3200, expect.any( AbortSignal ) );
+			expect( mockApi.get ).not.toHaveBeenCalled(); expect( mw.util.getUrl ).not.toHaveBeenCalled();
+		} finally { lightbox.close( true ); jest.useRealTimers(); }
+	} );
+	it( 'coalesces rapid PDF zoom and queues only the newest width during a raster job', async () => {
+		jest.useFakeTimers();
+		const { lightbox, context } = supplied();
+		try {
+			lightbox.open( { filename: 'Set', pageOwned: context } );
+			await lightbox._loadPromise;
+			let finish;
+			context.loadPage.mockImplementationOnce( () => new Promise( resolve => { finish = resolve; } ) );
+			for ( let step = 1; step <= 5; step++ ) {
+				lightbox.setZoom( 1 + step / 10 );
+				await jest.advanceTimersByTimeAsync( 5 );
+			}
+			expect( lightbox.imageWrapper.style.transform ).toContain( 'scale(1.5)' );
+			expect( context.loadPage ).toHaveBeenCalledTimes( 1 );
+			await jest.advanceTimersByTimeAsync( 75 );
+			expect( context.loadPage.mock.calls.map( call => call[ 2 ] ) ).toEqual( [ 1600, 2400 ] );
+			for ( let step = 0; step < 11; step++ ) {
+				lightbox.setZoom( 1.8 + step / 5 );
+				await jest.advanceTimersByTimeAsync( 5 );
+			}
+			expect( context.loadPage ).toHaveBeenCalledTimes( 2 );
+			finish( { imageUrl: 'high', layerData: { layers: [] } } );
+			await lightbox._loadPromise;
+			await jest.advanceTimersByTimeAsync( 75 );
+			await lightbox._loadPromise;
+			lightbox.setZoom( 8 );
+			await jest.advanceTimersByTimeAsync( 150 );
+			expect( context.loadPage.mock.calls.map( call => call[ 2 ] ) ).toEqual( [ 1600, 2400, 4096 ] );
+		} finally { lightbox.close( true ); jest.useRealTimers(); }
+	} );
+	it( 'keeps PDF view raster work out of export and upgrades the current zoom afterwards', async () => {
+		jest.useFakeTimers();
+		const { lightbox, context } = supplied();
+		try {
+			lightbox.open( { filename: 'Set', pageOwned: context } ); await lightbox._loadPromise;
+			let finish;
+			context.loadPage.mockImplementationOnce( () => new Promise( resolve => { finish = resolve; } ) );
+			jest.spyOn( lightbox, 'flattenPage' ).mockResolvedValue( { src: 'jpeg', width: 10, height: 20 } );
+			jest.spyOn( lightbox, 'validatePageOwnedEncoding' ).mockResolvedValue();
+			jest.spyOn( lightbox, 'buildPdfBlob' ).mockReturnValue( new Blob( [ 'pdf' ] ) );
+			jest.spyOn( lightbox, 'saveBlob' ).mockImplementation( () => {} );
+			lightbox.setZoom( 2 );
+			const exporting = lightbox.exportPageOwned( 'download' );
+			lightbox.setZoom( 3 ); await jest.advanceTimersByTimeAsync( 300 );
+			expect( context.loadPage.mock.calls.map( call => call.slice( 1, 3 ) ) ).toEqual( [ [ 2, 1600 ], [ 1 ] ] );
+			finish( { imageUrl: 'exact-page', layerData: { layers: [] } } );
+			await exporting;
+			expect( context.loadPage.mock.calls.slice( 1 ).map( call => call.slice( 1 ) ) ).toEqual( [ [ 1 ], [ 2 ], [ 3 ] ] );
+			await jest.advanceTimersByTimeAsync( 75 ); await lightbox._loadPromise;
+			expect( context.loadPage.mock.calls.at( -1 ).slice( 1, 3 ) ).toEqual( [ 2, 4096 ] );
+		} finally { lightbox.close( true ); jest.useRealTimers(); }
+	} );
+	it( 'cancels a superseded zoom on a page turn and drops queued work on close', async () => {
+		jest.useFakeTimers();
+		const { lightbox, context } = supplied();
+		try {
+			lightbox.open( { filename: 'Set', pageOwned: context } );
+			await lightbox._loadPromise;
+			let finish;
+			context.loadPage.mockImplementationOnce( () => new Promise( resolve => { finish = resolve; } ) );
+			lightbox.setZoom( 2 ); await jest.advanceTimersByTimeAsync( 75 );
+			const obsolete = lightbox._loadPromise;
+			const signal = context.loadPage.mock.calls[ 1 ][ 3 ];
+			lightbox.setZoom( 4 );
+			lightbox.goToPage( 3 ); await lightbox._loadPromise;
+			expect( signal.aborted ).toBe( true );
+			finish( { imageUrl: 'old-page', layerData: { layers: [] } } ); await obsolete;
+			expect( lightbox.renderViewer ).toHaveBeenCalledTimes( 2 );
+			lightbox.setZoom( 3 ); lightbox.close( true );
+			await jest.advanceTimersByTimeAsync( 300 );
+			expect( context.loadPage.mock.calls.map( call => [ call[ 1 ], call[ 2 ] ] ) ).toEqual( [ [ 2, 1600 ], [ 2, 3200 ], [ 3, 1600 ] ] );
+		} finally { lightbox.close( true ); jest.useRealTimers(); }
 	} );
 	it.each( [ 'layers-viewer-overlay', 'layers-slide-overlay' ] )(
 		'returns directly to the button in a hidden %s', async ( className ) => {
@@ -2706,6 +2781,51 @@ describe( 'LayersLightbox', () => {
 			jest.useRealTimers();
 		} );
 
+		it.each( [ true, false ] )( 'restores existing body overflow declarations on close (immediate: %s)', ( immediate ) => {
+			jest.useFakeTimers();
+			const bodyStyle = document.body.style;
+			const lightbox = new LayersLightbox();
+			try {
+				bodyStyle.setProperty( 'overflow-x', 'clip' );
+				bodyStyle.setProperty( 'overflow-y', 'scroll', 'important' );
+				lightbox.open( { filename: 'Test.jpg' } );
+				bodyStyle.color = 'red';
+				lightbox.close( immediate );
+				jest.advanceTimersByTime( 300 );
+				expect( bodyStyle.getPropertyValue( 'overflow-x' ) ).toBe( 'clip' );
+				expect( bodyStyle.getPropertyValue( 'overflow-y' ) ).toBe( 'scroll' );
+				expect( bodyStyle.getPropertyPriority( 'overflow-y' ) ).toBe( 'important' );
+				expect( bodyStyle.color ).toBe( 'red' );
+			} finally {
+				lightbox.close( true );
+				bodyStyle.removeProperty( 'overflow-x' );
+				bodyStyle.removeProperty( 'overflow-y' );
+				bodyStyle.removeProperty( 'color' );
+				jest.useRealTimers();
+			}
+		} );
+
+		it( 'keeps the original overflow through a viewer reopen during the fade', () => {
+			jest.useFakeTimers();
+			const bodyStyle = document.body.style;
+			const lightbox = new LayersLightbox();
+			try {
+				bodyStyle.setProperty( 'overflow', 'scroll', 'important' );
+				lightbox.open( { filename: 'First.jpg' } );
+				lightbox.close();
+				lightbox.open( { filename: 'Second.jpg' } );
+				jest.advanceTimersByTime( 300 );
+				expect( bodyStyle.overflow ).toBe( 'hidden' );
+				lightbox.close( true );
+				expect( bodyStyle.overflow ).toBe( 'scroll' );
+				expect( bodyStyle.getPropertyPriority( 'overflow' ) ).toBe( 'important' );
+			} finally {
+				lightbox.close( true );
+				bodyStyle.removeProperty( 'overflow' );
+				jest.useRealTimers();
+			}
+		} );
+
 		it( 'should remove overlay from DOM after animation', async () => {
 			jest.useFakeTimers();
 
@@ -3001,7 +3121,7 @@ describe( 'LayersLightbox', () => {
 			// Trigger error
 			img.onerror();
 
-			expect( errorSpy ).toHaveBeenCalledWith( 'Failed to load image' );
+			expect( errorSpy ).toHaveBeenCalledWith( 'msg:layers-lightbox-image-load-failed' );
 		} );
 
 		it( 'should create viewer on successful image load', () => {

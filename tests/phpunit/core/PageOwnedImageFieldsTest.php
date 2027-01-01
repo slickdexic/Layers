@@ -79,7 +79,7 @@ final class PageOwnedImageFieldsTest extends RealAssetTestCase {
 		$otherRevision = $this->editPage( $other, $beforeSave )->getNewRevision()->getId();
 		$output = $this->parse( $other, $beforeSave, $otherRevision );
 		$this->assertArrayNotHasKey( DrawingFields::CONFIG_VAR, $output->getJsConfigVars() );
-		$this->assertStringNotContainsString( 'class="error"', $output->getRawText() );
+		$this->assertStringNotContainsString( 'class="error"', $output->getContentHolderText() );
 
 		$firstSave = $this->publisher->publish( $other, $actor, $otherRevision,
 			$this->buildDocument( [ $surfaces[0] ] ), 'Save first layer set' );

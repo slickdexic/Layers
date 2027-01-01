@@ -17,10 +17,17 @@ use MediaWiki\Api\ApiResult;
 use MediaWiki\Api\ApiUsageException;
 use MediaWiki\Extension\Layers\Api\Traits\ForeignFileHelperTrait;
 use MediaWiki\Extension\Layers\Api\Traits\LayersContinuationTrait;
+use MediaWiki\Extension\Layers\Database\LayersDatabase;
 use MediaWiki\Extension\Layers\LayersConstants;
+use MediaWiki\Extension\Layers\Revision\LegacySourceCapture;
+use MediaWiki\Extension\Layers\Revision\SourceRenditions;
+use MediaWiki\Extension\Layers\Search\LegacySearchSourceAdmission;
+use MediaWiki\Extension\Layers\Security\LegacyAuthorMetadata;
 use MediaWiki\Extension\Layers\Security\RateLimiter;
+use MediaWiki\Extension\Layers\Utility\LegacyRowSelection;
 use MediaWiki\Extension\Layers\Validation\SetNameSanitizer;
 use MediaWiki\Extension\Layers\Validation\SlideNameValidator;
+use MediaWiki\FileRepo\File\File;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Permissions\PermissionManager;
 use MediaWiki\Title\Title;
@@ -51,6 +58,7 @@ class ApiLayersInfo extends ApiBase {
 	 * @throws \MediaWiki\Api\ApiUsageException When file is not found or other errors occur
 	 */
 	public function execute() {
+		$this->protectResponse();
 		try {
 			$this->executeInternal();
 		} catch ( ApiUsageException $e ) {
@@ -90,6 +98,23 @@ class ApiLayersInfo extends ApiBase {
 		$filename = $params['filename'] ?? null;
 		$slidename = $params['slidename'] ?? null;
 		$layerSetId = $params['layersetid'] ?? null;
+		$sourceWitness = $params['sourcewitness'] ?? null;
+		$includeHistory = $params['includehistory'] ?? false;
+		$exactSource = $params['exactsource'] ?? false;
+		$archivePreview = $params['archivepreview'] ?? false;
+		if ( $archivePreview && ( !$layerSetId || $sourceWitness !== null || $includeHistory || $exactSource ||
+			$slidename !== null || isset( $params['setname'] ) || !is_string( $filename ) ||
+			str_starts_with( $filename, LayersConstants::SLIDE_PREFIX ) )
+		) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
+		if ( $exactSource && ( $sourceWitness === null || $includeHistory || $layerSetId !== null ) ) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
+		if ( $sourceWitness !== null && ( !preg_match( '/\A[0-9a-f]{64}\z/', $sourceWitness ) || $slidename ||
+			( $filename !== null && str_starts_with( $filename, LayersConstants::SLIDE_PREFIX ) ) ) ) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
 		$rawSetName = isset( $params['setname'] ) ? (string)$params['setname'] : null;
 		$setName = null;
 		if ( $rawSetName !== null && $rawSetName !== '' ) {
@@ -155,21 +180,13 @@ class ApiLayersInfo extends ApiBase {
 		// Get file information
 		$repoGroup = $this->getRepoGroup();
 		$file = $repoGroup->findFile( $title );
-		if ( !$file || !$file->exists() ) {
+		if ( !$layerSetId && ( !$file || !$file->exists() ) ) {
 			$this->dieWithError( LayersConstants::ERROR_FILE_NOT_FOUND, 'filenotfound' );
 		}
 
 		// Use DB key form for consistency with ApiLayersSave
 		// This ensures layers saved on foreign files can be loaded correctly
 		$normalizedName = $title->getDBkey();
-
-		// Capture original image dimensions for client-side scaling.
-		// For multi-page files (PDF) each page can have distinct dimensions,
-		// so resolve the requested page and read page-specific dimensions.
-		$page = $this->resolvePageParam( $file, $requestedPage );
-		$pageCount = $this->getPageCount( $file );
-		$origWidth = (int)$file->getWidth( $page );
-		$origHeight = (int)$file->getHeight( $page );
 
 		$db = $this->getLayersDatabase();
 
@@ -180,41 +197,54 @@ class ApiLayersInfo extends ApiBase {
 				'dbschema-missing'
 			);
 		}
+		if ( $layerSetId ) {
+			$layerSet = $db->getLayerSet( $layerSetId, true, true );
+			if ( !$layerSet || str_replace( ' ', '_', (string)( $layerSet['imgName'] ?? '' ) ) !== $normalizedName ) {
+				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+			}
+			// An explicit row identifies its original upload and internal page. A
+			// replacement at this title cannot authorize it or supply its geometry.
+			$page = (int)( $layerSet['page'] ?? 0 );
+			$file = $this->resolveLegacySource( $title, (string)( $layerSet['imgSha1'] ?? '' ), $page, $file );
+			if ( !$file ) {
+				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+			}
+			unset( $layerSet['imgSha1'] );
+		} else {
+			$page = $this->resolvePageParam( $file, $requestedPage );
+		}
+
+		if ( $archivePreview ) {
+			$this->readArchivedPdfPreview( $db, $title, $file, $layerSetId, $layerSet, $page );
+			return;
+		}
+
+		// Capture the selected source's page-specific dimensions for client-side scaling.
+		$pageCount = $this->getPageCount( $file );
+		$origWidth = (int)$file->getWidth( $page );
+		$origHeight = (int)$file->getHeight( $page );
 
 		$fileSha1 = $this->getFileSha1( $file, $normalizedName );
 
-		// SHA1 mismatch fallback: for foreign files, the SHA1 may have been
-		// saved before InstantCommons support was added. Try to find the
-		// actual SHA1 used in the database.
-		if ( $setName && $this->isForeignFile( $file ) ) {
-			$storedSha1 = $db->findSetSha1( $normalizedName, $setName, $page );
-			if ( $storedSha1 !== null && $storedSha1 !== $fileSha1 ) {
-				$this->getLogger()->info( 'Layers info: SHA1 mismatch, using stored value', [
-					'imgName' => $normalizedName,
-					'setName' => $setName,
-					'expectedSha1' => $fileSha1,
-					'storedSha1' => $storedSha1
-				] );
-				$fileSha1 = $storedSha1;
+		if ( !$layerSetId && !$this->isExactCurrentLegacySource( $title, $fileSha1, $page, $file ) ) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
+		if ( $sourceWitness !== null ) {
+			if ( $page !== $requestedPage || !$file instanceof File ||
+				LegacyRowSelection::sourceWitness( $file ) !== $sourceWitness ||
+				!$this->isExactCurrentLegacySource( $title, $fileSha1, $page, $file ) ) {
+				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+			}
+			if ( !$includeHistory && !$layerSetId ) {
+				$this->readDeferredEmbed( $db, $title, $file, $fileSha1, $sourceWitness, $setName, $page,
+					$pageCount, $origWidth, $origHeight, $exactSource );
+				return;
 			}
 		}
 
 		if ( $layerSetId ) {
-			// Get specific layer set by ID
-			$layerSet = $db->getLayerSet( $layerSetId );
-			if ( !$layerSet ) {
-				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
-			}
-
-			if ( str_replace( ' ', '_', (string)( $layerSet['imgName'] ?? '' ) ) !== $normalizedName ) {
-				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
-			}
-
-			// Enrich with base dimensions to allow correct scaling by clients
-			if ( is_array( $layerSet ) ) {
-				$layerSet['baseWidth'] = $origWidth;
-				$layerSet['baseHeight'] = $origHeight;
-			}
+			$layerSet['baseWidth'] = $origWidth;
+			$layerSet['baseHeight'] = $origHeight;
 
 			$result = [
 				'layerset' => $layerSet
@@ -226,12 +256,12 @@ class ApiLayersInfo extends ApiBase {
 			$loadedSetName = (string)( $layerSet['name'] ?? '' );
 			$loadedPage = (int)( $layerSet['page'] ?? $page );
 			$setRevisions = $db->getSetRevisions(
-				$normalizedName, $fileSha1, $loadedSetName, $limit, $loadedPage
+				$normalizedName, $fileSha1, $loadedSetName, $limit, $loadedPage, true
 			);
-			$result['all_layersets'] = $this->enrichWithUserNames( $setRevisions );
+			$result['all_layersets'] = $setRevisions;
 		} elseif ( $setName !== null && $setName !== '' ) {
 			// Get specific named set
-			$layerSet = $db->getLayerSetByName( $normalizedName, $fileSha1, $setName, $page );
+			$layerSet = $db->getLayerSetByName( $normalizedName, $fileSha1, $setName, $page, true );
 
 			if ( !$layerSet ) {
 				$result = [
@@ -257,13 +287,12 @@ class ApiLayersInfo extends ApiBase {
 			}
 
 			// Get revision history for this specific named set
-			$setRevisions = $db->getSetRevisions( $normalizedName, $fileSha1, $setName, $limit, $page );
-			$setRevisions = $this->enrichWithUserNames( $setRevisions );
+			$setRevisions = $db->getSetRevisions( $normalizedName, $fileSha1, $setName, $limit, $page, true );
 			$result['set_revisions'] = $setRevisions;
 		} else {
 			// No set requested: use whatever this image's most recent set is called.
 			// No particular name is assumed to exist.
-			$layerSet = $db->getLatestLayerSet( $normalizedName, $fileSha1, null, $page );
+			$layerSet = $db->getLatestLayerSet( $normalizedName, $fileSha1, null, $page, true );
 
 			if ( !$layerSet ) {
 				$result = [
@@ -282,7 +311,7 @@ class ApiLayersInfo extends ApiBase {
 						'offset' => $offset,
 						'includeData' => false,
 						'page' => $page
-					]
+					], true
 				);
 				if ( count( $allLayerSets ) > $limit ) {
 					$allLayerSets = array_slice( $allLayerSets, 0, $limit );
@@ -318,7 +347,7 @@ class ApiLayersInfo extends ApiBase {
 				}
 				if ( $currentSetName ) {
 					// Use set-specific revisions
-					$allLayerSets = $db->getSetRevisions( $normalizedName, $fileSha1, $currentSetName, $limit, $page );
+					$allLayerSets = $db->getSetRevisions( $normalizedName, $fileSha1, $currentSetName, $limit, $page, true );
 				} else {
 					// Fallback for backwards compatibility - get all revisions
 					$fetchLimit = min( $limit + 1, 201 );
@@ -332,21 +361,19 @@ class ApiLayersInfo extends ApiBase {
 							'offset' => $offset,
 							'includeData' => false,
 							'page' => $page
-						]
+						], true
 					);
 					if ( count( $allLayerSets ) > $limit ) {
 						$allLayerSets = array_slice( $allLayerSets, 0, $limit );
 					}
 				}
 			}
-			$allLayerSets = $this->enrichWithUserNames( $allLayerSets );
 			$result['all_layersets'] = $allLayerSets;
 		}
 
 		// Always include named_sets summary (except for specific layersetid lookup)
 		if ( !$layerSetId ) {
-			$namedSets = $db->getNamedSetsForImage( $normalizedName, $fileSha1, $page );
-			$namedSets = $this->enrichNamedSetsWithUserNames( $namedSets );
+			$namedSets = $db->getNamedSetsForImage( $normalizedName, $fileSha1, $page, true );
 			$result['named_sets'] = $namedSets;
 		}
 
@@ -365,7 +392,7 @@ class ApiLayersInfo extends ApiBase {
 		// navigator can only say "page 3 of 40" and the user has to open all 40 to
 		// find their work.
 		if ( $pageCount > 1 ) {
-			$result['pagesWithLayers'] = $db->getPagesWithLayers( $normalizedName, $fileSha1 );
+			$result['pagesWithLayers'] = $db->getPagesWithLayers( $normalizedName, $fileSha1, true );
 		}
 
 		// Always expose the native page dimensions as the canonical base
@@ -381,13 +408,178 @@ class ApiLayersInfo extends ApiBase {
 		// viewer/lightbox. For PDFs and other non-web formats this is a rasterized
 		// thumbnail of the requested page; a raw .pdf URL cannot be shown in <img>.
 		$result['imageUrl'] = $this->getPageImageUrl( $file, $page, $pageCount );
+		if ( $layerSetId ) {
+			// Transform hooks can run after the first admission. If access or the
+			// exact upload changes, never return the old row or a replacement URL.
+			$current = $repoGroup->findFile( $title, [ 'ignoreRedirect' => true, 'latest' => true ] );
+			$fresh = $this->resolveLegacySource( $title, $fileSha1, $page, $current );
+			$sourceUrl = $fresh ? $fresh->getUrl() : null;
+			if ( !$fresh || $fresh->getTimestamp() !== $file->getTimestamp() ||
+				$fresh->getRepo() !== $file->getRepo() || $result['imageUrl'] === '' || !$sourceUrl ) {
+				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+			}
+			$result['sourceUrl'] = $sourceUrl;
+			$result['sourceSha1'] = $fresh->getSha1();
+			if ( $fresh instanceof File && $fresh->getRepo() === $repoGroup->getLocalRepo() &&
+				LegacySourceCapture::supportsMime( $fresh ) ) {
+				$result['sourceAssetUrl'] = $this->legacySourceUrl(
+					$normalizedName, $layerSetId, $result['sourceSha1']
+				);
+			}
+			// An exact row can still be readable after replacement. The inline current
+			// safeguard must not paint it over the newer ordinary article image.
+			$result['sourceIsCurrent'] = (int)( $current && $current->getTimestamp() === $fresh->getTimestamp() &&
+				$current->getRepo() === $fresh->getRepo() && $current->getSha1() === $fresh->getSha1() );
+		} elseif ( !$this->isExactCurrentLegacySource( $title, $fileSha1, $page, $file ) ) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
+		if ( $sourceWitness !== null ) {
+			$current = $repoGroup->findFile( $title, [ 'ignoreRedirect' => true, 'latest' => true ] );
+			if ( !$current instanceof File || LegacyRowSelection::sourceWitness( $current ) !== $sourceWitness ||
+				!$this->isExactCurrentLegacySource( $title, $fileSha1, $page, $current ) ) {
+				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+			}
+			$result['sourceWitness'] = $sourceWitness;
+			if ( $result['layerset'] === null ) {
+				$this->requireMissingEmbedRow( $db, $normalizedName, $fileSha1, $setName, $page );
+				$result['setMissing'] = 1;
+			}
+		}
+		$this->requireRetainedFileRow( $db, $result['layerset'], $normalizedName, $fileSha1, $page );
 
 		// Preserve boolean values in layer data (MediaWiki API drops false values)
-		$result = $this->preserveLayerBooleans( $result );
+		$result = $this->protectAuthorMetadata( $this->preserveLayerBooleans( $result ) );
 
 		// Use NO_SIZE_CHECK flag to allow large layer sets (e.g., with embedded base64 images)
 		// Without this, MediaWiki API may reject responses > 8KB
 		$this->getResult()->addValue( null, $this->getModuleName(), $result, ApiResult::NO_SIZE_CHECK );
+	}
+
+	/** The ordinary article needs one fresh authorized row, without loading its revision history. */
+	private function readDeferredEmbed( LayersDatabase $db, Title $title, File $file, string $sha1,
+		string $witness, ?string $setName, int $page, int $pageCount, int $origWidth, int $origHeight, bool $exactSource
+	): void {
+		if ( $exactSource && ( $file->getRepo() !== $this->getRepoGroup()->getLocalRepo() ||
+			!LegacySourceCapture::supportsMime( $file ) ) ) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
+		$imageUrl = $this->getPageImageUrl( $file, $page, $pageCount );
+		$filename = $title->getDBkey();
+		// Read the primary after the transform, since rendering may run other hooks or
+		// take significant time. A deleted row must not reappear from a lagging replica.
+		$row = $setName !== null ? $db->getLayerSetByName( $filename, $sha1, $setName, $page, true ) :
+			$db->getLatestLayerSet( $filename, $sha1, null, $page, true );
+		$current = $this->getRepoGroup()->findFile( $title, [ 'ignoreRedirect' => true, 'latest' => true ] );
+		if ( !$current instanceof File || LegacyRowSelection::sourceWitness( $current ) !== $witness ||
+			!$this->isExactCurrentLegacySource( $title, $sha1, $page, $current ) ) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
+		$this->requireRetainedFileRow( $db, $row, $filename, $sha1, $page );
+		if ( $row !== null ) {
+			$row['name'] = $row['name'] ?? $row['setName'];
+			$row['page'] = $page;
+			$row['baseWidth'] = $origWidth;
+			$row['baseHeight'] = $origHeight;
+			unset( $row['imgSha1'], $row['setName'] );
+		}
+		$result = [
+			'layerset' => $row,
+			'page' => $page,
+			'pageCount' => $pageCount,
+			'baseWidth' => $origWidth,
+			'baseHeight' => $origHeight,
+			'imageUrl' => $imageUrl,
+			'sourceWitness' => $witness,
+			'sourceSha1' => $sha1,
+			'sourceUrl' => $current->getUrl(),
+			'sourceIsCurrent' => 1,
+		];
+		if ( $row === null ) {
+			$this->requireMissingEmbedRow( $db, $filename, $sha1, $setName, $page );
+			$result['setMissing'] = 1;
+		}
+		if ( $pageCount === 1 && strtolower( pathinfo( $filename, PATHINFO_EXTENSION ) ) === 'pdf' &&
+			(int)$file->pageCount() !== 1 ) {
+			$result['pageCountUnknown'] = true;
+		}
+		if ( $row !== null && $current->getRepo() === $this->getRepoGroup()->getLocalRepo() &&
+			LegacySourceCapture::supportsMime( $current ) ) {
+			$result['sourceAssetUrl'] = $this->legacySourceUrl( $filename, (int)$row['id'], $sha1,
+				$exactSource ? $witness : null );
+		}
+		$result = $this->protectAuthorMetadata( $this->preserveLayerBooleans( $result ) );
+		$this->getResult()->addValue( null, $this->getModuleName(), $result,
+			ApiResult::NO_SIZE_CHECK );
+	}
+
+	/** Privately return an explicit ID's saved page and original without transforming a thumbnail. */
+	private function readArchivedPdfPreview( LayersDatabase $db, Title $title, File $file, int $id,
+		array $row, int $page
+	): void {
+		$count = SourceRenditions::archivedPdfPageCount( $file );
+		if ( $count === null || $page < 1 || $page > $count ||
+			$file->getRepo() !== $this->getRepoGroup()->getLocalRepo() ) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
+		$location = SourceRenditions::location( $file );
+		$width = $file->getWidth( $page );
+		$height = $file->getHeight( $page );
+		$sha1 = $file->getSha1();
+		$filename = $title->getDBkey();
+		if ( !is_int( $width ) || $width < 1 || !is_int( $height ) || $height < 1 ) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
+		$fresh = $this->resolveLegacySource( $title, $sha1, $page, null );
+		try {
+			SourceRenditions::assertLocation( $location, $fresh );
+		} catch ( \DomainException $e ) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
+		$this->requireRetainedFileRow( $db, $row, $filename, $sha1, $page );
+		$row['baseWidth'] = $width;
+		$row['baseHeight'] = $height;
+		$result = [ 'layerset' => $row, 'page' => $page, 'pageCount' => $count,
+			'baseWidth' => $width, 'baseHeight' => $height, 'imageUrl' => '', 'sourceUrl' => $location[2],
+			'sourceSha1' => $sha1, 'sourceIsCurrent' => 0, 'sourceArchived' => true,
+			'sourceAssetUrl' => $this->legacySourceUrl( $filename, $id, $sha1, null, true ) ];
+		$result = $this->protectAuthorMetadata( $this->preserveLayerBooleans( $result ) );
+		$this->getResult()->addValue( null, $this->getModuleName(), $result, ApiResult::NO_SIZE_CHECK );
+	}
+
+	private function legacySourceUrl( string $filename, int $id, string $sha1, ?string $witness = null,
+		bool $archivePreview = false
+	): string {
+		$restPath = MediaWikiServices::getInstance()->getMainConfig()->get( 'RestPath' ) ?: wfScript( 'rest' );
+		$query = [ 'filename' => $filename, 'id' => $id, 'sha1' => $sha1 ];
+		if ( $witness !== null ) {
+			$query['sourcewitness'] = $witness;
+		} elseif ( $archivePreview ) {
+			$query['archivepreview'] = '1';
+		}
+		return wfAppendQuery( rtrim( $restPath, '/' ) . '/layers/v0/legacy-source', $query );
+	}
+
+	/** Refuse a row deleted while the request rendered its image or obtained editor history. */
+	private function requireRetainedFileRow( LayersDatabase $db, ?array $row, string $filename,
+		string $sha1, int $page
+	): void {
+		if ( $row === null ) {
+			return;
+		}
+		$identity = $db->getLegacySourceIdentity( (int)$row['id'] );
+		if ( $identity === null || str_replace( ' ', '_', $identity['imgName'] ) !== $filename ||
+			$identity['imgSha1'] !== $sha1 || $identity['page'] !== $page ) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
+	}
+
+	/** Do not authorize creation over an unreadable/corrupt retained row masquerading as absence. */
+	private function requireMissingEmbedRow( LayersDatabase $db, string $filename, string $sha1,
+		?string $setName, int $page
+	): void {
+		if ( $db->getLegacyExportPageIdentity( $filename, $sha1, $page, $setName ) !== null ) {
+			$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+		}
 	}
 
 	/**
@@ -473,16 +665,15 @@ class ApiLayersInfo extends ApiBase {
 
 		// A new or deleted slide has no set name to look up and no revision history.
 		$result['all_layersets'] = $layerSet && $setName !== null ?
-			$this->enrichWithUserNames( $db->getSetRevisions( $normalizedName, $fileSha1, $setName, $limit ) ) :
+			$db->getSetRevisions( $normalizedName, $fileSha1, $setName, $limit ) :
 			[];
 
 		// Get named sets for this slide
 		$namedSets = $db->getNamedSetsForImage( $normalizedName, $fileSha1 );
-		$namedSets = $this->enrichNamedSetsWithUserNames( $namedSets );
 		$result['named_sets'] = $namedSets;
 
 		// Preserve boolean values
-		$result = $this->preserveLayerBooleans( $result );
+		$result = $this->protectAuthorMetadata( $this->preserveLayerBooleans( $result ) );
 
 		$this->getResult()->addValue( null, $this->getModuleName(), $result, ApiResult::NO_SIZE_CHECK );
 	}
@@ -588,81 +779,27 @@ class ApiLayersInfo extends ApiBase {
 		return '';
 	}
 
-	/**
-	 * Enrich layer set rows with user names (delegates to generic helper)
-	 *
-	 * @param array $rows Array of layer set rows
-	 * @return array Enriched rows
-	 */
-	private function enrichWithUserNames( array $rows ): array {
-		return $this->enrichRowsWithUserNames( $rows, 'ls_user_id', 'ls_user_name' );
-	}
-
-	/**
-	 * Enrich named sets summary with user names (delegates to generic helper)
-	 *
-	 * @param array $namedSets Array of named set summaries
-	 * @return array Enriched named sets
-	 */
-	private function enrichNamedSetsWithUserNames( array $namedSets ): array {
-		return $this->enrichRowsWithUserNames( $namedSets, 'latest_user_id', 'latest_user_name' );
-	}
-
-	/**
-	 * Generic helper to enrich rows with user names by batch-loading from UserFactory
-	 *
-	 * @param array $rows Array of associative arrays containing user IDs
-	 * @param string $userIdField Key name for the user ID field in each row
-	 * @param string $userNameField Key name for the user name field to populate
-	 * @return array Enriched rows with user names added
-	 */
-	private function enrichRowsWithUserNames(
-		array $rows,
-		string $userIdField,
-		string $userNameField
-	): array {
-		if ( empty( $rows ) ) {
-			return $rows;
+	/** Apply current native author visibility only to response metadata, after rendering. */
+	private function protectAuthorMetadata( array $result ): array {
+		$groups = [];
+		if ( isset( $result['layerset'] ) ) {
+			$groups['layerset'] = [ $result['layerset'] ];
 		}
-
-		try {
-			// Collect all unique user IDs
-			$userIds = [];
-			foreach ( $rows as $row ) {
-				$userId = (int)( $row[$userIdField] ?? 0 );
-				if ( $userId > 0 ) {
-					$userIds[] = $userId;
-				}
+		$hasAuthorNames = false;
+		foreach ( [ 'all_layersets', 'set_revisions', 'named_sets' ] as $key ) {
+			if ( isset( $result[$key] ) ) {
+				$groups[$key] = $result[$key];
+				$hasAuthorNames = $hasAuthorNames || (bool)$result[$key];
 			}
-
-			// Batch load user names via UserFactory (not raw user table)
-			$users = [];
-			if ( !empty( $userIds ) ) {
-				$userIds = array_unique( $userIds );
-				$userFactory = MediaWikiServices::getInstance()->getUserFactory();
-				foreach ( $userIds as $uid ) {
-					$user = $userFactory->newFromId( $uid );
-					$user->load();
-					if ( $user->isRegistered() ) {
-						$users[$uid] = $user->getName();
-					}
-				}
-			}
-
-			// Apply user names; use i18n fallback for unknown users
-			$fallback = $this->msg( 'layers-unknown-user' )->inContentLanguage()->text();
-			foreach ( $rows as &$row ) {
-				$userId = (int)( $row[$userIdField] ?? 0 );
-				$row[$userNameField] = $users[$userId] ?? $fallback;
-			}
-			unset( $row );
-		} catch ( \Throwable $e ) {
-			$this->getLogger()->warning(
-				'Failed to batch load user names: ' . $e->getMessage()
-			);
 		}
-
-		return $rows;
+		$fallback = $hasAuthorNames ? $this->msg( 'layers-unknown-user' )->inContentLanguage()->text() : '';
+		$groups = LegacyAuthorMetadata::protect( $groups, [
+			'userId' => null, 'ls_user_id' => 'ls_user_name', 'latest_user_id' => 'latest_user_name'
+		], $fallback );
+		foreach ( $groups as $key => $rows ) {
+			$result[$key] = $key === 'layerset' ? $rows[0] : $rows;
+		}
+		return $result;
 	}
 
 	/**
@@ -687,6 +824,22 @@ class ApiLayersInfo extends ApiBase {
 			'setname' => [
 				ApiBase::PARAM_TYPE => 'string',
 				ApiBase::PARAM_REQUIRED => false,
+			],
+			'sourcewitness' => [
+				ApiBase::PARAM_TYPE => 'string',
+				ApiBase::PARAM_REQUIRED => false,
+			],
+			'exactsource' => [
+				ApiBase::PARAM_TYPE => 'boolean',
+				ApiBase::PARAM_DFLT => false,
+			],
+			'archivepreview' => [
+				ApiBase::PARAM_TYPE => 'boolean',
+				ApiBase::PARAM_DFLT => false,
+			],
+			'includehistory' => [
+				ApiBase::PARAM_TYPE => 'boolean',
+				ApiBase::PARAM_DFLT => false,
 			],
 			'limit' => [
 				ApiBase::PARAM_TYPE => 'integer',
@@ -733,6 +886,34 @@ class ApiLayersInfo extends ApiBase {
 	 */
 	protected function getRepoGroup() {
 		return MediaWikiServices::getInstance()->getRepoGroup();
+	}
+
+	/** Read access and media visibility can change, even while a page remains open. */
+	protected function protectResponse(): void {
+		$this->getMain()->setCacheMode( 'private' );
+		$this->getMain()->setCacheMaxAge( 0 );
+	}
+
+	/**
+	 * @param Title $title Canonical source file title
+	 * @param string $sha1 Saved source hash
+	 * @param int $page Saved internal page
+	 * @param File|null $current Current title lookup, if available
+	 * @return File|null The authorized exact source version, including a visible local archive.
+	 */
+	protected function resolveLegacySource( Title $title, string $sha1, int $page, $current ) {
+		$admission = new LegacySearchSourceAdmission( $this->getRepoGroup()->getLocalRepo() );
+		return $admission->resolveIncludingForeign( $title, $sha1, $page, $this->getAuthority(), $current );
+	}
+
+	/**
+	 * @param Title $title
+	 * @param string $sha1
+	 * @param int $page
+	 * @param File $file Requested current file version
+	 */
+	protected function isExactCurrentLegacySource( Title $title, string $sha1, int $page, $file ): bool {
+		return LegacyRowSelection::isCurrentFile( $title, $sha1, $page, $this->getAuthority(), $file );
 	}
 
 	/**

@@ -534,6 +534,11 @@
 			this.createFolder();
 		}
 
+		/** Mark the exact admitted startup array for a one-shot announcement, even if state application queues. */
+		markInitialSavedLayers( layers ) {
+			this.initialSavedLayers?.add( layers );
+		}
+
 		/**
 		 * Subscribe to StateManager changes for reactive updates
 		 */
@@ -543,8 +548,9 @@
 			}
 
 			const editor = this.editor;
+			const initialSavedLayers = this.initialSavedLayers = new WeakSet();
 			let count = ( editor.stateManager.get( 'layers' ) || [] ).length, page = editor.page;
-			const announce = next => {
+			const announce = ( next, initial ) => {
 				const changedPage = page !== editor.page;
 				page = editor.page;
 				if ( next === count ) { return; }
@@ -552,18 +558,22 @@
 				count = next;
 				this.announceToScreenReader( changedPage ?
 					mw.msg( 'layers-aria-pdf-page-count', page, count ) :
-					( added ? this.msg( 'layers-aria-layer-added', 'Layer added. ' ) :
+					( initial ? '' : added ? this.msg( 'layers-aria-layer-added', 'Layer added. ' ) :
 						this.msg( 'layers-aria-layer-removed', 'Layer removed. ' ) ) +
 						this.msg( 'layers-aria-layer-count', '$1 layers total', count ) );
 			};
 			const unsubLayers = editor.stateManager.subscribe( 'layers', newLayers => {
+				const initial = initialSavedLayers.delete( newLayers );
 				// Legacy turns clear the previous list first. Read the final count and page together.
 				if ( editor.pendingPdfPage || editor.apiManager?.pageOwnedBridge?.pdfCoordinator?.turnPending ) {
 					queueMicrotask( () => {
-						if ( this.editor && !editor.isDestroyed ) { announce( editor.stateManager.get( 'layers' ).length ); }
+						if ( this.editor && !editor.isDestroyed ) {
+							const layers = editor.stateManager.get( 'layers' );
+							announce( layers.length, initial && layers === newLayers );
+						}
 					} );
 				} else {
-					announce( ( newLayers || [] ).length );
+					announce( ( newLayers || [] ).length, initial );
 				}
 				this.renderLayerList();
 				this.updateCodePanel();
@@ -1189,6 +1199,8 @@
 				this.itemEventsController = new LayerItemEvents( {
 					layerList: this.layerList,
 					getLayers: this.getLayers.bind( this ),
+					getVisibleLayers: this.getVisibleLayers.bind( this ),
+					revealLayerRow: id => this.layerListRenderer?.findLayerRow?.( id, true ),
 					getSelectedLayerId: this.getSelectedLayerId.bind( this ),
 					callbacks: {
 						onSelect: ( layerId ) => this.selectLayer( layerId ),
@@ -1647,6 +1659,10 @@
 		 */
 		handleLayerListKeydown( e ) {
 			const target = e.target;
+			if ( e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.getModifierState?.( 'AltGraph' ) ||
+				( e.altKey && !e.key.startsWith( 'Arrow' ) ) || target.isContentEditable ||
+				[ 'true', 'plaintext-only' ].includes( target.contentEditable ) ||
+				target.closest( 'input, textarea, select, [role="textbox"]' ) ) { return; }
 			const layerItem = target.closest( '.layer-item' );
 
 			// Only handle navigation keys when focused on a layer item
@@ -1654,31 +1670,27 @@
 				return;
 			}
 
-			const layers = this.getLayers();
-			if ( layers.length === 0 ) {
-				return;
-			}
-
+			const layers = this.getVisibleLayers();
 			const layerId = layerItem.dataset.layerId;
-			let currentIndex = -1;
-			for ( let i = 0; i < layers.length; i++ ) {
-				if ( String( layers[ i ].id ) === String( layerId ) ) {
-					currentIndex = i;
-					break;
-				}
-			}
+			const currentIndex = layers.findIndex( layer => String( layer.id ) === layerId );
+			if ( currentIndex === -1 ) { return; }
+			const isOnGrabArea = target.classList.contains( 'layer-grab-area' );
 
 			switch ( e.key ) {
 				case 'ArrowUp':
 					e.preventDefault();
-					if ( currentIndex > 0 ) {
+					if ( isOnGrabArea ) {
+						this.moveLayer( layerId, -1 );
+					} else if ( currentIndex > 0 ) {
 						this.focusLayerAtIndex( currentIndex - 1 );
 					}
 					break;
 
 				case 'ArrowDown':
 					e.preventDefault();
-					if ( currentIndex < layers.length - 1 ) {
+					if ( isOnGrabArea ) {
+						this.moveLayer( layerId, 1 );
+					} else if ( currentIndex < layers.length - 1 ) {
 						this.focusLayerAtIndex( currentIndex + 1 );
 					}
 					break;
@@ -1695,8 +1707,8 @@
 
 				case 'Enter':
 				case ' ':
-					// Don't intercept if focused on a button or editable element
-					if ( target.tagName === 'BUTTON' || target.contentEditable === 'true' ) {
+					// Buttons have their own native activation.
+					if ( target.tagName === 'BUTTON' ) {
 						return;
 					}
 					e.preventDefault();
@@ -1705,10 +1717,6 @@
 
 				case 'Delete':
 				case 'Backspace':
-					// Only handle if not focused on an editable element
-					if ( target.contentEditable === 'true' ) {
-						return;
-					}
 					e.preventDefault();
 					this.deleteLayer( layerId );
 					break;
@@ -1716,7 +1724,7 @@
 				case 'v':
 				case 'V':
 					// Toggle visibility with V key
-					if ( !e.ctrlKey && !e.metaKey && target.contentEditable !== 'true' ) {
+					if ( !e.ctrlKey && !e.metaKey ) {
 						e.preventDefault();
 						this.toggleLayerVisibility( layerId );
 					}
@@ -1725,7 +1733,7 @@
 				case 'l':
 				case 'L':
 					// Toggle lock with L key
-					if ( !e.ctrlKey && !e.metaKey && target.contentEditable !== 'true' ) {
+					if ( !e.ctrlKey && !e.metaKey ) {
 						e.preventDefault();
 						this.toggleLayerLock( layerId );
 					}
@@ -1746,20 +1754,15 @@
 			}
 
 			// Fallback implementation
-			const layers = this.getLayers();
+			const layers = this.getVisibleLayers();
 			if ( index < 0 || index >= layers.length ) {
 				return;
 			}
 
-			const layerId = layers[ index ].id;
-			const layerItem = this.layerList.querySelector( '.layer-item[data-layer-id="' + layerId + '"]' );
-			if ( layerItem ) {
-				// Focus the grab area (which is the focusable element within the layer item)
-				const grabArea = layerItem.querySelector( '.layer-grab-area' );
-				if ( grabArea ) {
-					grabArea.focus();
-				}
-			}
+			const layerId = String( layers[ index ].id );
+			const layerItem = this.layerListRenderer?.findLayerRow?.( layerId, true ) || Array.from( this.layerList.children )
+				.find( row => row.dataset.layerId === layerId );
+			layerItem?.querySelector( '.layer-grab-area' )?.focus();
 		}
 
 		/**

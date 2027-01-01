@@ -50,6 +50,12 @@ describe( 'vendored pdf.js bundle', () => {
 		expect( bundle ).not.toContain( 'import.meta' );
 	} );
 
+	it( 'does not expose build checkout file URLs', () => {
+		const bundle = fs.readFileSync( ENTRY, 'utf8' );
+		expect( bundle ).not.toMatch( /file:\/\/\//i );
+		expect( bundle.match( /createRequire\(__filename\)/g ) ).toHaveLength( 2 );
+	} );
+
 	it( 'assigns the window.pdfjsLib global when no CommonJS wrapper is present', () => {
 		const bundle = fs.readFileSync( ENTRY, 'utf8' );
 		// PdfRenderer injects a plain script tag and then reads window.pdfjsLib;

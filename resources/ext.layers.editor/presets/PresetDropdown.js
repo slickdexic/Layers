@@ -8,6 +8,7 @@
  */
 ( function () {
 	'use strict';
+	let dropdownSequence = 0;
 
 	/**
 	 * PresetDropdown class
@@ -87,6 +88,7 @@
 			 * @type {boolean}
 			 */
 			this.isOpen = false;
+			this.managingPreset = false;
 
 			/**
 			 * Bound event handlers for cleanup
@@ -95,7 +97,8 @@
 			 */
 			this.boundHandlers = {
 				onDocumentClick: this.handleDocumentClick.bind( this ),
-				onKeyDown: this.handleKeyDown.bind( this )
+				onKeyDown: this.handleKeyDown.bind( this ),
+				fit: this.fitDropdown.bind( this )
 			};
 
 			// Build UI
@@ -121,11 +124,11 @@
 			this.elements.button = document.createElement( 'button' );
 			this.elements.button.type = 'button';
 			this.elements.button.className = 'layers-preset-button';
-			this.elements.button.setAttribute( 'aria-haspopup', 'listbox' );
 			this.elements.button.setAttribute( 'aria-expanded', 'false' );
 
 			const iconSpan = document.createElement( 'span' );
 			iconSpan.className = 'layers-preset-button-icon';
+			iconSpan.setAttribute( 'aria-hidden', 'true' );
 			// getPresetIcon() returns hardcoded SVG markup from this class
 			iconSpan.innerHTML = this.getPresetIcon();
 
@@ -136,6 +139,7 @@
 			const arrowSpan = document.createElement( 'span' );
 			arrowSpan.className = 'layers-preset-button-arrow';
 			arrowSpan.textContent = '\u25BC';
+			arrowSpan.setAttribute( 'aria-hidden', 'true' );
 
 			this.elements.button.appendChild( iconSpan );
 			this.elements.button.appendChild( labelSpan );
@@ -146,12 +150,16 @@
 			// Dropdown menu
 			this.elements.dropdown = document.createElement( 'div' );
 			this.elements.dropdown.className = 'layers-preset-menu';
-			this.elements.dropdown.setAttribute( 'role', 'listbox' );
+			this.elements.dropdown.id = 'layers-presets-' + ( ++dropdownSequence );
+			this.elements.dropdown.setAttribute( 'role', 'region' );
+			this.elements.dropdown.setAttribute( 'aria-label', labelSpan.textContent );
+			this.elements.button.setAttribute( 'aria-controls', this.elements.dropdown.id );
 			this.elements.dropdown.style.display = 'none';
 
 			// Assemble
 			this.elements.container.appendChild( this.elements.button );
 			this.elements.container.appendChild( this.elements.dropdown );
+			this.elements.container.addEventListener( 'keydown', this.boundHandlers.onKeyDown );
 
 			if ( container ) {
 				container.appendChild( this.elements.container );
@@ -176,6 +184,9 @@
 		 * @param {string} tool Tool type
 		 */
 		setTool( tool ) {
+			if ( this.isOpen && tool !== this.currentTool ) {
+				this.close();
+			}
 			this.currentTool = tool;
 			this.hasSelectedLayer = false;
 			this.updateButtonState();
@@ -188,6 +199,9 @@
 		 */
 		setLayerType( layerType ) {
 			if ( layerType ) {
+				if ( this.isOpen && layerType !== this.currentTool ) {
+					this.close();
+				}
 				this.currentTool = layerType;
 				this.hasSelectedLayer = true;
 			} else {
@@ -233,23 +247,67 @@
 			this.renderMenu();
 			this.elements.dropdown.style.display = 'block';
 			this.elements.button.setAttribute( 'aria-expanded', 'true' );
+			this.elements.dropdown.scrollTop = 0;
+			this.fitDropdown();
 
 			// Add document listeners for closing
 			document.addEventListener( 'click', this.boundHandlers.onDocumentClick, true );
-			document.addEventListener( 'keydown', this.boundHandlers.onKeyDown );
+			document.addEventListener( 'focusin', this.boundHandlers.onDocumentClick );
+			window.addEventListener( 'resize', this.boundHandlers.fit );
+			window.addEventListener( 'scroll', this.boundHandlers.fit, true );
+			window.visualViewport?.addEventListener( 'resize', this.boundHandlers.fit );
+			window.visualViewport?.addEventListener( 'scroll', this.boundHandlers.fit );
+			this.focusPreset();
 		}
 
 		/**
 		 * Close the dropdown
 		 */
-		close() {
+		close( restoreFocus = false ) {
 			this.isOpen = false;
 			this.elements.dropdown.style.display = 'none';
 			this.elements.button.setAttribute( 'aria-expanded', 'false' );
 
 			// Remove document listeners
 			document.removeEventListener( 'click', this.boundHandlers.onDocumentClick, true );
-			document.removeEventListener( 'keydown', this.boundHandlers.onKeyDown );
+			document.removeEventListener( 'focusin', this.boundHandlers.onDocumentClick );
+			window.removeEventListener( 'resize', this.boundHandlers.fit );
+			window.removeEventListener( 'scroll', this.boundHandlers.fit, true );
+			window.visualViewport?.removeEventListener( 'resize', this.boundHandlers.fit );
+			window.visualViewport?.removeEventListener( 'scroll', this.boundHandlers.fit );
+			if ( restoreFocus ) {
+				this.elements.button.focus();
+			}
+		}
+
+		/** Fit the fixed popup outside the toolbar scroll container, as for Arrange. */
+		fitDropdown( event ) {
+			const menu = this.elements.dropdown;
+			if ( !this.isOpen || menu.style.display === 'none' || event?.target === menu ) {
+				return;
+			}
+			const anchor = this.elements.button.getBoundingClientRect();
+			const view = window.visualViewport;
+			const x = ( view?.offsetLeft || 0 ) + 4;
+			const y = ( view?.offsetTop || 0 ) + 4;
+			const width = Math.max( 1, ( view?.width || window.innerWidth ) - 8 );
+			const height = Math.max( 1, ( view?.height || window.innerHeight ) - 8 );
+			menu.style.minWidth = Math.min( 200, width ) + 'px';
+			menu.style.maxWidth = Math.min( 300, width ) + 'px';
+			const above = anchor.top - y - 2;
+			const below = y + height - anchor.bottom - 2;
+			const up = above > below && menu.scrollHeight + 2 > below;
+			menu.style.maxHeight = Math.max( 1, Math.min( 400, height, up ? above : below ) ) + 'px';
+			const left = getComputedStyle( menu ).direction === 'rtl' ? anchor.right - menu.offsetWidth : anchor.left;
+			menu.style.left = Math.max( x, Math.min( left, x + width - menu.offsetWidth ) ) + 'px';
+			const top = up ? anchor.top - menu.offsetHeight - 2 : anchor.bottom + 2;
+			menu.style.top = Math.max( y, Math.min( top, y + height - menu.offsetHeight ) ) + 'px';
+			// Resize can obscure the focused control. Scroll only the popup.
+			if ( menu.contains( document.activeElement ) ) {
+				const item = document.activeElement.getBoundingClientRect();
+				const bounds = menu.getBoundingClientRect();
+				menu.scrollTop += Math.min( 0, item.top - bounds.top - 3 ) + Math.max( 0, item.bottom - bounds.bottom + 3 );
+			}
 		}
 
 		/**
@@ -259,6 +317,10 @@
 			const presets = this.presetManager.getPresetsForTool( this.currentTool );
 			const defaultPreset = this.presetManager.getDefaultPreset( this.currentTool );
 			const defaultId = defaultPreset ? defaultPreset.id : null;
+			const focused = document.activeElement;
+			const focusedRow = focused.closest( '.layers-preset-item' );
+			const restoreFocus = this.elements.dropdown.contains( focused );
+			const rowIndex = this.getRows().indexOf( focusedRow );
 
 			// Clear existing content
 			this.elements.dropdown.innerHTML = '';
@@ -267,6 +329,7 @@
 			if ( presets.length > 0 ) {
 				const listSection = document.createElement( 'div' );
 				listSection.className = 'layers-preset-section';
+				listSection.setAttribute( 'role', 'list' );
 
 				presets.forEach( ( preset ) => {
 					const item = this.createPresetItem( preset, preset.id === defaultId );
@@ -299,16 +362,37 @@
 			const saveIconSpan = document.createElement( 'span' );
 			saveIconSpan.className = 'layers-preset-action-icon';
 			saveIconSpan.textContent = '+';
+			saveIconSpan.setAttribute( 'aria-hidden', 'true' );
 			saveBtn.appendChild( saveIconSpan );
 			saveBtn.appendChild( document.createTextNode( this.getMessage( 'layers-presets-save-current' ) ) );
 
 			saveBtn.addEventListener( 'click', ( e ) => {
 				e.stopPropagation();
+				saveBtn.focus();
 				this.handleSaveClick();
 			} );
 			actionsSection.appendChild( saveBtn );
 
 			this.elements.dropdown.appendChild( actionsSection );
+			this.fitDropdown();
+			if ( restoreFocus ) {
+				this.focusPreset( focusedRow && focusedRow.dataset.presetId, rowIndex, focused.dataset.presetAction );
+			}
+		}
+
+		getRows() {
+			return Array.from( this.elements.dropdown.querySelectorAll( '.layers-preset-item' ) );
+		}
+
+		/** Focus a surviving action, neighboring Apply, or the Save action. */
+		focusPreset( id, index = 0, action = 'apply' ) {
+			const rows = this.getRows();
+			const row = rows.find( ( item ) => item.dataset.presetId === id );
+			const neighbor = rows[ Math.min( index, rows.length - 1 ) ];
+			const control = ( row && row.querySelector( '[data-preset-action="' + action + '"]' ) ) ||
+				( ( row || neighbor ) && ( row || neighbor ).querySelector( '.layers-preset-apply' ) ) ||
+				this.elements.dropdown.querySelector( '.layers-preset-action' );
+			control.focus();
 		}
 
 		/**
@@ -462,7 +546,7 @@
 		createPresetItem( preset, isDefault ) {
 			const item = document.createElement( 'div' );
 			item.className = 'layers-preset-item';
-			item.setAttribute( 'role', 'option' );
+			item.setAttribute( 'role', 'listitem' );
 			item.setAttribute( 'data-preset-id', preset.id );
 
 			if ( isDefault ) {
@@ -474,13 +558,18 @@
 
 			// Style preview swatch (depicts fill, stroke colour/width, gradient
 			// and a tool-appropriate shape rather than a single flat colour).
-			item.appendChild( this._buildSwatch( preset ) );
+			const apply = document.createElement( 'button' );
+			apply.type = 'button';
+			apply.className = 'layers-preset-apply';
+			apply.dataset.presetAction = 'apply';
+			apply.appendChild( this._buildSwatch( preset ) );
+			item.appendChild( apply );
 
 			// Name
 			const name = document.createElement( 'span' );
 			name.className = 'layers-preset-name';
 			name.textContent = preset.name;
-			item.appendChild( name );
+			apply.appendChild( name );
 
 			// Default star
 			if ( isDefault ) {
@@ -488,7 +577,9 @@
 				star.className = 'layers-preset-star';
 				star.textContent = '★';
 				star.title = this.getMessage( 'layers-presets-default' );
-				item.appendChild( star );
+				star.setAttribute( 'aria-hidden', 'true' );
+				apply.setAttribute( 'aria-label', preset.name + ' - ' + star.title );
+				apply.appendChild( star );
 			}
 
 			// Actions (for user presets)
@@ -503,8 +594,11 @@
 					setDefaultBtn.className = 'layers-preset-item-action';
 					setDefaultBtn.innerHTML = '☆';
 					setDefaultBtn.title = this.getMessage( 'layers-presets-set-default' );
+					setDefaultBtn.dataset.presetAction = 'default';
+					setDefaultBtn.setAttribute( 'aria-label', setDefaultBtn.title + ' - ' + preset.name );
 					setDefaultBtn.addEventListener( 'click', ( e ) => {
 						e.stopPropagation();
+						setDefaultBtn.focus();
 						this.handleSetDefault( preset.id );
 					} );
 					actions.appendChild( setDefaultBtn );
@@ -516,8 +610,11 @@
 				deleteBtn.className = 'layers-preset-item-action layers-preset-item-action--delete';
 				deleteBtn.innerHTML = '×';
 				deleteBtn.title = this.getMessage( 'layers-presets-delete' );
+				deleteBtn.dataset.presetAction = 'delete';
+				deleteBtn.setAttribute( 'aria-label', deleteBtn.title + ' - ' + preset.name );
 				deleteBtn.addEventListener( 'click', ( e ) => {
 					e.stopPropagation();
+					deleteBtn.focus();
 					this.handleDelete( preset.id, preset.name );
 				} );
 				actions.appendChild( deleteBtn );
@@ -539,7 +636,7 @@
 		 * @param {Object} preset Preset object
 		 */
 		handlePresetClick( preset ) {
-			this.close();
+			this.close( true );
 			this.onSelect( preset.style, preset );
 		}
 
@@ -548,29 +645,41 @@
 		 * Uses accessible dialog if DialogManager is available
 		 */
 		async handleSaveClick() {
-			this.close();
+			const tool = this.currentTool;
 
 			// Prompt for name using accessible dialog
 			let name = null;
-			if ( this.dialogManager && typeof this.dialogManager.showPromptDialogAsync === 'function' ) {
-				name = await this.dialogManager.showPromptDialogAsync( {
-					title: this.getMessage( 'layers-presets-save-title', 'Save Preset' ),
-					message: this.getMessage( 'layers-presets-enter-name', 'Enter a name for the preset:' ),
-					placeholder: this.getMessage( 'layers-presets-name-placeholder', 'Preset name' )
-				} );
-			} else {
-				// Fallback to native prompt only if DialogManager unavailable
-				// eslint-disable-next-line no-alert
-				name = window.prompt( this.getMessage( 'layers-presets-enter-name', 'Enter a name for the preset:' ) );
+			this.managingPreset = true;
+			try {
+				if ( this.dialogManager && typeof this.dialogManager.showPromptDialogAsync === 'function' ) {
+					name = await this.dialogManager.showPromptDialogAsync( {
+						title: this.getMessage( 'layers-presets-save-title', 'Save Preset' ),
+						message: this.getMessage( 'layers-presets-enter-name', 'Enter a name for the preset:' ),
+						placeholder: this.getMessage( 'layers-presets-name-placeholder', 'Preset name' )
+					} );
+				} else {
+					// Fallback to native prompt only if DialogManager unavailable
+					// eslint-disable-next-line no-alert
+					name = window.prompt( this.getMessage( 'layers-presets-enter-name', 'Enter a name for the preset:' ) );
+				}
+			} finally {
+				this.managingPreset = false;
 			}
 
-			if ( !name || !name.trim() ) {
+			if ( !this.presetManager || tool !== this.currentTool ) {
 				return;
 			}
+			if ( !name || !name.trim() ) {
+				if ( this.isOpen ) {
+					this.focusPreset( null, -1 );
+				}
+				return;
+			}
+			this.close( true );
 
 			// Get current style from callback
 			this.onSave( ( style ) => {
-				if ( style ) {
+				if ( style && this.presetManager && tool === this.currentTool ) {
 					const result = this.presetManager.addPreset(
 						this.currentTool,
 						name.trim(),
@@ -600,7 +709,6 @@
 		 */
 		handleSetDefault( presetId ) {
 			this.presetManager.setDefaultPreset( this.currentTool, presetId );
-			this.renderMenu(); // Refresh
 		}
 
 		/**
@@ -611,27 +719,38 @@
 		 * @param {string} name Preset name for confirmation
 		 */
 		async handleDelete( presetId, name ) {
+			const tool = this.currentTool;
+			const index = this.getRows().findIndex( ( row ) => row.dataset.presetId === presetId );
 			const confirmMsg = this.getMessage( 'layers-presets-confirm-delete', 'Delete preset "$1"?' )
 				.replace( '$1', name );
 
 			let confirmed = false;
-			if ( this.dialogManager && typeof this.dialogManager.showConfirmDialog === 'function' ) {
-				confirmed = await this.dialogManager.showConfirmDialog( {
-					title: this.getMessage( 'layers-presets-delete-title', 'Delete Preset' ),
-					message: confirmMsg,
-					isDanger: true,
-					confirmText: this.getMessage( 'layers-delete', 'Delete' ),
-					cancelText: this.getMessage( 'layers-cancel', 'Cancel' )
-				} );
-			} else {
-				// Fallback to native confirm only if DialogManager unavailable
-				// eslint-disable-next-line no-alert
-				confirmed = window.confirm( confirmMsg );
+			this.managingPreset = true;
+			try {
+				if ( this.dialogManager && typeof this.dialogManager.showConfirmDialog === 'function' ) {
+					confirmed = await this.dialogManager.showConfirmDialog( {
+						title: this.getMessage( 'layers-presets-delete-title', 'Delete Preset' ),
+						message: confirmMsg,
+						isDanger: true,
+						confirmText: this.getMessage( 'layers-delete', 'Delete' ),
+						cancelText: this.getMessage( 'layers-cancel', 'Cancel' )
+					} );
+				} else {
+					// Fallback to native confirm only if DialogManager unavailable
+					// eslint-disable-next-line no-alert
+					confirmed = window.confirm( confirmMsg );
+				}
+			} finally {
+				this.managingPreset = false;
 			}
 
-			if ( confirmed ) {
-				this.presetManager.deletePreset( this.currentTool, presetId );
-				this.renderMenu(); // Refresh
+			if ( this.presetManager && tool === this.currentTool ) {
+				if ( confirmed ) {
+					this.presetManager.deletePreset( tool, presetId );
+				}
+				if ( this.isOpen ) {
+					this.focusPreset( presetId, index, 'delete' );
+				}
 			}
 		}
 
@@ -641,7 +760,7 @@
 		 * @param {Event} e Click event
 		 */
 		handleDocumentClick( e ) {
-			if ( !this.elements.container.contains( e.target ) ) {
+			if ( !this.managingPreset && !this.elements.container.contains( e.target ) ) {
 				this.close();
 			}
 		}
@@ -652,17 +771,47 @@
 		 * @param {KeyboardEvent} e Keyboard event
 		 */
 		handleKeyDown( e ) {
+			if ( !this.isOpen ) {
+				if ( e.target === this.elements.button && e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey ) {
+					e.preventDefault();
+					e.stopPropagation();
+					this.open();
+				}
+				return;
+			}
+			if ( e.key === 'Tab' ) {
+				return;
+			}
+			// The open disclosure owns keyboard interaction before editor shortcuts.
+			e.stopPropagation();
+			if ( e.isComposing ) {
+				return;
+			}
 			if ( e.key === 'Escape' ) {
-				this.close();
-				this.elements.button.focus();
+				e.preventDefault();
+				this.close( true );
+				return;
+			}
+			if ( e.altKey || e.ctrlKey || e.metaKey ) {
+				return;
+			}
+			const choices = Array.from( this.elements.dropdown.querySelectorAll( '.layers-preset-apply' ) );
+			const index = choices.indexOf( e.target );
+			if ( e.target === this.elements.button && e.key === 'ArrowDown' ) {
+				e.preventDefault();
+				this.focusPreset();
+			} else if ( index >= 0 && [ 'ArrowUp', 'ArrowDown', 'Home', 'End' ].includes( e.key ) ) {
+				e.preventDefault();
+				const next = { ArrowUp: Math.max( 0, index - 1 ), ArrowDown: Math.min( choices.length - 1, index + 1 ), Home: 0, End: choices.length - 1 };
+				choices[ next[ e.key ] ].focus();
 			}
 		}
 
 		/**
 		 * Handle preset manager changes
 		 */
-		handlePresetChange() {
-			if ( this.isOpen ) {
+		handlePresetChange( event ) {
+			if ( this.isOpen && event !== 'save' ) {
 				this.renderMenu();
 			}
 		}

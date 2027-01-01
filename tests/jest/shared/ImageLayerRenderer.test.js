@@ -6,6 +6,8 @@
 
 'use strict';
 
+const { png, gif } = require( '../fixtures/rasterImages.js' );
+
 // Mock DOM globals
 global.Image = class {
 	constructor() {
@@ -151,7 +153,7 @@ describe( 'ImageLayerRenderer', () => {
 		it( 'should draw placeholder when image is not loaded', () => {
 			const layer = {
 				id: 'test-image-1',
-				src: 'data:image/png;base64,test',
+				src: png,
 				x: 10,
 				y: 20,
 				width: 100,
@@ -190,7 +192,7 @@ describe( 'ImageLayerRenderer', () => {
 
 			const layer = {
 				id: 'test-image-2',
-				src: 'data:image/png;base64,test',
+				src: png,
 				x: 10,
 				y: 20,
 				width: 100,
@@ -227,7 +229,7 @@ describe( 'ImageLayerRenderer', () => {
 
 			const layer = {
 				id: 'opacity-test',
-				src: 'data:image/png;base64,test',
+				src: png,
 				x: 0,
 				y: 0,
 				width: 50,
@@ -263,7 +265,7 @@ describe( 'ImageLayerRenderer', () => {
 
 			const layer = {
 				id: 'rotation-test',
-				src: 'data:image/png;base64,test',
+				src: png,
 				x: 0,
 				y: 0,
 				width: 100,
@@ -300,7 +302,7 @@ describe( 'ImageLayerRenderer', () => {
 
 			const layer = {
 				id: 'scale-test',
-				src: 'data:image/png;base64,test',
+				src: png,
 				x: 10,
 				y: 20,
 				width: 50,
@@ -326,7 +328,7 @@ describe( 'ImageLayerRenderer', () => {
 		it( 'should cache loaded images', () => {
 			const layer = {
 				id: 'cache-test',
-				src: 'data:image/png;base64,test'
+				src: png
 			};
 
 			// Draw twice
@@ -342,7 +344,7 @@ describe( 'ImageLayerRenderer', () => {
 			for ( let i = 0; i < ImageLayerRenderer.MAX_CACHE_SIZE + 5; i++ ) {
 				const layer = {
 					id: `layer-${ i }`,
-					src: `data:image/png;base64,test${ i }`
+					src: gif( String( i ) )
 				};
 				renderer.draw( layer );
 			}
@@ -351,10 +353,35 @@ describe( 'ImageLayerRenderer', () => {
 			expect( renderer.getCacheSize() ).toBe( ImageLayerRenderer.MAX_CACHE_SIZE );
 		} );
 
+		it( 'retains the active working set across redraws and releases surplus on scene changes', () => {
+			const layers = Array.from( { length: 60 }, ( _, i ) => ( {
+				type: 'image', id: String( i ), src: gif( String( i ) )
+			} ) );
+			const redraw = jest.fn();
+			renderer.setOnImageLoad( redraw );
+			renderer.setActiveLayers( layers );
+			const first = layers.map( layer => renderer._getImageElement( layer ) );
+			for ( let pass = 0; pass < 3; pass++ ) {
+				renderer.setActiveLayers( layers );
+				layers.forEach( ( layer, i ) => expect( renderer._getImageElement( layer ) ).toBe( first[ i ] ) );
+			}
+			expect( renderer.getCacheSize() ).toBe( 60 );
+			const preview = { src: gif( 'Preview' ) };
+			const superseded = renderer._getImageElement( preview );
+			expect( renderer.getCacheSize() ).toBe( 61 );
+			renderer._getImageElement( { src: gif( 'Other' ) } );
+			expect( renderer.getCacheSize() ).toBe( 61 );
+			superseded.onload();
+			expect( redraw ).not.toHaveBeenCalled();
+			renderer.setActiveLayers( layers.slice( 0, 3 ) );
+			expect( renderer.getCacheSize() ).toBe( 50 );
+			expect( layers.slice( 0, 3 ).map( layer => renderer._getImageElement( layer ) ) ).toEqual( first.slice( 0, 3 ) );
+		} );
+
 		it( 'should check if image is cached', () => {
 			const layer = {
 				id: 'check-cache-test',
-				src: 'data:image/png;base64,test'
+				src: png
 			};
 
 			expect( renderer.getCacheSize() ).toBe( 0 );
@@ -365,7 +392,7 @@ describe( 'ImageLayerRenderer', () => {
 		it( 'should clear cache', () => {
 			const layer = {
 				id: 'clear-test',
-				src: 'data:image/png;base64,test'
+				src: png
 			};
 
 			renderer.draw( layer );
@@ -375,17 +402,16 @@ describe( 'ImageLayerRenderer', () => {
 			expect( renderer.getCacheSize() ).toBe( 0 );
 		} );
 
-		it( 'should use hash for layers without id', () => {
+		it( 'should distinguish complete sources for layers without id', () => {
 			// Two layers with same base64 prefix but different content
 			const layer1 = {
-				src: 'data:image/png;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+				src: gif( 'Same prefix, first image' )
 			};
 			const layer2 = {
-				src: 'data:image/png;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABB'
+				src: gif( 'Same prefix, other image' )
 			};
 
-			// Without hash, both would have same cache key (first 50 chars identical)
-			// With hash, they should get different cache keys
+			// Different contents with identical prefixes must remain separate.
 			renderer.draw( layer1 );
 			renderer.draw( layer2 );
 
@@ -393,10 +419,45 @@ describe( 'ImageLayerRenderer', () => {
 			expect( renderer.getCacheSize() ).toBe( 2 );
 		} );
 
+		it( 'should reuse a decode for identical sources across copied layers', () => {
+			const src = png;
+			const first = renderer._getImageElement( { id: 'first', src } );
+			const second = renderer._getImageElement( { id: 'second', src } );
+			expect( second ).toBe( first );
+			expect( renderer.getCacheSize() ).toBe( 1 );
+		} );
+
+		it( 'should distinguish two valid GIF sources with the same former 32-bit hash', () => {
+			// Both GIFs decode to one pixel, with different colours. The old source
+			// hashes were both img_1lzi4w3, even when the layer ID stayed the same.
+			const first = 'data:image/gif;base64,R0lGODlhAQABAIAAAIABLP///ywAAAAAAQABAAACAUQAIf4DDAiAADs=';
+			const second = 'data:image/gif;base64,R0lGODlhAQABAIAAAEi6LP///ywAAAAAAQABAAACAUQAIf4D0hVIADs=';
+			const original = renderer._getImageElement( { id: 'image', src: first } );
+			const replacement = renderer._getImageElement( { id: 'image', src: second } );
+			expect( replacement ).not.toBe( original );
+			expect( replacement.src ).toBe( second );
+			expect( renderer.getCacheSize() ).toBe( 2 );
+		} );
+
+		it( 'should ignore older load and error events after the same source was loaded again', () => {
+			const layer = { id: 'image', src: png };
+			const notify = jest.fn();
+			renderer.setOnImageLoad( notify );
+			const old = renderer._getImageElement( layer );
+			renderer.clearCache();
+			const current = renderer._getImageElement( layer );
+			old.onload();
+			old.onerror();
+			expect( notify ).not.toHaveBeenCalled();
+			expect( renderer._getImageElement( layer ) ).toBe( current );
+			current.onload();
+			expect( notify ).toHaveBeenCalledTimes( 1 );
+		} );
+
 		it( 'should invalidate cache when layer.src changes (P3-035)', () => {
 			const layer = {
 				id: 'img-1',
-				src: 'data:image/png;base64,OriginalImageData'
+				src: png
 			};
 
 			renderer.draw( layer );
@@ -405,51 +466,12 @@ describe( 'ImageLayerRenderer', () => {
 			// Change the src on the same layer id (user replaced image)
 			const updatedLayer = {
 				id: 'img-1',
-				src: 'data:image/png;base64,ReplacementImageData'
+				src: gif( 'Replacement' )
 			};
 
 			renderer.draw( updatedLayer );
 			// Should have 2 entries — old and new src produce different cache keys
 			expect( renderer.getCacheSize() ).toBe( 2 );
-		} );
-	} );
-
-	describe( '_hashString', () => {
-		it( 'should generate consistent hashes', () => {
-			const hash1 = renderer._hashString( 'test string' );
-			const hash2 = renderer._hashString( 'test string' );
-
-			expect( hash1 ).toBe( hash2 );
-		} );
-
-		it( 'should generate different hashes for different strings', () => {
-			const hash1 = renderer._hashString( 'string one' );
-			const hash2 = renderer._hashString( 'string two' );
-
-			expect( hash1 ).not.toBe( hash2 );
-		} );
-
-		it( 'should return prefixed hash', () => {
-			const hash = renderer._hashString( 'test' );
-
-			expect( hash ).toMatch( /^img_[a-z0-9]+$/ );
-		} );
-
-		it( 'should handle empty string', () => {
-			const hash = renderer._hashString( '' );
-
-			expect( hash ).toMatch( /^img_[a-z0-9]+$/ );
-		} );
-
-		it( 'should handle very long strings efficiently', () => {
-			const longString = 'x'.repeat( 100000 );
-			const start = Date.now();
-			const hash = renderer._hashString( longString );
-			const elapsed = Date.now() - start;
-
-			expect( hash ).toMatch( /^img_[a-z0-9]+$/ );
-			// Should complete in reasonable time (< 100ms)
-			expect( elapsed ).toBeLessThan( 100 );
 		} );
 	} );
 
@@ -462,7 +484,7 @@ describe( 'ImageLayerRenderer', () => {
 	describe( 'destroy', () => {
 		it( 'should clean up resources', () => {
 			// Add some cached images
-			renderer.draw( { id: 'destroy-test', src: 'data:image/png;base64,test' } );
+			renderer.draw( { id: 'destroy-test', src: png } );
 
 			renderer.destroy();
 
@@ -503,7 +525,7 @@ describe( 'ImageLayerRenderer', () => {
 
 			const layer = {
 				id: 'shadow-test',
-				src: 'data:image/png;base64,test',
+				src: png,
 				x: 0,
 				y: 0,
 				width: 100,
@@ -554,7 +576,7 @@ describe( 'ImageLayerRenderer', () => {
 
 			const layer = {
 				id: 'callback-test',
-				src: 'data:image/png;base64,test'
+				src: png
 			};
 
 			testRenderer._getImageElement( layer );
@@ -591,7 +613,7 @@ describe( 'ImageLayerRenderer', () => {
 
 			const layer = {
 				id: 'fallback-test',
-				src: 'data:image/png;base64,test'
+				src: png
 			};
 
 			testRenderer._getImageElement( layer );
@@ -625,7 +647,7 @@ describe( 'ImageLayerRenderer', () => {
 
 			const layer = {
 				id: 'error-test',
-				src: 'data:image/png;base64,bad-data'
+				src: png
 			};
 
 			testRenderer._getImageElement( layer );
@@ -662,7 +684,7 @@ describe( 'ImageLayerRenderer', () => {
 
 			const layer = {
 				id: 'cache-evict-test',
-				src: 'data:image/png;base64,bad-data'
+				src: png
 			};
 
 			testRenderer._getImageElement( layer );

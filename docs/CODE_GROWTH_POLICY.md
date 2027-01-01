@@ -517,3 +517,273 @@ SEC-2/4 and UI-3/4/9. Reuse the lightbox cleanup path for a definitive
 MediaWiki refusal and preserve the dialog and focus return. Allow
 121,826 handwritten lines, including 2,439 in LayersLightbox. Viewer
 core measures 195.5 KB raw (196 KB limit). Other budgets are unchanged.
+
+## December 27 · review and exact-source repairs
+
+SEC-2/6, DATA-1–4, HIST-6, FEAT-3a/3d/4 and UI-3/4/7/10. The owner-approved
+whole JSON Import repair retains the existing transfer and validator paths,
+adds destination capture, safe historical property admission and rollback,
+and measures 2,296.9 KB raw in the editor. Allow 2,298 KB (+19 KB). The
+viewer repairs add accessible status, endpoint focus and exact-row admission
+and measure 206.7 KB raw in viewer core. Allow 207 KB (+4.7 KB). The new
+retained-row adapter and exact legacy fallback are registered in `ext.layers`,
+which measures 132.3 KB against its unchanged 285 KB limit. Page-owned
+readers do not pay for that adapter. Keep other module and timing budgets.
+
+The measured handwritten total is 122,411 lines. Set the reviewed total
+ceiling to 122,450 (+433). The specific affected large files now measure
+2,550 lines in `LayersLightbox` and 1,428 in `ViewerManager`; those are their
+new ceilings. No generic increase for other files. A static gzip approximation
+increased the editor by 5,609 bytes and core viewer by 1,245 bytes. This is not
+ResourceLoader transfer or interaction timing evidence. See the [fresh
+review](FRESH_CODEBASE_REVIEW_2026_12_27.md#code-quality-and-measured-performance).
+
+### December 27 · remaining review repairs
+
+SEC-2/6, DATA-1/3, HIST-4/6, PERF-4/6, FEAT-3d/6 and UI-3/4/5/6/7/8/10.
+The follow-up uses the existing native source, rendering, history, export and
+dialog paths. The approved author dialogs, recovery checks and import admission
+measure 2,318.8 KB in the editor (allow 2,319 KB, +21 KB); immediate zoom with
+bounded raster scheduling and isolated export measure 209.2 KB in viewer core
+(allow 210 KB, +3 KB). The legacy module measures 136.1 KB and shared render
+500.9 KB, both within their existing ceilings. No new dependency or asset.
+
+Set the handwritten ceiling to 123,010 (measured 123,003; prior 122,411).
+Allow exactly 2,591 lines for LayersLightbox, 1,208 for SlideController,
+1,480 for ViewerManager, 1,257 for CanvasRenderer and 2,346 for
+PageOwnedEditorSession. Other file, bundle and timing limits remain in force.
+See the [measured follow-up results](REMAINING_REVIEW_RESULTS_2026_12_27.md).
+
+The live ResourceLoader minifier replay led to a further consolidation of the
+identical rounded-rectangle clipping cases. The handwritten total drops to
+122,991 and the editor to 2,318.3 KB. Keep the approved ceilings.
+
+### December 27 · Legacy cached-embed and export authorization
+
+SEC-2/6, DATA-1/3, HIST-6, PERF-2 and FEAT-3d. The deferred legacy reader
+has its own module and uses the existing viewer paint and overlay paths.
+Opening-source admission also covers File-page fallback, editor reads and
+mutations, and PDF page/navigation/export requests. The legacy reader bundle
+measures 148.8 KB within its existing 285 KB budget. Allow 2,321 KB for the
+editor (measured 2,320.1 KB) and 215 KB for viewer core (measured 214.2 KB).
+The measured handwritten total is 123,380. Set the ceiling to 123,400,
+including exact file caps of 2,642 for LayersLightbox, 1,522 for ViewerManager
+and 2,108 for APIManager. Other module and timing limits remain in force.
+See the [security follow-up evidence](LEGACY_SECURITY_FOLLOWUP_2026_12_27.md).
+
+### December 27 · Source-bound drafts and complete native PDF author history
+
+DATA-1/3, HIST-4/6, SEC-2, UI-7/10. The approved legacy recovery requires
+independent exact-source records, safe supersession and a recoverable
+transaction. Native PDF history needs complete working fields across each
+page, group Import, first Save, recovery, reconciliation and Undo/Redo.
+The shared working-set helper retains one layer array per timeline entry
+and reuses the existing native StateManager transaction and admission paths.
+
+The handwritten total measures 124,048 lines (previous 123,380). Allow
+124,060, including measured caps of 2,216 for DraftManager, 1,546 for
+HistoryManager, 2,368 for PageOwnedEditorSession, 1,074 for
+PageOwnedPdfCreationHost and 1,035 for PageOwnedWholePdfImportApplication.
+The editor modules measure 2,336.7 and 1,023.6 KB raw. Allow 2,337 and
+1,024 KB respectively. The shared snapshot adapter adds the exact PDF
+working-state entry point by reusing its existing validation. The history
+reader module measures 116.4 KB, so allow 117 KB. Other module limits and
+timing targets stay fixed. The complete
+reader and editor qualification is recorded in the
+[draft and PDF follow-up](DRAFT_PDF_QUALIFICATION_FOLLOWUP_2026_12_27.md).
+
+### December 27 · Witnessed legacy viewport admission
+
+PERF-6/2, UI-3/8/10, SEC-2. The shared observer and request lifecycle reuse
+the existing exact-source reader, five-request limit and viewer initialization.
+The added code tracks observed instances, focus/interaction, native print,
+pending refresh, marker changes and pagehide cleanup. The measured handwritten
+total is 124,241 (previous 124,048). Allow 124,260 and a 1,534-line
+ViewerManager cap. The legacy reader module measures 156.6 KB raw within its
+existing 285 KB budget. All module and timing budgets stay fixed. The
+[viewport performance and compatibility report](READER_VIEWPORT_COMPATIBILITY_2026_12_27.md)
+records measured request savings and qualification.
+
+December 27 ResourceLoader correction (PERF-2, OPS-3/4): review permits two
+additional ViewerManager comment lines to explain classic-script dependency
+resolution. The per-file ceiling becomes 1,536. The exact corrected source
+measures 124,243 handwritten lines within the 124,260 total. The reader
+module remains within its 285 KB raw-source limit at 156.8 KB.
+
+## December 28 · Keyboard ownership and independent reader focus
+
+DATA-1, FEAT-4, UI-3/4/8/10 and PERF-6. The owner approved separating native
+media links and authorized toolbar controls, restoring keyboard command
+ownership, and keeping focus on a pan control at its boundary. Review permits
+only the measured common viewer lifecycle additions, including the rare
+mixed-link external host path, shared positioning dispatcher, owned name
+and cleanup, and revalidation of a removed media occurrence. The viewer
+logic adds 189 net handwritten lines; the editor command and visible-list
+repairs reduce seven net lines by reusing the existing navigation lookup.
+The combined total is 124,425 compared with 124,243 at the prior
+checkpoint. A bounded total 124,450 and ViewerManager 1,537-line allowance
+cover the reviewed implementation. ViewerOverlay is 1,000 lines, within its
+existing per-file ceiling. Raw measured editor is 2,338.0 KB (allow 2,338),
+core viewer 223.6 KB (allow 224), and viewer styles 19.3 KB (allow 19.5).
+Other module budgets and all charter timing targets stay fixed. Qualify the
+actual transferred gzip closures separately and preserve exact reader
+admission. See the [startup and accessibility review](STARTUP_ACCESSIBILITY_REVIEW_2026_12_28.md).
+
+### December 28 · Presets keyboard, confirmation and viewport access
+
+UI-3/6/7/8/9. The owner approved the [Presets disclosure repair](PRESET_DROPDOWN_KEYBOARD_BEHAVIOUR_BRIEF_2026_12_28.md)
+and [theme-transition correction](PRESET_THEME_CONTRAST_BEHAVIOUR_BRIEF_2026_12_28.md).
+Independent native browser evidence required individual Apply and management
+buttons, local keyboard command ownership, focused-action restoration,
+correct prompt Cancel/OK and IME behavior, 24-pixel management targets,
+readable focus contrast, and the established Arrange viewport-fitting pattern
+to keep the popup outside the narrow toolbar's scroll clip. The implementation
+adds 153 net handwritten lines (124,578 total compared with 124,425).
+Allow 124,590 and 2,346 KB of raw editor source (measured 2,345.6 KB,
+previously 2,337.9 KB). Reader, shared, per-file and charter timing limits stay
+fixed. No new dependency or ResourceLoader module is needed.
+
+### December 28 · Truthful initial saved-layer count
+
+UI-3/7/8. The owner approved the [initial layer-count announcement](INITIAL_LAYER_COUNT_BEHAVIOUR_BRIEF_2026_12_28.md)
+after Narrator announced an addition during existing saved-set hydration.
+Explicit startup admission flags protect subsequent named-set loads, draft
+recovery and author changes. A one-shot weak array identity marker follows
+the exact admitted state even if StateManager queues its application, and
+the deferred PDF status still takes priority for an actual changed page.
+This adds 19 net handwritten lines (124,607 total compared with 124,588).
+The reviewed ceiling becomes 124,610, with only `APIManager.js` at 2,112
+lines and `LayerPanel.js` at 2,218 lines adjusted individually. Editor raw
+source is 2,403,376 bytes (2,347.046875 KB), including 1,084 additional bytes;
+allow 2,347.1 KB. Page-owned editor raw source is 1,048,383 bytes within
+its existing 1,024 KB ceiling. Reader/shared budgets and charter timing
+targets stay unchanged. No new module, dependency, translation or state
+history field is introduced.
+
+### December 29 · Visible-viewport viewer layout
+
+UI-3/8/10. The owner approved the [visible-viewport viewer repair](VISIBLE_VIEWPORT_VIEWER_BEHAVIOUR_BRIEF_2026_12_29.md)
+after installed Chrome and Edge reproduced clipped viewer controls in a
+320 × 568 visual viewport with expanded Minerva layout. Coalesced native
+viewport events update the existing overlay's normal-scale geometry, preserve
+browser magnification and maintain the backdrop and close/refusal lifecycle.
+The measured handwritten total is 124,698 (91 additional lines), and
+`LayersLightbox.js` measures 2,733 lines. The exact reviewed ceilings are
+124,698 and 2,733 respectively. Viewer core source is 232,491 bytes
+(227.042 KB); allow 227.1 KB. Viewer core styles are 21,287 bytes (20.788 KB);
+allow 20.8 KB. This adds no dependency, feature, module or wording. All
+other module/source limits, transferred reader gzip and charter timing
+targets retain their existing bounds. Qualify the actual installed device
+workloads and native browser magnification separately.
+
+The December 29 native Arabic Minerva follow-up revealed an RTL fixed-layout
+origin that moved as the article overflow grew without a visual-viewport
+event, plus ResourceLoader's physical CSS flip. Calibrating the stage from
+the stable logical inline-start edge and covering the union of the layout
+and stage requires 10 additional handwritten JavaScript lines, 550 bytes of
+viewer core and 466 bytes of viewer styles. The reviewed ceilings are
+124,708 total lines, 2,743 `LayersLightbox.js` lines, 233,041 bytes of viewer
+core (227.579 KB, allow 227.6 KB), and 21,753 bytes of viewer core styles
+(21.243 KB, allow 21.3 KB). All other limits, timing targets and transferred
+reader gzip bounds retain their existing values. Native CSSJanus and the
+MediaWiki CSS minifier must retain the two scoped logical geometry rules.
+
+### December 29 · On-demand full-size viewer
+
+PERF-1/2/6, UI-3/4/8/10, SEC-2, DATA-1 and OPS-3/4. The owner
+approved the [on-demand viewer brief](PAGE_OWNED_VIEWER_ON_DEMAND_BEHAVIOUR_BRIEF_2026_12_29.md).
+The existing 233,041-byte viewer core splits into 52,296 bytes of inline
+reader code and 180,745 bytes of deferred full-size viewer code. The
+activation coordinator adds 6,970 bytes and 180 handwritten lines.
+The existing page-owned bootstraps add 2,098 bytes and 17 lines for
+exact occurrence and comparison admission. Status styling adds 698
+bytes. Handwritten JavaScript is 124,902 lines, an increase of 197
+from the exact baseline of 124,705. The reviewed ceiling is 124,902.
+The resulting raw-source limits are 57.9 KB for the new eager inline
+module (59,266 bytes), 176.6 KB for full-size viewer core (180,745),
+118.7 KB for history (121,454) and 22 KB for viewer styles (22,451).
+The page-owned initial source closure loses 170,979 raw bytes. This
+is a source inventory measurement. Retain the 150 KB gzip transfer
+limit and the existing reader and Save/history timing gates, and
+qualify actual ResourceLoader delivery independently.
+
+## December 30 embedded raster limits
+
+**SEC-3/4/6, PERF-7, OPS-3.** The owner-approved pre-decode admission
+adds 323 handwritten lines, including three in the shared LayerRenderer
+to enforce the per-render budget. Set the ceilings to the measured
+125,225 total and 1,009 for LayerRenderer. The separate bundle allowance
+is already recorded in `bundlesize.config.json`. The native Parsoid
+changes are PHP and add no JavaScript allowance.
+
+## December 30 exact native media delivery
+
+**SEC-2/6, DATA-1, HIST-6, UI-4/10, OPS-3.** Native exact-ID readers require
+the existing private source before image or PDF display. Archive bindings
+wait for the exact authorized rendition before replacing the native image.
+The handwritten JavaScript ceiling grows by 61 to the measured
+125,286 lines. File limits follow the measured growth in LayersLightbox (2,748), ViewerManager (1,540), ViewerOverlay (1,004).
+The affected raw ResourceLoader limits are `ext.layers.history` 120.3 KiB (123,157 bytes measured), `ext.layers.viewer.inline` 58.2 KiB (59,571 bytes measured), `ext.layers.viewer.core` 176.9 KiB (181,096 bytes measured).
+
+## December 30 exact named and default repeats
+
+**SEC-2/6, DATA-1, HIST-6/8, UI-4/10, PERF-6, OPS-3.** Native repeated
+occurrences now require authorized original bytes. The PDF renderer moves
+into its own on-demand module so inline PDF work keeps full-size viewer
+controls off the article startup path. The measured handwritten budget
+is 125,526 lines, 240 above the previous ceiling.
+The existing file limits change only for LayersLightbox (2,762), ViewerManager (1,551).
+Raw module budgets follow the measured sizes in `ext.layers.history.read` (3.2 KiB, 3,198 bytes), `ext.layers.history` (124.9 KiB, 127,803 bytes), `ext.layers.viewer.core` (158.1 KiB, 161,883 bytes), `ext.layers.viewer.pdf` (19.6 KiB, 20,066 bytes).
+
+## December 30 archived PDF preview recovery
+
+**SEC-2/6, DATA-1, HIST-6/8, UI-4/8/10, PERF-6, OPS-3.** The approved
+preview uses a separate ResourceLoader module for the native error
+recovery and the existing on-demand PDF renderer. The measured handwritten
+ceiling is 125,821 lines, 295 above the preceding ceiling.
+The legacy reader's ownership check sets the ViewerManager ceiling to
+1,552 lines. Raw module budgets follow the
+measured sizes in `ext.layers.history` (126.4 KiB, 129,385 bytes), `ext.layers.history.pdfPreview` (12.7 KiB, 12,972 bytes).
+
+## December 30 native form and source preview base
+
+**SEC-2, DATA-1, HIST-6, FEAT-9, CARGO-4, UI-4/8, PERF-6.** The reader
+uses the existing verified preview owner, saved revision and draft field
+metadata in one shared context. Page-specific PDF readers use the same
+read-only admission, and keep the native media on refusal. The handwritten
+JavaScript budget increases by one line to 125,822. The measured raw module
+sizes are `ext.layers.history.read` 3.2 KiB (3,274 bytes),
+`ext.layers.history` 126.8 KiB (129,805 bytes), and
+`ext.layers.history.pdfPreview` 12.8 KiB (13,042 bytes). The early read
+budget remains within its current limit.
+
+## December 31 · Exact native creation and polygon point history
+
+**SEC-2, HIST-1/4/6, DATA-1, UI-3/6/10, FEAT-1, PERF-6, OPS-3/4.**
+Native repeated and generated creation requires separately verified private
+media before controls appear. The private delivery client runs on demand,
+with viewport admission, a three-operation queue and exact occurrence
+cancellation. Polygon point edits use bounded private history until Done,
+including recovery from interrupted pointer drags. The measured handwritten
+JavaScript budget grows by 413 to 126,235 lines. HistoryManager grows to
+1,563 lines and PageOwnedEditorSession to 2,375. Exact creation publication
+keeps original source proof through first Save and confirmed reconciliation.
+The measured raw modules are `ext.layers.editor.pageOwned` 1,053,412 bytes
+(1,028.8 KiB ceiling), `ext.layers.editor` 2,407,690
+bytes (2,351.3 KiB), `ext.layers.history` 133,059 bytes (130.0 KiB ceiling)
+and the on-demand `ext.layers.history.creation` 6,165 bytes (6.1 KiB ceiling).
+The latter module is outside the eager history dependency closure.
+
+## December 31 · Exact PDF editor backgrounds
+
+**SEC-2/6, DATA-1/3, HIST-1/4/6/8, UI-10, TYPES-2, PERF-5/6, OPS-3/4.**
+The editor's existing transaction stages verified original PDF pages through a
+shared, cancellable 169-line helper. Missing-source navigation, saved-session
+handoff and recovery validate native page geometry, permission-bound URLs and
+source identity before committing background pixels and history. The measured
+handwritten JavaScript budget grows by 231 to 126,466 lines. CanvasManager
+and PageOwnedPdfCreationHost are capped at 2,246 and 1,086 lines. The general
+editor raw source measures 2,407,925 bytes (2,351.5 KiB ceiling, +235 bytes);
+`ext.layers.editor.pageOwned` measures 1,066,487 bytes (1,041.5 KiB ceiling,
++13,075 bytes). The PDF.js renderer loads on demand for exact editor pages.
+Existing reader-module budgets and their transfer targets continue to apply.

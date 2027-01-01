@@ -18,12 +18,14 @@ class ApiLayersRenameExecutionTest extends TestCase {
 	 * @param bool $allPages
 	 * @param bool $denied
 	 */
-	public function testFileRenameExecutesAuthorizedMutation( bool $allPages, bool $denied ): void {
+	public function testFileRenameExecutesAuthorizedMutation( bool $allPages, bool $denied,
+		bool $sourceChanged = false
+	): void {
 		$db = $this->createMock( LayersDatabase::class );
 		$db->method( 'isSchemaReady' )->willReturn( true );
 		$db->method( 'namedSetExists' )->willReturn( false );
 		$db->method( 'getNamedSetOwner' )->willReturn( 10 );
-		$mutation = $db->expects( $this->once() )->method( 'renameNamedSet' )->with(
+		$mutation = $db->expects( $sourceChanged ? $this->never() : $this->once() )->method( 'renameNamedSet' )->with(
 			'Test.pdf', 'abc123', 'notes', 'renamed', $allPages ? null : 2, 10
 		);
 		if ( $denied ) {
@@ -51,7 +53,8 @@ class ApiLayersRenameExecutionTest extends TestCase {
 		$api = $this->getMockBuilder( ApiLayersRename::class )->disableOriginalConstructor()->onlyMethods( [
 			'getUser', 'extractRequestParams', 'checkUserRightsAny', 'getLayersDatabase', 'createRateLimiter',
 			'validateAndGetFile', 'requireTitleEditPermission', 'getFileSha1', 'resolvePageParam',
-			'getLayerSetWithFallback', 'getLogger', 'invalidateCachesForFile', 'createAuditTrailEntry', 'getResult'
+			'getLayerSetForCurrentSource', 'isExactCurrentLegacySource', 'getLogger',
+			'invalidateCachesForFile', 'createAuditTrailEntry', 'getResult'
 		] )->getMock();
 		$api->method( 'getUser' )->willReturn( $user );
 		$api->method( 'extractRequestParams' )->willReturn( [
@@ -67,10 +70,14 @@ class ApiLayersRenameExecutionTest extends TestCase {
 		$api->expects( $this->once() )->method( 'requireTitleEditPermission' )->with( $title );
 		$api->method( 'getFileSha1' )->willReturn( 'abc123' );
 		$api->method( 'resolvePageParam' )->willReturn( 2 );
-		$api->method( 'getLayerSetWithFallback' )->willReturn( [ 'id' => 1 ] );
+		$api->method( 'getLayerSetForCurrentSource' )->willReturn( [ 'id' => 1 ] );
+		$api->method( 'isExactCurrentLegacySource' )->willReturn( !$sourceChanged );
 		$api->method( 'getLogger' )->willReturn( new NullLogger() );
 		$api->method( 'getResult' )->willReturn( $result );
-		if ( $denied ) {
+		if ( $sourceChanged ) {
+			$this->expectException( \RuntimeException::class );
+			$this->expectExceptionMessage( 'layers-layerset-not-found' );
+		} elseif ( $denied ) {
 			$this->expectException( \RuntimeException::class );
 			$this->expectExceptionMessage( 'layers-rename-permission-denied' );
 		}
@@ -81,6 +88,7 @@ class ApiLayersRenameExecutionTest extends TestCase {
 
 	/** @return array */
 	public static function provideScopes(): array {
-		return [ 'one page' => [ false, false ], 'all pages' => [ true, false ], 'denied' => [ true, true ] ];
+		return [ 'one page' => [ false, false ], 'all pages' => [ true, false ], 'denied' => [ true, true ],
+			'source changed before mutation' => [ false, false, true ] ];
 	}
 }

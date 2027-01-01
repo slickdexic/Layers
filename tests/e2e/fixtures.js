@@ -34,6 +34,112 @@ function wikiScriptBase( base ) {
 }
 
 /**
+ * Keep a saved credential pair bound to the wiki it was issued for.
+ * @param {Object|null} config Local acceptance configuration
+ * @param {Object} env Explicit test environment
+ * @param {Object|null} legacyWiki Separately configured compatibility wiki
+ * @return {Object} Normalized destination and credentials
+ */
+function resolveLogin( config, env = process.env, legacyWiki = null ) {
+	if ( legacyWiki && !legacyWiki.base ) {
+		throw new Error( 'Compatibility wiki credentials require an explicit wiki URL' );
+	}
+	const pair = legacyWiki || { username: env.MW_USERNAME, password: env.MW_PASSWORD };
+	if ( Boolean( pair.username ) !== Boolean( pair.password ) ) {
+		throw new Error( 'Both test login credentials must be provided together' );
+	}
+	const base = loginBase( legacyWiki?.base || env.MW_SERVER || config?.base || 'http://localhost:8080' );
+	if ( pair.username && pair.password ) {
+		return { base, username: pair.username, password: pair.password };
+	}
+	if ( config?.username || config?.password ) {
+		if ( !config.username || !config.password || !config.base || loginBase( config.base ) !== base ) {
+			throw new Error( 'Saved test credentials require their configured wiki and complete pair' );
+		}
+		return { base, username: config.username, password: config.password };
+	}
+	return { base, username: null, password: null };
+}
+
+function loginBase( base ) {
+	const url = new URL( base );
+	if ( ![ 'http:', 'https:' ].includes( url.protocol ) || url.username || url.password || url.search || url.hash ) {
+		throw new Error( 'Invalid test wiki URL' );
+	}
+	return wikiScriptBase( base );
+}
+
+function assertLoginPage( base, address ) {
+	const url = new URL( address );
+	if ( url.origin + url.pathname !== base + '/index.php' || url.username || url.password ) {
+		throw new Error( 'Login left the configured wiki script' );
+	}
+}
+
+/** Perform login only against the resolved test destination. */
+async function loginToWiki( page, { base, username, password } ) {
+	const req = page.context().request;
+	const tokenRes = await req.get( `${ base }/api.php?action=query&meta=tokens&type=login&format=json&formatversion=2`, { maxRedirects: 0 } );
+	if ( !tokenRes.ok() ) {
+		throw new Error( 'Test wiki login token request failed or redirected' );
+	}
+	const tokenData = await tokenRes.json();
+	const logintoken = tokenData?.query?.tokens?.logintoken;
+	if ( logintoken ) {
+		const loginRes = await req.post( `${ base }/api.php`, {
+			maxRedirects: 0,
+			form: { action: 'login', lgname: username, lgpassword: password,
+				lgtoken: logintoken, format: 'json', formatversion: '2' }
+		} );
+		if ( !loginRes.ok() ) {
+			throw new Error( 'Test wiki login request failed or redirected' );
+		}
+		if ( ( await loginRes.json() )?.login?.result === 'Success' ) {
+			return;
+		}
+	}
+
+	await page.goto( `${ base }/index.php?title=Special:UserLogin` );
+	assertLoginPage( base, page.url() );
+	const action = await page.locator( '#wpLoginAttempt' ).evaluate( ( button ) => button.form?.action );
+	if ( !action ) {
+		throw new Error( 'Test wiki login form is unavailable' );
+	}
+	assertLoginPage( base, action );
+	await page.fill( '#wpName1', username );
+	await page.fill( '#wpPassword1', password );
+	const handleLoginPost = async ( route ) => {
+		if ( route.request().method() !== 'POST' || !route.request().isNavigationRequest() ) {
+			await route.fallback();
+			return;
+		}
+		try {
+			assertLoginPage( base, route.request().url() );
+			const response = await route.fetch( { maxRedirects: 0 } );
+			if ( [ 307, 308 ].includes( response.status() ) ) {
+				throw new Error( 'Login form must not replay credentials through a redirect' );
+			}
+			const location = response.headers().location;
+			if ( location && new URL( location, action ).origin !== new URL( base ).origin ) {
+				throw new Error( 'Login form left the configured wiki' );
+			}
+			await route.fulfill( { response } );
+		} catch ( e ) {
+			await route.abort();
+		}
+	};
+	await page.route( '**/*', handleLoginPost );
+	try {
+		await Promise.all( [
+			page.waitForNavigation( { waitUntil: 'domcontentloaded' } ),
+			page.click( '#wpLoginAttempt' )
+		] );
+	} finally {
+		await page.unroute( '**/*', handleLoginPost );
+	}
+}
+
+/**
  * Custom test fixtures for Layers E2E tests
  */
 const test = base.extend( {
@@ -41,48 +147,10 @@ const test = base.extend( {
 	 * Page fixture with MediaWiki login
 	 */
 	loggedInPage: async ( { page }, use ) => {
-		const config = getAcceptanceConfig();
-		const username = ( process.env.MW_USERNAME && process.env.MW_PASSWORD ) ?
-			process.env.MW_USERNAME : ( config?.username || process.env.MW_USERNAME );
-		const password = ( process.env.MW_USERNAME && process.env.MW_PASSWORD ) ?
-			process.env.MW_PASSWORD : ( config?.password || process.env.MW_PASSWORD );
-		const baseServer = process.env.MW_SERVER || config?.base || 'http://localhost:8080';
-
-		if ( !username || !password ) {
-			await use( page );
-			return;
+		const login = resolveLogin( getAcceptanceConfig() );
+		if ( login.username ) {
+			await loginToWiki( page, login );
 		}
-
-		const req = page.context().request;
-		const tokenRes = await req.get( `${ baseServer }/api.php?action=query&meta=tokens&type=login&format=json&formatversion=2` );
-		const tokenData = await tokenRes.json();
-		const logintoken = tokenData?.query?.tokens?.logintoken;
-		if ( logintoken ) {
-			const loginRes = await req.post( `${ baseServer }/api.php`, {
-				form: {
-					action: 'login',
-					lgname: username,
-					lgpassword: password,
-					lgtoken: logintoken,
-					format: 'json',
-					formatversion: '2'
-				}
-			} );
-			const loginData = await loginRes.json();
-			if ( loginData?.login?.result === 'Success' ) {
-				await use( page );
-				return;
-			}
-		}
-
-		await page.goto( `${ baseServer }/index.php?title=Special:UserLogin` );
-		await page.fill( '#wpName1', username );
-		await page.fill( '#wpPassword1', password );
-		await Promise.all( [
-			page.waitForNavigation( { waitUntil: 'domcontentloaded' } ),
-			page.click( '#wpLoginAttempt' )
-		] );
-
 		await use( page );
 	},
 
@@ -257,45 +325,11 @@ class LayersEditorPage {
 	 * Login to MediaWiki using acceptance config credentials (or env vars).
 	 */
 	async login() {
-		const config = this.legacyWiki || getAcceptanceConfig();
-		const username = this.legacyWiki ? config.username : ( process.env.MW_USERNAME && process.env.MW_PASSWORD ) ?
-			process.env.MW_USERNAME : ( config?.username || process.env.MW_USERNAME );
-		const password = this.legacyWiki ? config.password : ( process.env.MW_USERNAME && process.env.MW_PASSWORD ) ?
-			process.env.MW_PASSWORD : ( config?.password || process.env.MW_PASSWORD );
-		const base = this.legacyWiki?.base || process.env.MW_SERVER || config?.base || 'http://localhost:8080';
-
-		if ( !username || !password ) {
+		const login = resolveLogin( this.legacyWiki || getAcceptanceConfig(), process.env, this.legacyWiki );
+		if ( !login.username ) {
 			throw new Error( 'MW_USERNAME and MW_PASSWORD (or LAYERS_ACCEPTANCE_CONFIG) required for login' );
 		}
-
-		const req = this.page.context().request;
-		const tokenRes = await req.get( `${ base }/api.php?action=query&meta=tokens&type=login&format=json&formatversion=2` );
-		const tokenData = await tokenRes.json();
-		const logintoken = tokenData?.query?.tokens?.logintoken;
-		if ( logintoken ) {
-			const loginRes = await req.post( `${ base }/api.php`, {
-				form: {
-					action: 'login',
-					lgname: username,
-					lgpassword: password,
-					lgtoken: logintoken,
-					format: 'json',
-					formatversion: '2'
-				}
-			} );
-			const loginData = await loginRes.json();
-			if ( loginData?.login?.result === 'Success' ) {
-				return;
-			}
-		}
-
-		await this.page.goto( `${ base }/index.php?title=Special:UserLogin` );
-		await this.page.fill( '#wpName1', username );
-		await this.page.fill( '#wpPassword1', password );
-		await Promise.all( [
-			this.page.waitForNavigation( { waitUntil: 'domcontentloaded' } ),
-			this.page.click( '#wpLoginAttempt' )
-		] );
+		await loginToWiki( this.page, login );
 	}
 
 	/**
@@ -530,16 +564,16 @@ class LayersEditorPage {
 	 * @return {Promise<{get: Function, post: Function}>}
 	 */
 	async getApiClient() {
-		const config = getAcceptanceConfig();
-		const base = process.env.MW_SERVER || config?.base || 'http://localhost:8080';
+		const config = this.legacyWiki || getAcceptanceConfig();
+		const base = loginBase( this.legacyWiki?.base || process.env.MW_SERVER || config?.base || 'http://localhost:8080' );
 		const req = this.page.context().request;
 		return {
 			get: async ( params ) => {
-				const res = await req.get( `${ base }/api.php`, { params: { ...params, format: 'json', formatversion: '2' } } );
+				const res = await req.get( `${ base }/api.php`, { maxRedirects: 0, params: { ...params, format: 'json', formatversion: '2' } } );
 				return res.json();
 			},
 			post: async ( params ) => {
-				const res = await req.post( `${ base }/api.php`, { form: { ...params, format: 'json', formatversion: '2' } } );
+				const res = await req.post( `${ base }/api.php`, { maxRedirects: 0, form: { ...params, format: 'json', formatversion: '2' } } );
 				return res.json();
 			}
 		};
@@ -578,10 +612,14 @@ class LayersEditorPage {
 	 */
 	async restoreSnapshot( snapshot, baseRevId, owner = 'Layers_browser_acceptance' ) {
 		if ( process.env.CI !== 'true' || process.env.LAYERS_E2E_DISPOSABLE !== '1' ||
-			owner !== 'Layers_browser_acceptance' ) {
+			process.env.MW_SERVER !== 'http://localhost:8080' || this.legacyWiki || owner !== 'Layers_browser_acceptance' ) {
 			throw new Error( 'Snapshot restoration requires the disposable CI fixture' );
 		}
 		const api = await this.getApiClient();
+		const info = await api.get( { action: 'query', meta: 'siteinfo', siprop: 'general' } );
+		if ( info.query?.general?.sitename !== 'Layers Test Wiki' ) {
+			throw new Error( 'Disposable CI wiki identity does not match' );
+		}
 		const history = await api.get( { action: 'query', prop: 'revisions', titles: owner, rvprop: 'ids' } );
 		const latestRev = history.query.pages[ 0 ].revisions[ 0 ].revid;
 		const tokenRes = await api.get( { action: 'query', meta: 'tokens', type: 'csrf' } );
@@ -602,6 +640,8 @@ class LayersEditorPage {
 
 module.exports = {
 	wikiScriptBase,
+	resolveLogin,
+	loginToWiki,
 	test,
 	LayersEditorPage,
 	getAcceptanceConfig

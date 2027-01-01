@@ -119,6 +119,9 @@ class ApiLayersDelete extends ApiBase {
 			// SECURITY: 'editlayers' is a global right; also gate on the per-title
 			// 'edit' permission so protection and read restrictions are honoured.
 			$this->requireTitleEditPermission( $title );
+			if ( !$this->matchesLegacyOpeningWitness( $file, $params['sourcewitness'] ?? null ) ) {
+				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+			}
 
 			$sha1 = $this->getFileSha1( $file, $imgName );
 			$page = $this->resolvePageParam( $file, (int)( $params['page'] ?? 1 ) );
@@ -133,18 +136,7 @@ class ApiLayersDelete extends ApiBase {
 				'fileClass' => get_class( $file )
 			] );
 
-			// Find layer set with SHA1 fallback (via LayersApiHelperTrait)
-			$originalSha1 = $sha1;
-			$layerSet = $this->getLayerSetWithFallback( $db, $imgName, $sha1, $setName, $page );
-
-			if ( $sha1 !== $originalSha1 ) {
-				$this->getLogger()->info( 'Layers delete: SHA1 mismatch, using stored value', [
-					'imgName' => $imgName,
-					'setName' => $setName,
-					'expectedSha1' => $originalSha1,
-					'storedSha1' => $sha1
-				] );
-			}
+			$layerSet = $this->getLayerSetForCurrentSource( $db, $title, $file, $sha1, $setName, $page );
 
 			if ( !$layerSet ) {
 				$this->getLogger()->warning( 'Layers delete: set not found', [
@@ -160,6 +152,9 @@ class ApiLayersDelete extends ApiBase {
 			// PERMISSION CHECK: Only owner or admin can delete (via LayersApiHelperTrait)
 			if ( !$this->isOwnerOrAdmin( $db, $user, $imgName, $sha1, $setName, $page ) ) {
 				$this->dieWithError( LayersConstants::ERROR_DELETE_PERMISSION_DENIED, 'permissiondenied' );
+			}
+			if ( !$this->isExactCurrentLegacySource( $title, $sha1, $page, $file ) ) {
+				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
 			}
 
 			// Recheck ownership of every affected page under the database locks.
@@ -333,6 +328,10 @@ class ApiLayersDelete extends ApiBase {
 			],
 			'allpages' => [
 				ApiBase::PARAM_TYPE => 'boolean',
+				ApiBase::PARAM_REQUIRED => false,
+			],
+			'sourcewitness' => [
+				ApiBase::PARAM_TYPE => 'string',
 				ApiBase::PARAM_REQUIRED => false,
 			],
 		];

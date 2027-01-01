@@ -606,6 +606,88 @@ describe( 'APIManager', function () {
 		} );
 	} );
 
+	describe( 'initial saved layer count announcements through the legacy API', () => {
+		let store, panel, say;
+		const data = count => ( { layersinfo: { layerset: { id: 42, name: 'inspection',
+			data: { layers: Array.from( { length: count }, ( _, i ) => ( { id: 'layer-' + i, type: 'rectangle' } ) ) }
+		} } } );
+		beforeEach( () => {
+			jest.useFakeTimers();
+			const StateManager = require( '../../resources/ext.layers.editor/StateManager.js' );
+			const messages = require( '../../i18n/en.json' );
+			require( '../../resources/ext.layers.editor/LayerPanel.js' );
+			store = mockEditor.stateManager = new StateManager();
+			panel = mockEditor.layerPanel = Object.assign( Object.create( window.Layers.UI.LayerPanel.prototype ), {
+				editor: mockEditor, stateSubscriptions: [], updateLayers: jest.fn(), renderLayerList: jest.fn(),
+				updateCodePanel: jest.fn(), updatePropertiesPanel: jest.fn(), ariaLiveRegion: document.createElement( 'div' ),
+				msg: ( key, fallback, count ) => ( messages[ key ] || fallback ).replace( '$1', count )
+			} );
+			panel.subscribeToState();
+			say = jest.spyOn( panel, 'announceToScreenReader' );
+		} );
+		afterEach( () => {
+			jest.runOnlyPendingTimers();
+			store.destroy();
+			jest.useRealTimers();
+		} );
+		const messages = [ 'Layer added.', 'Layer removed.' ];
+		it( 'reads the actual admitted saved count without saying it was added', async () => {
+			apiManager.api.get.mockResolvedValue( data( 100 ) );
+			await apiManager.loadLayers( true );
+			jest.runOnlyPendingTimers();
+			expect( store.get( 'layers' ) ).toHaveLength( 100 );
+			expect( say.mock.calls.flat() ).toEqual( [ '100 layers total.' ] );
+			expect( panel.ariaLiveRegion.textContent ).toBe( '100 layers total.' );
+			const saved = store.get( 'layers' );
+			store.set( 'layers', saved.concat( { id: 'new', type: 'rectangle' } ) );
+			jest.runOnlyPendingTimers();
+			expect( panel.ariaLiveRegion.textContent ).toBe( messages[ 0 ] + '101 layers total.' );
+			store.set( 'layers', saved );
+			jest.runOnlyPendingTimers();
+			expect( panel.ariaLiveRegion.textContent ).toBe( messages[ 1 ] + '100 layers total.' );
+		} );
+		it.each( [ false, true ] )( 'uses the initial admission for named reads, cache=%s, and preserves later read feedback', async cache => {
+			const initial = data( 3 );
+			if ( cache ) { apiManager._setCache( apiManager._buildCacheKey( mockEditor.filename, { setname: 'inspection' } ), initial ); }
+			else { apiManager.api.get.mockResolvedValue( initial ); }
+			await apiManager.loadLayersBySetName( 'inspection', { initial: true } );
+			expect( apiManager.api.get ).toHaveBeenCalledTimes( cache ? 0 : 1 );
+			expect( say.mock.calls.flat() ).toEqual( [ '3 layers total.' ] );
+			apiManager.api.get.mockResolvedValue( data( 2 ) );
+			await apiManager.loadLayersBySetName( 'later', { skipCache: true } );
+			expect( say.mock.calls.flat() ).toEqual( [ '3 layers total.', messages[ 1 ] + '2 layers total.' ] );
+		} );
+		it.each( [ false, true ] )( 'keeps an empty or refused initial read quiet and announces the first genuine edit, refused=%s', async refused => {
+			if ( refused ) {
+				apiManager.api.get.mockRejectedValue( [ 'filenotfound', { error: { code: 'filenotfound' } } ] );
+				await expect( apiManager.loadLayers( true ) ).rejects.toBeDefined();
+			} else {
+				apiManager.api.get.mockResolvedValue( { layersinfo: { layerset: null } } );
+				await apiManager.loadLayers( true );
+			}
+			expect( say ).not.toHaveBeenCalled();
+			store.set( 'layers', [ { id: 'first', type: 'rectangle' } ] );
+			store.set( 'layers', [] );
+			expect( say.mock.calls.flat() ).toEqual( [ messages[ 0 ] + '1 layers total.', messages[ 1 ] + '0 layers total.' ] );
+		} );
+		it( 'matches the exact queued installation and does not classify a coalesced author replacement as initial', () => {
+			const saved = [ { id: 'saved', type: 'rectangle' } ];
+			store.lockState();
+			panel.markInitialSavedLayers( saved );
+			store.set( 'layers', saved );
+			expect( say ).not.toHaveBeenCalled();
+			store.unlockState();
+			expect( say.mock.calls.flat() ).toEqual( [ '1 layers total.' ] );
+			store.lockState();
+			const superseded = saved.concat( { id: 'superseded', type: 'rectangle' } );
+			panel.markInitialSavedLayers( superseded );
+			store.set( 'layers', superseded );
+			store.set( 'layers', saved.concat( { id: 'author', type: 'rectangle' } ) );
+			store.unlockState();
+			expect( say.mock.calls.flat() ).toEqual( [ '1 layers total.', messages[ 0 ] + '2 layers total.' ] );
+		} );
+	} );
+
 	describe( 'processLayersData', function () {
 		it( 'should handle empty API response', function () {
 			apiManager.processLayersData( null );
@@ -901,6 +983,79 @@ describe( 'APIManager', function () {
 			] );
 
 			expect( result[ 0 ].id ).toBe( 'existing-id' );
+		} );
+	} );
+
+	describe( 'legacy editor opening-source reads', function () {
+		const witness = 'a'.repeat( 64 );
+		beforeEach( function () {
+			mockEditor.config = { sourceWitness: witness };
+			mockEditor.page = 2;
+		} );
+
+		it( 'adopts only the server-confirmed source on initial load and PDF turns', async function () {
+			const response = { layersinfo: { sourceWitness: witness, page: 3, layerset: null } };
+			apiManager.api.get = jest.fn().mockResolvedValue( response );
+			await expect( apiManager.requestLayersInfo( 3 ) ).resolves.toBe( response );
+			expect( apiManager.api.get ).toHaveBeenCalledWith( expect.objectContaining( {
+				sourcewitness: witness, includehistory: 1, page: 3
+			} ) );
+			apiManager.api.get.mockResolvedValue( { layersinfo: { sourceWitness: 'b'.repeat( 64 ) } } );
+			await expect( apiManager.requestLayersInfo( 2 ) ).rejects.toBe( 'setnotfound' );
+			apiManager.api.get.mockResolvedValue( { layersinfo: {} } );
+			await expect( apiManager.requestLayersInfo( 2 ) ).rejects.toBe( 'setnotfound' );
+		} );
+
+		it( 'reauthorizes revision and named-set selection instead of using cached rows', async function () {
+			apiManager._getCached = jest.fn().mockReturnValue( { layersinfo: { layerset: { id: 5 } } } );
+			apiManager._setCache = jest.fn();
+			apiManager._processRevisionData = jest.fn();
+			apiManager._processSetNameData = jest.fn();
+			apiManager.api.get = jest.fn().mockResolvedValue( { layersinfo: { layerset: { id: 5 } } } );
+			await expect( apiManager.loadRevisionById( 5 ) ).rejects.toThrow( 'Revision not found' );
+			expect( apiManager.api.get ).toHaveBeenCalledWith( expect.objectContaining( {
+				layersetid: 5, sourcewitness: witness, includehistory: 1, page: 2
+			} ) );
+			await expect( apiManager.loadLayersBySetName( 'Saved' ) ).rejects.toThrow( 'Invalid API response' );
+			expect( apiManager.api.get ).toHaveBeenLastCalledWith( expect.objectContaining( {
+				setname: 'Saved', sourcewitness: witness, includehistory: 1, page: 2
+			} ) );
+			expect( apiManager._getCached ).not.toHaveBeenCalled();
+			expect( apiManager._setCache ).not.toHaveBeenCalled();
+			expect( apiManager._processRevisionData ).not.toHaveBeenCalled();
+			expect( apiManager._processSetNameData ).not.toHaveBeenCalled();
+			const confirmed = { layersinfo: { sourceWitness: witness, layerset: { id: 5, data: { layers: [] } } } };
+			apiManager.api.get.mockResolvedValue( confirmed );
+			await apiManager.loadRevisionById( 5 );
+			await apiManager.loadLayersBySetName( 'Saved' );
+			expect( apiManager._processRevisionData ).toHaveBeenCalledWith( confirmed, false );
+			expect( apiManager._processSetNameData ).toHaveBeenCalledWith( confirmed, 'Saved', false, undefined );
+			expect( apiManager._setCache ).not.toHaveBeenCalled();
+		} );
+
+		it( 'keeps existing revisions when a refresh does not confirm the source', async function () {
+			apiManager.api.get = jest.fn().mockResolvedValue( { layersinfo: { all_layersets: [ { id: 5 } ] } } );
+			apiManager.reloadRevisions();
+			await Promise.resolve(); await Promise.resolve();
+			expect( apiManager.api.get ).toHaveBeenCalledWith( expect.objectContaining( {
+				sourcewitness: witness, includehistory: 1, page: 2
+			} ) );
+			expect( mockEditor.stateManager.set ).not.toHaveBeenCalledWith( 'allLayerSets', expect.anything() );
+			expect( mockEditor.buildRevisionSelector ).not.toHaveBeenCalled();
+		} );
+
+		it( 'binds rename and delete to the opening upload including whole-PDF mutations', async function () {
+			apiManager.api.postWithToken = jest.fn().mockResolvedValue( {
+				error: { code: 'setnotfound', info: 'Unavailable source' }
+			} );
+			await expect( apiManager.deleteLayerSet( 'Saved', true ) ).rejects.toBeDefined();
+			expect( apiManager.api.postWithToken ).toHaveBeenCalledWith( 'csrf', expect.objectContaining( {
+				action: 'layersdelete', sourcewitness: witness, allpages: 1, page: 2
+			} ) );
+			await expect( apiManager.renameLayerSet( 'Saved', 'Updated', true ) ).rejects.toBeDefined();
+			expect( apiManager.api.postWithToken ).toHaveBeenLastCalledWith( 'csrf', expect.objectContaining( {
+				action: 'layersrename', sourcewitness: witness, allpages: 1, page: 2
+			} ) );
 		} );
 	} );
 
@@ -1420,6 +1575,20 @@ describe( 'APIManager', function () {
 			// The server resolves the image's current set; no name is assumed
 			expect( payload.setname ).toBe( '' );
 		} );
+
+		it( 'carries the exact opening source on foreground and buffered legacy saves', function () {
+			const sourceSha1 = 'a'.repeat( 31 );
+			const sourceWitness = 'b'.repeat( 64 );
+			mockEditor.config = { sourceSha1, sourceWitness };
+			expect( apiManager.buildSavePayload().sourcesha1 ).toBe( sourceSha1 );
+			expect( apiManager.buildSavePayload().sourcewitness ).toBe( sourceWitness );
+			const payload = apiManager.buildSavePayload( { layers: [], setName: 'named', page: 3 } );
+			expect( payload ).toEqual( expect.objectContaining( { sourcesha1: sourceSha1, sourcewitness: sourceWitness, page: 3, setname: 'named' } ) );
+			delete mockEditor.config.sourceSha1;
+			delete mockEditor.config.sourceWitness;
+			expect( apiManager.buildSavePayload() ).not.toHaveProperty( 'sourcesha1' );
+			expect( apiManager.buildSavePayload() ).not.toHaveProperty( 'sourcewitness' );
+		} );
 	} );
 
 	describe( 'performSaveWithRetry', function () {
@@ -1468,7 +1637,7 @@ describe( 'APIManager', function () {
 
 			await apiManager.performSaveWithRetry( payload, 0, mockResolve, mockReject );
 
-			expect( apiManager.handleSaveSuccess ).toHaveBeenCalledWith( response );
+			expect( apiManager.handleSaveSuccess ).toHaveBeenCalledWith( response, payload, undefined );
 		} );
 
 		it( 'should call handleSilentSaveSuccess on silent save success without touching UI', async function () {
@@ -3761,6 +3930,21 @@ describe( 'APIManager', function () {
 			} );
 			expect( apiManager.editor.historyManager.markAsSaved ).toHaveBeenCalled();
 			expect( apiManager.editor.draftManager.onSaveSuccess ).toHaveBeenCalled();
+		} );
+
+		it( 'does not mark newer edits as saved or clear their backup', function () {
+			apiManager.editor.historyManager = { markAsSaved: jest.fn() };
+			apiManager.editor.draftManager = { onSaveSuccess: jest.fn() };
+			apiManager.reloadRevisions = jest.fn();
+			const payload = apiManager.buildSavePayload();
+			const draftTarget = { filename: payload.filename, setName: payload.setname, page: payload.page };
+			const draftRecord = { key: 'original-key', raw: 'original-draft' };
+			apiManager.buildSavePayload = jest.fn( () => ( { ...payload, data: '{"layers":[{"id":"newer"}]}' } ) );
+			apiManager.handleSaveSuccess( { layerssave: { success: 1 } }, payload, { draftTarget, draftRecord } );
+			expect( apiManager.editor.stateManager.markClean ).not.toHaveBeenCalled();
+			expect( apiManager.editor.historyManager.markAsSaved ).not.toHaveBeenCalled();
+			expect( apiManager.reloadRevisions ).not.toHaveBeenCalled();
+			expect( apiManager.editor.draftManager.onSaveSuccess ).toHaveBeenCalledWith( draftTarget, draftRecord );
 		} );
 
 		it( 'should call handleSaveError when save not successful', function () {

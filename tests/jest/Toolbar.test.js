@@ -4,6 +4,8 @@
  */
 'use strict';
 
+const { png, pngWithComment, jpeg, webp, gif } = require( './fixtures/rasterImages.js' );
+
 describe( 'Toolbar', function () {
 	let Toolbar;
 	let toolbar;
@@ -1566,17 +1568,17 @@ describe( 'Toolbar', function () {
 			[ 0, 'image/png' ], [ 125, 'image/png' ], [ 255, 'image/jpeg' ]
 		] )( 'encodes resized pixels with alpha %d as %s', async ( alpha, type ) => {
 			const file = new File( [ 'test' ], 'ring.png', { type: 'image/png' } );
-			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/png;base64,' + 'a'.repeat( 100 ) );
+			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( pngWithComment );
 			toolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 2400, naturalHeight: 144 } );
 			const ctx = { drawImage: jest.fn(), getImageData: () => ( { data: [ 0, 0, 0, 255, 0, 0, 0, alpha ] } ) };
 			const get = jest.spyOn( HTMLCanvasElement.prototype, 'getContext' ).mockReturnValue( ctx );
 			const encode = jest.spyOn( HTMLCanvasElement.prototype, 'toDataURL' )
-				.mockImplementation( mime => 'data:' + mime + ';base64,abcd' );
+				.mockImplementation( mime => mime === 'image/png' ? png : jpeg );
 			try {
 				await toolbar.handleImageImport( file );
 				expect( ctx.drawImage ).toHaveBeenCalledWith( expect.anything(), 0, 0, 2048, 123 );
 				expect( toolbar.editor.stateManager.addLayer ).toHaveBeenCalledWith( expect.objectContaining( {
-					src: 'data:' + type + ';base64,abcd', originalWidth: 2400
+					src: type === 'image/png' ? png : jpeg, originalWidth: 2400
 				} ) );
 			} finally {
 				get.mockRestore();
@@ -1606,7 +1608,9 @@ describe( 'Toolbar', function () {
 
 		it( 'refuses an encoded transparent file before placing it or saving history', async () => {
 			const file = new File( [ 'test' ], 'ring.png', { type: 'image/png' } );
-			const over = 'data:image/png;base64,' + 'a'.repeat( 1048576 );
+			const over = pngWithComment;
+			const originalGet = mw.config.get;
+			mw.config.get = jest.fn( ( key, fallback ) => key === 'wgLayersMaxImageBytes' ? png.length : originalGet( key, fallback ) );
 			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( over );
 			toolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 800, naturalHeight: 600 } );
 			const get = jest.spyOn( HTMLCanvasElement.prototype, 'getContext' ).mockReturnValue( {
@@ -1654,7 +1658,7 @@ describe( 'Toolbar', function () {
 			Object.defineProperty( validFile, 'size', { value: 1000 } );
 
 			// Mock readFileAsDataURL
-			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/png;base64,test' );
+			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( png );
 
 			// Mock loadImage
 			toolbar.loadImage = jest.fn().mockResolvedValue( {
@@ -1673,7 +1677,7 @@ describe( 'Toolbar', function () {
 			const jpegFile = new File( [ 'test' ], 'test.jpg', { type: 'image/jpeg' } );
 			Object.defineProperty( jpegFile, 'size', { value: 1000 } );
 
-			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/jpeg;base64,test' );
+			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( jpeg );
 			toolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 50, naturalHeight: 50 } );
 
 			await toolbar.handleImageImport( jpegFile );
@@ -1685,7 +1689,7 @@ describe( 'Toolbar', function () {
 			const gifFile = new File( [ 'test' ], 'test.gif', { type: 'image/gif' } );
 			Object.defineProperty( gifFile, 'size', { value: 1000 } );
 
-			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/gif;base64,test' );
+			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( gif() );
 			toolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 50, naturalHeight: 50 } );
 
 			await toolbar.handleImageImport( gifFile );
@@ -1697,7 +1701,7 @@ describe( 'Toolbar', function () {
 			const webpFile = new File( [ 'test' ], 'test.webp', { type: 'image/webp' } );
 			Object.defineProperty( webpFile, 'size', { value: 1000 } );
 
-			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/webp;base64,test' );
+			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( webp );
 			toolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 50, naturalHeight: 50 } );
 
 			await toolbar.handleImageImport( webpFile );
@@ -1722,7 +1726,7 @@ describe( 'Toolbar', function () {
 			const validFile = new File( [ 'test' ], 'my-image.png', { type: 'image/png' } );
 			Object.defineProperty( validFile, 'size', { value: 1000 } );
 
-			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/png;base64,test' );
+			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( png );
 			toolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 200, naturalHeight: 150 } );
 
 			await toolbar.handleImageImport( validFile );
@@ -1740,7 +1744,7 @@ describe( 'Toolbar', function () {
 			const validFile = new File( [ 'test' ], 'test.png', { type: 'image/png' } );
 			Object.defineProperty( validFile, 'size', { value: 1000 } );
 
-			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/png;base64,test' );
+			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( png );
 			toolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 100, naturalHeight: 100 } );
 
 			await toolbar.handleImageImport( validFile );
@@ -1752,7 +1756,7 @@ describe( 'Toolbar', function () {
 			const validFile = new File( [ 'test' ], 'test.png', { type: 'image/png' } );
 			Object.defineProperty( validFile, 'size', { value: 1000 } );
 
-			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/png;base64,test' );
+			toolbar.readFileAsDataURL = jest.fn().mockResolvedValue( png );
 			toolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 100, naturalHeight: 100 } );
 
 			await toolbar.handleImageImport( validFile );
@@ -1789,7 +1793,7 @@ describe( 'Toolbar', function () {
 		} );
 
 		it( 'should return a promise', function () {
-			const result = toolbar.loadImage( 'data:image/png;base64,test' );
+			const result = toolbar.loadImage( png );
 
 			expect( result ).toBeInstanceOf( Promise );
 		} );
@@ -4255,7 +4259,7 @@ describe( 'Toolbar', function () {
 				container: testContainer
 			} );
 			// Mock readFileAsDataURL and loadImage
-			testToolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/png;base64,abc' );
+			testToolbar.readFileAsDataURL = jest.fn().mockResolvedValue( png );
 			testToolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 100, naturalHeight: 50 } );
 
 			const file = new File( [ 'test' ], 'test.png', { type: 'image/png' } );
@@ -4275,7 +4279,7 @@ describe( 'Toolbar', function () {
 				},
 				container: testContainer
 			} );
-			testToolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/png;base64,abc' );
+			testToolbar.readFileAsDataURL = jest.fn().mockResolvedValue( png );
 			testToolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 200, naturalHeight: 100 } );
 
 			const file = new File( [ 'test' ], 'photo.jpg', { type: 'image/jpeg' } );
@@ -4296,7 +4300,7 @@ describe( 'Toolbar', function () {
 				},
 				container: testContainer
 			} );
-			testToolbar.readFileAsDataURL = jest.fn().mockResolvedValue( 'data:image/png;base64,abc' );
+			testToolbar.readFileAsDataURL = jest.fn().mockResolvedValue( png );
 			testToolbar.loadImage = jest.fn().mockResolvedValue( { naturalWidth: 50, naturalHeight: 50 } );
 
 			const file = new File( [ 'test' ], 'icon.gif', { type: 'image/gif' } );

@@ -37,9 +37,7 @@ module.exports = defineConfig( {
 		screenshot: 'only-on-failure',
 		
 		// Video on failure in CI
-		video: process.env.CI ? 'retain-on-failure' : 'off',
-		
-		ignoreHTTPSErrors: true
+		video: process.env.CI ? 'retain-on-failure' : 'off'
 	},
 
 	projects: [

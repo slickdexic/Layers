@@ -158,6 +158,41 @@ describe( 'PageOwnedRevisionRenderer', () => {
 				dispose();
 			} );
 
+			it( 'waits for visible artwork and fonts before publishing an exact PDF preview', () => {
+				surface.layers = [ { id: 'picture', type: 'image' }, { id: 'symbol', type: 'customShape', svg: '<svg/>' },
+					{ id: 'hidden', type: 'image', visible: false } ];
+				const prior = window.Layers.InlineAppearance;
+				window.Layers.InlineAppearance = class {
+					appearance( layer ) { return layer; }
+					dispose() {}
+				};
+				const ready = new Set();
+				painter.artworkPainter = jest.fn( layer => ready.has( layer.id ) ? jest.fn() : null );
+				const fonts = { status: 'loaded', ready: Promise.resolve() };
+				const paint = jest.fn();
+				try {
+					const dispose = render( canvas, surface, failure, Renderer, fonts,
+						{ url: 'data:image/png;base64,AAAA', rasterizedPdf: true }, false, paint, true );
+					load( images[ 0 ] );
+					expect( paint ).not.toHaveBeenCalled();
+					const { onImageLoad } = Renderer.mock.calls[ 0 ][ 1 ];
+					ready.add( 'picture' );
+					onImageLoad();
+					expect( paint ).not.toHaveBeenCalled();
+					ready.add( 'symbol' );
+					fonts.status = 'loading';
+					onImageLoad();
+					expect( paint ).not.toHaveBeenCalled();
+					fonts.status = 'loaded';
+					onImageLoad();
+					expect( paint ).toHaveBeenCalledTimes( 1 );
+					expect( failure ).not.toHaveBeenCalled();
+					dispose();
+				} finally {
+					window.Layers.InlineAppearance = prior;
+				}
+			} );
+
 			it( 'hides the rendition when the background is hidden but still draws the layers', () => {
 				surface.canvas.backgroundVisible = 0;
 				render( canvas, surface, failure, Renderer, null, { url: 'https://wiki.test/a.png' } );

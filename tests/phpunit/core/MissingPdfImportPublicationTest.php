@@ -4,7 +4,10 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Tests\Core;
 
+use MediaWiki\CommentStore\CommentStoreComment;
+use MediaWiki\Content\Content;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
+use MediaWiki\Extension\Layers\Revision\CreationOverlayControls;
 use MediaWiki\Extension\Layers\Revision\JsonSnapshotCodec;
 use MediaWiki\Extension\Layers\Revision\NewPageDrawing;
 use MediaWiki\Extension\Layers\Revision\PageHistoryAccess;
@@ -21,9 +24,12 @@ use MediaWiki\Extension\Layers\Revision\PageWorkingCopyPdfImportReadService;
 use MediaWiki\Extension\Layers\Revision\PublicationException;
 use MediaWiki\Extension\Layers\Revision\SourceRenditions;
 use MediaWiki\Extension\Layers\Revision\SourceVersionResolver;
+use MediaWiki\Extension\Layers\Revision\TemplateCreationCandidates;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Revision\SlotRecord;
+use MediaWiki\Storage\PageUpdater;
+use MediaWiki\Storage\PreparedUpdate;
 use Wikimedia\Rdbms\IDBAccessObject;
 
 require_once __DIR__ . '/TestingAdmissionRegistration.php';
@@ -162,12 +168,13 @@ class MissingPdfImportPublicationTest extends \MediaWikiIntegrationTestCase {
 			new NewPageDrawing( $sources, $renditions, $repo, $services->getTitleFactory(), [] ) );
 	}
 
-	private function publication( array $f ): PageMissingPdfImportPublicationService {
+	private function publication( array $f, ?PagePublicationService $publisher = null
+	): PageMissingPdfImportPublicationService {
 		$s = $this->getServiceContainer();
 		$access = new PageHistoryAccess( $s->getRevisionLookup() );
 		return new PageMissingPdfImportPublicationService(
 			new PageMissingPdfImportPreparation( $this->service( $f ), $this->importReader() ),
-			$this->registration['publisher'],
+			$publisher ?? $this->registration['publisher'],
 			new PageOwnedIdentityResolver( $s->getTitleFactory(), $s->getRevisionLookup(), $access ),
 			$s->getTitleFactory(), PageOwnedScope::newFromServices( $s, [], [ NS_MAIN ] ),
 			$s->getRevisionLookup(), $access,
@@ -391,6 +398,50 @@ class MissingPdfImportPublicationTest extends \MediaWikiIntegrationTestCase {
 		$f['file']->purgeCache();
 		$doc = $this->proposed( $f, $source );
 		$this->refused( fn () => $this->invoke( $f, $source, $doc ) );
+	}
+
+	public function testTemplateRetargetDuringNativePreparationRefusesMissingPdfImport(): void {
+		$f = $this->fixture();
+		$template = 'Layers native PDF import ' . wfRandomString( 8 );
+		$embed = $f['expected'];
+		$this->assertStatusGood( $this->editPage( 'Template:' . $template, $embed ) );
+		$f['main'] = '{{' . $template . '}}';
+		$f['revision'] = $this->editPage( $f['page'], $f['main'] )->getNewRevision()->getId();
+		$f['start'] = 0;
+		$identity = CreationOverlayControls::identity( $f['page']->getId(), $f['revision'], 'pdf',
+			'File:' . $f['file']->getName(), 'ABC', 2 );
+		$f['expected'] = TemplateCreationCandidates::selection( $identity, $f['file'] );
+		$source = $this->sourceFixture( $f );
+		$document = $this->proposed( $f, $source );
+		$entered = false;
+		$retarget = function () use ( &$entered, $template, $embed ): void {
+			$entered = true;
+			$this->assertStatusGood( $this->editPage( 'Template:' . $template,
+				str_replace( '|layerset=ABC', '|layerset=Changed target', $embed ) ) );
+		};
+		$writer = new class ( $retarget ) extends PageRevisionWriter {
+			public function __construct( private \Closure $retarget ) {
+			}
+
+			public function save( PageUpdater $updater, int $baseRevisionId, Content $layersContent,
+				CommentStoreComment $summary, ?Content $mainContent = null, ?callable $saveInScope = null
+			): RevisionRecord {
+				return parent::save( $updater, $baseRevisionId, $layersContent, $summary, $mainContent,
+					function ( PreparedUpdate $prepared, callable $commit ) use ( $saveInScope ) {
+						( $this->retarget )();
+						return $saveInScope( $prepared, $commit );
+					} );
+			}
+		};
+		$s = $this->getServiceContainer();
+		$publisher = new PagePublicationService( $s->getWikiPageFactory(),
+			new PageHistoryAccess( $s->getRevisionLookup() ),
+			new SourceVersionResolver( $s->getRepoGroup()->getLocalRepo(), $s->getTitleFactory() ),
+			$writer, $this->registration['context'] );
+		$this->refused( fn () => $this->publication( $f, $publisher )->publish( $f['page']->getId(),
+			$f['revision'], 0, $f['expected'], JsonSnapshotCodec::encode( $document ),
+			[ $this->descriptor( $source ) ], $this->actor ) );
+		$this->assertTrue( $entered, 'Reach the native pre-commit selection verification after preparation' );
 	}
 
 	public static function provideSuppressionHooks(): array {

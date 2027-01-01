@@ -80,7 +80,7 @@ class SopMediaSearchTest extends \MediaWiki\Tests\Api\ApiTestCase {
 
 		$title = Title::newFromPageReference( $rev->getPage() );
 		$html = $services->getParserFactory()->create()->parse(
-			$main, $title, ParserOptions::newFromAnon(), true, true, $id )->getRawText();
+			$main, $title, ParserOptions::newFromAnon(), true, true, $id )->getContentHolderText();
 		$dom = new DOMDocument();
 		$dom->loadHTML( $html, LIBXML_NOERROR | LIBXML_NOWARNING );
 		$images = $dom->getElementsByTagName( 'img' );

@@ -5,6 +5,8 @@ declare( strict_types=1 );
 namespace MediaWiki\Extension\Layers\Tests\Unit\SpecialPages;
 
 use MediaWiki\Extension\Layers\SpecialPages\SpecialLayersExport;
+use MediaWiki\Extension\Layers\Database\LayersDatabase;
+use MediaWiki\Extension\Layers\Utility\LegacyPdfExportManifest;
 use MediaWiki\Extension\Layers\Utility\RenderCache;
 use PHPUnit\Framework\TestCase;
 
@@ -16,18 +18,29 @@ use PHPUnit\Framework\TestCase;
  */
 class SpecialLayersExportTest extends TestCase {
 
-	/** @covers ::resolveExportPath */
+	/** @covers ::openAuthorizedExport @covers ::reauthorize */
 	public function testDuplicateContentCannotAuthorizeAnotherTitlesExport(): void {
 		$dir = sys_get_temp_dir() . '/layers-export-test-' . bin2hex( random_bytes( 6 ) );
 		mkdir( $dir );
-		$key = str_repeat( 'a', 32 );
-		$privatePath = $dir . '/' . RenderCache::exportFilename( 'abc123', 'Private.pdf', $key );
-		$publicPath = $dir . '/' . RenderCache::exportFilename( 'abc123', 'Public.pdf', $key );
-		$legacyPath = $dir . '/abc123_' . $key . '.pdf';
-		file_put_contents( $privatePath, 'private annotations' );
-		file_put_contents( $legacyPath, 'legacy unbound export' );
+		mkdir( $dir . '/private-v1', 0700 );
+		$sha1 = str_repeat( 'a', 31 );
+		$witness = str_repeat( 'b', 64 );
+		$row = [ 'id' => 42, 'imgName' => 'Public.pdf', 'imgSha1' => $sha1, 'name' => 'Default',
+			'page' => 1, 'revision' => 2, 'timestamp' => '20261227010000' ];
+		$private = LegacyPdfExportManifest::capture( 'wiki', 'Private.pdf', $sha1, $witness, 'Default', 800, 7, [ null ] );
+		$public = LegacyPdfExportManifest::capture( 'wiki', 'Public.pdf', $sha1, $witness, 'Default', 800, 7, [ $row ] );
+		$privatePath = $dir . '/private-v1/' . RenderCache::exportFilename( $sha1, 'Private.pdf', $private->key() );
+		$publicPath = $dir . '/private-v1/' . RenderCache::exportFilename( $sha1, 'Public.pdf', $public->key() );
+		$legacyPath = $dir . '/' . $sha1 . '_' . $private->key() . '.pdf';
+		$pdf = "%PDF-1.4\npublic annotations\n%%EOF\n";
+		file_put_contents( $privatePath, "%PDF-1.4\nprivate annotations\n%%EOF\n" );
+		file_put_contents( $privatePath . '.json', $private->json() );
+		file_put_contents( $legacyPath, "%PDF-1.4\nlegacy unbound export\n%%EOF\n" );
 		try {
-			$services = new class {
+			$services = new class( $sha1 ) {
+				public function __construct( private string $sha1 ) {
+				}
+
 				public function getPermissionManager() {
 					return new class {
 						public function userCan( $right, $user, $title ) {
@@ -37,15 +50,21 @@ class SpecialLayersExportTest extends TestCase {
 				}
 
 				public function getRepoGroup() {
-					return new class {
+					return new class( $this->sha1 ) {
+						public function __construct( private string $sha1 ) {
+						}
+
 						public function findFile( $title ) {
-							return new class {
+							return new class( $this->sha1 ) {
+								public function __construct( private string $sha1 ) {
+								}
+
 								public function exists() {
 									return true;
 								}
 
 								public function getSha1() {
-									return 'abc123';
+									return $this->sha1;
 								}
 							};
 						}
@@ -53,21 +72,53 @@ class SpecialLayersExportTest extends TestCase {
 				}
 			};
 			$special = $this->getMockBuilder( SpecialLayersExport::class )
-				->onlyMethods( [ 'getServices', 'getConfig' ] )->getMock();
+				->onlyMethods( [ 'getServices', 'getConfig', 'canReadCurrentSource', 'getLayersDatabase',
+					'getSourceWitness', 'getExportWikiId' ] )->getMock();
 			$special->method( 'getServices' )->willReturn( $services );
 			$special->method( 'getConfig' )->willReturn( new \HashConfig( [ 'LayersExportDirectory' => $dir ] ) );
-			$method = new \ReflectionMethod( SpecialLayersExport::class, 'resolveExportPath' );
+			$special->method( 'getExportWikiId' )->willReturn( 'wiki' );
+			$special->method( 'getSourceWitness' )->willReturn( $witness );
+			$rows = [ 42 => $row ];
+			$db = $this->createMock( LayersDatabase::class );
+			$db->method( 'getLegacyExportIdentities' )->willReturnCallback( static function () use ( &$rows ) {
+				return $rows;
+			} );
+			$special->method( 'getLayersDatabase' )->willReturn( $db );
+			$available = true;
+			$special->method( 'canReadCurrentSource' )->willReturnCallback( static function () use ( &$available ) {
+				return $available;
+			} );
+			$method = new \ReflectionMethod( SpecialLayersExport::class, 'openAuthorizedExport' );
 			$method->setAccessible( true );
-			$this->assertNull( $method->invoke( $special, 'Private.pdf', $key ) );
-			$this->assertNull( $method->invoke( $special, 'Public.pdf', $key ) );
-			file_put_contents( $publicPath, 'public annotations' );
-			$this->assertSame( $publicPath, $method->invoke( $special, 'Public.pdf', $key ) );
+			$this->assertNull( $method->invoke( $special, 'Private.pdf', $private->key() ) );
+			$this->assertNull( $method->invoke( $special, 'Public.pdf', $private->key() ) );
+			file_put_contents( $publicPath, $pdf );
+			// A valid-looking old PDF still requires its own canonical manifest.
+			$this->assertNull( $method->invoke( $special, 'Public.pdf', $public->key() ) );
+			file_put_contents( $publicPath . '.json', $private->json() );
+			$this->assertNull( $method->invoke( $special, 'Public.pdf', $public->key() ) );
+			file_put_contents( $publicPath . '.json', $public->json() );
+			$opened = $method->invoke( $special, 'Public.pdf', $public->key() );
+			$this->assertNotNull( $opened );
+			$this->assertSame( $pdf, stream_get_contents( $opened['stream'] ) );
+			$reauthorize = new \ReflectionMethod( SpecialLayersExport::class, 'reauthorize' );
+			$reauthorize->setAccessible( true );
+			$this->assertTrue( $reauthorize->invoke( $special, $opened['manifest'], $opened['title'], $sha1, $opened['file'] ) );
+			$rows = [];
+			$this->assertFalse( $reauthorize->invoke( $special, $opened['manifest'], $opened['title'], $sha1, $opened['file'] ) );
+			fclose( $opened['stream'] );
+			$this->assertNull( $method->invoke( $special, 'Public.pdf', $public->key() ) );
+			$rows = [ 42 => $row ];
+			$available = false;
+			$this->assertNull( $method->invoke( $special, 'Public.pdf', $public->key() ) );
+			$this->assertFileExists( $publicPath );
 		} finally {
-			foreach ( [ $privatePath, $publicPath, $legacyPath ] as $path ) {
+			foreach ( [ $privatePath, $privatePath . '.json', $publicPath, $publicPath . '.json', $legacyPath ] as $path ) {
 				if ( is_file( $path ) ) {
 					unlink( $path );
 				}
 			}
+			rmdir( $dir . '/private-v1' );
 			rmdir( $dir );
 		}
 	}
@@ -116,12 +167,12 @@ class SpecialLayersExportTest extends TestCase {
 	 * A malformed or hostile key must never reach the filesystem lookup.
 	 *
 	 * @dataProvider provideRejectedInput
-	 * @covers ::resolveExportPath
+	 * @covers ::openAuthorizedExport
 	 * @param string $filename
 	 * @param string $key
 	 */
 	public function testResolveExportPathRejectsBadInput( string $filename, string $key ): void {
-		$this->assertNull( $this->invoke( 'resolveExportPath', [ $filename, $key ] ) );
+		$this->assertNull( $this->invoke( 'openAuthorizedExport', [ $filename, $key ] ) );
 	}
 
 	public static function provideRejectedInput(): array {

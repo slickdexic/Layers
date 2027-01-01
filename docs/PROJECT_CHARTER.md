@@ -20,6 +20,194 @@ gate; completing the whole 2.0 roadmap is not a prerequisite.
 
 ## Read this first: the rules for everyone
 
+**Owner direction · December 31, 2026 · SEC-1–7, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, OPS-1–4.** The owner approved the [native context behaviour brief](V2_NATIVE_CONTEXT_BEHAVIOUR_BRIEF_2026_12_31.md) and prioritized unresolved native template/gallery-helper contexts, hosted CI and final security qualification. The [native expansion and beta readiness qualification](V2_BETA_READINESS_AND_SECURITY_2026_12_31.md) records the verified repairs, security gates and proposal for the first beta. Keep 8080 current through the verified publisher. Public beta tagging and release require separate owner authorization.
+
+**Owner direction · December 31, 2026 · SEC-2/6, DATA-1/3, UI-4/10, HIST-6/8, FEAT-9, CARGO-4, OPS-1–4.** The owner prioritized complex dynamic native template expansion and full migration qualification from earlier released versions. Use reviewed native MediaWiki mechanisms and preserve exact source, authored controls, native serialization and all existing saved environments. The [dynamic template and full migration qualification](V2_DYNAMIC_TEMPLATE_AND_FULL_MIGRATION_2026_12_31.md) records the verified earlier-release scope and remaining acceptance. Keep 8080 current through the existing verified publisher.
+
+**Owner direction · December 31, 2026 · SEC-2/6, DATA-1/3, UI-4/10,
+HIST-6/8, FEAT-9, CARGO-4, OPS-1–4.** The owner requested the remaining
+complex native template expansion and supported-version upgrade qualification.
+The owner explicitly approved one maintained C:-backed MediaWiki 1.46.6
+synthetic compatibility wiki on a separate unused local port. 8085 is that
+lane. Preserve the existing 8080 integration, 8081/8082 compatibility and
+8083/8084 reference environments and saved data. Use the reviewed native
+MediaWiki mechanisms, protect existing controls and authored options, and
+prove exact source before admitting additional native occurrences. The
+broader controls and layout review remains deferred beyond 2.0. See
+[the qualification record](V2_TEMPLATE_EXPANSION_AND_SUPPORTED_UPGRADE_2026_12_31.md).
+
+**Owner direction · December 31, 2026 · SEC-2/6, DATA-1/3, HIST-6,
+UI-4/10, FEAT-9, OPS-1–4.** The owner approved enabling native Parsoid on
+8080, with the existing backups, maintenance and verification. Preserve
+MediaWiki's native media shape, authored captions and links, Layers controls,
+exact source admission, saved data and other maintained environments. Complete
+the remaining 2.0 release qualification, prioritizing complex expansion
+contexts. The wider controls and control-layout review is deferred beyond 2.0.
+See [the activation and complex-context record](V2_PARSOID_COMPLEX_CONTEXTS_AND_NATIVE_ACTIVATION_2026_12_31.md).
+
+**Owner direction · December 30, 2026 · SEC-2/6, DATA-1, HIST-6, FEAT-9,
+CARGO-4, OPS-1–4.** The owner approved the stock Page Forms 6.2.1 upgrade
+on 8080. Retain the existing forms, saved data and settings, the latest
+Layers integration and all other local wiki environments. See the
+[installed dependency qualification](V2_PAGEFORMS_621_8080_INSTALLATION_2026_12_30.md).
+
+**Owner direction · December 30, 2026 · SEC-2/6, DATA-1/3, HIST-6/8,
+UI-4/8/10, TYPES-2, PERF-6.** The owner approved the [archived PDF
+behaviour brief](V2_PARSOID_REPEATS_AND_ARCHIVED_PDF_BEHAVIOUR_BRIEF_2026_12_30.md).
+Keep MediaWiki's native error until the authorized archived page and its
+layers paint. Preserve the occurrence, caption, link, controls and wording.
+View begins on the authorized saved or requested empty page of that PDF.
+
+**Owner direction · December 30, 2026 · SEC-2/6, DATA-1, HIST-6, OPS-1–4.**
+The owner approved the temporary legacy article parser setting, restart
+and reindex on 8080 only, and asked for native Parsoid support. Preserve
+native gallery layout, captions, links, existing reader controls,
+exact-source admission and authored options. Keep 8080 current through
+the normal publisher. [Qualification and release gates](NATIVE_PARSOID_QUALIFICATION_2026_12_30.md).
+
+**Owner direction · December 30, 2026 · SEC-3/4/6/7, DATA-1, OPS-1–4.**
+The owner approved the existing information quota for direct history and
+page editor initialization, bounded decoded work for embedded rasters,
+and the existing main wiki's upgrade to 1.47 LTS and patched PHP.
+Retain the existing unavailable-image presentation and saved snapshots.
+Preserve the main wiki's saved data and the other local environments.
+See [the approved behavior and installed evidence](V2_MEDIAWIKI_147_QUALIFICATION_2026_12_30.md).
+
+**Owner direction · December 30, 2026 · PERF-0/2, OPS-2/4, SEC-2, DATA-1.**
+Docker remains the local development/test environment. The owner selected
+8083 as the representative Linux performance reference and explicitly
+approved a Linux-native C:-backed 8080 runtime with automatic verified
+integration updates. The existing F: editable repository and dedicated
+integration worktree remain the authoring workflow. Publish changed code
+through the verified main-wiki update procedure. Preserve the same main
+wiki database, uploads, version, existing ports, 8081/8082 compatibility
+lanes and 8083 owner test data. This supersedes the earlier Windows
+direct-source-mount instruction for 8080. See
+[the environment procedure](DEVELOPMENT_ENVIRONMENTS.md#main-wiki-update-check).
+
+**Owner direction · December 29, 2026 · PERF-1/2/6, UI-3/4/8/10, SEC-2, DATA-1, OPS-3/4.**
+The owner approved the [on-demand full-size reader viewer](PAGE_OWNED_VIEWER_ON_DEMAND_BEHAVIOUR_BRIEF_2026_12_29.md).
+Keep inline paint and the existing Layer actions, Edit and View controls,
+exact-source admission, keyboard focus and legacy viewer routes. Load the
+full-size viewer's JavaScript for a page-owned reader only when View is
+activated, using ResourceLoader, with accessible pending and retry states and
+strict occurrence and intent cancellation. Keep the existing reader transfer
+and timing targets and qualify the first View action on the installed build.
+
+**Owner direction · December 29, 2026 · PERF-0/2/5, OPS-2/4.**
+The owner approved a native C:-drive reference environment without Docker
+to isolate the remaining reader and Save/history performance issues.
+The maintained loopback reference is `localhost:8084`, with only freshly
+generated synthetic data and an exact reviewed Layers package, native
+MediaWiki/PHP/database and production-like supported caching. Preserve
+8080 as the main integration, the existing 8081/8082 lanes and the
+approved 8083 synthetic Docker reference for comparison. No production
+data, credentials, full data clone or host-wide setting change is
+authorized by this direction. Applying the same performance gates
+requires recording actual native storage, runtime, fixture and cold/warm
+conditions. The native environment is development infrastructure.
+
+**Owner direction · December 29, 2026 · UI-3/8/10.**
+The owner approved the [visible-viewport viewer repair](VISIBLE_VIEWPORT_VIEWER_BEHAVIOUR_BRIEF_2026_12_29.md).
+At normal browser magnification, fit the existing full-size viewer and its
+controls to the actual visible viewport when the article expands the layout.
+Keep native pinch, the existing backdrop, controls, focus and source admission.
+
+**Owner direction · December 28, 2026 · UI-3/7/8.**
+The owner approved [truthful initial saved-layer count announcements](INITIAL_LAYER_COUNT_BEHAVIOUR_BRIEF_2026_12_28.md).
+Initial saved hydration announces the existing localized total alone.
+Genuine author additions and removals, later navigation and recovery feedback
+retain their existing behavior, with PDF page status taking priority on a
+changed page. Preserve empty and refused startup handling, layer data and history.
+
+**Owner direction · December 28, 2026 · UI-3/4/8/10, DATA-1.**
+The owner approved [complete ordered reader text and safe folder confirmation](LINKED_TEXT_AND_FOLDER_CANCEL_BEHAVIOUR_BRIEF_2026_12_28.md).
+Retain every eligible painted and authorized instruction in the existing
+reader text group, including linked text, with independent native link actions.
+Escape safely cancels the existing nonempty-folder alert dialog, which exposes
+its existing description. Restore invoking focus and preserve existing
+confirmation choices, saved work and history on cancellation.
+
+**Owner direction · December 28, 2026 · UI-3/6/7/8/9.**
+The owner approved [Presets keyboard and focus access](PRESET_DROPDOWN_KEYBOARD_BEHAVIOUR_BRIEF_2026_12_28.md)
+and [theme-transition contrast](PRESET_THEME_CONTRAST_BEHAVIOUR_BRIEF_2026_12_28.md).
+Each existing preset and management command remains independently reachable,
+keyboard navigation follows displayed preset order, Cancel restores its
+invoking control and Escape dismisses the open disclosure first. Preserve
+current names, swatches, confirmations, storage, application and toolbar
+controls. Theme changes retain readable Presets contrast throughout.
+
+**Owner direction · December 28, 2026 · UI-3/4, FEAT-6.**
+The owner approved [filter-aware and virtual layer-list keyboard navigation](LAYER_LIST_FILTER_KEYBOARD_BEHAVIOUR_BRIEF_2026_12_28.md).
+Navigation follows visible rows, skips collapsed or filtered rows and reveals
+virtual rows before focusing them. Existing grab-area reorder, selection,
+history, names and visible controls stay protected.
+
+**Owner direction · December 28, 2026 · PERF-0/2, OPS-2/4.**
+The owner approved one maintained MediaWiki 1.45.3 performance reference wiki
+on a separate local port, with only synthetic data on C:-backed Linux-local
+storage, production-like caching and a reviewed installed Layers package.
+This is a development/test arrangement with no Windows source bind and no
+production change. Preserve the direct-mounted main wiki at 8080 and the
+existing 8081 and 8082 versions. No full database clone or user data is
+needed. Verify the actual physical storage placement and exact fixture before
+claiming a reference-performance result.
+
+**Owner direction · December 28, 2026 · DATA-1, FEAT-4, UI-3/4/8/10.**
+The owner approved [keyboard command ownership and reader focus repairs](STARTUP_ACCESSIBILITY_BEHAVIOUR_BRIEF_2026_12_28.md).
+A focused layer row owns its local command and native editable fields retain
+normal keys. Global Delete and Escape each run once, preserving unsaved-work
+and drawing-operation behavior. Reader links retain their original action and
+name; admitted overlay buttons are independent focusable controls. A focused
+pan control that reaches its boundary transfers focus to an available control
+inside the same viewer. Existing visible controls and wording stay protected.
+
+**Owner direction · December 27, 2026 · PERF-6/2, UI-3/8/10, SEC-2, OPS-4.**
+The owner approved [viewport loading of witnessed legacy article layer sets](LEGACY_READER_VIEWPORT_BEHAVIOUR_BRIEF.md).
+Load intersecting thumbnails, focused media and deliberate viewer requests
+through the existing exact-source admission. Native article printing
+immediately after load may include original media where deferred layer
+hydration has yet to finish. Full-size authorized Print and Download remain
+available and prepare their exact content. Preserve controls and fallback.
+
+**Owner direction · December 27, 2026 · CARGO-4, OPS-1/2/3/4.**
+The owner approved installing the reviewed local compatibility candidate
+in the maintained MediaWiki 1.44.6 lane at `localhost:8082`, after backup.
+Preserve its database, uploads, accounts, settings and combined Compose
+override. Qualify the exact installed package and native Cargo-free tests.
+The 8080 integration and 8081 legacy installation remain distinct.
+
+**Owner direction · December 27, 2026 · DATA-3, HIST-4, SEC-2, UI-7.**
+The owner approved [source-bound legacy draft recovery](LEGACY_SOURCE_DRAFT_RECOVERY_BEHAVIOUR_BRIEF.md).
+Pin new backups to the exact opening upload. Keep independent editor backups
+and verify a replacement before retiring the editor's prior record. Keep
+unverified older backups available through explicit review and import. A
+different upload's backup stays available for its own source. Preserve the
+dated recovery choices, existing actions and original draft bytes.
+
+**Owner direction · December 27, 2026 · SEC-2/6, DATA-1/3, HIST-6, FEAT-3d.**
+The owner approved [legacy export reauthorization and regeneration](LEGACY_EXPORT_REAUTHORIZATION_BEHAVIOUR_BRIEF.md).
+Delivery rechecks the exact source and contributing retained layer rows.
+Unverifiable existing generated export URLs require regeneration through the
+existing action. Existing stored records and controls remain protected.
+
+**Owner direction · December 27, 2026 · SEC-2/6, DATA-1/2, HIST-6/8, FEAT-3a/4, UI-3/4/5/7/8/10.**
+The owner approved the [exact-source, whole JSON Import and accessible viewer
+behaviour brief](FRESH_REVIEW_BEHAVIOUR_BRIEF_2026_12_27.md). Explicit historical
+IDs show the exact authorized archived source and layers. Named reads and legacy Save, Delete, Rename and export bind the verified current upload. Explicit legacy PDF viewing retains the exact original document and the selected saved-page layers. Unverified sources
+are refused. Whole-set Import is bound to its intended destination. Viewer
+keyboard shortcuts, focus and accessible status follow the approved brief.
+Existing controls, history, formats and undoable editing are protected. Review
+the resulting screens before closing owner acceptance.
+
+**Owner direction · December 27, 2026 · DATA-1/3, PERF-4/6, HIST-4/6, FEAT-3d/6, UI-3/4/5/6/7/8/10.**
+The owner approved the [remaining review behaviour brief](REMAINING_REVIEW_BEHAVIOUR_BRIEF_2026_12_27.md).
+Keep the editor open after a canvas error and retain unreviewed drafts. Render
+the exact artwork in layer order, coalesce superseded PDF rendering and retain
+active image decodes. Add click/keyboard folder transfers, native author
+reading order where history and draft recovery are qualified, and JPEG export
+settings alongside PNG. Review the resulting screens and remaining limits.
+
 **Owner direction · December 15, 2026 · FEAT-9.** Include data-bound
 text fields in v2.0. Authors can select, place and format actual page
 values without typing tokens. Keep source values read-only in Layers.
@@ -69,6 +257,13 @@ This is a minimum, not a full list (see Rule 1). Updating it is part of every ch
 
 | Area | What users have |
 | --- | --- |
+| **Full-size viewer visible viewport** | [December 29 approved repair](VISIBLE_VIEWPORT_VIEWER_BEHAVIOUR_BRIEF_2026_12_29.md). Place Close, toolbar, Pan and fit geometry within the actual normal-scale visible rectangle. Maintain native pinch, safe backdrop, existing controls, format choices and focus return. UI-3/8/10. |
+| **Initial layer-count announcements** | [December 28 approved repair](INITIAL_LAYER_COUNT_BEHAVIOUR_BRIEF_2026_12_28.md). Existing admitted startup layers announce the localized total, genuine additions/removals retain their feedback, and changed-page PDF status takes priority. UI-3/7/8. |
+| **Reader text and folder confirmation** | [December 28 approved repair](LINKED_TEXT_AND_FOLDER_CANCEL_BEHAVIOUR_BRIEF_2026_12_28.md). The complete eligible author-ordered or automatic reader text includes linked instructions, with existing independent native link actions. The nonempty-folder deletion alert retains its wording and three actions, announces its existing description and cancels safely on Escape, restoring focus. UI-3/4/8/10, DATA-1. |
+| **Presets** | [December 28 keyboard and focus repair](PRESET_DROPDOWN_KEYBOARD_BEHAVIOUR_BRIEF_2026_12_28.md) and [theme contrast](PRESET_THEME_CONTRAST_BEHAVIOUR_BRIEF_2026_12_28.md). Preserve Presets trigger, names, swatches, default marker, Apply, custom Default/Delete and Save current style. Each existing action is independently keyboard-operable with focus restoration and existing confirmations. UI-3/6/7/8/9. |
+| **Visible layer-list navigation** | [December 28 approved repair](LAYER_LIST_FILTER_KEYBOARD_BEHAVIOUR_BRIEF_2026_12_28.md). Arrow Up/Down, Home and End navigate visible rows, including virtualized rows. Grab-area reorder remains the existing stack action; navigation preserves selection and history. UI-3/4, FEAT-6. |
+| **Keyboard command ownership** | [December 28 approved repair](STARTUP_ACCESSIBILITY_BEHAVIOUR_BRIEF_2026_12_28.md). Layer row commands act once on their focused target, native edit fields keep their keys, and global Delete and Escape act once in their context. DATA-1, FEAT-4, UI-3/4. |
+| **Reader link and pan focus** | [December 28 approved repair](STARTUP_ACCESSIBILITY_BEHAVIOUR_BRIEF_2026_12_28.md). The ordinary media link and authorized overlay actions are independently reachable. At a pan boundary, a disabled focused direction transfers focus to a usable viewer control. Preserve link destinations, viewer actions and focus return. UI-3/8/10. |
 | **Page Forms previews** | The [December 14 approved behaviour](PAGE_FORMS_PREVIEW_BRIEF.md) shows saved layers with draft fields on the verified base. Preview stays read-only. An unavailable base leaves plain media and empty slide backgrounds. The existing form, preview notice, Save and Cancel stay in place. Page Forms and Cargo remain optional. |
 | **Canvas navigation** | The [November 20 approved repair](EDITOR_VIEWPORT_TOUCH_BEHAVIOUR_BRIEF.md) fits the padded workspace, centres toolbar zoom, preserves the viewport anchor on resize and supports two-finger pan/pinch over canvas/blank workspace. One-finger editing and desktop controls remain. Bounded native/browser checks pass; owner device recheck remains pending. |
 | **Tools** | All 17: Pointer, Text, Text Box, Callout, Marker, Dimension, Pen (freehand), Rectangle, Circle, Ellipse, Polygon, Star, Custom Shape (Shape Library, 1,385 shapes), Emoji picker (2,817), Image, Arrow, Line, with their keyboard shortcuts. The existing toolbar groups reflow when needed to keep controls reachable, preserving every control, its wording and order (owner-approved October 17; acceptance recorded separately). |
@@ -77,9 +272,9 @@ This is a minimum, not a full list (see Rule 1). Updating it is part of every ch
 | **Editing** | Selecting, multi-select, move, resize, rotate, align and distribute, smart guides and snapping, grouping and folders, lock and hide, layer order, zoom and pan, style presets, undo and redo, copy, cut, paste, duplicate, importing images, rich text, gradient and blur fills, shadows, glow, blend modes, 32 self-hosted fonts. Unexpected synchronous and asynchronous Save failures and Save validation errors show the existing message above the editor and preserve the open work (owner-approved October 29–30). |
 | **Gradient controls** | Radial Radius 0–200% of the full local-envelope diagonal, with slider/numeric Radius and Center X/Y percentages; 0% paints the outer stop. Shared editor/viewer/export rendering and plain Text linear projection follow the [owner-approved November 19 brief](TEXT_GRADIENT_SIZING_BEHAVIOUR_BRIEF.md). Presets and stored parameters remain available. |
 | **Layer sets** | Several named layer sets per image, slide or PDF; revision history; the editor's set selector; saving, renaming and deleting a layer set. Page-history View links identify sets added or changed in that revision, with whole-PDF pages grouped as one set (owner-approved November 4). The existing Restore this version action restores the complete historical PDF layer set, including members removed by rollback, while preserving unrelated content ([owner-approved November 19](PDF_HISTORY_RESTORE_BEHAVIOUR_BRIEF.md)). |
-| **Local draft recovery** | [Simplified recovery and visual comparison](SIMPLIFIED_DRAFT_RECOVERY_BEHAVIOUR_BRIEF.md) for existing page-owned layer sets. Recover changes restores unsaved work and checks the latest version. Only a confirmed discard removes the selected copy. Cancel preserves drafts. Earlier drafts retain Open saved version. Save can combine proven independent edits. For conflicts, compare My changes and Saved changes, choose each result and inspect before Save. Check saved page remains available. Preserve interrupted-Save safeguards, the accessible bottom bar, Undo and Redo, and [first-save recovery](KEEP_DRAFTS_EDITING_BEHAVIOUR_BRIEF.md). For the legacy editor, confirmed Restore is an Undo/Redo step for layers and background; Restore itself does not delete its backup (owner-approved October 29). Native/browser acceptance remains open (HIST-4, DATA-1, UI-10). |
+| **Local draft recovery** | [Simplified recovery and visual comparison](SIMPLIFIED_DRAFT_RECOVERY_BEHAVIOUR_BRIEF.md) for existing page-owned layer sets. Recover changes restores unsaved work and checks the latest version. Only a confirmed discard removes the selected copy. Cancel preserves drafts. Earlier drafts retain Open saved version. Save can combine proven independent edits. For conflicts, compare My changes and Saved changes, choose each result and inspect before Save. Check saved page remains available. Preserve interrupted-Save safeguards, the accessible bottom bar, Undo and Redo, and [first-save recovery](KEEP_DRAFTS_EDITING_BEHAVIOUR_BRIEF.md). For the legacy editor, confirmed Restore is an Undo/Redo step for layers and background; Restore itself does not delete its backup (owner-approved October 29). The [December 27 source-bound recovery brief](LEGACY_SOURCE_DRAFT_RECOVERY_BEHAVIOUR_BRIEF.md) adds exact upload identity and independent backups with explicit old-draft review and recovery. Native/browser acceptance remains open (HIST-4, DATA-1/3, SEC-2, UI-7/10). |
 | **Migrated PDF templates** | An unchanged template's bare name follows the same unique numbered PDF layer set as a direct reference on the same owning revision. Preserve the requested internal page, exact-name priority and existing View full size and Edit layers controls. |
-| **On the page** | Layers shown over images, PDF pages and slides in the page; `layerset=name`, `layerset=none` and `off`, `layerset=on`, the older `layers=` spelling; galleries (`<gallery>` lines, Cargo `format=gallery`, `{{#layers_hint:}}`); `{{#Slide:}}` with its size options and `noedit`. Ordinary embeds add no owner/revision captions above their content (owner clarification October 21). Page-owned slides show no message while loading; actual failures retain the existing error (owner-approved October 27). |
+| **On the page** | Layers shown over images, PDF pages and slides in the page; `layerset=name`, `layerset=none` and `off`, `layerset=on`, the older `layers=` spelling; galleries (`<gallery>` lines, Cargo `format=gallery`, `{{#layers_hint:}}`); `{{#Slide:}}` with its size options and `noedit`. Ordinary embeds add no owner/revision captions above their content (owner clarification October 21). Page-owned slides show no message while loading; actual failures retain the existing error (owner-approved October 27). Witnessed legacy layer sets load on viewport entry, focus or deliberate request, preserving media links and authorized controls. The [December 27 approved viewport brief](LEGACY_READER_VIEWPORT_BEHAVIOUR_BRIEF.md) records the native whole-article print limitation and exact full-size print behavior. |
 | **Hover overlay** | One **Edit layers** button (shown only to those who may edit) and one **View full size** button, on hover, focus or tap, on every image, slide and PDF with layers. (J114L2 mobile first-tap correction accepted in bounded native scope October 6; approved temporary box removal qualified in bounded native scope October 13 (J117H); full mobile/owner acceptance remains open, UI-10.) |
 | **Full-size viewer** | Zoom, pan, fit, page navigation for PDFs, **Print** and **Download**, Escape to close. Images and slides offer **Download PNG** first and **Download PDF**; PDFs offer **Download PDF** only (owner direction October 24). Exports include their layers. Server PDF export preserves imported-image colors over grayscale backgrounds (owner-approved October 29). Toolbar sizing follows the owner-approved [bounded layout](VIEWER_TOOLBAR_TEXT_LAYOUT_BEHAVIOUR_BRIEF.md), retaining its actions within the size cap. Owner-approved October 25: one-finger pan of enlarged media, a separate bottom Pan strip and keyboard panning, preserving existing controls and browser zoom; see the [approved brief](VIEWER_TOUCH_PANNING_BEHAVIOUR_BRIEF.md). (Page-owned viewer integration accepted for bounded client scope October 6; full live/owner acceptance remains open, UI-10.) |
 | **Types** | Images, PDFs (each page separately) and standalone slides with their own size and background. |
@@ -96,6 +291,12 @@ Changes the owner has approved (the only removals allowed):
 
 | Date | Change | Where decided |
 | --- | --- | --- |
+| December 29, 2026 | Load full-size viewer JavaScript for page-owned readers on explicit View, with localized loading and failure feedback and exact-occurrence cancellation. | Owner approved the [on-demand viewer brief](PAGE_OWNED_VIEWER_ON_DEMAND_BEHAVIOUR_BRIEF_2026_12_29.md), preserving all existing controls and legacy loading. PERF-1/2/6, UI-3/4/8/10, SEC-2, DATA-1. |
+| December 29, 2026 | Keep the full-size viewer's existing chrome and Fit within the actual visible viewport on narrow overflowing layouts. | Owner approved the [visible-viewport viewer brief](VISIBLE_VIEWPORT_VIEWER_BEHAVIOUR_BRIEF_2026_12_29.md), preserving native pinch, backdrop and original actions. UI-3/8/10. |
+| December 28, 2026 | Announce the actual saved count on initial hydration with the existing total message; preserve genuine changes and changed-page PDF feedback. | Owner approved the [initial layer-count brief](INITIAL_LAYER_COUNT_BEHAVIOUR_BRIEF_2026_12_28.md). UI-3/7/8. |
+| December 28, 2026 | Preserve complete ordered painted reader text when an instruction is linked and retain independent native link actions. Escape safely cancels nonempty-folder deletion and the existing consequence text describes the alert. | Owner approved the [linked text and folder confirmation brief](LINKED_TEXT_AND_FOLDER_CANCEL_BEHAVIOUR_BRIEF_2026_12_28.md). UI-3/4/8/10, DATA-1. |
+| December 27, 2026 | Defer offscreen witnessed legacy layer reads until viewport admission, focus or interaction. Native immediate whole-article print can include original media while deferred reads are pending. | Owner approved the [viewport and print behavior](LEGACY_READER_VIEWPORT_BEHAVIOUR_BRIEF.md). PERF-6/2, UI-3/8/10, SEC-2. |
+| December 27, 2026 | Require exact-source explicit legacy IDs, named reads, legacy Save/Delete/Rename and export. Preserve original PDF navigation with selected saved-page layers. Bind whole JSON Import to the intended destination and repair viewer keyboard/status. Temporarily withhold mismatched legacy article layer sets until authorized archived inline delivery is ready. | Owner approved and delegated the interim safeguard in the [review behaviour brief](FRESH_REVIEW_BEHAVIOUR_BRIEF_2026_12_27.md). SEC-2/6, DATA-1/2, HIST-6/8, FEAT-3a/4, UI-3/4/5/7/8/10. |
 | December 19, 2026 | Load every changed item in a visual comparison and show “Loading layers...” for pending reads. | Owner approved [complete comparisons](HISTORY_COMPARISON_LOADING_BRIEF.md). Keep refused and script-free fallback text. HIST-2/6, UI-7, SEC-2. |
 | December 19, 2026 | Accept the 15 M5 screens at `2e7dc274` including stroke links, polygon controls and PDF draft recovery. | [M5 evidence](V2_RELEASE_EVIDENCE_MATRIX.md) covers this checkpoint. Final S1–S7 remain separate. |
 | December 19, 2026 | Follow lines and Pen strokes with the clickable area and keyboard highlight. | Owner approved the [stroke repair](M5_OPEN_STROKE_LINK_BRIEF.md). Preserve open gaps and use at least 12 CSS pixels across, or 24 on touch-first screens. FEAT-8, UI-3/10, SEC-5. |

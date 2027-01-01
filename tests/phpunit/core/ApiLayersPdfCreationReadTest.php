@@ -11,8 +11,13 @@ use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\Layers\Api\ApiLayersPdfCreationRead;
 use MediaWiki\Extension\Layers\Hooks\PageOwnedPilotRegistration;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
+use MediaWiki\Extension\Layers\Revision\PageHistoryAccess;
 use MediaWiki\Extension\Layers\Revision\PageMissingPdfEditorReadService;
+use MediaWiki\Extension\Layers\Revision\PageMissingPdfViewerReadService;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
+use MediaWiki\Extension\Layers\Revision\PinnedPdfSource;
+use MediaWiki\Extension\Layers\Revision\SourceVersionResolver;
+use MediaWiki\Extension\Layers\SpecialPages\SpecialEditLayersPage;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Request\FauxRequest;
 use Wikimedia\TestingAccessWrapper;
@@ -105,6 +110,10 @@ class ApiLayersPdfCreationReadTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			'pageid' => $fixture['page']->getId(), 'baserevid' => $fixture['revision'],
 			'embedstart' => $fixture['start'], 'embedtext' => $fixture['expected'], 'pdfpage' => 1,
 			'maxage' => 3600, 'smaxage' => 3600 ], $extra );
+		return $this->nativeRequest( $params, $authority );
+	}
+
+	private function nativeRequest( array $params, ?Authority $authority = null ): array {
 		$context = new RequestContext();
 		$context->setRequest( new FauxRequest( $params, $this->posted ) );
 		$context->setAuthority( $authority ?? $this->actor );
@@ -280,6 +289,153 @@ class ApiLayersPdfCreationReadTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->assertSame( 1, $after['context']['page'] );
 		$this->assertNotSame( $before['context']['surface']['source']['sha1'],
 			$after['context']['surface']['source']['sha1'] );
+	}
+
+	/** Actual Special entry, private original and native API first-Save/sparse handoff. */
+	public function testExactSingletonPdfEditorKeepsPrivateOriginalThroughSparseFirstSave(): void {
+		$f = $this->fixture();
+		$pageId = $f['page']->getId();
+		$owner = $f['page']->getTitle()->getPrefixedDBkey();
+		$before = $this->witness();
+		$initialConfig = $this->specialConfig( $f );
+		$init = $initialConfig['wgLayersEditorInit'];
+		$sourceKey = $init['pageOwned']['creationSourceKey'];
+		$this->assertMatchesRegularExpression( '/\A[0-9a-f]{64}\z/D', $sourceKey );
+		$creation = $init['pageOwned']['pdfCreation'];
+		$exact = $creation['context']['exactSource'];
+		$this->assertSame( $sourceKey, $exact['sourceKey'] );
+		$this->assertSame( $exact['url'], $init['imageUrl'] );
+		$this->assertStringContainsString( '/layers/v0/pdf/creation?', $exact['url'] );
+		$reads = [];
+		foreach ( [ 2, 1 ] as $page ) {
+			$reads[$page] = $this->request( $f,
+				[ 'pdfpage' => $page, 'sourcekey' => $sourceKey, 'exacttext' => true ] );
+			$prepared = json_decode( $reads[$page]['layerspdfcreationread']['data'],
+				true, 64, JSON_THROW_ON_ERROR );
+			$this->assertSame( $exact, $prepared['context']['exactSource'] );
+			$this->assertSame( $exact['url'], $prepared['context']['rendition']['url'] );
+			$this->assertSame( $page, $prepared['context']['sourceGeometry']['page'] );
+			$this->assertSame( $f['file']->getSha1(), $prepared['context']['surface']['source']['sha1'] );
+			$this->privatePolicy();
+		}
+		$service = new PageMissingPdfViewerReadService( $this->getServiceContainer(), $this->pilot->getScope() );
+		$fetch = fn () => $service->captureOccurrence( $pageId, $f['revision'], $f['start'], $sourceKey, $this->actor );
+		$bytes = file_get_contents( __DIR__ . '/../../fixtures/assets/test-multipage.pdf' );
+		$body = $fetch()->toResponseBody();
+		try {
+			$this->assertSame( $bytes, $body->getContents() );
+		} finally {
+			$body->close();
+		}
+		$this->assertSame( $before, $this->witness() );
+		$this->refused( $f, [ 'sourcekey' => str_repeat( '0', 64 ) ] );
+		$this->refused( $f, [ 'sourcekey' => 'invalid' ] );
+		$surface = $creation['anchorSurface'];
+		$surface['layers'][] = [ 'id' => 'exact-pdf-note', 'type' => 'text', 'x' => 12, 'y' => 18,
+			'text' => 'Exact PDF fixture' ];
+		$snapshot = [ 'schemaVersion' => 1, 'surfaces' => [ $surface ] ];
+		$publication = $this->doApiRequestWithToken( [
+			'action' => 'layerspublish', 'formatversion' => 2, 'owner' => $owner,
+			'pageid' => $pageId, 'baserevid' => $f['revision'],
+			'data' => json_encode( $snapshot, JSON_THROW_ON_ERROR ),
+			'creationstart' => $f['start'], 'creationexpected' => $f['expected'],
+			'creationsourcekey' => $sourceKey
+		], null, $this->actor->getUser() )[0];
+		$savedId = $publication['layerspublish']['revid'];
+		$this->assertGreaterThan( $f['revision'], $savedId );
+		$this->refused( $f, [ 'sourcekey' => $sourceKey ] );
+		try {
+			$fetch()->close();
+			$this->fail( 'A completed creation route dispensed an old source.' );
+		} catch ( \DomainException $error ) {
+			$this->assertSame( 'layers-revision-unavailable', $error->getMessage() );
+		}
+		$savedConfig = $this->specialConfig( array_replace( $f, [ 'revision' => $savedId ] ) );
+		$savedContext = $savedConfig['wgLayersEditorInit']['pageOwned']['pdfContext'];
+		$savedExact = $savedContext['exactSource'];
+		$this->assertStringContainsString( '/layers/v0/pdf?', $savedExact['url'] );
+		$savedReads = [];
+		$readBase = [ 'action' => 'layersread', 'formatversion' => 2, 'owner' => $owner, 'revid' => $savedId ];
+		foreach ( [ 2, 1 ] as $page ) {
+			$savedReads[$page] = $this->nativeRequest( $readBase + [
+				'binding' => $savedContext['binding'], 'editorpage' => $page, 'exactsource' => true ] );
+			$context = $savedReads[$page]['layersread']['editor'];
+			$this->assertSame( $savedExact, $context['exactSource'] );
+			$this->assertSame( $savedExact['url'], $context['rendition']['url'] );
+			$this->assertSame( $page === 2, $context['stored'] );
+			$this->assertSame( $page, $context['surface']['source']['page'] );
+		}
+		$bundle = $this->nativeRequest( $readBase + [ 'snapshotonly' => true ] );
+		$this->assertSame( [], $bundle['layersread']['sourceRenditions'] );
+		$this->assertSame( $snapshot['surfaces'][0]['source']['sha1'],
+			$bundle['layersread']['snapshot']['surfaces'][0]['source']['sha1'] );
+		$witness = getenv( 'LAYERS_ISOLATED_FIXTURE_WITNESS' );
+		if ( $witness ) {
+			file_put_contents( dirname( $witness ) . '/parsoid-exact-pdf-editor-browser.json', json_encode( [
+				'owner' => $owner, 'pageId' => $pageId, 'revisionId' => $f['revision'],
+				'filePin' => $surface['source'], 'asset' => 'test-multipage.pdf',
+				'initialConfig' => $initialConfig, 'creationReads' => $reads,
+				'saved' => [ 'initialConfig' => $savedConfig, 'reads' => $savedReads, 'bundle' => $bundle,
+					'publication' => $publication, 'submittedSnapshot' => $snapshot ]
+			], JSON_THROW_ON_ERROR ) );
+		}
+
+		// A source reupload leaves the stored binding's exact archived original available.
+		$this->replacePdf( $f );
+		$services = $this->getServiceContainer();
+		$pinned = new PinnedPdfSource( new PageHistoryAccess( $services->getRevisionLookup() ),
+			new SourceVersionResolver( $services->getRepoGroup()->getLocalRepo(), $services->getTitleFactory() ),
+			$this->pilot->getScope() );
+		$body = $pinned->capture( $f['page']->getTitle(), $savedId, $savedContext['binding'], $this->actor )
+			->toResponseBody();
+		try {
+			$this->assertSame( $bytes, $body->getContents() );
+		} finally {
+			$body->close();
+		}
+		$archived = $this->nativeRequest( $readBase + [ 'binding' => $savedContext['binding'],
+			'editorpage' => 1, 'exactsource' => true ] )['layersread']['editor'];
+		$this->assertSame( $savedExact, $archived['exactSource'] );
+		$this->assertSame( $savedReads[1]['layersread']['editor']['surface'], $archived['surface'] );
+	}
+
+	public function testExactMissingPdfPreparationAndPrivateDeliveryRefuseReupload(): void {
+		$f = $this->fixture();
+		$init = $this->specialConfig( $f )['wgLayersEditorInit'];
+		$sourceKey = $init['pageOwned']['creationSourceKey'];
+		$this->replacePdf( $f );
+		$this->refused( $f, [ 'sourcekey' => $sourceKey ] );
+		$this->assertArrayNotHasKey( 'wgLayersEditorInit', $this->specialConfig( $f, [ 'sourcekey' => $sourceKey ] ) );
+		$service = new PageMissingPdfViewerReadService( $this->getServiceContainer(), $this->pilot->getScope() );
+		try {
+			$service->captureOccurrence( $f['page']->getId(), $f['revision'], $f['start'], $sourceKey,
+				$this->actor )->close();
+			$this->fail( 'Changed original PDF was delivered for a stale creation key.' );
+		} catch ( \DomainException $error ) {
+			$this->assertSame( 'layers-revision-unavailable', $error->getMessage() );
+		}
+	}
+
+	private function specialConfig( array $fixture, array $extra = [] ): array {
+		$context = new RequestContext();
+		$context->setAuthority( $this->actor );
+		$context->setTitle( $this->getServiceContainer()->getTitleFactory()->newFromText( 'Special:EditLayersPage' ) );
+		$context->setRequest( new FauxRequest( array_replace( [
+			'pageid' => (string)$fixture['page']->getId(), 'revid' => (string)$fixture['revision'],
+			'start' => (string)$fixture['start'], 'expected' => $fixture['expected']
+		], $extra ) ) );
+		$special = new SpecialEditLayersPage( $this->pilot );
+		$special->setContext( $context );
+		$special->execute( null );
+		return $context->getOutput()->getJsConfigVars();
+	}
+
+	private function replacePdf( array $fixture ): void {
+		self::guardIsolatedFixtureRepository( $this->getServiceContainer()->getRepoGroup()->getLocalRepo() );
+		$this->assertTrue( $fixture['file']->upload( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
+			'Isolated source replacement', 'Fixture only', 0, false, '20261002120000',
+			$this->getTestSysop()->getUser() )->isOK() );
+		$this->assertFixtureReplacement( $fixture['file']->getName(), '20261002120000' );
 	}
 
 	public function testUnexpectedServiceFailureHasNoDiagnosticOrPayloadLeak(): void {

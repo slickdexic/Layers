@@ -9,6 +9,7 @@ use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Database\LayersDatabase;
 use MediaWiki\Extension\Layers\LayersConstants;
 use MediaWiki\Extension\Layers\Revision\DocumentSchema;
+use MediaWiki\Extension\Layers\Revision\DrawingName;
 use MediaWiki\Extension\Layers\Revision\PageOwnedScope;
 use MediaWiki\Extension\Layers\Revision\PagePublicationService;
 use MediaWiki\Extension\Layers\Revision\PageRevisionWriter;
@@ -163,6 +164,12 @@ class SlidePageMigration {
 		}
 		$plan['sets'] = array_values( array_unique( array_column( $this->legacy->listLatestSetRows(
 			LayersConstants::SLIDE_PREFIX . $slide, LayersConstants::TYPE_SLIDE ), 'name' ) ) );
+		foreach ( $plan['sets'] as $set ) {
+			if ( DrawingName::normalize( $set ) !== $set ) {
+				$plan['problem'] = 'invalid-layer-set-name';
+				return $plan;
+			}
+		}
 		if ( $plan['sets'] ) {
 			$plan['main'] = implode( "\n", array_map( static fn ( string $set ) =>
 				'{{#Slide:' . $slide . '|layerset=' . $set . '}}', $plan['sets'] ) );

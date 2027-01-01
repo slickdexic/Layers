@@ -4,6 +4,10 @@
 The [upgrade guide](UPGRADING.md) is the operator procedure; this document records
 what has actually been tested, without assigning support to untested paths.
 
+## December 31 · Supported-core full legacy rehearsals
+
+**OPS-1, DATA-1/3, HIST-6/8, SEC-2/6, CARGO-4.** The [dynamic template and full migration qualification](V2_DYNAMIC_TEMPLATE_AND_FULL_MIGRATION_2026_12_31.md) rehearses the exact released 1.5.0 image-only legacy schema and richer 1.5.95 image/PDF/slide history on MediaWiki 1.46.6 and 1.47.2 with MySQL. Both routes use the normal registered schema updater, links refresh, reviewed full migration preview/commit, repeat, native search reindex and the documented backup/recovery procedure. The preflight also checks excluded namespaces when Layers selector metadata is missing. Review and retain the original database and uploads, compare each saved revision and source, and follow the shared report inventory hold before proceeding on a real wiki. The actual synthetic tests qualify these starting versions and fixtures; site-specific data, other starting versions and database backends still require their own rehearsal.
+
 ## Owner upgrade rehearsal S7 · December 12, 2026
 
 **Open · OPS-1, HIST-8, DATA-1, CARGO-4.** Use only synthetic data on

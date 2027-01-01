@@ -69,7 +69,7 @@
 			const markSaved = ( timeline, page ) => {
 				const result = copy( timeline ), saved = base.surfaces.find( member => selected( member ) && member.source.page === page );
 				result.lastSaveHistoryIndex = -1;
-				if ( saved ) for ( let index = result.history.length - 1; index >= 0; index-- ) if ( equal( result.history[ index ].layers, saved.layers ) ) {
+				if ( saved ) for ( let index = result.history.length - 1; index >= 0; index-- ) if ( classes().Ids.matches( result.history[ index ], saved, equal ) ) {
 					result.lastSaveHistoryIndex = index; break;
 				}
 				return result;
@@ -172,12 +172,14 @@
 					const context = contexts.get( page ); session.selectPdfPage( context );
 					const timeline = Store.copyWorkingCopyValue( member.timeline ), local = added.find( surface => surface.id === member.surfaceId );
 					const surface = context.surface, currentLayers = timeline.history && timeline.history[ timeline.historyIndex ];
-					if ( !currentLayers || !equal( currentLayers.layers, local ? local.layers : [] ) ||
+					const blank = blanks.find( value => value.surface && value.surface.source.page === page )?.surface;
+					if ( !currentLayers || !Ids.matches( currentLayers, local || blank || { ...surface, layers: [] }, equal ) ||
 						( local && ( !equal( fixed( local ), { ...fixed( surface ), id: local.id } ) ||
 							local.canvas.width !== surface.canvas.width || local.canvas.height !== surface.canvas.height ) ) ||
 						!equal( surface.source, member.source ) ||
 						( context.stored ? surface.id !== member.surfaceId :
 							surface.id !== Ids.surfaceId( target.pageId, revisionId, anchor.source.fileTitle, anchor.label, page ) ) ) throw unavailable();
+					Ids.validateTimeline( timeline, surface );
 					if ( local ) {
 						const value = working( Store.copyWorkingCopyValue( surface ), local );
 						const index = next.snapshot.surfaces.findIndex( value => value.id === surface.id );
@@ -185,7 +187,7 @@
 					}
 					timeline.lastSaveHistoryIndex = -1;
 					if ( context.stored ) for ( let index = timeline.history.length - 1; index >= 0; index-- ) {
-						if ( equal( timeline.history[ index ].layers, surface.layers ) ) { timeline.lastSaveHistoryIndex = index; break; }
+						if ( Ids.matches( timeline.history[ index ], surface, equal ) ) { timeline.lastSaveHistoryIndex = index; break; }
 					}
 					timelines.set( page, timeline );
 					remapping.push( { page, previous: member.surfaceId, surfaceId: surface.id } );

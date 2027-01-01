@@ -143,6 +143,9 @@ class PageMissingPdfImportPublicationService {
 						throw new \DomainException();
 					}
 				}
+				if ( !$saved ) {
+					$this->preparation->assertCurrentTarget( $target, $authority );
+				}
 				$this->base( $owner, $target, $authority );
 				$this->current( $pageId, $revisionId, $owner, $authority );
 				if ( $saved && ( $this->access->getStoredMainText( $owner, $revisionId, $authority ) !==

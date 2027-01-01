@@ -1124,14 +1124,14 @@ class ServerSideLayerValidatorTest extends \MediaWikiUnitTestCase {
 
 	/**
 	 * A data URL's declared media type is attacker-controlled. Only the decoded
-	 * bytes prove what the payload really is.
+	 * bytes identify the raster and its dimensions before publication.
 	 *
 	 * @dataProvider provideImageSrc
 	 * @covers \\MediaWiki\\Extension\\Layers\\Validation\\ServerSideLayerValidator::validateImageSrc
 	 * @param string $src
 	 * @param bool $expectedKept
 	 */
-	public function testImageSrcRequiresMatchingMagicBytes( string $src, bool $expectedKept ) {
+	public function testImageSrcRequiresBoundedRasterMetadata( string $src, bool $expectedKept ) {
 		$validator = $this->createValidator();
 
 		$result = $validator->validateLayers( [ [
@@ -1143,18 +1143,29 @@ class ServerSideLayerValidatorTest extends \MediaWikiUnitTestCase {
 		] ] );
 
 		$data = $result->getData();
+		$this->assertSame( $expectedKept, $result->isValid() );
 		$this->assertSame( $expectedKept, isset( $data[0]['src'] ) );
 	}
 
 	public static function provideImageSrc(): array {
 		$pad = str_repeat( 'x', 24 );
+		$png = base64_encode( file_get_contents( __DIR__ . '/../../../fixtures/assets/test-image.png' ) );
+		$gif = 'R0lGODlhAQABAIAAAIABLP///ywAAAAAAQABAAACAUQAIf4DDAiAADs=';
 		return [
-			'png' => [ 'data:image/png;base64,' . base64_encode( "\x89PNG\r\n\x1a\n" . $pad ), true ],
-			'jpeg' => [ 'data:image/jpeg;base64,' . base64_encode( "\xFF\xD8\xFF\xE0" . $pad ), true ],
-			'gif87a' => [ 'data:image/gif;base64,' . base64_encode( 'GIF87a' . $pad ), true ],
-			'gif89a' => [ 'data:image/gif;base64,' . base64_encode( 'GIF89a' . $pad ), true ],
+			'png' => [ 'data:image/png;base64,' . $png, true ],
+			'missing png dimensions' => [
+				'data:image/png;base64,' . base64_encode( "\x89PNG\r\n\x1a\n" . $pad ), false,
+			],
+			'missing jpeg dimensions' => [
+				'data:image/jpeg;base64,' . base64_encode( "\xFF\xD8\xFF\xE0" . $pad ), false,
+			],
+			'gif87a' => [
+				'data:image/gif;base64,' . base64_encode( 'GIF87a' . substr( base64_decode( $gif ), 6 ) ), true,
+			],
+			'gif89a' => [ 'data:image/gif;base64,' . $gif, true ],
 			'webp' => [
-				'data:image/webp;base64,' . base64_encode( 'RIFF' . "\x00\x00\x00\x00" . 'WEBP' . $pad ),
+				'data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoCAAMAAUAmJaACdLoB+AADsAD+8ut//' .
+				'NgVzXPv9//S4P0uD9Lg/9KQAAA=',
 				true,
 			],
 			'svg smuggled as png' => [

@@ -111,7 +111,17 @@ class LayersDocumentContentHandler extends JsonContentHandler {
 			$parserOutput->setExtensionData( self::LINKS_TRACKING_MARKER, true );
 		}
 
-		$parserOutput->setRawText( $cpoParams->getGenerateHtml() ? '' : null );
+		$this->setEmptySlotBody( $parserOutput, $cpoParams->getGenerateHtml() );
+	}
+
+	/** Preserve the distinction between empty HTML and a metadata-only parse. */
+	protected function setEmptySlotBody( ParserOutput $output, bool $generateHtml ): void {
+		if ( $generateHtml || method_exists( $output, 'getContentHolder' ) ) {
+			$output->setContentHolderText( $generateHtml ? '' : null );
+		} else {
+			// MediaWiki 1.44 only accepts strings in setContentHolderText().
+			$output->setRawText( null );
+		}
 	}
 
 	/**

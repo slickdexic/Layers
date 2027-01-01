@@ -26,6 +26,47 @@
 	// Codes whose reason is a Layers message naming the refused layer; no other payload text is shown.
 	const REASON_CODES = new Set( [ 'layers-invalid-snapshot' ] );
 	const MAX_REASON_LENGTH = 300;
+	const exactCreations = new WeakMap();
+	const positiveId = value => Number.isInteger( value ) && value > 0 && value <= 2147483647;
+	const nameKey = name => name.replace( /[\s_]+/gu, ' ' ).trim().toLowerCase();
+	const pinFields = [ 'repository', 'fileTitle', 'timestamp', 'sha1' ];
+
+	/** Copy the server's initial exact-source selection and identity once. */
+	function captureCreationProof( config ) {
+		const key = Object.getOwnPropertyDescriptor( config, 'creationSourceKey' );
+		if ( !key ) { return null; }
+		const selection = Object.getOwnPropertyDescriptor( config, 'creationSelection' )?.value;
+		const surface = config.newSurface, source = surface?.source;
+		const start = selection && Object.getOwnPropertyDescriptor( selection, 'start' )?.value;
+		const expected = selection && Object.getOwnPropertyDescriptor( selection, 'expected' )?.value;
+		const template = typeof expected === 'string' && expected.startsWith( 'template-image:' );
+		if ( typeof key.value !== 'string' || key.value.length !== 64 || /[^a-f0-9]/.test( key.value ) ||
+			!positiveId( config.revisionId ) || !positiveId( config.pageId ) ||
+			!Number.isInteger( start ) || start < 0 || start > 2147483647 ||
+			typeof expected !== 'string' || !expected.length || new TextEncoder().encode( expected ).length > 2097152 ||
+			( template ? start !== 0 || expected !== config.templateSelection ||
+				expected.length !== 79 || !/^template-image:[a-f0-9]{64}$/.test( expected ) :
+				config.templateSelection !== undefined ) ||
+			!surface || ![ 'image', 'pdf' ].includes( surface.kind ) ||
+			typeof surface.id !== 'string' || !surface.id || typeof surface.label !== 'string' || !nameKey( surface.label ) ||
+			!source || !pinFields.every( field => typeof source[ field ] === 'string' && source[ field ] ) ) {
+			return false;
+		}
+		return {
+			revisionId: config.revisionId, pageId: config.pageId,
+			id: surface.id, kind: surface.kind, name: nameKey( surface.label ),
+			pin: Object.fromEntries( pinFields.map( field => [ field, source[ field ] ] ) ),
+			params: { creationstart: start, creationexpected: expected, creationsourcekey: key.value,
+				...( template ? { templateselection: expected } : {} ) }
+		};
+	}
+
+	function containsSavedCreation( proof, snapshot ) {
+		return Array.isArray( snapshot?.surfaces ) && snapshot.surfaces.some( surface =>
+			surface?.kind === proof.kind && ( proof.kind === 'pdf' || surface.id === proof.id ) &&
+			typeof surface.label === 'string' && nameKey( surface.label ) === proof.name &&
+			pinFields.every( field => surface.source?.[ field ] === proof.pin[ field ] ) );
+	}
 
 	/**
 	 * Create a safe fixed error object without exposing sensitive server payloads or traces.
@@ -90,6 +131,29 @@
 			this.api = api;
 			this.templateSelection = pageOwned.templateSelection;
 			this.creationRevision = pageOwned.revisionId;
+			let proof;
+			try { proof = captureCreationProof( pageOwned ); } catch ( error ) { proof = false; }
+			if ( proof !== null ) { exactCreations.set( this, { proof, confirmed: false } ); }
+		}
+
+		/** Check an admitted newer snapshot before carrying a pending first Save onto it. */
+		canReconcileCreation( revisionId, snapshot, pageId ) {
+			const state = exactCreations.get( this );
+			if ( !state || state.confirmed ) { return true; }
+			const proof = state.proof;
+			return Boolean( proof && pageId === proof.pageId &&
+				( revisionId === proof.revisionId ||
+					( revisionId > proof.revisionId && containsSavedCreation( proof, snapshot ) ) ) );
+		}
+
+		/** The editor supplies its admitted saved base, never its mutable draft. */
+		confirmSavedCreation( revisionId, savedJson, pageId ) {
+			const state = exactCreations.get( this );
+			if ( state?.proof && !state.confirmed && revisionId > state.proof.revisionId ) {
+				try {
+					state.confirmed = this.canReconcileCreation( revisionId, JSON.parse( savedJson ), pageId );
+				} catch ( error ) { /* Keep the original proof pending. */ }
+			}
 		}
 
 		/**
@@ -163,7 +227,21 @@
 			if ( typeof mainText === 'string' ) {
 				postParams.maintext = mainText;
 			}
-			if ( this.templateSelection && baseRevisionId === this.creationRevision ) {
+			const creation = exactCreations.get( this );
+			if ( creation ) {
+				const proof = creation.proof;
+				if ( !proof || pageId !== proof.pageId ) {
+					return Promise.reject( createError( 'layers-invalid-publication-request' ) );
+				}
+				if ( baseRevisionId === proof.revisionId ) {
+					if ( typeof mainText === 'string' ) {
+						return Promise.reject( createError( 'layers-invalid-publication-request' ) );
+					}
+					Object.assign( postParams, proof.params );
+				} else if ( !creation.confirmed || baseRevisionId < proof.revisionId ) {
+					return Promise.reject( createError( 'layers-edit-conflict' ) );
+				}
+			} else if ( this.templateSelection && baseRevisionId === this.creationRevision ) {
 				postParams.templateselection = this.templateSelection;
 			}
 
@@ -202,6 +280,12 @@
 						response.layerspublish.revid >= 1 &&
 						response.layerspublish.revid <= 2147483647
 					) {
+						if ( creation && baseRevisionId === creation.proof.revisionId ) {
+							if ( response.layerspublish.revid <= baseRevisionId ) {
+								throw createError( 'layers-publication-outcome-unknown' );
+							}
+							creation.confirmed = true;
+						}
 						return { revisionId: response.layerspublish.revid };
 					}
 

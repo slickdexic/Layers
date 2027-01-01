@@ -324,6 +324,7 @@ class LayersDatabaseTest extends \MediaWikiUnitTestCase {
 		$this->assertEquals( 5, $result['revision'] );
 		$this->assertEquals( 'default', $result['name'] );
 		$this->assertIsArray( $result['data'] );
+		$this->assertArrayNotHasKey( 'imgSha1', $result );
 	}
 
 	/**
@@ -367,6 +368,9 @@ class LayersDatabaseTest extends \MediaWikiUnitTestCase {
 		$result2 = $db->getLayerSet( 42 );
 
 		$this->assertEquals( $result1, $result2 );
+		$withSource = $db->getLayerSet( 42, true );
+		$this->assertSame( $row->ls_img_sha1, $withSource['imgSha1'] );
+		$this->assertSame( $result2, $db->getLayerSet( 42 ) );
 	}
 
 	/**
@@ -1098,6 +1102,19 @@ class LayersDatabaseTest extends \MediaWikiUnitTestCase {
 
 		$this->assertIsArray( $namedSets );
 		$this->assertCount( 0, $namedSets );
+	}
+
+	/** Source-authorized file history must never read deleted metadata from a lagging replica. */
+	public function testFreshLegacyMetadataReadersUseOnlyPrimary(): void {
+		$this->loadBalancer->expects( $this->never() )->method( 'getReplicaDatabase' );
+		$this->dbr->expects( $this->never() )->method( 'select' );
+		$this->dbw->expects( $this->exactly( 4 ) )->method( 'select' )
+			->willReturnCallback( fn () => $this->createResultWrapper( [] ) );
+		$db = $this->createLayersDatabase();
+		$this->assertSame( [], $db->getNamedSetsForImage( 'Former.pdf', 'sha1', 2, true ) );
+		$this->assertSame( [], $db->getSetRevisions( 'Former.pdf', 'sha1', 'old', 50, 2, true ) );
+		$this->assertSame( [], $db->getLayerSetsForImageWithOptions( 'Former.pdf', 'sha1', [ 'page' => 2 ], true ) );
+		$this->assertSame( [], $db->getPagesWithLayers( 'Former.pdf', 'sha1', true ) );
 	}
 
 	// =========================================================================

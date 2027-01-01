@@ -148,10 +148,10 @@ class DefaultShortcutAdmissionTest extends RealAssetTestCase {
 				$this->assertSame( 'Default', $init['pageOwned']['newSurface']['label'] );
 				$this->assertSame( [], $init['pageOwned']['newSurface']['layers'] );
 				$parsed = $this->parseFixture( $fixture );
-				$this->assertSame( 2, substr_count( $parsed->getRawText(), 'data-layers-creation=' ) );
-				$this->assertStringNotContainsString( 'data-layers-binding=', $parsed->getRawText() );
-				$this->assertStringContainsString( 'alt="Default alt"', $parsed->getRawText() );
-				$this->assertStringContainsString( 'Default caption', $parsed->getRawText() );
+				$this->assertSame( 2, substr_count( $parsed->getContentHolderText(), 'data-layers-creation=' ) );
+				$this->assertStringNotContainsString( 'data-layers-binding=', $parsed->getContentHolderText() );
+				$this->assertStringContainsString( 'alt="Default alt"', $parsed->getContentHolderText() );
+				$this->assertStringContainsString( 'Default caption', $parsed->getContentHolderText() );
 				$shared = serialize( $parsed->toJsonArray() );
 				$controls = $this->controls( $fixture, $parsed );
 				$this->assertCount( 1, $controls );
@@ -178,9 +178,9 @@ class DefaultShortcutAdmissionTest extends RealAssetTestCase {
 			$this->assertSame( 'dEfAuLt', $fixture['pilot']->listBoundEditorSelections(
 				$fixture['page']->getId(), $fixture['revision'], $this->actor() )[0]['label'] );
 			$parsed = $this->parseFixture( $fixture );
-			$this->assertSame( 2, substr_count( $parsed->getRawText(), 'data-layers-binding="v1:' .
+			$this->assertSame( 2, substr_count( $parsed->getContentHolderText(), 'data-layers-binding="v1:' .
 				$fixture['page']->getId() . ':stored-0"' ) );
-			$this->assertStringNotContainsString( 'data-layers-creation=', $parsed->getRawText() );
+			$this->assertStringNotContainsString( 'data-layers-creation=', $parsed->getContentHolderText() );
 			$document = $this->getServiceContainer()->getRevisionLookup()->getRevisionById( $fixture['revision'] )
 				->getContent( 'layers', RevisionRecord::RAW );
 			$saved = json_decode( $document->getText(), true )['surfaces'][0];
@@ -202,9 +202,9 @@ class DefaultShortcutAdmissionTest extends RealAssetTestCase {
 			$init = $fixture['pilot']->prepareBoundEditor( $fixture['page']->getId(), $fixture['revision'],
 				0, $fixture['embed'], $this->actor() );
 			$this->assertSame( 'stored-0', $init['pageOwned']['surfaceId'] );
-			$this->assertStringContainsString( ':stored-0"', $this->parseFixture( $fixture )->getRawText() );
+			$this->assertStringContainsString( ':stored-0"', $this->parseFixture( $fixture )->getContentHolderText() );
 			$this->assertStringNotContainsString( 'data-layers-creation=',
-				$this->parseFixture( $fixture, false )->getRawText() );
+				$this->parseFixture( $fixture, false )->getContentHolderText() );
 		} finally {
 			$this->unchanged( $before );
 		}
@@ -284,9 +284,9 @@ class DefaultShortcutAdmissionTest extends RealAssetTestCase {
 				$this->assertSame( $id, $init['pageOwned']['surfaceId'] );
 			}
 			$parsed = $this->parseFixture( $fixture );
-			$this->assertSame( 2, substr_count( $parsed->getRawText(), ':stored-0"' ) );
-			$this->assertStringContainsString( ':other-file-default"', $parsed->getRawText() );
-			$this->assertStringContainsString( ':slide-default"', $parsed->getRawText() );
+			$this->assertSame( 2, substr_count( $parsed->getContentHolderText(), ':stored-0"' ) );
+			$this->assertStringContainsString( ':other-file-default"', $parsed->getContentHolderText() );
+			$this->assertStringContainsString( ':slide-default"', $parsed->getContentHolderText() );
 			$init = $fixture['pilot']->prepareBoundEditor( $other->getId(), $otherRevision, 0,
 				$fixture['embed'], $this->actor() );
 			$this->assertSame( 'Default', $init['pageOwned']['newSurface']['label'] );
@@ -312,7 +312,7 @@ class DefaultShortcutAdmissionTest extends RealAssetTestCase {
 				$refusal = $error->getMessage();
 			}
 			$this->assertSame( 'layers-editor-unavailable', $refusal );
-			$html = $this->parseFixture( $fixture )->getRawText();
+			$html = $this->parseFixture( $fixture )->getContentHolderText();
 			$this->assertStringNotContainsString( 'data-layers-binding=', $html );
 			$this->assertStringNotContainsString( 'data-layers-creation=', $html );
 		} finally {
@@ -344,7 +344,7 @@ class DefaultShortcutAdmissionTest extends RealAssetTestCase {
 		$fixture['text'] = $text;
 		$before = $this->witness();
 		try {
-			$html = $this->parseFixture( $fixture )->getRawText();
+			$html = $this->parseFixture( $fixture )->getContentHolderText();
 			$this->assertSame( 2, substr_count( $html, 'class="mw-file-element' ) );
 			$this->assertSame( 2, substr_count( $html, 'data-layers-binding="v1:' .
 				$fixture['page']->getId() . ':stored-0"' ) );
@@ -370,7 +370,7 @@ class DefaultShortcutAdmissionTest extends RealAssetTestCase {
 		$before = $this->witness();
 		try {
 			$document = new \DOMDocument();
-			$document->loadHTML( $this->parseFixture( $fixture )->getRawText() );
+			$document->loadHTML( $this->parseFixture( $fixture )->getContentHolderText() );
 			$images = ( new \DOMXPath( $document ) )->query( '//img' );
 			$this->assertCount( 2, $images );
 			$refused = $images->item( $invalidFirst ? 0 : 1 );
@@ -481,9 +481,9 @@ class DefaultShortcutAdmissionTest extends RealAssetTestCase {
 		try {
 			$coreFixture = $fixture;
 			$coreFixture['text'] = str_replace( '|layerset=on]]', ']]', $fixture['text'] );
-			$core = $this->parseFixture( $coreFixture )->getRawText();
+			$core = $this->parseFixture( $coreFixture )->getContentHolderText();
 			$integrated = true;
-			$actual = $this->parseFixture( $fixture )->getRawText();
+			$actual = $this->parseFixture( $fixture )->getContentHolderText();
 			$this->assertSame( 2, substr_count( $actual, 'data-layers-binding="v1:' .
 				$fixture['page']->getId() . ':stored-0"' ) );
 			$this->assertStringNotContainsString( 'data-layers-creation=', $actual );

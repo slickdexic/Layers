@@ -135,6 +135,18 @@ class SlideHooksTest extends \MediaWikiUnitTestCase {
 		$this->assertLessThanOrEqual( 4096, $result['height'], 'Height should be clamped to max' );
 	}
 
+	/** @covers \MediaWiki\Extension\Layers\Validation\SlideCanvasOptions */
+	public function testPageOwnedSlideGeometryUsesSchemaCapAndLastLiteralOption(): void {
+		$validator = \MediaWiki\Extension\Layers\Validation\SlideCanvasOptions::class;
+		$this->assertSame( [ 'width' => 8000, 'height' => 6000 ],
+			$validator::dimensions( '8000x6000', 8192, 8192 ) );
+		$this->assertSame( [ 'width' => 4096, 'height' => 4096, 'backgroundColor' => '#f3f8fa' ],
+			$validator::fromLiteralOptions( [ 'canvas=200x100', ' CANVAS = 8000x6000 ',
+				'background=#ffffff', 'background=#f3f8fa' ], 8192, 8192 ) );
+		$this->assertSame( [], $validator::fromLiteralOptions( [ 'canvas=49x300',
+			'background=#f3f8fa', 'background' ], 4096, 4096 ) );
+	}
+
 	/**
 	 * @covers ::parseArguments
 	 */

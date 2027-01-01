@@ -497,8 +497,8 @@
 				input.className = 'layers-modal-input';
 				if ( options.rename ) {
 					dialog.classList.add( 'layers-rename-dialog' );
-					input.setAttribute( 'aria-label', options.message );
 				}
+				input.setAttribute( 'aria-label', options.message || options.title || this.getMessage( 'layers-prompt-title', 'Input' ) );
 				input.placeholder = options.placeholder || '';
 				input.value = options.defaultValue || '';
 				dialog.appendChild( input );
@@ -529,10 +529,14 @@
 				const cleanup = this.makeDialogCleanup( dialogEntry );
 
 				const handleKey = ( e ) => {
+					if ( e.isComposing || e.keyCode === 229 ) {
+						return;
+					}
 					if ( e.key === 'Escape' ) {
 						cleanup();
 						resolve( null );
-					} else if ( e.key === 'Enter' ) {
+					} else if ( e.key === 'Enter' && e.target === input ) {
+						e.preventDefault();
 						cleanup();
 						resolve( input.value );
 					} else if ( e.key === 'Tab' ) {

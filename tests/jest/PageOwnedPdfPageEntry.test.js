@@ -4,7 +4,7 @@ const load = require( '../../resources/ext.layers/viewer/PageOwnedPdfPageBootstr
 const Adapter = require( '../../resources/ext.layers/viewer/PageOwnedViewerAdapter.js' );
 
 describe( 'Sparse page-owned PDF page overlays', () => {
-	let root, surface, bundle, viewer, api, overlays, lightbox, originalImage, oldConfigGet;
+	let root, surface, bundle, viewer, api, overlays, lightbox, originalImage, oldConfigGet, oldLoader;
 	const binding = 'v1:10:plan';
 	const targetPage = 1;
 	const pdfUrl = '/rest.php/layers/v0/pdf?owner=Owner&revid=42&binding=v1%3A10%3Aplan';
@@ -71,7 +71,7 @@ describe( 'Sparse page-owned PDF page overlays', () => {
 	}
 	function apiFor() {
 		return { get: jest.fn( params => {
-			if ( params.controls ) {
+			if ( !params.viewer ) {
 				return Promise.resolve( { layersread: { bindings: { [ binding ]: bundle } } } );
 			}
 			return Promise.resolve( { layersread: { viewer: viewer } } );
@@ -80,7 +80,7 @@ describe( 'Sparse page-owned PDF page overlays', () => {
 	async function mounted( opts = {} ) {
 		const host = imageHost( opts.attrs );
 		api = opts.api || apiFor();
-		const dispose = await load( root, api, opts.owner || 'Owner', opts.revisionId || 42, {} );
+		const dispose = await load( root, api, opts.owner || 'Owner', opts.revisionId || 42, opts.fields || {}, opts.preview );
 		await new Promise( resolve => setTimeout( resolve, 0 ) );
 		return { ...host, dispose };
 	}
@@ -100,11 +100,13 @@ describe( 'Sparse page-owned PDF page overlays', () => {
 		window.Layers.Viewer = window.Layers.Viewer || {};
 		window.Layers.Viewer.Overlay = TestOverlay;
 		window.Layers.Viewer.PageOwnedViewerAdapter = Adapter;
+		require( '../../resources/ext.layers/viewer/PageOwnedViewerIntent.js' );
 		lightbox = { open: jest.fn( config => { lightbox.pageOwned = config.pageOwned; lightbox._sessionToken++; } ),
 			close: jest.fn( () => { lightbox.pageOwned = null; } ), pageOwned: null, _sessionToken: 0 };
 		window.Layers.lightbox = lightbox;
 		mw.msg = jest.fn( key => key );
 		oldConfigGet = mw.config.get;
+		oldLoader = mw.loader;
 		mw.config.get = jest.fn( key => ( { wgAction: 'view', wgRevisionId: 42, wgCurRevisionId: 42 } )[ key ] );
 		originalImage = window.Image;
 		window.Image = TestImage;
@@ -112,6 +114,7 @@ describe( 'Sparse page-owned PDF page overlays', () => {
 	afterEach( () => {
 		window.Image = originalImage;
 		mw.config.get = oldConfigGet;
+		mw.loader = oldLoader;
 		root.remove();
 	} );
 
@@ -147,6 +150,33 @@ describe( 'Sparse page-owned PDF page overlays', () => {
 		expect( link.contains( image ) ).toBe( true );
 	} );
 
+	it( 'keeps an admitted PDF target read-only on the saved form base', async () => {
+		const fields = { plan: { Pressure: '19 bar' } };
+		const { image, dispose } = await mounted( { preview: true, fields } );
+		try {
+			expect( api.get ).toHaveBeenNthCalledWith( 1, { action: 'layersread', formatversion: 2,
+				owner: 'Owner', revid: 42, binding } );
+			expect( image.getAttribute( 'src' ) ).toBe( renditionUrl );
+			expect( root.querySelector( '.layers-viewer-overlay-btn--edit' ) ).toBeNull();
+			root.querySelector( '.layers-viewer-overlay-btn--view' ).click();
+			await Promise.resolve();
+			expect( lightbox.open ).toHaveBeenCalledWith( expect.objectContaining( {
+				pageOwned: expect.objectContaining( { bundle, fields, targetPage } )
+			} ) );
+		} finally { dispose(); }
+	} );
+
+	it( 'leaves a denied PDF preview on its native rendition and link', async () => {
+		const denied = { get: jest.fn( () => Promise.resolve( { layersread: { bindings: {} } } ) ) };
+		const { image, link, caption, dispose } = await mounted( { api: denied, preview: true } );
+		try {
+			expect( link.contains( image ) ).toBe( true );
+			expect( image.getAttribute( 'src' ) ).toBe( '/thumb/current-page1.jpg' );
+			expect( caption.textContent ).toBe( 'Plan caption' );
+			expect( root.querySelector( '.layers-viewer-overlay, .layers-page-history-render-error' ) ).toBeNull();
+		} finally { dispose(); }
+	} );
+
 	it( 'opens View with the stored anchor and requested target while never using page 2 layers inline', async () => {
 		const { dispose } = await mounted();
 		root.querySelector( '.layers-viewer-overlay-btn--view' ).click();
@@ -161,6 +191,41 @@ describe( 'Sparse page-owned PDF page overlays', () => {
 		dispose();
 		expect( lightbox.close ).toHaveBeenCalledWith( true );
 	} );
+	it.each( [ 'valid', 'anchor', 'revision', 'page', 'rendition', 'dispose' ] )(
+		'uses the exact sparse rendition before loading the full core and checks the %s occurrence again before opening', async change => {
+			delete window.Layers.lightbox;
+			let resolve;
+			const pending = new Promise( done => { resolve = done; } );
+			mw.loader = { using: jest.fn( () => pending ) };
+			const { image, dispose } = await mounted();
+			try {
+				const opener = root.querySelector( '.layers-viewer-overlay-btn--view' );
+				expect( root.querySelector( '.layers-viewer-overlay-btn--edit' ) ).not.toBeNull();
+				expect( image.getAttribute( 'src' ) ).toBe( renditionUrl );
+				expect( api.get ).toHaveBeenCalledTimes( 2 );
+				expect( mw.loader.using ).not.toHaveBeenCalled();
+				opener.click();
+				if ( change === 'anchor' ) { image.setAttribute( 'data-layers-pdf-anchor', 'v1:10:other' ); }
+				if ( change === 'revision' ) { image.setAttribute( 'data-layers-pdf-revision', '43' ); }
+				if ( change === 'page' ) { image.setAttribute( 'data-layers-pdf-page', '3' ); }
+				if ( change === 'rendition' ) { image.setAttribute( 'src', '/thumb/another-page.jpg' ); }
+				if ( change === 'dispose' ) { dispose(); }
+				window.Layers.lightbox = lightbox;
+				resolve();
+				for ( let i = 0; i < 8; i++ ) { await Promise.resolve(); }
+				expect( api.get ).toHaveBeenCalledTimes( 2 );
+				if ( change === 'valid' ) {
+					expect( lightbox.open ).toHaveBeenCalledWith( expect.objectContaining( { opener,
+						pageOwned: expect.objectContaining( { bundle, binding, targetPage: 1 } ) } ) );
+					await lightbox.open.mock.calls[ 0 ][ 0 ].pageOwned.read();
+					expect( api.get ).toHaveBeenLastCalledWith( { action: 'layersread', formatversion: 2,
+						owner: 'Owner', revid: 42, binding, viewer: 1, viewpage: 1 } );
+				} else {
+					expect( lightbox.open ).not.toHaveBeenCalled();
+				}
+				expect( opener.hasAttribute( 'aria-busy' ) ).toBe( false );
+			} finally { dispose(); }
+		} );
 
 	it.each( [
 		[ 'noedit marker', { 'data-layers-noedit': '1' }, null ],
@@ -217,7 +282,10 @@ describe( 'Sparse page-owned PDF page overlays', () => {
 		expect( image.getAttribute( 'src' ) ).toBe( '/thumb/current-page1.jpg' );
 	} );
 
-	it.each( [ 'bundle read', 'viewer read' ] )( 'does not preload a stale occurrence after a delayed %s', async phase => {
+	it.each( [
+		[ 'bundle read', false ], [ 'bundle read', true ],
+		[ 'viewer read', false ], [ 'viewer read', true ]
+	] )( 'does not preload or replace a stale occurrence after a delayed %s (rejected: %s)', async ( phase, rejected ) => {
 		for ( const [ change, mutate ] of [
 			[ 'detachment', image => image.remove() ],
 			[ 'source', image => image.setAttribute( 'src', '/thumb/replaced.jpg' ) ],
@@ -235,7 +303,7 @@ describe( 'Sparse page-owned PDF page overlays', () => {
 			root.replaceChildren();
 			const host = imageHost();
 			const requests = [];
-			api = { get: jest.fn( params => new Promise( resolve => requests.push( { params, resolve } ) ) ) };
+			api = { get: jest.fn( params => new Promise( ( resolve, reject ) => requests.push( { params, resolve, reject } ) ) ) };
 			const dispose = await load( root, api, 'Owner', 42, {} );
 			await new Promise( resolve => setTimeout( resolve, 0 ) );
 			expect( requests ).toHaveLength( 1 );
@@ -245,8 +313,13 @@ describe( 'Sparse page-owned PDF page overlays', () => {
 				expect( requests ).toHaveLength( 2 );
 			}
 			mutate( host.image );
-			requests[ requests.length - 1 ].resolve( phase === 'bundle read' ?
-				{ layersread: { bindings: { [ binding ]: bundle } } } : { layersread: { viewer } } );
+			const last = requests[ requests.length - 1 ];
+			if ( rejected ) {
+				last.reject( new Error( 'Private transport refusal' ) );
+			} else {
+				last.resolve( phase === 'bundle read' ?
+					{ layersread: { bindings: { [ binding ]: bundle } } } : { layersread: { viewer } } );
+			}
 			await new Promise( resolve => setTimeout( resolve, 0 ) );
 			expect( pendingImages ).toHaveLength( 0 );
 			expect( root.querySelector( '.layers-bound-controls' ) ).toBeNull();
@@ -259,6 +332,29 @@ describe( 'Sparse page-owned PDF page overlays', () => {
 			if ( change === 'target marker' ) expect( host.image.getAttribute( 'data-layers-pdf-page' ) ).toBe( '2' );
 		}
 	} );
+
+	it.each( [ '/thumb/replaced.jpg', renditionUrl ] )(
+		'preserves a replacement source %s assigned after preload but before publication', async replacement => {
+			const pending = [];
+			window.Image = class {
+				set src( value ) { this._src = value; pending.push( this ); }
+				get src() { return this._src; }
+			};
+			const { image, link, dispose } = await mounted();
+			expect( pending ).toHaveLength( 1 );
+			pending[ 0 ].onload();
+			// The preload callback has resolved and removed its observer, while the
+			// awaiting publication continuation has not yet rechecked the occurrence.
+			image.setAttribute( 'src', replacement );
+			await new Promise( resolve => setTimeout( resolve, 0 ) );
+			expect( link.contains( image ) ).toBe( true );
+			expect( image.getAttribute( 'src' ) ).toBe( replacement );
+			expect( image.getAttribute( 'srcset' ) ).toBe( '/thumb/current-small.jpg 1x, /thumb/current-large.jpg 2x' );
+			expect( root.querySelector( '.layers-bound-controls' ) ).toBeNull();
+			expect( root.querySelector( '.layers-page-history-render-error' ) ).toBeNull();
+			dispose();
+			expect( image.getAttribute( 'src' ) ).toBe( replacement );
+		} );
 
 	it( 'does not replace the native image after a pending rendition load is disposed', async () => {
 		const pending = [];

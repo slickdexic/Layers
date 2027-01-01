@@ -146,6 +146,33 @@ class WorkingCopyImportPublicationTest extends \MediaWikiIntegrationTestCase {
 			$this->pair['source']['revisionId'] )->getContent( PageRevisionWriter::SLOT )->serialize() );
 	}
 
+	public function testOptionalCreationVerifierComposesWithNativeImportPublication(): void {
+		$before = $this->state();
+		$entered = 0;
+		try {
+			$this->service()->publish( $this->pair['target']['pageId'], $this->pair['target']['revisionId'],
+				JsonSnapshotCodec::encode( $this->proposed() ), [ $this->descriptor() ], $this->actor, '',
+				static function () use ( &$entered ): void {
+					$entered++;
+					throw new PublicationException( 'layers-edit-conflict' );
+				} );
+			$this->fail( 'A rejected exact creation must refuse the Import publication.' );
+		} catch ( PublicationException $error ) {
+			$this->assertSame( 'layers-edit-conflict', $error->getMessage() );
+		}
+		$this->assertSame( 1, $entered );
+		$this->assertSame( $before, $this->state() );
+		$saved = $this->service()->publish( $this->pair['target']['pageId'], $this->pair['target']['revisionId'],
+			JsonSnapshotCodec::encode( $this->proposed() ), [ $this->descriptor() ], $this->actor, '',
+			static function () use ( &$entered ): void {
+				$entered++;
+			} );
+		$this->assertGreaterThan( $this->pair['target']['revisionId'], $saved );
+		$this->assertSame( 2, $entered );
+		$revision = $this->getServiceContainer()->getRevisionLookup()->getRevisionById( $saved );
+		$this->assertStringContainsString( (string)$this->pair['source']['revisionId'], $revision->getComment()->text );
+	}
+
 	public function testMultipleSourcesAreRecordedAndRepeatedCitationsDeduplicated(): void {
 		$page = $this->getExistingTestPage( 'Additional Import Source ' . wfRandomString( 8 ) );
 		$revision = $this->registration['publisher']->publish( $page->getTitle(), $this->actor,

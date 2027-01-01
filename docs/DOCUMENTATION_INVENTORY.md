@@ -57,6 +57,8 @@ retested. See [review scope and evidence](DOCUMENTATION_1_8_AUDIT.md).
 | [docs/EDITOR_NARROW_LAYOUT.md](../docs/EDITOR_NARROW_LAYOUT.md) | Maintained reference / policy / attribution |
 | [docs/EDITOR_TOOLBAR_REFLOW.md](../docs/EDITOR_TOOLBAR_REFLOW.md) | Maintained reference / policy / attribution |
 | [docs/FUTURE_IMPROVEMENTS.md](../docs/FUTURE_IMPROVEMENTS.md) | Maintained reference / policy / attribution |
+| [docs/FRESH_CODEBASE_REVIEW_2026_12_27.md](FRESH_CODEBASE_REVIEW_2026_12_27.md) | Scoped design, policy or dated evidence; current release status takes precedence |
+| [docs/FRESH_REVIEW_BEHAVIOUR_BRIEF_2026_12_27.md](FRESH_REVIEW_BEHAVIOUR_BRIEF_2026_12_27.md) | Owner-approved behaviour and dated evidence |
 | [docs/GEMINI_REVIEW_TRIAGE.md](../docs/GEMINI_REVIEW_TRIAGE.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/GOD_CLASS_REFACTORING_PLAN.md](../docs/GOD_CLASS_REFACTORING_PLAN.md) | Dated history / preserve original scope |
 | [docs/GRAYSCALE_LAYER_COLOR_BEHAVIOUR_BRIEF.md](../docs/GRAYSCALE_LAYER_COLOR_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
@@ -70,6 +72,7 @@ retested. See [review scope and evidence](DOCUMENTATION_1_8_AUDIT.md).
 | [docs/IMPORT_CREATION_REBASE_CONTRACT.md](../docs/IMPORT_CREATION_REBASE_CONTRACT.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/IMPORT_CREATION_TARGET_ADMISSION.md](../docs/IMPORT_CREATION_TARGET_ADMISSION.md) | Maintained reference / policy / attribution |
 | [docs/IMPORT_DIALOG_GUIDANCE_BEHAVIOUR_BRIEF.md](../docs/IMPORT_DIALOG_GUIDANCE_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
+| [docs/INITIAL_LAYER_COUNT_BEHAVIOUR_BRIEF_2026_12_28.md](INITIAL_LAYER_COUNT_BEHAVIOUR_BRIEF_2026_12_28.md) | Owner-approved behaviour and dated evidence |
 | [docs/INSTANTCOMMONS_SUPPORT.md](../docs/INSTANTCOMMONS_SUPPORT.md) | Maintained reference / policy / attribution |
 | [docs/INTENDED_WIKI_RECOVERY_CHECKPOINT.md](../docs/INTENDED_WIKI_RECOVERY_CHECKPOINT.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/J111_VIEWER_READ_PROPOSAL.md](../docs/J111_VIEWER_READ_PROPOSAL.md) | Scoped design, policy or dated evidence; current release status takes precedence |
@@ -98,6 +101,8 @@ retested. See [review scope and evidence](DOCUMENTATION_1_8_AUDIT.md).
 | [docs/LEGACY_RECOVERY_DISMISSAL_BEHAVIOUR_BRIEF.md](../docs/LEGACY_RECOVERY_DISMISSAL_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/LEGACY_RECOVERY_UNDO_BEHAVIOUR_BRIEF.md](../docs/LEGACY_RECOVERY_UNDO_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/LIGHTBOX_DOWNLOAD_FORMATS.md](../docs/LIGHTBOX_DOWNLOAD_FORMATS.md) | Maintained reference / policy / attribution |
+| [docs/LINKED_TEXT_AND_FOLDER_CANCEL_BEHAVIOUR_BRIEF_2026_12_28.md](LINKED_TEXT_AND_FOLDER_CANCEL_BEHAVIOUR_BRIEF_2026_12_28.md) | Owner-approved behaviour and dated evidence |
+| [docs/INITIAL_LAYER_COUNT_BEHAVIOUR_BRIEF_2026_12_28.md](INITIAL_LAYER_COUNT_BEHAVIOUR_BRIEF_2026_12_28.md) | Proposed behaviour and dated spoken evidence |
 | [docs/LINKS_FROM_LAYERS_DESIGN.md](../docs/LINKS_FROM_LAYERS_DESIGN.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/LITERAL_LAYER_TEXT_BEHAVIOUR_BRIEF.md](../docs/LITERAL_LAYER_TEXT_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/LTS_BRANCH_STRATEGY.md](../docs/LTS_BRANCH_STRATEGY.md) | Maintained reference / policy / attribution |
@@ -139,6 +144,8 @@ retested. See [review scope and evidence](DOCUMENTATION_1_8_AUDIT.md).
 | [docs/PDF_NATIVE_INTERACTION_QUALIFICATION.md](../docs/PDF_NATIVE_INTERACTION_QUALIFICATION.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/PDF_RENDER_SOURCE_SELECTION.md](../docs/PDF_RENDER_SOURCE_SELECTION.md) | Maintained reference / policy / attribution |
 | [docs/PERF5_PROFILE.md](../docs/PERF5_PROFILE.md) | Scoped design, policy or dated evidence; current release status takes precedence |
+| [docs/PRESET_DROPDOWN_KEYBOARD_BEHAVIOUR_BRIEF_2026_12_28.md](PRESET_DROPDOWN_KEYBOARD_BEHAVIOUR_BRIEF_2026_12_28.md) | Owner-approved behaviour and dated evidence |
+| [docs/PRESET_THEME_CONTRAST_BEHAVIOUR_BRIEF_2026_12_28.md](PRESET_THEME_CONTRAST_BEHAVIOUR_BRIEF_2026_12_28.md) | Owner-approved behaviour and dated evidence |
 | [docs/PHONE_VIEWER_ACCEPTANCE.md](../docs/PHONE_VIEWER_ACCEPTANCE.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/PILOT_DATA_REVIEW.md](../docs/PILOT_DATA_REVIEW.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/POSTMORTEM_BACKGROUND_VISIBILITY_BUG.md](../docs/POSTMORTEM_BACKGROUND_VISIBILITY_BUG.md) | Dated history / preserve original scope |
@@ -162,6 +169,7 @@ retested. See [review scope and evidence](DOCUMENTATION_1_8_AUDIT.md).
 | [docs/SAVE_PAYLOAD_CONTRACT.md](../docs/SAVE_PAYLOAD_CONTRACT.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/SAVE_SYNCHRONOUS_FAILURE_BEHAVIOUR_BRIEF.md](../docs/SAVE_SYNCHRONOUS_FAILURE_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/SAVE_VALIDATION_NOTIFICATION_BEHAVIOUR_BRIEF.md](../docs/SAVE_VALIDATION_NOTIFICATION_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
+| [docs/SCREEN_READER_PERFORMANCE_QUALIFICATION_2026_12_28.md](SCREEN_READER_PERFORMANCE_QUALIFICATION_2026_12_28.md) | Dated accessibility and performance qualification |
 | [docs/SEARCH_SOURCE_VISIBILITY_BEHAVIOUR_BRIEF.md](../docs/SEARCH_SOURCE_VISIBILITY_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/SECURITY_AUDIT_REPORT.md](../docs/SECURITY_AUDIT_REPORT.md) | Dated history / preserve original scope |
 | [docs/SERVER_RENDER_ROTATION_BEHAVIOUR_BRIEF.md](../docs/SERVER_RENDER_ROTATION_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
@@ -180,6 +188,7 @@ retested. See [review scope and evidence](DOCUMENTATION_1_8_AUDIT.md).
 | [docs/UX_STANDARDS_AUDIT.md](../docs/UX_STANDARDS_AUDIT.md) | Dated history / preserve original scope |
 | [docs/V1_8_CANDIDATE_TESTING.md](../docs/V1_8_CANDIDATE_TESTING.md) | Maintained reference / policy / attribution |
 | [docs/VIEWER_TOOLBAR_LAYOUT_ACCEPTANCE.md](../docs/VIEWER_TOOLBAR_LAYOUT_ACCEPTANCE.md) | Scoped design, policy or dated evidence; current release status takes precedence |
+| [docs/VISIBLE_VIEWPORT_VIEWER_BEHAVIOUR_BRIEF_2026_12_29.md](VISIBLE_VIEWPORT_VIEWER_BEHAVIOUR_BRIEF_2026_12_29.md) | Owner-approved responsive viewer layout and device qualification |
 | [docs/VIEWER_TOOLBAR_TEXT_LAYOUT_BEHAVIOUR_BRIEF.md](../docs/VIEWER_TOOLBAR_TEXT_LAYOUT_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/VIEWER_TOUCH_PANNING_BEHAVIOUR_BRIEF.md](../docs/VIEWER_TOUCH_PANNING_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/WHOLE_PDF_IMPORT_APPLICATION.md](../docs/WHOLE_PDF_IMPORT_APPLICATION.md) | Maintained reference / policy / attribution |

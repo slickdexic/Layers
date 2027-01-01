@@ -29,7 +29,7 @@
 			// Validate the transport before any route can be installed in the editor.
 			const publisher = new classes.PageOwnedWholePdfImportPublishClient( api );
 			this.bridge = bridge; this.classes = classes; this.api = api; this.disposed = false; this.control = null; this.drafts = null; this.controller = null;
-			this.publisher = publisher; this.pageReader = new classes.PageOwnedPdfEditorReadClient( api );
+			this.publisher = publisher; this.pageReader = new classes.PageOwnedPdfEditorReadClient( api, bridge.pdfCoordinator.reader?.exactSource === true );
 			try {
 				const catalog = new classes.PageOwnedWholePdfImportCatalogClient( api );
 				this.catalog = Object.freeze( { search: async request => {

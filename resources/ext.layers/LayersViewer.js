@@ -412,6 +412,7 @@
 			this.ctx.clearRect( 0, 0, this.canvas.width, this.canvas.height );
 
 			const layers = Array.isArray( this.layerData.layers ) ? this.layerData.layers : [];
+			this.renderer?.setActiveLayers?.( layers );
 
 			// Check if any layer uses a non-default blend mode
 			// Blend modes only work when blending with content on the canvas, not DOM elements
@@ -556,6 +557,7 @@
 			// transparent overlay, which cannot be captured via toDataURL).
 			this.drawBackgroundOnCanvas();
 			const layers = Array.isArray( this.layerData.layers ) ? this.layerData.layers : [];
+			this.renderer?.setActiveLayers?.( layers );
 			for ( let i = layers.length - 1; i >= 0; i-- ) {
 				this.renderLayer( layers[ i ] );
 			}

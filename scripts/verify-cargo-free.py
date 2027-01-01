@@ -1,10 +1,11 @@
 """Require executed core cases in the Cargo-free PHPUnit CI report."""
-import sys
+import argparse
 import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
     ('BareNamesAfterMigrationTest', 'testGalleriesAreMigratedAndThenShowThePagesOwnDrawings'),
+    ('BareNamesAfterMigrationTest', 'testMigratedOwnedModulesRetainExplicitLegacyReaderAndConfig'),
     ('PlainGalleryMigrationTest', 'testHiddenLatestIsNotAnOwnerCopy'),
     ('PlainGalleryMigrationTest', 'testFileExclusionDistinguishesPlainFromExplicitOn'),
     ('PlainGalleryMigrationTest', 'testExplicitRequestsAndHintsKeepTheirIdentity'),
@@ -16,9 +17,50 @@ REQUIRED = {
     ('TemplatePageCopyMigrationTest', 'testRepeatedTemplatePdfPageTwoWithBlankCover'),
     ('TemplatePageCopyMigrationTest', 'testTooManyTemplateCopiesStopBeforeFileWrites'),
     ('FileNamespaceCheckTest', 'testFullCommitChecksBeforeWritingAndBeforeSwitching'),
+    ('FileNamespaceCheckTest', 'testFullMigrationRefusesUnindexedExcludedConsumer'),
+    ('FileNamespaceCheckTest', 'testFullMigrationPlansUnindexedIndividuallyEnrolledOwner'),
     ('FileNamespaceCheckTest', 'testOnlyCurrentSharedSetsOnExcludedFilesBlock'),
     ('FileNamespaceCheckTest', 'testPdfPagesAndRepeatedUsesAreCheckedBeforeSwitch'),
     ('LegacyWriteBoundaryTest', 'testRetainedSetsRejectLegacyWritesAfterMigration'),
+    ('LegacyAuditTrailParentTest', 'testAuditUsesPublicContentOfCapturedPrimaryParent'),
+    ('LegacyAuditTrailParentTest', 'testAuditDoesNotWriteMissingParent'),
+    ('LegacyAuditTrailParentTest', 'testAuditDoesNotWriteSuppressedParent'),
+    ('SpecialPageInformationQuotaTest',
+     'testDirectInitializationSharesOneInformationCharge with data set "historical viewer"'),
+    ('SpecialPageInformationQuotaTest',
+     'testDirectInitializationSharesOneInformationCharge with data set "restore request"'),
+    ('SpecialPageInformationQuotaTest',
+     'testDirectInitializationSharesOneInformationCharge with data set "current editor"'),
+    ('SpecialPageInformationQuotaTest',
+     'testDirectInitializationSharesOneInformationCharge with data set "exact PDF editor"'),
+    ('SpecialPageInformationQuotaTest',
+     'testDirectInitializationSharesOneInformationCharge with data set "bound missing PDF editor"'),
+    ('MediaWiki147CompatibilityTest',
+     'testRegisteredSpecialPageRetainsListingAndRestriction with data set "Shared history"'),
+    ('MediaWiki147CompatibilityTest',
+     'testRegisteredSpecialPageRetainsListingAndRestriction with data set "Viewer"'),
+    ('MediaWiki147CompatibilityTest', 'testCacheValidationDistinguishesOldMarkupAndMetadataOnlyOutput'),
+    ('MediaWiki147CompatibilityTest', 'testMigratedCacheRefreshRetainsExistingLegacyViewerMarkup'),
+    ('MediaWiki147CompatibilityTest', 'testLayersSlotPreservesEmptyHtmlAndMetadataOnlyOutput'),
+    ('ApiLayersInfoSourceVisibilityTest', 'testLegacyResponsesRecheckHiddenAuthorMetadataWithoutChangingRows'),
+    ('ApiLayersInfoSourceVisibilityTest', 'testDirectEditorChecksTheActualFileRedirectTarget'),
+    ('MigrationUndoTest', 'testCreatedPageEditedAfterPlanningIsNotDeleted'),
+    ('MigrationUndoTest', 'testCreatedPageReplacedAfterPlanningIsNotDeleted'),
+    ('MigrationUndoTest', 'testCreatedPageUndoRefusesNativeBatchedDeletion'),
+    ('MigrationUndoTest', 'testHiddenPredecessorCannotBeRepublishedByUndo'),
+    ('SlidePageMigrationTest', 'testInvalidHistoricalLayerSetNameRefusesWholeSlidePage'),
+    ('SourceRenditionsTest',
+     'testReadReauthorizesAfterTransform with data set "bound unchanged"'),
+    ('SourceRenditionsTest',
+     'testReadReauthorizesAfterTransform with data set "bound owner revoked"'),
+    ('SourceRenditionsTest',
+     'testReadReauthorizesAfterTransform with data set "bound source revoked"'),
+    ('SourceRenditionsTest',
+     'testReadReauthorizesAfterTransform with data set "whole unchanged"'),
+    ('SourceRenditionsTest',
+     'testReadReauthorizesAfterTransform with data set "whole owner revoked"'),
+    ('SourceRenditionsTest',
+     'testReadReauthorizesAfterTransform with data set "whole source revoked"'),
     ('ActionApiReferenceTest', 'testDocumentedSlideRoundTrip'),
     ('ActionApiReferenceTest', 'testDocumentedActionsMatchParamInfo'),
     ('SharedLayerHistoryTest', 'testHistoryIsBoundToMigrationAndNotToNameAlone'),
@@ -40,7 +82,7 @@ REQUIRED = {
     ('DrawingSearchTest', 'testLayerSnippetTracksOwnerReadAccess'),
     ('DrawingFieldsTest', 'testParserCacheRecognizesFieldAvailability'),
     ('DrawingFieldsTest', 'testUnexpandedQueryPreservesTokenAndSiblings'),
-    ('PageFormsPreviewTest', 'testPreviewRequiresTheVerifiedBaseEvenWhenOnlyLayersChanged'),
+    ('PageFormsPreviewTest', 'testPreviewRequiresTheVerifiedBaseEvenWhenOnlyLayersChanged with data set "legacy"'),
     ('CreationOverlayControlsTest', 'testTemplatePdfNumberingIsScopedToTheOccurrenceAndRevision'),
     ('WholeSetPageCopyMigrationTest',
      'testDirectAndUnchangedTemplateMustResolveTheSameGroup with data set "numbered fallback finds the admitted group"'),
@@ -83,12 +125,79 @@ REQUIRED = {
     ('GalleryLayerSetOccurrenceTest', 'testNativeGalleryKeepsRepeatedFilesAndWholePdfSetsAcrossReorder'),
     ('MigratedSearchIsolationTest', 'testSearchFollowsOwnerPageLifecycle with data set "regular deletion"'),
     ('MigratedSearchIsolationTest', 'testSearchFollowsOwnerPageLifecycle with data set "suppressed deletion"'),
+    ('LegacyDeferredEmbedSecurityTest', 'testParseAndGalleryCarryPublicIdentityThenPrivateApiReturnsExactRows'),
+    ('LegacyDeferredEmbedSecurityTest', 'testStaleMarkupRefusesReplacementAndUnchangedSourceRespectsDeletion'),
+    ('LegacyDeferredEmbedSecurityTest', 'testIdenticalReplacementAndHiddenOriginalCannotReauthorizeOrdinaryMarkup'),
+    ('LegacyDeferredEmbedSecurityTest', 'testEditorWitnessKeepsRevisionHistoryOnExactCurrentFileOnly'),
+    ('LegacyDeferredEmbedSecurityTest', 'testPreRepairCurrentCacheEntriesAreRejectedEvenAtPreviousEpoch'),
+    ('LegacyReviewBoundaryTest', 'testNativeDebugCannotGrantNavigation with data set "denied debug enabled"'),
+    ('LegacyPdfSelectionTest', 'testDuplicateExactPageIsAmbiguousAndCannotUseLegacyAlias'),
+    ('LegacyPdfSelectionTest', 'testDeniedAndForeignRevisionsReturnNoSelection'),
+    ('LegacyPdfExportAuthorizationTest', 'testDeletedRetainedPageRevokesGeneratedExportWhileFileRemainsReadable'),
+    ('LegacyPdfExportAuthorizationTest', 'testSourceReplacementRevokesGeneratedExportEvenWithRetainedRows'),
+    ('LegacyPdfExportAuthorizationTest', 'testGroupOrOtherWritableExportBaseCannotAuthorizePrivateChild'),
+    ('LegacyPdfExportCompletenessTest', 'testFailedMiddlePageProducesNoCachedPdf'),
+    ('LegacyPdfExportCompletenessTest', 'testMissingManifestRegeneratesRatherThanReusingThePdf'),
+    ('LegacyPdfExportCompletenessTest', 'testRetiredRowNeverPublishesOrReturnsAnExport'),
+    ('LegacyPdfExportCompletenessTest', 'testUnavailableOpeningSourceWitnessRefusesExport'),
+    ('LegacyPdfExportCompletenessTest', 'testUnavailableSourceNeverPublishesAnExport with data set "after stitch"'),
+    ('LegacyPdfExportCompletenessTest', 'testCachedExportIsNotReturnedAfterSourceBecomesUnavailable'),
+    ('LegacyArchivedSourceSuppressionTest', 'testNativeArchivedFileSuppressionAndRestoration'),
+    ('LegacySearchSourceAdmissionTest', 'testCurrentExactSourceAndPageMustRemainAvailable'),
+    ('LegacySearchSuppressionAuditTest', 'testActiveSearchAfterLegacySourceSuppression'),
+    ('LegacySearchSuppressionAuditTest', 'testFileDeletionClearsSearchAfterItsLastLegacyRowIsRemoved'),
+    ('VisibleLegacySearchProjectionTest', 'testSuppressionAndRestorationKeepOtherFilesAndSlidesIndependent'),
+    ('PageOwnedPdfEditorPublicationTest', 'testBothPdfPagesAndWholeSetRenamePublishOneCompleteNativeRevision'),
 }
 
 
-def verify(report):
+# Require the installed default parser's native media, exact source and cache
+# regressions independently of the older-core Cargo-free baseline.
+REQUIRED_PARSOID = {
+    ('ParsoidDefaultParserIntegrationTest', 'testDefaultLegacyMediaAndGalleryKeepNativeOptionsAndSearchSelectors'),
+    ('ParsoidDefaultParserIntegrationTest', 'testDefaultMigratedArticleCacheAndReaderControls'),
+    ('ParsoidCreationOverlayTest', 'testNativeMultiMediaTemplateGroupRequiresUniqueOccurrenceProof'),
+    ('ParsoidCreationOverlayTest', 'testNativeMultiMediaTemplateGroupProvesPlainProseGaps'),
+    ('ParsoidCreationOverlayTest', 'testNativeNestedDefaultedLocalOptionsHaveExactOccurrenceProof'),
+    ('ParsoidCreationOverlayTest', 'testNativeNestedLiteralPanelGroupsHaveExactOccurrenceProof'),
+    ('ParsoidCreationOverlayTest', 'testStandaloneTemplateDefaultSelectsExactSavedLayerSet'),
+    ('ParsoidCreationOverlayTest', 'testHistoricalStandaloneTemplateDefaultKeepsItsSavedRevision'),
+    ('PageFormsPreviewTest', 'testSubmittedStandaloneTemplateDefaultUsesVerifiedSavedBase'),
+    ('ParsoidMediaEditingTest', 'testNativeGeneratedGalleryHelperPreservesExactOccurrenceOrder'),
+    ('ParsoidMediaEditingTest', 'testRepeatedGeneratedGalleryHelperCannotInventPersistentSelection'),
+    ('ParsoidMediaEditingTest', 'testNativeGeneratedHelperOnlyPreservesDirectGalleryOrder'),
+    ('ParsoidMediaEditingTest', 'testUnprovedNativeHelperWarningRefusesAffectedImplicitRows'),
+    ('PlainGalleryMigrationTest', 'testGeneratedLiteralGalleryHelperMigrationCopiesOnlyProvedSet'),
+    ('ParsoidMediaEditingTest', 'testNativeGalleryHelperHiddenRowOptionWitness'),
+    ('ParsoidFunctionMetadataTest', 'testNativeGalleryHintMetadataRequiresBoundedCanonicalFileKey'),
+    ('PlainGalleryMigrationTest', 'testRepeatedDirectGalleryHelpersRetainOccurrenceOrder'),
+    ('ParsoidMediaEditingTest', 'testNativeGalleryLiteralHintsPreserveOccurrenceOrder'),
+    ('ParsoidMediaEditingTest', 'testNativeGalleryLiteralHintSelectsExactOwnedRevision'),
+    ('PlainGalleryMigrationTest', 'testHiddenLatestIsNotAnOwnerCopy'),
+    ('PlainGalleryMigrationTest', 'testFileExclusionDistinguishesPlainFromExplicitOn'),
+    ('PlainGalleryMigrationTest', 'testExplicitRequestsAndHintsKeepTheirIdentity'),
+    ('PlainGalleryMigrationTest', 'testStaleGenericMetadataCannotOverrideFreshGalleryHelper'),
+    ('PlainGalleryMigrationTest', 'testUnresolvedNativeGalleryHelperCannotCompleteMigration'),
+    ('PlainGalleryMigrationTest', 'testUnrelatedEmbedActivatesTheActualLatestSetInEitherOrder'),
+    ('PlainGalleryMigrationTest', 'testTemplatedPdfUsesTheRequestedPageOnlyWhenActivated'),
+    ('PlainGalleryMigrationTest', 'testSingleNamedCopyCannotActivateAPlainCardAtEitherCheck'),
+    ('ParsoidMediaEditingTest', 'testDynamicGalleryArgumentsRequireExactNativeExpansion with data set "full"'),
+    ('ParsoidMediaEditingTest', 'testDynamicGalleryArgumentsRequireExactNativeExpansion with data set "selective"'),
+    ('FileNamespaceCheckTest', 'testFullMigrationRefusesUnindexedExcludedConsumer'),
+    ('FileNamespaceCheckTest', 'testFullMigrationPlansUnindexedIndividuallyEnrolledOwner'),
+    ('ParsoidMediaEditingTest', 'testComplexGalleryCaptionsUseExactNativeRowSource with data set "full"'),
+    ('ParsoidMediaEditingTest', 'testComplexGalleryCaptionsUseExactNativeRowSource with data set "selective"'),
+    ('ParsoidMediaEditingTest', 'testParameterizedGalleryCaptionsUseExactLiteralInvocation with data set "full"'),
+    ('ParsoidMediaEditingTest', 'testParameterizedGalleryCaptionsUseExactLiteralInvocation with data set "selective"'),
+    ('ParsoidMediaEditingTest', 'testStaticGalleryCaptionRetainsDynamicExpiry'),
+    ('ParsoidExactSourceTest', 'testArchivedOwnerPdfBindsTheSavedRevisionThroughAuthorizedRead with data set "direct complex"'),
+    ('ParsoidExactSourceTest', 'testArchivedOwnerPdfBindsTheSavedRevisionThroughAuthorizedRead with data set "generated complex"'),
+}
+
+
+def verify(report, required=REQUIRED):
     namespace = 'MediaWiki\\Extension\\Layers\\Tests\\Core\\'
-    missing = {(namespace + cls, name) for cls, name in REQUIRED}
+    missing = {(namespace + cls, name) for cls, name in required}
     seen = set()
     for case in ET.parse(report).iter('testcase'):
         key = case.get('class'), case.get('name')
@@ -107,5 +216,10 @@ def verify(report):
 
 
 if __name__ == '__main__':
-    verify(sys.argv[1])
-    print(f'Confirmed {len(REQUIRED)} required Cargo-free cases.')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('report')
+    parser.add_argument('--parsoid', action='store_true', help='Verify the native default Parsoid cohort')
+    args = parser.parse_args()
+    required = REQUIRED_PARSOID if args.parsoid else REQUIRED
+    verify(args.report, required)
+    print(f'Confirmed {len(required)} required Cargo-free cases.')

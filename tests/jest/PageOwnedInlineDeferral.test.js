@@ -1,8 +1,11 @@
 'use strict';
+
+const { png, pngWithComment } = require( './fixtures/rasterImages.js' );
 require( '../../resources/ext.layers.editor/PageOwnedSnapshotAdapter.js' );
 require( '../../resources/ext.layers.shared/DrawingFields.js' );
 require( '../../resources/ext.layers/viewer/PageOwnedRevisionView.js' );
 require( '../../resources/ext.layers/viewer/ViewerOverlay.js' );
+require( '../../resources/ext.layers/viewer/PageOwnedViewerIntent.js' );
 require( '../../resources/ext.layers/viewer/PageOwnedViewerAdapter.js' );
 const mount = require( '../../resources/ext.layers/viewer/PageOwnedRevisionBootstrap.js' );
 const fixture = require( '../fixtures/revisions/slide-document-v1.json' );
@@ -120,17 +123,17 @@ describe( 'Native inline slide viewport deferral', () => {
 		function mixed( surface ) {
 			const box = { x: 0, y: 0, width: 10, height: 10 };
 			surface.layers = [
-				{ ...box, id: 'photo', type: 'image', src: 'data:image/png;base64,AA==' },
+				{ ...box, id: 'photo', type: 'image', src: png },
 				{ ...box, id: 'shape', type: 'customShape', svg: '<svg></svg>' },
-				{ ...box, id: 'hidden', type: 'image', src: 'data:image/png;base64,AQ==', visible: false }
+				{ ...box, id: 'hidden', type: 'image', src: pngWithComment, visible: false }
 			];
 			surface.readingOrder = surface.layers.map( layer => layer.id );
 		}
-		function decode() {
+		function decode( callbacks = images.map( image => image.onload ) ) {
 			expect( images ).toHaveLength( 2 );
-			for ( const image of images ) {
+			for ( const [ index, image ] of images.entries() ) {
 				Object.assign( image, { complete: true, naturalWidth: 10, naturalHeight: 10 } );
-				image.onload();
+				callbacks[ index ].call( image );
 			}
 			expect( URL.revokeObjectURL ).toHaveBeenCalledWith( 'blob:synthetic' );
 		}
@@ -153,7 +156,7 @@ describe( 'Native inline slide viewport deferral', () => {
 				enter();
 				expect( context.clearRect ).toHaveBeenCalledTimes( 1 );
 				expect( context.drawImage.mock.calls.map( call => call[ 0 ].src ) ).toEqual(
-					[ 'blob:synthetic', 'data:image/png;base64,AA==' ]
+					[ 'blob:synthetic', png ]
 				);
 				expect( images ).toHaveLength( 2 );
 				expect( root.querySelectorAll( '.layers-viewer-overlay-btn' ) ).toHaveLength( 2 );
@@ -166,13 +169,14 @@ describe( 'Native inline slide viewport deferral', () => {
 			decode();
 			expect( context.clearRect ).toHaveBeenCalledTimes( 3 );
 			expect( context.drawImage.mock.calls.slice( -2 ).map( call => call[ 0 ].src ) ).toEqual(
-				[ 'blob:synthetic', 'data:image/png;base64,AA==' ]
+				[ 'blob:synthetic', png ]
 			);
 		} );
 		it( 'releases a pending SVG URL and ignores late decodes after disposal', () => {
 			create( 1, mixed );
+			const queued = images.map( image => image.onload );
 			dispose();
-			decode();
+			decode( queued );
 			enter();
 			window.dispatchEvent( new Event( 'beforeprint' ) );
 			expect( context.clearRect ).not.toHaveBeenCalled();

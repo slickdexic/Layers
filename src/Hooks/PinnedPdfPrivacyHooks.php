@@ -11,7 +11,7 @@ use MediaWiki\MainConfigNames;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Request\WebRequest;
 
-/** Scoped bootstrap privacy covering PDF refusals before a REST handler runs. */
+/** Scoped bootstrap privacy covering exact media refusals before a REST handler runs. */
 final class PinnedPdfPrivacyHooks implements SetupAfterCacheHook {
 	/** @inheritDoc */
 	public function onSetupAfterCache() {
@@ -26,7 +26,7 @@ final class PinnedPdfPrivacyHooks implements SetupAfterCacheHook {
 
 	/**
 	 * Establish native response headers before dispatch, including framework-generated errors.
-	 * Only the exact PDF route and its unmatched descendants receive this baseline.
+	 * Only exact media routes and their unmatched descendants receive this baseline.
 	 * @param WebRequest $request
 	 * @param string $restPath Configured native REST prefix
 	 * @param string $scriptPath Native script prefix (also accepted by the router)
@@ -37,8 +37,10 @@ final class PinnedPdfPrivacyHooks implements SetupAfterCacheHook {
 			return;
 		}
 		foreach ( [ $restPath, $scriptPath . '/rest.php' ] as $prefix ) {
-			$endpoint = rtrim( $prefix, '/' ) . '/layers/v0/pdf';
-			if ( $path !== $endpoint && !str_starts_with( $path, $endpoint . '/' ) ) {
+			$endpoint = rtrim( $prefix, '/' ) . '/layers/v0/';
+			if ( $path !== $endpoint . 'pdf' && !str_starts_with( $path, $endpoint . 'pdf/' ) &&
+				$path !== $endpoint . 'image' && !str_starts_with( $path, $endpoint . 'image/' ) &&
+				$path !== $endpoint . 'legacy-source' && !str_starts_with( $path, $endpoint . 'legacy-source/' ) ) {
 				continue;
 			}
 			foreach ( PinnedPdfResponseHeaders::HEADERS as $name => $value ) {

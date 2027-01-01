@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Layers\Search;
 
 use InvalidArgumentException;
 use MediaWiki\Parser\Parser;
+use MediaWiki\Parser\ParserOutput;
 
 /**
  * Shared layer sets a page shows ([[File:…|layerset=…]] embeds and {{#Slide:}}), recorded while parsing as
@@ -15,6 +16,7 @@ final class ShownLayerSets {
 	public const PROPERTY = 'layers-shown-sets';
 	public const FILE = 'file';
 	public const SLIDE = 'slide';
+	private const FRAGMENT_SELECTORS = 'layers-shown-set-selectors';
 	/** More are shown but not indexed. */
 	private const MAX_ENTRIES = 50;
 
@@ -100,11 +102,13 @@ final class ShownLayerSets {
 	public static function note( Parser $parser, string $kind, string $name, string $set, int $page = 1,
 		?int $requestedPage = null, bool $galleryFallback = false
 	): void {
-		if ( $page < 1 ) {
-			throw new InvalidArgumentException( 'Page must be greater than zero' );
-		}
-		if ( $kind === self::SLIDE && $page !== 1 ) {
-			throw new InvalidArgumentException( 'Slide page must be 1' );
+		$output = $parser->getOutput();
+		$selector = self::encodedSelector( $kind, $name, $set, $page );
+		self::recordSelector( $output, $selector );
+		if ( defined( 'MW_VERSION' ) && version_compare( MW_VERSION, '1.47', '>=' ) &&
+			$parser->getOptions()->getUseParsoid() ) {
+			// Core merges these keys across separate expansions of the legacy function hook.
+			$output->appendExtensionData( self::FRAGMENT_SELECTORS, $selector );
 		}
 
 		if ( !$galleryFallback && isset( self::$collectors[$parser] ) ) {
@@ -114,12 +118,43 @@ final class ShownLayerSets {
 			}
 			( self::$collectors[$parser] )( $entry );
 		}
-		$output = $parser->getOutput();
+	}
+
+	/** Record a public selector in native parser metadata. */
+	public static function noteOutput( ParserOutput $output, string $kind, string $name, string $set, int $page = 1
+	): void {
+		self::recordSelector( $output, self::encodedSelector( $kind, $name, $set, $page ) );
+	}
+
+	private static function recordSelector( object $output, string $selector ): void {
 		$keys = array_map( [ self::class, 'encode' ], self::decode( $output->getPageProperty( self::PROPERTY ) ) );
+		$keys[] = $selector;
+		self::storeSelectors( $output, $keys );
+	}
+
+	/** Finalize one bounded page property after native media and all parser-function expansions. */
+	public static function finishParsoidOutput( ParserOutput $output ): void {
+		$fragments = $output->getExtensionData( self::FRAGMENT_SELECTORS );
+		if ( is_array( $fragments ) && $fragments ) {
+			$keys = array_map( [ self::class, 'encode' ], self::decode( $output->getPageProperty( self::PROPERTY ) ) );
+			self::storeSelectors( $output, array_merge( $keys, array_keys( $fragments ) ) );
+		}
+	}
+
+	private static function encodedSelector( string $kind, string $name, string $set, int $page ): string {
+		if ( $page < 1 ) {
+			throw new InvalidArgumentException( 'Page must be greater than zero' );
+		}
+		if ( $kind === self::SLIDE && $page !== 1 ) {
+			throw new InvalidArgumentException( 'Slide page must be 1' );
+		}
 		$newEntry = ( $kind === self::FILE && $page > 1 ) ?
 			[ $kind, $name, $set, $page ] :
 			[ $kind, $name, $set ];
-		$keys[] = self::encode( $newEntry );
+		return self::encode( $newEntry );
+	}
+
+	private static function storeSelectors( object $output, array $keys ): void {
 		$keys = array_values( array_unique( $keys ) );
 		// Sorted, so the value does not depend on the order in which embeds are parsed.
 		sort( $keys );

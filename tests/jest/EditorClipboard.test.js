@@ -188,12 +188,14 @@ describe( 'Open editor clipboard', () => {
 		expect( b.commit ).toHaveBeenCalledTimes( 1 );
 	} );
 
-	test.each( [ 'unchanged', 'replaced', 'busy', 'turn', 'denied' ] )( 'PDF admission when %s', async mode => {
+	test.each( [ 'unchanged', 'exact', 'replaced', 'busy', 'turn', 'denied' ] )( 'PDF admission when %s', async mode => {
 		const Integration = require( '../../resources/ext.layers.editor/PageOwnedPdfCreationIntegration.js' );
 		const first = { source: { timestamp: '20260101010101' } };
 		const controller = Object.create( Integration.prototype );
 		let page = 1;
-		controller.preparation = { target: { owner: 'Plant' }, selection: { start: 30 }, anchorSurface: first };
+		const sourceKey = mode === 'exact' ? 'a'.repeat( 64 ) : undefined;
+		controller.preparation = { target: { owner: 'Plant' }, selection: { start: 30 }, anchorSurface: first,
+			context: sourceKey ? { exactSource: { sourceKey } } : {} };
 		controller.canImport = () => mode !== 'busy';
 		controller.host = { getStatus: () => ( { page } ) };
 		controller.api = { post: jest.fn( async () => {
@@ -201,14 +203,16 @@ describe( 'Open editor clipboard', () => {
 			if ( mode === 'turn' ) { page = 2; }
 			return { anchorSurface: mode === 'replaced' ? { source: {} } : first };
 		} ) };
-		controller.classes = { PageOwnedPdfCreationReadClient: class {
-			constructor( api ) { this.read = opts => api.post( opts ); }
-		} };
+		const reader = jest.fn( ( api, key ) => ( { read: opts => api.post( { ...opts,
+			...( key === undefined ? {} : { sourcekey: key } ) } ) } ) );
+		controller.classes = { PageOwnedPdfCreationReadClient: reader };
 		const proof = controller.checkClipboardAccess( 'Editor' );
-		if ( mode === 'unchanged' ) {
+		if ( mode === 'unchanged' || mode === 'exact' ) {
 			await expect( proof ).resolves.toBeUndefined();
+			expect( reader ).toHaveBeenCalledWith( expect.any( Object ), sourceKey );
 			expect( controller.api.post ).toHaveBeenCalledWith( {
-				owner: 'Plant', selection: { start: 30 }, page: 1, assertuser: 'Editor'
+				owner: 'Plant', selection: { start: 30 }, page: 1, assertuser: 'Editor',
+				...( mode === 'exact' ? { sourcekey: sourceKey } : {} )
 			} );
 		} else {
 			await expect( proof ).rejects.toThrow();

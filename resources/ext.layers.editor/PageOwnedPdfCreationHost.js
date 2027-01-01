@@ -1,6 +1,10 @@
 /** Explicit editor connection for a new page-owned PDF layer set; no callers are activated. */
 ( function () {
 	'use strict';
+	const Pdf = typeof module !== 'undefined' && module.require ?
+		module.require( './PageOwnedPdfWorkingSet.js' ) : window.Layers.Editor.PageOwnedPdfWorkingSet;
+	const Background = typeof module !== 'undefined' && module.require ?
+		module.require( './PageOwnedPdfBackground.js' ) : window.Layers.Editor.PageOwnedPdfBackground;
 	const records = new WeakMap(), recoveries = new WeakMap(), imports = new WeakMap(), historyCertificates = new WeakMap();
 	const unavailable = () => Object.assign( new Error( 'layers-editor-session-unavailable' ),
 		{ code: 'layers-editor-session-unavailable' } );
@@ -64,7 +68,7 @@
 	}
 	function freshTimeline( record, state ) {
 		return record.history.preflightTimeline( {
-			history: [ { layers: state.layers, description: 'Initial state', timestamp: Date.now() } ],
+			history: [ Pdf.entry( state, 'Initial state' ) ],
 			historyIndex: 0, lastSaveHistoryIndex: -1, maxHistorySteps: record.history.maxHistorySteps
 		} );
 	}
@@ -137,7 +141,12 @@
 			prepared = await record.transaction.prepareImportRecovery( capsule, { guard: check, pages: Array.from( timelines.keys() ) } );
 			check(); const { state } = prepared.preview, { store, history, canvas, Store } = record;
 			const context = prepared.preview.contexts.find( value => value.page === capsule.draft.activePage );
-			if ( !context || context.rendition.url !== record.editor.config.imageUrl ||
+			const displayed = record.contexts.get( capsule.draft.activePage );
+			const imageUrl = record.editor.config.imageUrl;
+			if ( !context || ( context.exactSource ?
+				canonical( context.exactSource ) !== canonical( displayed?.exactSource ) ||
+					imageUrl !== canvas.config.backgroundImageUrl || !imageUrl?.startsWith( 'data:image/png;base64,' ) :
+				context.rendition.url !== imageUrl ) ||
 				state.canvas.width !== canvas.baseWidth || state.canvas.height !== canvas.baseHeight ) throw unavailable();
 			const selection = canvas.selectionManager && canvas.selectionManager.prepareWorkingCopyImportSelection( state.layers, [] );
 			const values = { layers: state.layers, isDirty: true, selectedLayerIds: [] }, clear = [];
@@ -346,12 +355,14 @@
 			check();
 			const { canvas, history, store, editor, Store } = record;
 			let { context, state } = prepared, pair;
+			const working = record.transaction.getPdfWorkingState( page, context.surface );
 			let target = history.preflightPdfImportTimeline( !initial && page === previous ? timeline :
-				record.timelines.get( page ) || freshTimeline( record, state ), page );
-			if ( canonical( target.history[ target.historyIndex ].layers ) !== canonical( state.layers ) ||
+				record.timelines.get( page ) || freshTimeline( record, working ), page );
+			if ( !Pdf.matches( target.history[ target.historyIndex ], working, ( a, b ) => canonical( a ) === canonical( b ) ) ||
 				target.lastSaveHistoryIndex !== -1 ) throw unavailable();
 			if ( action ) {
-				pair = await window.Layers.Editor.PdfPageTransfer.plan( editor, action, live( record ), state, timeline, target );
+				pair = await window.Layers.Editor.PdfPageTransfer.plan( editor, action,
+					record.transaction.getPdfWorkingState(), working, timeline, target );
 				check();
 				history.preflightPdfImportTimeline( timeline, previous );
 				history.preflightPdfImportTimeline( target, page );
@@ -359,12 +370,11 @@
 				if ( pair.stay ) { target = timeline; }
 				page = context.page;
 			}
-			const stage = canvas.stageExactBackground( context.rendition.url ); operation.stage = stage;
-			await stage.promise;
+			operation.stage = record.background.prepare( canvas, context, check );
+			const stage = await operation.stage.promise;
 			check();
 			canvas.preflightStagedBackground( stage );
-			if ( stage.url !== context.rendition.url || stage.info.width !== context.rendition.width ||
-				stage.info.height !== context.rendition.height ) throw unavailable();
+			operation.stage.verify( stage );
 			const selection = canvas.selectionManager && canvas.selectionManager.prepareWorkingCopyImportSelection( state.layers, pair?.selected || [] );
 			patch = store.prepareWorkingCopyPatch( { values: { layers: state.layers, isSlide: false, isDirty: true,
 				selectedLayerIds: selection?.selectedIds || [], baseWidth: state.canvas.width, baseHeight: state.canvas.height,
@@ -373,13 +383,14 @@
 			if ( !Store.isWorkingCopyPatchCommit( stateCommit ) ) throw unavailable();
 			const writes = [ ...assignments( history, target ),
 				...assignments( canvas, { baseWidth: state.canvas.width, baseHeight: state.canvas.height, selectedLayerIds: [], selectedLayerId: null } ),
-				...assignments( editor, { page, pageCount: context.pageCount } ),
-				...assignments( editor.config, { imageUrl: context.rendition.url } ) ];
+				...assignments( editor, { page, pageCount: context.pageCount, ...( context.exactSource ? { imageUrl: stage.url } : {} ) } ),
+				...assignments( editor.config, { imageUrl: stage.url } ) ];
 			check();
 			if ( selection ) selection.preflight();
 			stateCommit.preflight();
 			canvas.preflightStagedBackground( stage );
 			check();
+			operation.stage.verify( stage );
 			// No await or notification between the final witness and these model/state/history assignments.
 			record.transaction.commit( prepared.handle );
 			stateCommit.commit();
@@ -390,6 +401,7 @@
 			record.timelines.set( page, target );
 			record.contexts.set( page, context );
 			record.loaded = true; committed = true;
+			if ( initial ) history.setPdfSurfaceOwner( host );
 			record.committing = true;
 			try {
 				canvas.commitStagedBackground( stage );
@@ -446,7 +458,7 @@
 			[ history, [ 'captureTimeline', 'copyTimeline', 'preflightTimeline', 'updateUndoRedoButtons' ] ],
 			[ canvas, [ 'stageExactBackground', 'preflightStagedBackground', 'commitStagedBackground' ] ],
 			[ editor, [ 'syncPageInUrl', 'refreshPageControls', 'notifyPdfPageNavigationFailure' ] ] ];
-			const record = { editor, store, canvas, history, Store, transaction, config: editor.config,
+			const record = { editor, store, canvas, history, Store, transaction, background: new Background(), exactBackground: !!nativePreparation.context.exactSource, config: editor.config,
 				canvasConfig: canvas.config, element: canvas.canvas, disposed: false, loaded: false, committing: false,
 				version: 0, generation: 0, operation: null, needsRefresh: false, saving: false, recovering: false, imports: false,
 				publicationBlocked: false, blockedPhase: null, reviewBlocked: false, confirmation: null, timelines: new Map(), contexts: new Map(), unsubscribers: [],
@@ -456,7 +468,7 @@
 			if ( !Array.isArray( store.get( 'layers' ) ) || store.get( 'layers' ).length || store.get( 'isDirty' ) ||
 				history.captureTimeline().history.some( step => step.layers.length ) ) throw unavailable();
 			const anchor = transaction.getDraft().creation.anchorSurface;
-			record.timelines.set( anchor.source.page, freshTimeline( record, { layers: [] } ) );
+			record.timelines.set( anchor.source.page, freshTimeline( record, anchor ) );
 			record.contexts.set( anchor.source.page, { surface: anchor } );
 			records.set( this, record );
 			for ( const key of [ 'layers', 'backgroundVisible', 'backgroundOpacity', 'selectedLayerIds', 'baseWidth', 'baseHeight' ] ) {
@@ -478,6 +490,58 @@
 		turn( page, action ) { return navigate( this, page, false, action ); }
 		inspectTransferPage( page ) { return data( this ).transaction.inspectTransferPage( page ); }
 		transferTimeline( page ) { return records.get( this )?.timelines.get( page ); }
+
+		supportsPdfSurfaceHistory() {
+			const record = records.get( this );
+			return !!record && record.loaded && !record.disposed;
+		}
+
+		readingSurface() {
+			const record = data( this );
+			const page = record.transaction.getStatus().page;
+			return { id: record.contexts.get( page ).surface.id, ...record.transaction.getPdfWorkingState() };
+		}
+
+		canEditReadingOrder() {
+			try {
+				const record = data( this ); ready( record );
+				return !record.operation && !record.recovering && !record.publicationBlocked && !record.reviewBlocked;
+			} catch ( error ) { return false; }
+		}
+
+		captureHistoryState( order ) {
+			const record = records.get( this );
+			if ( !this.supportsPdfSurfaceHistory() || ( order !== undefined && !this.canEditReadingOrder() ) ) throw unavailable();
+			const current = record.transaction.getPdfWorkingState();
+			const next = Pdf.edit( current, live( record ), order );
+			if ( canonical( current ) !== canonical( next ) ) record.transaction.updatePdfWorkingState( next );
+			return record.transaction.getPdfWorkingState();
+		}
+
+		inspectHistoryState() {
+			const record = records.get( this );
+			if ( !this.supportsPdfSurfaceHistory() ) throw unavailable();
+			return Pdf.edit( record.transaction.getPdfWorkingState(), live( record ) );
+		}
+
+		restoreHistoryState( entry, apply ) {
+			const record = records.get( this );
+			if ( !this.supportsPdfSurfaceHistory() || record.recovering || record.committing ) return false;
+			let display;
+			record.committing = true;
+			try {
+				const previous = record.transaction.getPdfWorkingState(), state = Pdf.entryState( entry, previous );
+				display = Pdf.prepareDisplay( record.editor, state );
+				record.transaction.updatePdfWorkingState( state );
+				try { display.commit(); } catch ( error ) { record.transaction.updatePdfWorkingState( previous ); throw error; }
+				Pdf.refreshDisplay( display, () => apply( state ) );
+			} catch ( error ) { return false; } finally {
+				if ( display ) { display.release(); }
+				record.committing = false;
+			}
+			record.store.set( 'isDirty', record.transaction.getStatus().dirty );
+			return true;
+		}
 
 		/** Connect the actual Import readers/publisher; UI activation still belongs to the integration. */
 		enableImports( api ) {
@@ -541,9 +605,9 @@
 					const next = after.snapshot.surfaces.find( surface => surface.id === context.surface.id );
 					if ( !next ) throw unavailable();
 					const timeline = record.history.copyTimeline( timelines.get( page ) || freshTimeline( record, previous ) );
-					if ( canonical( timeline.history[ timeline.historyIndex ].layers ) !== canonical( previous.layers ) ) throw unavailable();
+					if ( !Pdf.matches( timeline.history[ timeline.historyIndex ], previous, ( a, b ) => canonical( a ) === canonical( b ) ) ) throw unavailable();
 					timeline.history = timeline.history.slice( 0, timeline.historyIndex + 1 );
-					timeline.history.push( { layers: next.layers, description: 'Import', timestamp: Date.now() } );
+					timeline.history.push( Pdf.entry( next, 'Import' ) );
 					timeline.historyIndex++;
 					if ( group ) {
 						const entry = timeline.history[ timeline.historyIndex ]; entry.pdfImportGroup = { id: group.id, page };
@@ -636,7 +700,7 @@
 			const currentDraft = modelDraft( record ), timelines = new Map( record.timelines );
 			timelines.set( currentDraft.activePage, record.history.captureTimeline( true ) );
 			if ( !timelines.has( currentDraft.creation.anchorSurface.source.page ) ) {
-				timelines.set( currentDraft.creation.anchorSurface.source.page, freshTimeline( record, { layers: [] } ) );
+				timelines.set( currentDraft.creation.anchorSurface.source.page, freshTimeline( record, currentDraft.creation.anchorSurface ) );
 			}
 			return record.Store.copyWorkingCopyValue( { version: 1, creation: currentDraft.creation, pageCount: currentDraft.pageCount,
 				activePage: currentDraft.activePage, members: Array.from( timelines, ( [ page, timeline ] ) => {
@@ -698,9 +762,10 @@
 				( verifyRecovery !== undefined && typeof verifyRecovery !== 'function' ) ) throw unavailable();
 			recoveries.delete( handle ); record.recovering = true;
 			const operation = { generation: plan.generation, handle: null, stage: null }; record.operation = operation;
-			let patch, committed = false;
+			let patch, stage, committed = false;
 			const check = () => { plan.check(); if ( record.operation !== operation ) throw unavailable();
-				if ( beforeCommit && beforeCommit() !== undefined ) throw unavailable(); plan.check(); };
+				if ( beforeCommit && beforeCommit() !== undefined ) throw unavailable(); plan.check();
+				if ( stage ) operation.stage.verify( stage ); };
 			try {
 				const options = { pages: envelope.history.members.map( member => member.page ), guard: check };
 				let prepared;
@@ -715,16 +780,18 @@
 				for ( const member of envelope.history.members ) {
 					const context = contexts.get( member.page ), surface = prepared.draft.snapshot.surfaces.find( value => value.id === member.surfaceId );
 					if ( !context || context.surface.id !== member.surfaceId || canonical( context.surface.source ) !== canonical( member.source ) ||
-						canonical( member.timeline.history[ member.timeline.historyIndex ].layers ) !== canonical( surface ? surface.layers : [] ) ) throw unavailable();
+						!Pdf.matches( member.timeline.history[ member.timeline.historyIndex ], surface || context.surface,
+							( a, b ) => canonical( a ) === canonical( b ) ) ) throw unavailable();
+					Pdf.promoteCurrent( member.timeline, surface || context.surface, ( a, b ) => canonical( a ) === canonical( b ) );
+					Pdf.validateTimeline( member.timeline, context.surface );
 					timelines.set( member.page, record.history.preflightTimeline( member.timeline ) );
 				}
 				const context = contexts.get( prepared.draft.activePage ), surface = prepared.draft.snapshot.surfaces.find( value => value.id === context.surface.id ) || context.surface;
 				const bank = record.importHistory ? importHistoryCopy( record, envelope.importHistory || { version: 1, groups: [] }, timelines ) : null;
 				const state = { canvas: surface.canvas, layers: surface.layers }, { canvas, store, history, editor, Store } = record;
-				const stage = canvas.stageExactBackground( context.rendition.url ); operation.stage = stage;
-				await stage.promise; check(); canvas.preflightStagedBackground( stage );
+				operation.stage = record.background.prepare( canvas, context, check );
+				stage = await operation.stage.promise; check(); canvas.preflightStagedBackground( stage ); operation.stage.verify( stage );
 				if ( verifyRecovery ) { await verifyRecovery(); check(); }
-				if ( stage.url !== context.rendition.url || stage.info.width !== context.rendition.width || stage.info.height !== context.rendition.height ) throw unavailable();
 				const selection = canvas.selectionManager && canvas.selectionManager.prepareWorkingCopyImportSelection( state.layers, [] );
 				patch = store.prepareWorkingCopyPatch( { values: { layers: state.layers, isSlide: false, isDirty: true, selectedLayerIds: [],
 					baseWidth: state.canvas.width, baseHeight: state.canvas.height, backgroundVisible: state.canvas.backgroundVisible,
@@ -732,7 +799,7 @@
 				const stateCommit = store.prepareWorkingCopyPatchCommit( patch ); if ( !Store.isWorkingCopyPatchCommit( stateCommit ) ) throw unavailable();
 				const writes = [ ...assignments( history, timelines.get( context.page ) ),
 					...assignments( canvas, { baseWidth: state.canvas.width, baseHeight: state.canvas.height, selectedLayerIds: [], selectedLayerId: null } ),
-					...assignments( editor, { page: context.page, pageCount: context.pageCount } ), ...assignments( editor.config, { imageUrl: context.rendition.url } ) ];
+					...assignments( editor, { page: context.page, pageCount: context.pageCount, ...( context.exactSource ? { imageUrl: stage.url } : {} ) } ), ...assignments( editor.config, { imageUrl: stage.url } ) ];
 				if ( selection ) selection.preflight(); stateCommit.preflight(); canvas.preflightStagedBackground( stage ); check();
 				if ( envelope.importPublication ) record.transaction.commitImportPublicationRecovery( prepared.handle, check );
 				else record.transaction.commit( prepared.handle );
@@ -824,7 +891,7 @@
 						const sent = confirmation.snapshot.surfaces.find( surface => surface.kind === 'pdf' && surface.label === anchor.label &&
 							surface.source.fileTitle === anchor.source.fileTitle && surface.source.page === member.page );
 						if ( sent ) for ( let index = timeline.history.length - 1; index >= 0; index-- ) {
-							if ( canonical( timeline.history[ index ].layers ) === canonical( sent.layers ) ) { timeline.lastSaveHistoryIndex = index; break; }
+							if ( Pdf.matches( timeline.history[ index ], sent, ( a, b ) => canonical( a ) === canonical( b ) ) ) { timeline.lastSaveHistoryIndex = index; break; }
 						}
 					}
 					timelines.set( member.page, record.history.preflightTimeline( timeline ) );
@@ -878,7 +945,7 @@
 					const member = result.snapshot.surfaces.find( surface => surface.kind === 'pdf' && surface.label === anchor.label &&
 						surface.source.fileTitle === anchor.source.fileTitle && surface.source.page === page );
 					if ( member ) for ( let index = timeline.history.length - 1; index >= 0; index-- ) {
-						if ( canonical( timeline.history[ index ].layers ) === canonical( member.layers ) ) { timeline.lastSaveHistoryIndex = index; break; }
+						if ( Pdf.matches( timeline.history[ index ], member, ( a, b ) => canonical( a ) === canonical( b ) ) ) { timeline.lastSaveHistoryIndex = index; break; }
 					}
 					timelines.set( page, record.history.preflightTimeline( timeline ) );
 				}
@@ -913,12 +980,13 @@
 			const Saved = common ? require( './PageOwnedPdfCreationSavedSession.js' ) : window.Layers.Editor.PageOwnedPdfCreationSavedSession;
 			const Bridge = common ? require( './PageOwnedEditorBridge.js' ) : window.Layers.Editor.PageOwnedEditorBridge;
 			const Coordinator = common ? require( './PageOwnedPdfEditorCoordinator.js' ) : window.Layers.Editor.PageOwnedPdfEditorCoordinator;
-			let prepared, patch, stage, transfer, application, binding, publicationMethod, committed = false;
+			let prepared, patch, stage, backgroundRequest, transfer, application, binding, publicationMethod, committed = false;
 			try {
 				const participants = guard( record, record.generation, admit );
 				check = () => { participants(); if ( ownerGuard ) {
 					const result = ownerGuard(); if ( result !== undefined ) { Promise.resolve( result ).catch( () => {} ); throw unavailable(); }
-					} participants(); if ( publicationMethod ) record.Store.checkWorkingCopyMethods( [ publicationMethod ] ); };
+					} participants(); if ( publicationMethod ) record.Store.checkWorkingCopyMethods( [ publicationMethod ] );
+					if ( stage ) backgroundRequest.verify( stage ); };
 				const completeBackup = this.captureDraftEnvelope();
 				const savedEnvelope = record.imports ? { version: 1, phase: completeBackup.phase, draft: completeBackup.draft,
 					history: completeBackup.history, confirmation: completeBackup.confirmation, publicationBlocked: completeBackup.publicationBlocked } : completeBackup;
@@ -954,9 +1022,9 @@
 					transfer = await application.prepareCreationHistoryTransfer( this, imported, check );
 					timelines = transfer.timelines; check();
 				}
-				stage = canvas.stageExactBackground( context.rendition.url );
-				await stage.promise; check(); canvas.preflightStagedBackground( stage );
-				if ( stage.url !== context.rendition.url || stage.info.width !== context.rendition.width || stage.info.height !== context.rendition.height ) throw unavailable();
+				if ( record.exactBackground && ( !context.exactSource || Object.hasOwn( context.exactSource, 'sourceKey' ) ) ) { throw unavailable(); }
+				backgroundRequest = record.background.prepare( canvas, context, check );
+				stage = await backgroundRequest.promise; check(); canvas.preflightStagedBackground( stage ); backgroundRequest.verify( stage );
 				await prepared.revalidate(); check();
 				if ( transfer ) { await transfer.revalidate(); check(); }
 				patch = store.prepareWorkingCopyPatch( { values: { layers: state.layers, isSlide: false, isDirty: session.getStatus().dirty,
@@ -965,10 +1033,11 @@
 				const stateCommit = store.prepareWorkingCopyPatchCommit( patch ); if ( !Store.isWorkingCopyPatchCommit( stateCommit ) ) throw unavailable();
 				const writes = [ ...assignments( history, timelines.get( context.page ) ),
 					...assignments( canvas, { baseWidth: state.canvas.width, baseHeight: state.canvas.height } ),
-					...assignments( editor, { page: context.page, pageCount: context.pageCount } ),
-					...assignments( editor.config, { imageUrl: context.rendition.url } ) ];
+					...assignments( editor, { page: context.page, pageCount: context.pageCount, ...( context.exactSource ? { imageUrl: stage.url } : {} ) } ),
+					...assignments( editor.config, { imageUrl: stage.url } ) ];
 				stateCommit.preflight(); canvas.preflightStagedBackground( stage ); check();
 				if ( transfer ) transfer.preflight();
+				backgroundRequest.verify( stage );
 				// Both models are private until this synchronous ownership transfer. No callbacks run between assignments.
 				if ( transfer ) transfer.commit();
 				prepared.activate(); stateCommit.commit(); for ( const write of writes ) Object.defineProperty( write.object, write.key, write.descriptor );
@@ -994,7 +1063,9 @@
 				if ( prepared && !committed ) { if ( application ) application.dispose(); if ( binding ) binding.dispose(); prepared.session.dispose(); }
 				throw unavailable();
 			} finally { if ( transfer ) transfer.release(); if ( patch ) record.store.releaseWorkingCopyPatch( patch );
-				if ( stage ) stage.dispose(); record.handoffBridge = null; record.recovering = false; }
+				backgroundRequest?.dispose(); if ( stage ) stage.dispose();
+				if ( committed ) { record.background.destroy(); }
+				record.handoffBridge = null; record.recovering = false; }
 		}
 
 		invalidate() { invalidate( data( this, false ) ); }
@@ -1002,6 +1073,7 @@
 			const record = records.get( this );
 			if ( record && !record.disposed ) {
 				invalidate( record ); record.disposed = true;
+				record.background.destroy();
 				record.unsubscribers.forEach( unsubscribe => unsubscribe() );
 				record.transaction.dispose();
 			}

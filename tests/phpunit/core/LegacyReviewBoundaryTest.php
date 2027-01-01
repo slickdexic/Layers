@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Tests\Core;
 
+use DOMDocument;
 use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\Layers\Hooks\Processors\ImageLinkProcessor;
 use MediaWiki\Extension\Layers\Hooks\Processors\LayerInjector;
@@ -14,6 +15,8 @@ use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Request\FauxRequest;
 use MediaWiki\Title\Title;
 
+require_once __DIR__ . '/DeferredLegacyEmbedFixture.php';
+
 /**
  * Real native media dimensions and permissions for the external-review corrections.
  * @covers \MediaWiki\Extension\Layers\Hooks\Processors\LayerInjector
@@ -23,6 +26,7 @@ use MediaWiki\Title\Title;
  */
 class LegacyReviewBoundaryTest extends \MediaWikiIntegrationTestCase {
 	use LegacyMigrationFixtures;
+	use DeferredLegacyEmbedFixture;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -53,7 +57,7 @@ class LegacyReviewBoundaryTest extends \MediaWikiIntegrationTestCase {
 		if ( $path === 'attributes' ) {
 			$attributes = [];
 			$this->assertTrue( ( new LayerInjector() )->injectIntoAttributes( $attributes, $file, 'ABC', 'test', 2 ) );
-			$payload = json_decode( $attributes['data-layer-data'], true, 64, JSON_THROW_ON_ERROR );
+			$payload = json_decode( $this->deferredPayload( $attributes ), true, 64, JSON_THROW_ON_ERROR );
 		} else {
 			$processor = new ImageLinkProcessor( new LayersHtmlInjector(), new LayersParamExtractor() );
 			$params = [ 'page' => 2 ];
@@ -62,8 +66,14 @@ class LegacyReviewBoundaryTest extends \MediaWikiIntegrationTestCase {
 			}
 			$html = '<img src="/native-fixture.jpg">';
 			$processor->processImageLink( $file, $params, [], $html, 'ABC' );
-			$this->assertSame( 1, preg_match( '/data-layer-data="([^"]+)"/', $html, $matches ) );
-			$payload = json_decode( html_entity_decode( $matches[1], ENT_QUOTES ), true, 64, JSON_THROW_ON_ERROR );
+			$document = new DOMDocument();
+			$document->loadHTML( $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+			$image = $document->getElementsByTagName( 'img' )[0];
+			$attrs = [];
+			foreach ( $image->attributes as $attribute ) {
+				$attrs[$attribute->name] = $attribute->value;
+			}
+			$payload = json_decode( $this->deferredPayload( $attrs ), true, 64, JSON_THROW_ON_ERROR );
 		}
 		$this->assertSame( (int)$file->getWidth( 2 ), $payload['baseWidth'] );
 		$this->assertSame( (int)$file->getHeight( 2 ), $payload['baseHeight'] );

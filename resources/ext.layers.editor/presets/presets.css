@@ -5,6 +5,7 @@
 
 /* Dropdown container */
 .layers-preset-dropdown {
+	--layers-preset-focus: #36c;
 	position: relative;
 	display: inline-block;
 }
@@ -21,7 +22,7 @@
 	color: #202122;
 	font-size: 0.8125em;
 	cursor: pointer;
-	transition: background-color 0.1s, border-color 0.1s;
+	transition: border-color 0.1s;
 }
 
 .layers-preset-button:disabled {
@@ -30,8 +31,8 @@
 }
 
 .layers-preset-button:focus {
-	border-color: #36c;
-	box-shadow: inset 0 0 0 1px #36c;
+	border-color: var( --layers-preset-focus );
+	box-shadow: inset 0 0 0 1px var( --layers-preset-focus );
 	outline: 1px solid transparent;
 }
 
@@ -61,15 +62,15 @@
 
 /* Dropdown menu */
 .layers-preset-menu {
-	position: absolute;
-	top: 100%;
-	left: 0;
+	position: fixed;
+	box-sizing: border-box;
+	width: max-content;
 	z-index: 1000;
 	min-width: 200px;
 	max-width: 300px;
 	max-height: 400px;
-	overflow-y: auto;
-	margin-top: 2px;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
 	padding: 4px 0;
 	border: 1px solid #a2a9b1;
 	border-radius: 2px;
@@ -96,9 +97,24 @@
 	background: #eaecf0;
 }
 
-.layers-preset-item:focus {
+.layers-preset-item:focus-within {
 	background: #eaf3ff;
 	outline: 1px solid transparent;
+}
+
+.layers-preset-apply {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
 }
 
 /* Default preset highlight */
@@ -149,13 +165,14 @@
 	transition: opacity 0.1s;
 }
 
-.layers-preset-item:hover .layers-preset-item-actions {
+.layers-preset-item:hover .layers-preset-item-actions,
+.layers-preset-item:focus-within .layers-preset-item-actions {
 	opacity: 1;
 }
 
 .layers-preset-item-action {
-	width: 20px;
-	height: 20px;
+	width: 24px;
+	height: 24px;
 	padding: 0;
 	border: 0;
 	border-radius: 2px;
@@ -200,13 +217,20 @@
 	background: transparent;
 	color: #36c;
 	font-size: 0.8125em;
-	text-align: left;
+	text-align: start;
 	cursor: pointer;
 	transition: background-color 0.1s;
 }
 
 .layers-preset-action:hover {
 	background: #eaf3ff;
+}
+
+.layers-preset-apply:focus-visible,
+.layers-preset-item-action:focus-visible,
+.layers-preset-action:focus-visible {
+	outline: 2px solid var( --layers-preset-focus );
+	outline-offset: 1px;
 }
 
 .layers-preset-action-icon {
@@ -232,6 +256,10 @@
 
 /* Forced night mode - user explicitly selected dark theme */
 @media screen {
+	html.skin-theme-clientpref-night .layers-preset-dropdown {
+		--layers-preset-focus: #69f;
+	}
+
 	html.skin-theme-clientpref-night .layers-preset-button {
 		background: #27292d;
 		border-color: #72777d;
@@ -252,7 +280,7 @@
 		background: #3a3d43;
 	}
 
-	html.skin-theme-clientpref-night .layers-preset-item:focus {
+	html.skin-theme-clientpref-night .layers-preset-item:focus-within {
 		background: #3a3d43;
 	}
 
@@ -301,6 +329,10 @@
 
 /* Automatic mode - follows OS dark mode preference */
 @media screen and ( prefers-color-scheme: dark ) {
+	html.skin-theme-clientpref-os .layers-preset-dropdown {
+		--layers-preset-focus: #69f;
+	}
+
 	html.skin-theme-clientpref-os .layers-preset-button {
 		background: #27292d;
 		border-color: #72777d;
@@ -321,7 +353,7 @@
 		background: #3a3d43;
 	}
 
-	html.skin-theme-clientpref-os .layers-preset-item:focus {
+	html.skin-theme-clientpref-os .layers-preset-item:focus-within {
 		background: #3a3d43;
 	}
 
@@ -417,13 +449,13 @@
 	}
 
 	.layers-preset-item:hover,
-	.layers-preset-item:focus {
+	.layers-preset-item:focus-within {
 		background: Highlight;
 		color: HighlightText;
 	}
 
 	.layers-preset-item--default {
-		border-left: 3px solid Highlight;
+		border-inline-start: 3px solid Highlight;
 	}
 
 	.layers-preset-name {
@@ -431,7 +463,7 @@
 	}
 
 	.layers-preset-item:hover .layers-preset-name,
-	.layers-preset-item:focus .layers-preset-name {
+	.layers-preset-item:focus-within .layers-preset-name {
 		color: HighlightText;
 	}
 
@@ -455,6 +487,11 @@
 		border-color: Highlight;
 	}
 
+	.layers-preset-apply:focus-visible,
+	.layers-preset-item-action:focus-visible {
+		outline-color: HighlightText;
+	}
+
 	.layers-preset-divider {
 		border-top: 1px solid CanvasText;
 	}
@@ -466,6 +503,10 @@
 	.layers-preset-action:hover {
 		background: Highlight;
 		color: HighlightText;
+	}
+
+	.layers-preset-action:focus-visible {
+		outline-color: Highlight;
 	}
 
 	.layers-preset-empty {

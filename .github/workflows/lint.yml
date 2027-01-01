@@ -2,15 +2,20 @@ name: Lint and Style Checks
 
 on:
   push:
-    branches: [ main, REL1_43, REL1_39 ]
+    branches: [ main, REL1_43, REL1_39, 'codex/v2-cargo-optional' ]
   pull_request:
     branches: [ main, REL1_43, REL1_39 ]
+
+permissions:
+  contents: read
 
 jobs:
   php-lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
@@ -30,11 +35,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Install npm dependencies
-        run: npm install
+        run: npm ci
       - name: Run ESLint
         run: npm test

@@ -61,7 +61,7 @@ class SlideCellSearchTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$cells = json_decode( $rev->getContent( 'layers' )->getText(), true )['surfaces'];
 		$output = $this->getServiceContainer()->getParserFactory()->create()->parse(
 			$main, Title::newFromPageReference( $rev->getPage() ), ParserOptions::newFromAnon(), true, true, $id );
-		$html = $output->getRawText();
+		$html = $output->getContentHolderText();
 		preg_match_all( '/data-layers-binding="([^"]+)"/', $html, $bindings );
 		preg_match_all( '/data-layers-revision="(\d+)"/', $html, $revisions );
 		$this->assertSame( array_map( static fn ( $cell ) => 'v1:' . $rev->getPageId() . ':' . $cell['id'],

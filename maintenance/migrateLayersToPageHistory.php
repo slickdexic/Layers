@@ -164,6 +164,8 @@ class MigrateLayersToPageHistory extends Maintenance {
 			}
 			try {
 				$revision = $undo->commit( $plan, $user );
+				// The native change event writes the Undo tag after the atomic section ends.
+				DeferredUpdates::doUpdates();
 				$this->output( $revision ? "$page: saved revision $revision\n" : "$page: deleted\n" );
 			} catch ( PublicationException $e ) {
 				$this->failures++;
@@ -213,6 +215,9 @@ class MigrateLayersToPageHistory extends Maintenance {
 			$page = $plan['title'] ? $plan['title']->getPrefixedText() : "Slide $slide";
 			if ( $plan['problem'] !== null ) {
 				$this->output( "$page: not created for slide \"$slide\" ({$plan['problem']})\n" );
+				if ( $commit && $plan['problem'] === 'invalid-layer-set-name' ) {
+					$this->failures++;
+				}
 				continue;
 			}
 			$this->output( "$page: create, showing slide \"$slide\" set(s) " . implode( ', ', $plan['sets'] ) . "\n" );
@@ -312,9 +317,22 @@ class MigrateLayersToPageHistory extends Maintenance {
 			yield $title->getArticleID();
 			return;
 		}
-		foreach ( [ true, false ] as $inScope ) {
-			foreach ( $this->pageRows( $inScope ) as $row ) {
-				yield (int)$row->page_id;
+		$scope = $this->getServiceContainer()->getService( 'LayersPageOwnedPilot' )->getScope();
+		foreach ( $this->ownerPageRows( $scope, true ) as $row ) {
+			yield (int)$row->page_id;
+		}
+	}
+
+	/** Include existing owners outside the configured namespaces, even without indexed selectors. */
+	private function ownerPageRows( PageOwnedScope $scope, bool $includeRecordedExcluded = false ): iterable {
+		yield from $this->pageRows( true );
+		$titles = $this->getServiceContainer()->getTitleFactory();
+		foreach ( $this->pageRows( false, false, true ) as $row ) {
+			$title = $titles->makeTitle( (int)$row->page_namespace, $row->page_title );
+			if ( ( $includeRecordedExcluded && $row->pp_value !== null ) ||
+				$scope->includes( $title, IDBAccessObject::READ_LATEST )
+			) {
+				yield $row;
 			}
 		}
 	}
@@ -335,19 +353,21 @@ class MigrateLayersToPageHistory extends Maintenance {
 		$checkFiles = !in_array( NS_FILE, PageOwnedScope::configuredNamespaces( $this->getConfig() ), true );
 		$copies = $this->getServiceContainer()->getService( 'LayersPageOwnedPilot' )->newPageCopyMigration( true );
 		$reader = $this->planner();
-		foreach ( $this->pageRows( false, $checkFiles ) as $row ) {
+		foreach ( $this->pageRows( false, $checkFiles, true ) as $row ) {
 			$title = $titles->makeTitle( (int)$row->page_namespace, $row->page_title );
 			$shown = ShownLayerSets::decode( $row->pp_value );
 			if ( !$scope->includes( $title, IDBAccessObject::READ_LATEST ) ) {
-				if ( $copies->hasOnlyPlainCards( (int)$row->page_id, $shown, $reader ) ) {
+				$hasSharedUses = $copies->hasSharedUses( (int)$row->page_id, $shown, $reader );
+				if ( $hasSharedUses === false ) {
 					continue;
 				}
 				$blocked = true;
-				$this->output( $title->getPrefixedText() .
-					" shows shared layers in a namespace that cannot own layer sets.\n" );
+				$reason = $hasSharedUses === true ? ' shows shared layers in a namespace that cannot own layer sets.' :
+					' could not be fully checked for shared layers in a namespace that cannot own layer sets.';
+				$this->output( $title->getPrefixedText() . $reason . "\n" );
 				continue;
 			}
-			if ( $checkFiles ) {
+			if ( $checkFiles && $shown ) {
 				foreach ( $copies->blockedFileSources( (int)$row->page_id, $shown, $reader ) as $source ) {
 					$blocked = true;
 					$this->output( $title->getPrefixedText() . ' needs shared layers from ' .
@@ -360,7 +380,7 @@ class MigrateLayersToPageHistory extends Maintenance {
 		// snapshots as preview, then require real, committed copies at the final check.
 		$unsafe = false;
 		$pending = $final ? null : fn ( string $name ): ?string => $this->pendingFor( $name, $reader );
-		foreach ( $this->pageRows( true ) as $row ) {
+		foreach ( $this->ownerPageRows( $scope ) as $row ) {
 			// Bound preflight memory to the dependencies of this one owner.
 			$this->pending = [];
 			$plan = $copies->plan( (int)$row->page_id, $reader, $pending );
@@ -400,11 +420,14 @@ class MigrateLayersToPageHistory extends Maintenance {
 	}
 
 	/**
-	 * @param bool $inScope All pages in configured namespaces, or only recorded uses outside them
+	 * @param bool $inScope All pages in configured namespaces, or recorded/all pages outside them
 	 * @param bool $includeFileUses Include all recorded uses and their selectors during File preflight
+	 * @param bool $includeUnrecorded Discover excluded pages without relying on indexed selectors
 	 * @return iterable<stdClass>
 	 */
-	private function pageRows( bool $inScope, bool $includeFileUses = false ): iterable {
+	private function pageRows( bool $inScope, bool $includeFileUses = false,
+		bool $includeUnrecorded = false
+	): iterable {
 		$namespaces = PageOwnedScope::configuredNamespaces( $this->getConfig() );
 		$db = $this->getPrimaryDB();
 		$last = 0;
@@ -415,8 +438,15 @@ class MigrateLayersToPageHistory extends Maintenance {
 			if ( $inScope ) {
 				$query->where( [ 'page_namespace' => $namespaces ?: [ -1 ] ] );
 			} else {
-				$query->join( 'page_props', null, 'pp_page = page_id' )
-					->where( [ 'pp_propname' => ShownLayerSets::PROPERTY ] );
+				if ( $includeUnrecorded ) {
+					// A native link refresh may omit Layers metadata for an unresolved media option.
+					// Inspect excluded pages even when no search property was recorded.
+					$query->leftJoin( 'page_props', null,
+						[ 'pp_page = page_id', 'pp_propname' => ShownLayerSets::PROPERTY ] );
+				} else {
+					$query->join( 'page_props', null, 'pp_page = page_id' )
+						->where( [ 'pp_propname' => ShownLayerSets::PROPERTY ] );
+				}
 				$query->select( 'pp_value' );
 				if ( !$includeFileUses && $namespaces ) {
 					$query->where( $db->expr( 'page_namespace', '!=', $namespaces ) );

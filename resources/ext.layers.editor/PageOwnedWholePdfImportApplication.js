@@ -11,6 +11,8 @@
 	const weakSet = Function.call.bind( WeakMap.prototype.set ), weakDelete = Function.call.bind( WeakMap.prototype.delete );
 	const define = Object.defineProperty;
 	const fields = [ 'history', 'historyIndex', 'lastSaveHistoryIndex', 'maxHistorySteps' ];
+	const Pdf = typeof module !== 'undefined' && module.require ?
+		module.require( './PageOwnedPdfWorkingSet.js' ) : window.Layers.Editor.PageOwnedPdfWorkingSet;
 	function unavailable() {
 		const error = new Error( 'layers-working-copy-import-unavailable' ); error.code = error.message; return error;
 	}
@@ -132,10 +134,10 @@
 			if ( !previous || !next ) { throw unavailable(); }
 			const current = before.get( page ) || mode.coordinator.freshTimeline( previous,
 				equal( previous, member( JSON.parse( mode.session._savedJson ), mode, page ) ) );
-			if ( !equal( current.history[ current.historyIndex ].layers, previous.layers ) ) { throw unavailable(); }
+			if ( !Pdf.matches( current.history[ current.historyIndex ], previous, equal ) ) { throw unavailable(); }
 			before.set( page, current );
 			const kept = current.history.slice( 0, current.historyIndex + 1 );
-			const timeline = { ...current, history: kept.concat( { layers: next.layers, description: 'Import', timestamp: Date.now() } ),
+			const timeline = { ...current, history: kept.concat( Pdf.entry( next, 'Import' ) ),
 				historyIndex: kept.length, lastSaveHistoryIndex: current.lastSaveHistoryIndex > current.historyIndex ? -1 : current.lastSaveHistoryIndex };
 			if ( timeline.history.length > timeline.maxHistorySteps ) {
 				const removed = timeline.history.length - timeline.maxHistorySteps; timeline.history.splice( 0, removed );
@@ -446,7 +448,7 @@
 			timeline.lastSaveHistoryIndex = -1;
 			if ( saved ) {
 				for ( let index = timeline.history.length - 1; index >= 0; index-- ) {
-					if ( equal( timeline.history[ index ].layers, saved.layers ) ) { timeline.lastSaveHistoryIndex = index; break; }
+					if ( Pdf.matches( timeline.history[ index ], saved, equal ) ) { timeline.lastSaveHistoryIndex = index; break; }
 				}
 			}
 			return [ page, mode.history.preflightTimeline( timeline ) ];
@@ -480,10 +482,23 @@
 			const live = member( preview.liveSnapshot, mode, page ) || before, saved = member( preview.savedSnapshot, mode, page );
 			// Stored-page removal/replacement cannot retain its existing Import timeline safely.
 			if ( member( preview.baseSnapshot, mode, page ) && ( !saved || saved.id !== before.id ) ) { throw unavailable(); }
-			if ( saved && ( !before || !equal( before.layers, saved.layers ) ) && ( !live || !equal( live.layers, saved.layers ) ) ) {
+			if ( saved && ( !before || !equal( Pdf.state( before ), Pdf.state( saved ) ) ) &&
+				( !live || !equal( Pdf.state( live ), Pdf.state( saved ) ) ) ) {
 				for ( const entry of timeline.history ) {
 					const merge = window.Layers?.Editor?.PageOwnedLayerMerge?.current( mode.session );
-					if ( merge?.rows.has( saved.id ) ) { entry.layers = mode.Store.copyWorkingCopyValue( merge.layers( saved.id, entry.layers ) ); }
+					if ( Object.hasOwn( entry, 'pdfWorkingState' ) ) {
+						let state;
+						if ( merge?.rows.has( saved.id ) && before ) {
+							const working = Pdf.entryState( entry, before ), historic = { ...before, ...working };
+							if ( !Object.hasOwn( working, 'readingOrder' ) ) { delete historic.readingOrder; }
+							state = Pdf.state( merge.surface( historic ) );
+						} else if ( before && Pdf.matches( entry, before, equal ) ) { state = Pdf.state( saved ); }
+						else if ( Pdf.matches( entry, saved, equal ) ) { continue; }
+						else { throw unavailable(); }
+						const replacement = mode.Store.copyWorkingCopyValue( Pdf.entry( state, entry.description, entry.timestamp ) );
+						entry.layers = replacement.layers;
+						entry.pdfWorkingState = replacement.pdfWorkingState;
+					} else if ( merge?.rows.has( saved.id ) ) { entry.layers = mode.Store.copyWorkingCopyValue( merge.layers( saved.id, entry.layers ) ); }
 					else if ( before && equal( entry.layers, before.layers ) ) { entry.layers = mode.Store.copyWorkingCopyValue( saved.layers ); }
 					else if ( !equal( entry.layers, saved.layers ) ) { throw unavailable(); }
 				}
@@ -850,10 +865,10 @@
 					mode.session._phase = code === 'layers-edit-conflict' ? 'conflict' : code === 'layers-publication-outcome-unknown' ? 'uncertain' : 'ready';
 				}
 				const refused = publicationFailure( code );
-				// Only forward the approved localized correction, never arbitrary transport text.
+				// Only forward approved localized refusals, never arbitrary transport text.
 				if ( dispatched && code === 'layers-invalid-snapshot' && typeof mw !== 'undefined' && mw.msg ) {
-					const message = mw.msg( 'layers-prop-link-invalid' );
-					if ( Object.getOwnPropertyDescriptor( error, 'message' )?.value === message ) {
+					const message = Object.getOwnPropertyDescriptor( error, 'message' )?.value;
+					if ( message === mw.msg( 'layers-prop-link-invalid' ) || message === mw.msg( 'layers-invalid-snapshot' ) ) {
 						refused.message = message;
 					}
 				}

@@ -362,6 +362,7 @@
 				zoom: 1,
 				onImageLoad: renderAllLayers
 			} );
+			renderer.setActiveLayers?.( payload.layers || [] );
 
 			// Initial render
 			renderAllLayers();
@@ -530,6 +531,7 @@
 					zoom: 1,
 					onImageLoad: renderAllLayers
 				} );
+				renderer.setActiveLayers?.( payload.layers || [] );
 
 				renderAllLayers();
 

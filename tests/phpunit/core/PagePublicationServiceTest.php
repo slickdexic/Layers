@@ -3,6 +3,7 @@
 namespace MediaWiki\Extension\Layers\Tests\Core;
 
 use MediaWiki\Content\WikitextContent;
+use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Revision\DrawingAutoSummary;
 use MediaWiki\Extension\Layers\Revision\PageHistoryAccess;
 use MediaWiki\Extension\Layers\Revision\PagePublicationService;
@@ -10,8 +11,12 @@ use MediaWiki\Extension\Layers\Revision\PageRevisionWriter;
 use MediaWiki\Extension\Layers\Revision\PublicationAdmissionContext;
 use MediaWiki\Extension\Layers\Revision\PublicationException;
 use MediaWiki\Extension\Layers\Revision\SourceVersionResolver;
+use MediaWiki\Page\PageReferenceValue;
 use MediaWiki\Permissions\Authority;
+use MediaWiki\Revision\RevisionLookup;
+use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Revision\SlotRecord;
+use Wikimedia\Rdbms\IDBAccessObject;
 
 require_once __DIR__ . '/TestingAdmissionRegistration.php';
 
@@ -281,6 +286,117 @@ class PagePublicationServiceTest extends \MediaWikiIntegrationTestCase {
 			[ 'denied', 'layers-owner-edit-denied' ],
 			[ 'source', 'layers-source-unavailable' ]
 		];
+	}
+
+	/**
+	 * @dataProvider provideUnsafeParents
+	 * @param string $reason
+	 * @param string $code
+	 */
+	public function testUnsafeParentNeverReachesWriter( string $reason, string $code ): void {
+		$page = $this->getExistingTestPage();
+		$title = $page->getTitle();
+		$base = $page->getLatest();
+		$actor = $this->actor();
+		$services = $this->getServiceContainer();
+		$lookup = $this->createMock( RevisionLookup::class );
+		$record = $this->createMock( RevisionRecord::class );
+		$record->method( 'getId' )->willReturn( $base );
+		$record->method( 'getPageId' )->willReturn( $page->getId() );
+		$record->method( 'getPage' )->willReturn( $reason === 'foreign-parent' ?
+			$this->getNonexistingTestPage()->getTitle() : $title );
+		$record->method( 'hasSlot' )->willReturn( true );
+		$record->method( 'getVisibility' )->willReturn( $reason === 'hidden' ? RevisionRecord::DELETED_TEXT : 0 );
+		$lookup->expects( $this->never() )->method( 'getRevisionById' );
+		$lookup->expects( $reason === 'moved' ? $this->never() : $this->once() )->method( 'getRevisionByTitle' )
+			->with( PageReferenceValue::localReference( $title->getNamespace(), $title->getDBkey() ),
+				0, IDBAccessObject::READ_LATEST )->willReturn( $reason === 'missing' ? null : $record );
+		if ( in_array( $reason, [ 'hidden', 'missing', 'stale', 'moved', 'foreign-parent' ], true ) ) {
+			$record->expects( $this->never() )->method( 'getContent' );
+		} else {
+			$content = match ( $reason ) {
+				'wrong-model' => new WikitextContent( 'Private content' ),
+				'damaged' => new LayersDocumentContent( '{' ),
+				'unknown' => new LayersDocumentContent( '{"schemaVersion":99,"surfaces":[]}' ),
+				default => null,
+			};
+			$record->expects( $this->once() )->method( 'getContent' )
+				->with( PageRevisionWriter::SLOT, RevisionRecord::FOR_THIS_USER, $actor )->willReturn( $content );
+		}
+		$sources = $this->createMock( SourceVersionResolver::class );
+		$sources->expects( $this->never() )->method( 'resolve' );
+		$service = new PagePublicationService( $services->getWikiPageFactory(), new PageHistoryAccess( $lookup ),
+			$sources, new PageRevisionWriter(), $this->context );
+		try {
+			$service->publish( $title, $actor, $reason === 'stale' ? $base + 1 : $base,
+				$this->snapshot(), '', null, $reason === 'moved' ? $page->getId() + 1 : $page->getId() );
+			$this->fail( 'Unsafe parent accepted' );
+		} catch ( PublicationException $e ) {
+			$this->assertSame( $code, $e->getMessage() );
+		}
+		$this->assertSame( $base, $services->getRevisionLookup()->getRevisionByTitle( $title )->getId() );
+	}
+
+	public static function provideUnsafeParents(): array {
+		return [
+			[ 'unknown', 'layers-invalid-snapshot' ],
+			[ 'damaged', 'layers-invalid-snapshot' ],
+			[ 'wrong-model', 'layers-invalid-snapshot' ],
+			[ 'null', 'layers-invalid-snapshot' ],
+			[ 'hidden', 'layers-owner-edit-denied' ],
+			[ 'stale', 'layers-edit-conflict' ],
+			[ 'missing', 'layers-edit-conflict' ],
+			[ 'foreign-parent', 'layers-edit-conflict' ],
+			[ 'moved', 'layers-owner-unavailable' ],
+		];
+	}
+
+	public function testReadableParentDoesNotNeedCurrentWriteValidity(): void {
+		$page = $this->getExistingTestPage();
+		$earlier = json_decode( file_get_contents( __DIR__ . '/../../fixtures/revisions/slide-document-v1.json' ) );
+		$earlier->surfaces[0]->layers[0]->obsoleteOption = true;
+		$content = new LayersDocumentContent( json_encode( $earlier ) );
+		$this->assertTrue( $content->isReadable() );
+		$this->assertFalse( $content->isValid() );
+		$title = $page->getTitle();
+		$base = $page->getLatest();
+		$actor = $this->actor();
+		$record = $this->createMock( RevisionRecord::class );
+		$record->method( 'getId' )->willReturn( $base );
+		$record->method( 'getPageId' )->willReturn( $page->getId() );
+		$record->method( 'getPage' )->willReturn( $title );
+		$record->method( 'hasSlot' )->willReturn( true );
+		$record->method( 'getVisibility' )->willReturn( 0 );
+		$record->expects( $this->once() )->method( 'getContent' )
+			->with( PageRevisionWriter::SLOT, RevisionRecord::FOR_THIS_USER, $actor )->willReturn( $content );
+		$lookup = $this->createMock( RevisionLookup::class );
+		$lookup->expects( $this->never() )->method( 'getRevisionById' );
+		$lookup->expects( $this->once() )->method( 'getRevisionByTitle' )
+			->with( PageReferenceValue::localReference( $title->getNamespace(), $title->getDBkey() ),
+				0, IDBAccessObject::READ_LATEST )->willReturn( $record );
+		$this->assertEquals( $earlier->surfaces, ( new PageHistoryAccess( $lookup ) )
+			->getStoredSurfaces( $title, $base, $actor ) );
+	}
+
+	public function testStoredSurfacesRequireCurrentPrimaryRevision(): void {
+		$page = $this->getExistingTestPage();
+		$title = $page->getTitle();
+		$actor = $this->actor();
+		$service = $this->service();
+		$first = $service->publish( $title, $actor, $page->getLatest(), $this->snapshot( 'First' ), 'First' );
+		$second = $service->publish( $title, $actor, $first, $this->snapshot( 'Second' ), 'Second' );
+		$this->assertNotSame( $first, $second );
+		$lookup = $this->getServiceContainer()->getRevisionLookup();
+		$access = new PageHistoryAccess( $lookup );
+		$this->assertSame( 'Second', $access->getStoredSurfaces( $title, $second, $actor )[0]->label );
+		$this->assertTrue( $access->read( $title, $first, $actor )->isReadable() );
+		try {
+			$access->getStoredSurfaces( $title, $first, $actor );
+			$this->fail( 'An earlier readable revision cannot be used as the current publication parent' );
+		} catch ( PublicationException $error ) {
+			$this->assertSame( 'layers-edit-conflict', $error->getMessage() );
+		}
+		$this->assertSame( $second, $lookup->getRevisionByTitle( $title, 0, IDBAccessObject::READ_LATEST )->getId() );
 	}
 
 	public function testDenialPrecedesSourceLookup(): void {

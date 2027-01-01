@@ -515,6 +515,54 @@ describe( 'PdfRenderer', () => {
 			expect( mock.pageCleanup ).toHaveBeenCalled();
 		} );
 
+		it( 'cancels an obsolete raster without evicting or destroying the shared exact document', async () => {
+			const mock = makeMockPdfjs();
+			const renderer = new PdfRenderer( { pdfjsLib: mock.lib } );
+			const controller = new AbortController();
+			let start, reject, canvas;
+			const started = new Promise( resolve => { start = resolve; } );
+			const cancel = jest.fn( () => reject( new Error( 'cancelled' ) ) );
+			mock.pageRender.mockImplementationOnce( ( { canvasContext } ) => {
+				canvas = canvasContext.canvas;
+				start();
+				return { promise: new Promise( ( resolve, refusal ) => { reject = refusal; } ), cancel };
+			} );
+			const first = renderer.renderPage( 'x.pdf', 1,
+				{ exactVersion: true, expectedPageCount: 3, signal: controller.signal } );
+			const refusal = expect( first ).rejects.toThrow( 'cancelled' );
+			await started;
+			controller.abort(); await refusal;
+			expect( cancel ).toHaveBeenCalledTimes( 1 );
+			expect( mock.docDestroy ).not.toHaveBeenCalled();
+			expect( mock.pageCleanup ).toHaveBeenCalledTimes( 1 );
+			// The cancelled raster must free its scratch backing store.
+			if ( canvas ) { expect( canvas.width ).toBe( 0 ); expect( canvas.height ).toBe( 0 ); }
+			await renderer.renderPage( 'x.pdf', 2, { exactVersion: true, expectedPageCount: 3 } );
+			expect( mock.getDocument ).toHaveBeenCalledTimes( 1 );
+			expect( mock.getPage.mock.calls ).toEqual( [ [ 1 ], [ 2 ] ] );
+			renderer.destroy();
+		} );
+
+		it( 'does not rasterize a cancelled page after shared document loading settles', async () => {
+			const mock = makeMockPdfjs();
+			const renderer = new PdfRenderer( { pdfjsLib: mock.lib } );
+			let resolve;
+			mock.getDocument.mockImplementationOnce( () => ( { promise: new Promise( complete => { resolve = complete; } ) } ) );
+			const controller = new AbortController();
+			const first = renderer.renderPage( 'x.pdf', 1,
+				{ exactVersion: true, expectedPageCount: 3, signal: controller.signal } );
+			const refused = expect( first ).rejects.toThrow( 'layers-revision-unavailable' );
+			const second = renderer.renderPage( 'x.pdf', 2, { exactVersion: true, expectedPageCount: 3 } );
+			await new Promise( complete => setTimeout( complete, 0 ) );
+			controller.abort();
+			resolve( { numPages: 3, getPage: mock.getPage, destroy: mock.docDestroy } );
+			await refused; await second;
+			expect( mock.getPage.mock.calls ).toEqual( [ [ 2 ] ] );
+			expect( mock.pageRender ).toHaveBeenCalledTimes( 1 );
+			expect( mock.docDestroy ).not.toHaveBeenCalled();
+			renderer.destroy();
+		} );
+
 		it( 'rejects when the document cannot be fetched', async () => {
 			const mock = makeMockPdfjs( { failGetDocument: true } );
 			const r = new PdfRenderer( { pdfjsLib: mock.lib } );

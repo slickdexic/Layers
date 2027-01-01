@@ -72,6 +72,8 @@ class PageOwnedPilot {
 			$services->getRepoGroup()->getLocalRepo(), $services->getTitleFactory(), [
 				'width' => $config->get( 'LayersSlideDefaultWidth' ),
 				'height' => $config->get( 'LayersSlideDefaultHeight' ),
+				'maxWidth' => $config->get( 'LayersSlideMaxWidth' ),
+				'maxHeight' => $config->get( 'LayersSlideMaxHeight' ),
 				'backgroundColor' => $config->get( 'LayersSlideDefaultBackground' )
 			] );
 	}
@@ -129,13 +131,14 @@ class PageOwnedPilot {
 	 * @param string $expected
 	 * @param int $targetPage
 	 * @param Authority $authority
+	 * @param string|null $sourceKey Exact current selected occurrence and PDF source
 	 * @return array
 	 */
 	public function prepareMissingPdfEditor( int $pageId, int $revisionId, int $start, string $expected,
-		int $targetPage, Authority $authority
+		int $targetPage, Authority $authority, ?string $sourceKey = null
 	): array {
 		return $this->newMissingPdfEditorReadService()->read( $pageId, $revisionId, $start, $expected,
-			$targetPage, $authority );
+			$targetPage, $authority, $sourceKey );
 	}
 
 	private function newMissingPdfEditorReadService(): PageMissingPdfEditorReadService {
@@ -489,10 +492,11 @@ class PageOwnedPilot {
 	 * @param string $binding
 	 * @param int $targetPage
 	 * @param Authority $authority
+	 * @param bool $exactSource Use private original PDF delivery
 	 * @return array
 	 */
 	public function preparePdfEditorPage( \MediaWiki\Title\Title $owner, int $revisionId,
-		string $binding, int $targetPage, Authority $authority
+		string $binding, int $targetPage, Authority $authority, bool $exactSource = false
 	): array {
 		if ( !$this->scope->includes( $owner ) ) {
 			throw new \DomainException( 'layers-revision-unavailable' );
@@ -503,7 +507,7 @@ class PageOwnedPilot {
 			$this->services->getTitleFactory() );
 		return ( new PagePdfEditorReadService( new PageHistoryAccess( $revisions ), $sources,
 			new SourceRenditions( $this->services->getUrlUtils() ), $this->newDrawings, $revisions ) )
-			->read( $owner, $revisionId, $binding, $targetPage, $authority );
+			->read( $owner, $revisionId, $binding, $targetPage, $authority, $exactSource );
 	}
 
 	/**
@@ -525,11 +529,12 @@ class PageOwnedPilot {
 	 * @param string $surfaceId Literal selected surface ID
 	 * @param Authority $authority Request authority, never a privileged substitute
 	 * @param int|null $targetPage Optional page in this saved PDF set; anchor identity stays unchanged
+	 * @param bool $exactPdf Use private original delivery for whole-PDF editor sessions
 	 * @return array Editor initialization without snapshot data; image/PDF surfaces carry their exact rendition URL
 	 * @throws \DomainException Fixed unavailable result
 	 */
 	public function prepareEditor( string $ownerText, int $revisionId, string $surfaceId,
-		Authority $authority, ?int $targetPage = null
+		Authority $authority, ?int $targetPage = null, bool $exactPdf = false
 	): array {
 		$owner = $this->services->getTitleFactory()->newFromText( $ownerText );
 		if ( !$owner || !$owner->canExist() || $owner->hasFragment() ||
@@ -542,7 +547,11 @@ class PageOwnedPilot {
 		try {
 			$lookup = $this->services->getRevisionLookup();
 			( new PageHistoryAccess( $lookup ) )->assertCanPrepareEdit( $owner, $authority );
-			$bundle = $this->reader->read( $owner, $revisionId, $authority, null, [ $surfaceId ] );
+			// Historical reader controls must not prepare an editor or its source renditions.
+			if ( $owner->getLatestRevID( IDBAccessObject::READ_LATEST ) !== $revisionId ) {
+				throw new \DomainException();
+			}
+			$bundle = $this->reader->read( $owner, $revisionId, $authority, null, [ $surfaceId ], true, !$exactPdf );
 			$current = $lookup->getRevisionByTitle( $owner, 0, IDBAccessObject::READ_LATEST );
 			if ( !$current || $current->getId() !== $revisionId || $current->getPageId() < 1 ||
 				$current->getPageId() !== $owner->getArticleID()
@@ -556,18 +565,24 @@ class PageOwnedPilot {
 			if ( $surface['id'] !== $surfaceId ) {
 				continue;
 			}
-			if ( $surface['kind'] !== 'slide' && !isset( $bundle['sourceRenditions'][$surfaceId] ) ) {
+			if ( $targetPage !== null && ( $surface['kind'] !== 'pdf' || $targetPage < 1 ) ) {
+				throw new \DomainException( 'layers-editor-unavailable' );
+			}
+			$wholePdf = $surface['kind'] === 'pdf' && $this->isWholePdfGroup( $bundle['snapshot'], $surface );
+			if ( $exactPdf && !$wholePdf && $surface['kind'] === 'pdf' ) {
+				$bundle = $this->reader->read( $owner, $revisionId, $authority, null, [ $surfaceId ] );
+			}
+			if ( $surface['kind'] !== 'slide' && !( $exactPdf && $wholePdf ) &&
+				!isset( $bundle['sourceRenditions'][$surfaceId] ) ) {
 				break;
 			}
 			$init = $this->editorInit( $owner, $revisionId, $current->getPageId(), $surface,
 				$bundle['sourceRenditions'][$surfaceId] ?? null, $authority );
-			if ( $targetPage !== null && ( $surface['kind'] !== 'pdf' || $targetPage < 1 ) ) {
-				throw new \DomainException( 'layers-editor-unavailable' );
-			}
-			if ( $surface['kind'] === 'pdf' && $this->isWholePdfGroup( $bundle['snapshot'], $surface ) ) {
+			if ( $wholePdf ) {
 				try {
 					$context = $this->preparePdfEditorPage( $owner, $revisionId,
-						'v1:' . $current->getPageId() . ':' . $surfaceId, $surface['source']['page'], $authority );
+						'v1:' . $current->getPageId() . ':' . $surfaceId, $surface['source']['page'],
+						$authority, $exactPdf );
 				} catch ( \Throwable $error ) {
 					throw new \DomainException( 'layers-editor-unavailable', 0, $error );
 				}
@@ -577,7 +592,7 @@ class PageOwnedPilot {
 				$init['imageUrl'] = $context['rendition']['url'];
 				if ( $targetPage !== null && $targetPage !== $context['page'] ) {
 					$this->preparePdfEditorPage( $owner, $revisionId,
-						$context['binding'], $targetPage, $authority );
+						$context['binding'], $targetPage, $authority, $exactPdf );
 					$init['pageOwned']['pdfEntryPage'] = $targetPage;
 				}
 			}
@@ -635,7 +650,7 @@ class PageOwnedPilot {
 				'backgroundColor' => $surface['canvas']['backgroundColor'] ?? null ];
 		} else {
 			// Layer coordinates stay in the surface canvas even when the rendition is narrower.
-			$mode = [ 'imageUrl' => $rendition['url'], 'isSlide' => false,
+			$mode = [ 'imageUrl' => $rendition['url'] ?? null, 'isSlide' => false,
 				'autoCreate' => false, 'baseWidth' => $surface['canvas']['width'],
 				'baseHeight' => $surface['canvas']['height'] ];
 		}
@@ -941,12 +956,7 @@ class PageOwnedPilot {
 		if ( $candidate['kind'] !== 'file' ) {
 			return 1;
 		}
-		$pageOptions = $this->services->getMagicWordFactory()->newArray( [ 'img_page' ] );
-		$page = PageOwnedBindingOptions::sourcePage( $candidate['options'],
-			static function ( string $option ) use ( $pageOptions ): ?string {
-				[ $name, $value ] = $pageOptions->matchVariableStartToEnd( $option );
-				return $name === 'img_page' ? $value : null;
-			} );
+		$page = ExpandedFileOptions::requestedPage( $candidate['options'] );
 		$title = $this->services->getTitleFactory()->newFromText( $candidate['target'] );
 		$file = $sourceFile ?? ( $title ? $this->services->getRepoGroup()->findFile( $title ) : false );
 		if ( $file && $file->getMimeType() !== 'application/pdf' ) {
@@ -1453,7 +1463,8 @@ class PageOwnedPilot {
 	public function newMigrationUndo(): MigrationUndo {
 		return new MigrationUndo( $this->services->getConnectionProvider(), $this->services->getRevisionLookup(),
 			$this->services->getTitleFactory(), $this->services->getChangeTagsStore(),
-			$this->services->getDeletePageFactory(), $this->publisher );
+			$this->services->getDeletePageFactory(), $this->publisher,
+			(int)$this->services->getMainConfig()->get( 'DeleteRevisionsBatchSize' ) );
 	}
 
 	/** @return PageOwnedIdentityResolver */
@@ -1610,10 +1621,11 @@ class PageOwnedPilot {
 	 * @param int $start UTF-8 byte offset of selected direct embedding
 	 * @param string $expected Complete selected embedding bytes
 	 * @param Authority $authority Original request actor
+	 * @param bool $exactPdf Defer PDF background delivery to the private original route
 	 * @return array Authorized editor bootstrap
 	 */
 	public function prepareBoundEditor( int $pageId, int $revisionId, int $start, string $expected,
-		Authority $authority
+		Authority $authority, bool $exactPdf = false
 	): array {
 		try {
 			if ( $start < 0 || $expected === '' || $authority->getUser()->getId() <= 0 ) {
@@ -1656,7 +1668,10 @@ class PageOwnedPilot {
 					// The drawing exists only in the editor until its first save adds it to the page.
 					$new = $this->newDrawings->prepare( $pageId, $revisionId, $candidate, $missing, $authority,
 						$this->effectiveEditorSourcePage( $candidate, $surfaces, $pageId, $authority ),
-						self::existingPdfSource( $candidate, $missing, $surfaces ) );
+						self::existingPdfSource( $candidate, $missing, $surfaces ), !$exactPdf );
+					if ( !TemplateCreationCandidates::matchesSource( $candidate, $new['surface']['source'] ?? [] ) ) {
+						throw new \DomainException();
+					}
 					if ( isset( $candidate['surfaceId'] ) ) {
 						$new['surface']['id'] = $candidate['surfaceId'];
 						$new['surface']['canvas'] = $candidate['canvas'] + $new['surface']['canvas'];
@@ -1682,7 +1697,7 @@ class PageOwnedPilot {
 					throw new \DomainException();
 				}
 				$init = $this->prepareEditor( $owner->getPrefixedText(), $revisionId,
-					$binding['surfaceId'], $authority );
+					$binding['surfaceId'], $authority, null, $exactPdf );
 				if ( $init['pageOwned']['pageId'] !== $pageId ||
 					$init['isSlide'] !== ( $candidate['kind'] === 'slide' )
 				) {
@@ -1705,28 +1720,60 @@ class PageOwnedPilot {
 	 * @param int $start
 	 * @param string $expected
 	 * @param Authority $authority
+	 * @param string|null $sourceKey Exact source and occurrence digest from a native creation control
+	 * @param bool $exactPdf Use private original delivery for missing and saved whole-PDF editor sessions
 	 * @return array
 	 */
 	public function prepareBoundEditorEntry( int $pageId, int $revisionId, int $start, string $expected,
-		Authority $authority
+		Authority $authority, ?string $sourceKey = null, bool $exactPdf = false
 	): array {
-		$init = $this->prepareBoundEditor( $pageId, $revisionId, $start, $expected, $authority );
+		$init = $this->prepareBoundEditor( $pageId, $revisionId, $start, $expected, $authority,
+			$exactPdf || $sourceKey !== null );
 		$target = $init['pageOwned']['newSurface'] ?? null;
-		if ( !is_array( $target ) || $target['kind'] !== 'pdf' || $init['pageOwned']['emptyBase'] ) {
+		if ( $sourceKey !== null ) {
+			if ( !is_array( $target ) || !in_array( $target['kind'], [ 'image', 'pdf' ], true ) ||
+				!preg_match( '/\A[0-9a-f]{64}\z/D', $sourceKey ) ||
+				!hash_equals( PageMissingMediaViewerReadService::sourceKey( $pageId, $revisionId, $start, $expected,
+					$target ), $sourceKey ) ) {
+				throw new \DomainException( 'layers-editor-unavailable' );
+			}
+			$init['pageOwned']['creationSourceKey'] = $sourceKey;
+			$init['pageOwned']['creationSelection'] = [ 'start' => $start, 'expected' => $expected ];
+			if ( $target['kind'] === 'image' ) {
+				$init['imageUrl'] = PageMissingImageViewerReadService::assetUrl( $pageId, $revisionId, $start,
+					$expected, $sourceKey );
+			}
+		}
+		if ( !is_array( $target ) || $target['kind'] !== 'pdf' ) {
 			return $init;
 		}
 		$owner = $this->services->getTitleFactory()->newFromID( $pageId, IDBAccessObject::READ_LATEST );
-		$bundle = $this->reader->read( $owner, $revisionId, $authority, $pageId, [] );
-		$members = array_values( array_filter( $bundle['snapshot']['surfaces'],
+		$surfaces = $init['pageOwned']['emptyBase'] ? [] :
+			$this->reader->read( $owner, $revisionId, $authority, $pageId, [] )['snapshot']['surfaces'];
+		$members = array_values( array_filter( $surfaces,
 			static fn ( array $surface ): bool => $surface['kind'] === 'pdf' &&
 				$surface['source']['fileTitle'] === $target['source']['fileTitle'] &&
 				DrawingName::key( $surface['label'] ) === DrawingName::key( $target['label'] ) ) );
 		if ( !$members ) {
+			if ( $exactPdf || $sourceKey !== null ) {
+				$sourceKey ??= PageMissingMediaViewerReadService::sourceKey(
+					$pageId, $revisionId, $start, $expected, $target );
+				$this->assertExactMissingPdf( $pageId, $revisionId, $start, $expected, $target,
+					$sourceKey, $authority );
+				$init['pageOwned']['creationSourceKey'] = $sourceKey;
+				$init['pageOwned']['creationSelection'] = [ 'start' => $start, 'expected' => $expected ];
+				$init['imageUrl'] = PageMissingPdfViewerReadService::assetUrl(
+					$pageId, $revisionId, $start, $expected, $sourceKey );
+			}
 			return $init;
+		}
+		if ( $sourceKey !== null ) {
+			// A native first-Save link cannot be reinterpreted as an existing PDF session.
+			throw new \DomainException( 'layers-editor-unavailable' );
 		}
 		usort( $members, static fn ( array $a, array $b ): int => $a['source']['page'] <=> $b['source']['page'] );
 		$saved = $this->prepareEditor( $owner->getPrefixedDBkey(), $revisionId, $members[0]['id'], $authority,
-			$target['source']['page'] );
+			$target['source']['page'], $exactPdf );
 		$anchor = $saved['pageOwned']['pdfContext']['surface'] ?? null;
 		if ( !$anchor || JsonSnapshotCodec::encode(
 			array_replace( $anchor['source'], [ 'page' => $target['source']['page'] ] ) ) !==
@@ -1736,6 +1783,19 @@ class PageOwnedPilot {
 		return $saved;
 	}
 
+	/** Verify that the exact original selected by an editor is still the current missing PDF. */
+	public function assertExactMissingPdf( int $pageId, int $revisionId, int $start, string $expected,
+		array $surface, string $sourceKey, Authority $authority
+	): void {
+		if ( ( $surface['kind'] ?? null ) !== 'pdf' ||
+			!hash_equals( PageMissingMediaViewerReadService::sourceKey( $pageId, $revisionId, $start,
+				$expected, $surface ), $sourceKey ) ) {
+			throw new \DomainException( 'layers-editor-unavailable' );
+		}
+		( new PageMissingPdfViewerReadService( $this->services, $this->scope ) )->assertCurrentCreation(
+			$pageId, $revisionId, $start, $expected, $sourceKey, $authority );
+	}
+
 	/**
 	 * Explicit current-editor entry. Resolve once, then use the exact editor admission path.
 	 * Does not reinterpret stale numeric revision links or affect historical reads.
@@ -1743,9 +1803,12 @@ class PageOwnedPilot {
 	 * @param string $ownerText
 	 * @param string $surfaceId
 	 * @param Authority $authority
+	 * @param bool $exactPdf Use private original delivery for whole-PDF editor sessions
 	 * @return array
 	 */
-	public function prepareCurrentEditor( string $ownerText, string $surfaceId, Authority $authority ): array {
+	public function prepareCurrentEditor( string $ownerText, string $surfaceId, Authority $authority,
+		bool $exactPdf = false
+	): array {
 		$owner = $this->services->getTitleFactory()->newFromText( $ownerText );
 		if ( !$owner || !$owner->canExist() || $owner->hasFragment() ||
 			!$this->scope->includes( $owner ) ||
@@ -1760,7 +1823,7 @@ class PageOwnedPilot {
 			if ( !$current ) {
 				throw new \DomainException();
 			}
-			return $this->prepareEditor( $ownerText, $current->getId(), $surfaceId, $authority );
+			return $this->prepareEditor( $ownerText, $current->getId(), $surfaceId, $authority, null, $exactPdf );
 		} catch ( \DomainException $e ) {
 			throw new \DomainException( 'layers-editor-unavailable', 0, $e );
 		}
@@ -1941,16 +2004,17 @@ class PageOwnedPilot {
 	 * @param string[] $bindings Canonical PageID bindings
 	 * @param Authority $authority Actual reader
 	 * @param bool $includeControls Include reader-specific edit admission; always private/zero-age
+	 * @param bool $exactSource Include authorized original media routes
 	 * @return array[] Authorized slide bundles keyed by binding, for uncached response output only
 	 */
 	public function prepareBoundViewers( \MediaWiki\Title\Title $owner, int $revisionId,
-		array $bindings, Authority $authority, bool $includeControls = false
+		array $bindings, Authority $authority, bool $includeControls = false, bool $exactSource = false
 	): array {
 		if ( !$this->scope->includes( $owner ) ) {
 			return [];
 		}
 		$result = [];
-		$bundles = $this->reader->readBoundSurfaces( $owner, $revisionId, $bindings, $authority );
+		$bundles = $this->reader->readBoundSurfaces( $owner, $revisionId, $bindings, $authority, $exactSource );
 		foreach ( $bundles as $binding => $bundle ) {
 			// Image/PDF entries need a rendition; the client matches each host to its surface kind.
 			if ( $bundle['surface']['kind'] === 'slide' || isset( $bundle['source'] ) ) {
@@ -2023,10 +2087,13 @@ class PageOwnedPilot {
 	 * @param string $binding
 	 * @param Authority $authority
 	 * @param int|null $targetPage Separate occurrence page within the authorized PDF
+	 * @param bool $exactSource Include the authorized original media route
+	 * @param bool $archivePreview Require the retained PDF original for preview
 	 * @return array
 	 */
 	public function prepareFullSizeViewer( \MediaWiki\Title\Title $owner, int $revisionId,
-		string $binding, Authority $authority, ?int $targetPage = null
+		string $binding, Authority $authority, ?int $targetPage = null, bool $exactSource = false,
+		bool $archivePreview = false
 	): array {
 		if ( !$this->scope->includes( $owner ) ) {
 			throw new \DomainException( 'layers-revision-unavailable' );
@@ -2044,7 +2111,7 @@ class PageOwnedPilot {
 		$path = rtrim( (string)$config->get( 'RestPath' ), '/' ) . '/layers/v0/pdf';
 		$viewer = ( new PageViewerReadService( $access, $sources,
 			new SourceRenditions( $this->services->getUrlUtils() ), $path ) )
-			->read( $owner, $revisionId, $binding, $authority, $targetPage );
+			->read( $owner, $revisionId, $binding, $authority, $targetPage, $exactSource, $archivePreview );
 		$viewer['pages'] = $this->viewerFields( $viewer['pages'], $owner, $revisionId, $authority );
 		$viewer['editUrl'] = $editUrl;
 		return $viewer;

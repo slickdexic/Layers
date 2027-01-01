@@ -9,8 +9,10 @@
       <file>core/SlideBindingReadEfficiencyTest.php</file>
       <file>core/ReaderSnapshotReuseTest.php</file>
       <file>core/ReaderSourceRevalidationTest.php</file>
+      <file>core/SourceRenditionsTest.php</file>
       <file>core/RetainedFileDeletionTest.php</file>
       <file>core/ApiLayersReadTest.php</file>
+      <file>core/ApiLayersInfoSourceVisibilityTest.php</file>
       <file>core/ApiLayersPublishTest.php</file>
       <file>core/CopyFromListTest.php</file>
       <file>core/ActionApiReferenceTest.php</file>
@@ -30,13 +32,25 @@
       <file>core/PageOwnedPilotTest.php</file>
       <file>core/CreationOverlayControlsTest.php</file>
       <file>core/PagePdfEditorReadServiceTest.php</file>
+      <file>core/PageOwnedPdfEditorPublicationTest.php</file>
       <file>core/PinnedPdfRegistrationTest.php</file>
       <file>core/LegacyImageLiteralTextSaveTest.php</file>
+      <file>core/LegacyAuditTrailParentTest.php</file>
+      <file>core/SpecialPageInformationQuotaTest.php</file>
+      <file>core/MediaWiki147CompatibilityTest.php</file>
+      <file>core/LayerSetCheckConstraintUpgradeTest.php</file>
       <file>core/LegacyWriteBoundaryTest.php</file>
+      <file>core/LegacyDeferredEmbedSecurityTest.php</file>
+      <file>core/LegacyReviewBoundaryTest.php</file>
+      <file>core/LegacyPdfSelectionTest.php</file>
+      <file>core/LegacyPdfExportAuthorizationTest.php</file>
+      <file>core/LegacyPdfExportCompletenessTest.php</file>
       <file>core/ThumbnailRendererPrivacyTest.php</file>
       <file>core/ApiLayersExportPrivacyTest.php</file>
       <file>core/ThumbnailRendererRotationTest.php</file>
       <file>core/FilePageMigrationTest.php</file>
+      <file>core/SlidePageMigrationTest.php</file>
+      <file>core/MigrationUndoTest.php</file>
       <file>core/FileNamespaceCheckTest.php</file>
       <file>core/BareNamesAfterMigrationTest.php</file>
       <file>core/PlainGalleryMigrationTest.php</file>
@@ -49,6 +63,10 @@
       <file>core/SopTemplateFieldsTest.php</file>
       <file>core/PageOwnedSearchPolicyTest.php</file>
       <file>core/DrawingSearchTest.php</file>
+      <file>core/LegacyArchivedSourceSuppressionTest.php</file>
+      <file>core/LegacySearchSourceAdmissionTest.php</file>
+      <file>core/LegacySearchSuppressionAuditTest.php</file>
+      <file>core/VisibleLegacySearchProjectionTest.php</file>
       <file>core/SecondarySlotLinkPublicationTest.php</file>
       <file>core/GalleryLayerSetOccurrenceTest.php</file>
       <file>core/ShownPdfMetadataProducerTest.php</file>

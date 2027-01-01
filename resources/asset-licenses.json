@@ -14739,7 +14739,7 @@
   "pdfjs": {
     "version": "4.10.38",
     "files": {
-      "pdf.min.js": "1c7d1cee5516a86dd2ed76be7a7a5e5e413d9f244d6f82433b13c1ebf8e48f48",
+      "pdf.min.js": "8fde8840b42c7fde22d08adc6509edb2dfb7128f0c33b2c2f858ffdf8a80640d",
       "pdf.worker.min.js": "bd88805178a26c729db8c0107a5b630cb900ec070f4d8c7529a3e45530afd41d",
       "LICENSE": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
     }

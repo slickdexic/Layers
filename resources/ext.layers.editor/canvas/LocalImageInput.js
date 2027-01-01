@@ -4,25 +4,6 @@
 
 	const report = key => window.Layers.SelectionTransfer.refuse( key );
 
-	// Mirror the literal-text checks on Save without modifying the pasted string.
-	function safeLiteral( text ) {
-		if ( /^@|[\u200B\u200E\u200F\u202A-\u202E\uFEFF\uFFFC]/.test( text ) ) { return false; }
-		const tags = /<\s*\/?\s*(?:script|style|iframe|object|embed|form|input|textarea|select|link|meta|base|img|svg|math)\b/i;
-		const protocols = /(?:javascript|vbscript|data|about|chrome(?:-extension)?|ms-its|mhtml|file)\s*:/i;
-		for ( let i = 0; i < 8; i++ ) {
-			if ( tags.test( text ) || protocols.test( text ) || /\bon\w+\s*=/i.test( text ) ) { return false; }
-			// Decode only an individual entity, never markup or the HTML clipboard format.
-			const decoded = text.replace( /&(?:#(?:x[\da-f]+|\d+)|[a-z]\w*);/gi, entity => {
-				const field = document.createElement( 'textarea' );
-				field.innerHTML = entity;
-				return field.value;
-			} );
-			if ( decoded === text ) { return true; }
-			text = decoded;
-		}
-		return false;
-	}
-
 	class LocalImageInput {
 		constructor( cm ) {
 			this.cm = cm;
@@ -170,7 +151,7 @@
 			if ( bridge?.pdfCoordinator?.turnPending || bridge?.pdfCoordinator?.recovering || drafts?.checking || drafts?.saving ) { return; }
 			const refuse = () => report( 'layers-paste-text-refused' );
 			const validator = new window.Layers.Validation.LayersValidator();
-			if ( text.length > validator.validationRules.maxTextLength || !safeLiteral( text ) ) {
+			if ( text.length > validator.validationRules.maxTextLength || !window.Layers.SelectionTransfer.safeLiteral( text ) ) {
 				refuse();
 				return;
 			}

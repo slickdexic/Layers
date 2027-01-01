@@ -24,6 +24,7 @@ const getDefaults = () => {
 const workingCopyPatches = new WeakMap();
 const workingCopyDestroyedStores = new WeakSet();
 const workingCopyPatchCommits = new WeakSet();
+const pdfHistoryAdmission = Symbol( 'pdf-history-admission' );
 
 function workingCopyPatchError() {
 	const error = new Error( 'Working-copy state unavailable' );
@@ -223,14 +224,20 @@ class StateManager {
 		workingCopyMethodsCheck( methods );
 	}
 
-	prepareWorkingCopyPatch( patch ) {
+	/** A PDF Undo checkpoint may include invalid but finite working background values. */
+	preparePdfHistoryPatch( patch ) {
+		return this.prepareWorkingCopyPatch( patch, pdfHistoryAdmission );
+	}
+
+	prepareWorkingCopyPatch( patch, admission ) {
 		try {
 			const owner = workingCopyObserve( this, false ), state = workingCopyObserve( this.state );
 			if ( workingCopyDestroyedStores.has( this ) || this.isLocked || this._isProcessingPending || this.pendingOperations.length || this.lockingQueue.length ||
 				this.lockTimeout !== null || this.lockAutoRecoveryTimeout !== null || !Object.hasOwn( this.state, 'layers' ) ) {
 				throw workingCopyPatchError();
 			}
-			const copied = workingCopyFinite( patch ), allowed = [ 'layers', 'selectedLayerIds', 'isDirty', 'isSlide', 'baseWidth', 'baseHeight',
+			const pdfHistory = admission === pdfHistoryAdmission;
+			const copied = workingCopyFinite( patch ), allowed = pdfHistory ? [ 'layers', 'selectedLayerIds', 'backgroundVisible', 'backgroundOpacity' ] : [ 'layers', 'selectedLayerIds', 'isDirty', 'isSlide', 'baseWidth', 'baseHeight',
 				'slideCanvasWidth', 'slideCanvasHeight', 'slideBackgroundColor', 'backgroundVisible', 'backgroundOpacity' ];
 			if ( !copied || Array.isArray( copied ) || Object.keys( copied ).length !== 2 || !copied.values || Array.isArray( copied.values ) ||
 				!Object.hasOwn( copied, 'clear' ) || !Object.hasOwn( copied, 'values' ) || !Array.isArray( copied.clear ) || new Set( copied.clear ).size !== copied.clear.length ) {
@@ -243,9 +250,9 @@ class StateManager {
 			for ( const [ key, value ] of Object.entries( copied.values ) ) {
 				if ( ( key === 'layers' && !Array.isArray( value ) ) ||
 					( key === 'selectedLayerIds' && ( !Array.isArray( value ) || value.some( id => typeof id !== 'string' ) || new Set( value ).size !== value.length ) ) ||
-					( [ 'isDirty', 'isSlide', 'backgroundVisible' ].includes( key ) && typeof value !== 'boolean' ) ||
+					( [ 'isDirty', 'isSlide', 'backgroundVisible' ].includes( key ) && !( pdfHistory && key === 'backgroundVisible' ) && typeof value !== 'boolean' ) ||
 					( [ 'baseWidth', 'baseHeight', 'slideCanvasWidth', 'slideCanvasHeight' ].includes( key ) && ( typeof value !== 'number' || value < 0 ) ) ||
-					( key === 'backgroundOpacity' && ( typeof value !== 'number' || value < 0 || value > 1 ) ) ||
+					( key === 'backgroundOpacity' && !pdfHistory && ( typeof value !== 'number' || value < 0 || value > 1 ) ) ||
 					( key === 'slideBackgroundColor' && typeof value !== 'string' ) ) {
 					throw workingCopyPatchError();
 				}

@@ -11,6 +11,12 @@ Layers is a MediaWiki extension. Docker is only the project's development/test e
 - Read the charter section "Read this first" before any task. Never remove, replace or move anything users have (tools, buttons, overlays, viewers, entry points, wording) without the project owner's prior approval of a behaviour brief. Silence in the charter is not permission. Say "layer" and "layer set", never "drawing" for them ("drawing tools" is fine); decide wording by meaning, never by search and replace. Tell the owner the same day about any stop-gap.
 - docs/PROJECT_CHARTER.md defines the finish line (Layers 2.0). Name the charter criterion each piece of work advances; work that advances none waits until the project owner changes the charter.
 
+## Main wiki storage · owner direction December 30, 2026
+
+- Keep Docker and use 8083 as the representative Linux-local performance reference. The owner approved the C:-backed Linux-native 8080 extension runtime with automatic verified integration updates. Retain the existing editable F: Git checkout and current integration worktree; uncommitted host-source edits require integration before becoming live.
+- The publisher validates the installed package, runtime volume and native version identity and keeps the same 8080 database, uploads, core and ports. Follow the main-wiki update check and retain its receipt. Only the existing 8080 service is in scope for runtime deployment.
+- Preserve the 8083 owner test account and data, other wiki versions and private host working files. The runtime volume contains the reviewed package and local HTTP guard. Preserve the old F: checkout guards and keep the existing diagnostic log outside the served tree.
+
 ## Main development wiki · owner direction December 16, 2026
 
 - `http://localhost:8080/` must serve the latest Layers integration build. A separate path or a temporary test copy cannot substitute for the main wiki. Keep production and other wiki versions untouched.

@@ -6,21 +6,27 @@ namespace MediaWiki\Extension\Layers\Tests\Core;
 
 use MediaWiki\Api\ApiMain;
 use MediaWiki\Api\ApiUsageException;
+use MediaWiki\Content\WikitextContent;
 use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\Layers\Api\ApiLayersPublish;
 use MediaWiki\Extension\Layers\Fields\PageFieldDiscovery;
 use MediaWiki\Extension\Layers\Hooks\BoundSlideHooks;
 use MediaWiki\Extension\Layers\Revision\CreationOverlayControls;
+use MediaWiki\Extension\Layers\Revision\PageMissingImageViewerReadService;
+use MediaWiki\Extension\Layers\Revision\PageMissingMediaViewerReadService;
 use MediaWiki\Extension\Layers\Revision\PageMissingPdfViewerReadService;
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
+use MediaWiki\Extension\Layers\Revision\TemplateCreationCandidates;
 use MediaWiki\FileRepo\RepoGroup;
 use MediaWiki\Output\OutputPage;
+use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Request\FauxRequest;
 use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Tests\Api\ApiTestCase;
 use MediaWiki\User\User;
+use TestLogger;
 
 require_once __DIR__ . '/RealAssetTestCase.php';
 require_once __DIR__ . '/../../../maintenance/migrateLayersToPageHistory.php';
@@ -95,7 +101,7 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$before = $this->witness();
 		$parsed = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $page->getTitle(),
 			ParserOptions::newFromAnon(), true, true, $revision );
-		$html = $parsed->getRawText();
+		$html = $parsed->getContentHolderText();
 		$document = new \DOMDocument();
 		$document->loadHTML( $html, LIBXML_NOERROR | LIBXML_NOWARNING );
 		$hosts = ( new \DOMXPath( $document ) )->query( '//*[@data-layers-creation]' );
@@ -105,7 +111,12 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$this->assertSame( $hosts[0]->getAttribute( 'data-layers-creation' ),
 			$hosts[3]->getAttribute( 'data-layers-creation' ) );
 		foreach ( $entries as $identity => $entry ) {
-			$this->assertSame( [ 'identity', 'label', 'kind', 'fileTitle' ], array_keys( $entry ) );
+			$expectedKeys = [ 'identity', 'label', 'kind', 'fileTitle' ];
+			if ( $entry['kind'] === 'slide' ) {
+				$expectedKeys[] = 'canvas';
+				$this->assertSame( [], $entry['canvas'] );
+			}
+			$this->assertSame( $expectedKeys, array_keys( $entry ) );
 			$this->assertSame( $identity, $entry['identity'] );
 			$parts = json_decode( $identity, true, 16, JSON_THROW_ON_ERROR );
 			$this->assertSame( [ $page->getId(), $revision ], array_slice( $parts, 0, 2 ) );
@@ -185,6 +196,42 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$this->assertSame( $before, $this->witness() );
 	}
 
+	public function testStandaloneSlideUsesAuthoredGeometryAndRefreshesOldCreationCache(): void {
+		$actor = $this->actor();
+		$page = $this->getExistingTestPage();
+		$text = '{{#Slide:Bound canvas|canvas=360x220|background=#f3f8fa}}';
+		$revision = $this->editPage( $page, $text )->getNewRevision()->getId();
+		$services = $this->getServiceContainer();
+		$parsed = $services->getParserFactory()->create()->parse( $text, $page->getTitle(),
+			ParserOptions::newFromAnon(), true, true, $revision );
+		$html = $parsed->getContentHolderText();
+		$this->assertStringContainsString( 'width:360px', $html );
+		$this->assertStringContainsString( 'aspect-ratio:360/220', $html );
+		$this->assertStringContainsString( 'background:#f3f8fa', $html );
+		$entries = $parsed->getExtensionData( CreationOverlayControls::DATA_KEY );
+		$identity = array_key_first( $entries );
+		$this->assertSame( [ 'width' => 360, 'height' => 220, 'backgroundColor' => '#f3f8fa' ],
+			$entries[$identity]['canvas'] );
+		$this->assertTrue( BoundSlideHooks::acceptCachedPins( $parsed ) );
+		$old = clone $parsed;
+		unset( $entries[$identity]['canvas'] );
+		$old->setExtensionData( CreationOverlayControls::DATA_KEY, $entries );
+		$this->assertFalse( BoundSlideHooks::acceptCachedPins( $old ) );
+		$pilot = new PageOwnedPilot( $services, [], [ NS_MAIN ] );
+		$controls = $this->output( [ 'page' => $page, 'revision' => $revision,
+			'parsed' => $parsed, 'pilot' => $pilot ], $actor )->getJsConfigVars()['wgLayersCreationOverlays'];
+		$this->assertSame( 360, $controls[$identity]['preview']['baseWidth'] );
+		$this->assertSame( 220, $controls[$identity]['preview']['baseHeight'] );
+		$this->assertSame( '#f3f8fa', $controls[$identity]['preview']['backgroundColor'] );
+		parse_str( parse_url( $controls[$identity]['editUrl'], PHP_URL_QUERY ), $query );
+		$this->assertSame( $text, $query['expected'] );
+		$surface = $pilot->prepareBoundEditorEntry( $page->getId(), $revision,
+			(int)$query['start'], $query['expected'], $actor )['pageOwned']['newSurface'];
+		$this->assertSame( 360, $surface['canvas']['width'] );
+		$this->assertSame( 220, $surface['canvas']['height'] );
+		$this->assertSame( '#f3f8fa', $surface['canvas']['backgroundColor'] );
+	}
+
 	public function testReaderAndAnonymousViewsNeverInheritEditorControlsFromTheSharedParse(): void {
 		$fixture = $this->fixture();
 		$actor = $this->actor();
@@ -245,7 +292,7 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$parsed = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $page->getTitle(),
 			ParserOptions::newFromAnon(), true, true, $revision );
 		$document = new \DOMDocument();
-		$document->loadHTML( $parsed->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$document->loadHTML( $parsed->getContentHolderText(), LIBXML_NOERROR | LIBXML_NOWARNING );
 		$hosts = ( new \DOMXPath( $document ) )->query( '//*[@data-layers-creation]' );
 		$this->assertCount( 2, $hosts );
 		$this->assertSame( $hosts[0]->getAttribute( 'data-layers-creation' ),
@@ -308,6 +355,26 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$this->assertSame( $before, $this->witness() );
 	}
 
+	public function testFailedOptionalTemplateProofIsMemoizedAndLogsNoSourceDetails(): void {
+		$owner = $this->getNonexistingTestPage()->getTitle();
+		$parser = $this->createMock( Parser::class );
+		$parser->expects( $this->once() )->method( 'parse' )
+			->willThrowException( new \RuntimeException( 'Private parser failure detail' ) );
+		$logger = new TestLogger( true, null, true );
+		$this->setLogger( 'Layers', $logger );
+		$proof = new TemplateCreationCandidates( $parser, new WikitextContent( 'Private fixture source' ), $owner, 1 );
+		$expected = TemplateCreationCandidates::selection( 'test identity' );
+		$this->assertNull( $proof->find( 'test identity', $expected, true ) );
+		$this->assertNull( $proof->find( 'test identity', $expected, false ) );
+		try {
+			$proof->resolve( $expected );
+			$this->fail( 'An unavailable optional parser proof admitted a selection' );
+		} catch ( \DomainException $error ) {
+			$this->assertSame( 'layers-editor-unavailable', $error->getMessage() );
+		}
+		$this->assertSame( [ [ 'warning', 'Template creation proof unavailable.', [] ] ], $logger->getBuffer() );
+	}
+
 	public function testExplicitTemplateImageFirstSaveAndRetarget(): void {
 		$file = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image.png',
 			'File:Template-photo-' . wfRandomString( 8 ) . '.png' );
@@ -331,7 +398,7 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$fixture = [ 'page' => $page, 'revision' => $revision, 'parsed' => $parsed, 'pilot' => $pilot ];
 		$before = $this->witness();
 		$doc = new \DOMDocument();
-		$doc->loadHTML( $parsed->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$doc->loadHTML( $parsed->getContentHolderText(), LIBXML_NOERROR | LIBXML_NOWARNING );
 		$xpath = new \DOMXPath( $doc );
 		$this->assertCount( 1, $xpath->query( '//*[@data-layers-creation]' ) );
 		$this->assertNotSame( '', $xpath->query( '//img' )[0]->getAttribute( 'data-layers-creation' ) );
@@ -343,6 +410,24 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$open = static fn () => $pilot->prepareBoundEditorEntry(
 			$page->getId(), $revision, 0, $query['expected'], $actor );
 		$surface = $open()['pageOwned']['newSurface'];
+		$sourceKey = PageMissingMediaViewerReadService::sourceKey( $page->getId(), $revision, 0,
+			$query['expected'], $surface );
+		$openExact = static fn ( string $key ) => $pilot->prepareBoundEditorEntry(
+			$page->getId(), $revision, 0, $query['expected'], $actor, $key );
+		$exact = $openExact( $sourceKey );
+		$this->assertSame( $surface, $exact['pageOwned']['newSurface'] );
+		$this->assertSame( $sourceKey, $exact['pageOwned']['creationSourceKey'] );
+		$this->assertSame( [ 'start' => 0, 'expected' => $query['expected'] ],
+			$exact['pageOwned']['creationSelection'] );
+		$this->assertArrayNotHasKey( 'creationSourceKey', $open()['pageOwned'] );
+		$this->assertSame( PageMissingImageViewerReadService::assetUrl( $page->getId(), $revision, 0,
+			$query['expected'], $sourceKey ), $exact['imageUrl'] );
+		try {
+			$openExact( str_repeat( '0', 64 ) );
+			$this->fail( 'A mismatched native source key opened the editor' );
+		} catch ( \DomainException $error ) {
+			$this->assertSame( 'layers-editor-unavailable', $error->getMessage() );
+		}
 		$this->assertSame( $before, $this->witness() );
 		$this->assertArrayNotHasKey( 'editUrl', array_values( $this->output( $fixture, User::newFromId( 0 ) )
 			->getJsConfigVars()['wgLayersCreationOverlays'] )[0] );
@@ -362,11 +447,13 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 			return $api->getResult()->getResultData( [ 'layerspublish', 'revid' ] );
 		};
 		$this->editPage( $template, str_replace( '{{{set}}}', 'Other', $row ) );
-		try {
-			$open();
-			$this->fail( 'An old link opened after the template changed' );
-		} catch ( \DomainException $error ) {
-			$this->assertSame( 'layers-editor-unavailable', $error->getMessage() );
+		foreach ( [ $open, static fn () => $openExact( $sourceKey ) ] as $staleEntry ) {
+			try {
+				$staleEntry();
+				$this->fail( 'An old link opened after the template changed' );
+			} catch ( \DomainException $error ) {
+				$this->assertSame( 'layers-editor-unavailable', $error->getMessage() );
+			}
 		}
 		try {
 			$save();
@@ -380,7 +467,7 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$record = $this->getServiceContainer()->getRevisionLookup()->getRevisionById( $saved );
 		$this->assertSame( $revision, $record->getParentId() );
 		$this->assertSame( $text, $record->getContent( SlotRecord::MAIN )->getText() );
-		$this->assertStringContainsString( 'data-layers-binding=', $parse( $saved )->getRawText() );
+		$this->assertStringContainsString( 'data-layers-binding=', $parse( $saved )->getContentHolderText() );
 	}
 
 	/** @dataProvider provideTemplateMedia */
@@ -410,11 +497,11 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$parsed = $parse( $revision );
 		$xpath = static function ( $output ) {
 			$doc = new \DOMDocument();
-			$doc->loadHTML( $output->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+			$doc->loadHTML( $output->getContentHolderText(), LIBXML_NOERROR | LIBXML_NOWARNING );
 			return new \DOMXPath( $doc );
 		};
 		$hosts = $xpath( $parsed )->query( '//*[@data-layers-creation]' );
-		$this->assertCount( 2, $hosts, $parsed->getRawText() );
+		$this->assertCount( 2, $hosts, $parsed->getContentHolderText() );
 		$this->assertFalse( $hosts[0]->hasAttribute( 'data-layers-noedit' ) );
 		$this->assertSame( '1', $hosts[1]->getAttribute( 'data-layers-noedit' ) );
 		$fixture = [ 'page' => $page, 'revision' => $revision, 'parsed' => $parsed, 'pilot' => $pilot ];
@@ -483,7 +570,7 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$this->assertSame( $text, $record->getContent( SlotRecord::MAIN )->getText() );
 		$reopened = $parse( $saved );
 		$bindings = $xpath( $reopened )->query( '//*[@data-layers-binding]' );
-		$this->assertCount( 2, $bindings, $reopened->getRawText() );
+		$this->assertCount( 2, $bindings, $reopened->getContentHolderText() );
 		$this->assertSame( 'v1:' . $page->getId() . ':' . $surface['id'],
 			$bindings[0]->getAttribute( 'data-layers-binding' ) );
 		$this->assertSame( '1', $bindings[1]->getAttribute( 'data-layers-noedit' ) );
@@ -528,7 +615,7 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 			$output = $services->getParserFactory()->create()->parse(
 				$text, $page->getTitle(), ParserOptions::newFromAnon(), true, true, $id );
 			$doc = new \DOMDocument();
-			$doc->loadHTML( $output->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+			$doc->loadHTML( $output->getContentHolderText(), LIBXML_NOERROR | LIBXML_NOWARNING );
 			$images = $doc->getElementsByTagName( 'img' );
 			$this->assertCount( 7, $images );
 			return $images;
@@ -594,7 +681,7 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 			$this->buildDocument( $surfaces ), 'Save both Review sets' );
 		$render = $parse( $saved );
 		$doc = new \DOMDocument();
-		$doc->loadHTML( $render->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$doc->loadHTML( $render->getContentHolderText(), LIBXML_NOERROR | LIBXML_NOWARNING );
 		$hosts = ( new \DOMXPath( $doc ) )->query( '//*[@data-layers-binding]' );
 		$this->assertCount( 5, $hosts );
 		foreach ( [ $old, $old, $surfaces[1], $surfaces[2], $surfaces[3] ] as $index => $surface ) {
@@ -616,7 +703,7 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$before = $this->witness();
 		$parsed = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $page->getTitle(),
 			ParserOptions::newFromAnon(), true, true, $revision );
-		$html = $parsed->getRawText();
+		$html = $parsed->getContentHolderText();
 		$document = new \DOMDocument();
 		$document->loadHTML( $html, LIBXML_NOERROR | LIBXML_NOWARNING );
 		$xpath = new \DOMXPath( $document );
@@ -645,9 +732,9 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$before = $this->witness();
 		$parsed = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $page->getTitle(),
 			ParserOptions::newFromAnon(), true, true, $revision );
-		$this->assertStringContainsString( '<img ', $parsed->getRawText() );
-		$this->assertStringContainsString( 'data-layers-creation', $parsed->getRawText() );
-		$this->assertStringNotContainsString( 'layerscreation-', $parsed->getRawText() );
+		$this->assertStringContainsString( '<img ', $parsed->getContentHolderText() );
+		$this->assertStringContainsString( 'data-layers-creation', $parsed->getContentHolderText() );
+		$this->assertStringNotContainsString( 'layerscreation-', $parsed->getContentHolderText() );
 		$entries = $parsed->getExtensionData( CreationOverlayControls::DATA_KEY );
 		$this->assertCount( 1, $entries );
 		$entry = reset( $entries );

@@ -53,7 +53,7 @@ final class SopTemplateFieldsTest extends ApiTestCase {
 		$output = $services->getParserFactory()->create()->parse(
 			$record->getContent( 'main' )->getText(), $title, ParserOptions::newFromAnon(), true, true, $revision );
 		$dom = new DOMDocument();
-		$dom->loadHTML( $output->getRawText(), LIBXML_NOERROR | LIBXML_NOWARNING );
+		$dom->loadHTML( $output->getContentHolderText(), LIBXML_NOERROR | LIBXML_NOWARNING );
 		$images = $dom->getElementsByTagName( 'img' );
 		$this->assertCount( 3, $images );
 		$backup = $images->item( 2 );

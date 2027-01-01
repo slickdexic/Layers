@@ -529,14 +529,14 @@ class WholeSetPageCopyMigrationTest extends \MediaWikiIntegrationTestCase {
 		$revision = $this->latest( $title );
 		$output = $this->getServiceContainer()->getParserFactory()->create()->parse(
 			$revision->getContent( 'main' )->getText(), $title, $options, true, true, $revision->getId() );
-		$this->assertStringNotContainsString( 'data-layers-creation', $output->getRawText() );
-		$this->assertSame( 4, substr_count( $output->getRawText(),
+		$this->assertStringNotContainsString( 'data-layers-creation', $output->getContentHolderText() );
+		$this->assertSame( 4, substr_count( $output->getContentHolderText(),
 			'data-layers-revision="' . $revision->getId() . '"' ) );
 		$first = FilePageMigration::surfaceId( $rows[1], $title->getArticleID() );
-		$this->assertSame( 1, substr_count( $output->getRawText(),
+		$this->assertSame( 1, substr_count( $output->getContentHolderText(),
 			'data-layers-binding="v1:' . $title->getArticleID() . ':' . $first . '"' ) );
 		$id = FilePageMigration::surfaceId( $rows[2], $title->getArticleID() );
-		$this->assertSame( 3, substr_count( $output->getRawText(),
+		$this->assertSame( 3, substr_count( $output->getContentHolderText(),
 			'data-layers-binding="v1:' . $title->getArticleID() . ':' . $id . '"' ) );
 		$surfaces = $this->surfaces( $revision );
 		$resolved = PageOwnedBinding::resolveNamed( [ 'pageId' => $title->getArticleID(), 'name' => $expectedName ],
@@ -683,7 +683,7 @@ class WholeSetPageCopyMigrationTest extends \MediaWikiIntegrationTestCase {
 		$options->setOption( MigrationState::PARSER_OPTION, true );
 		$output = $this->getServiceContainer()->getParserFactory()->create()->parse(
 			$revision->getContent( 'main' )->getText(), $title, $options, true, true, $revision->getId() );
-		$this->assertSame( 2, substr_count( $output->getRawText(), 'data-layers-binding="v1:' .
+		$this->assertSame( 2, substr_count( $output->getContentHolderText(), 'data-layers-binding="v1:' .
 			$title->getArticleID() . ':' . FilePageMigration::surfaceId( $rows[2], $title->getArticleID() ) . '"' ) );
 		$this->assertSame( JsonSnapshotCodec::encode( $expected ),
 			JsonSnapshotCodec::encode( $this->surfaces( $revision ) ) );

@@ -35,7 +35,7 @@ Maintainers will triage reports; no response-time guarantee is stated here.
 - Never log secrets; use sanitized debug logs guarded by `$wgLayersDebug`.
 
 ### Rate Limiting
-- Layers declares eight rate limits including `editlayers-save`, `editlayers-render`, `editlayers-pdf-view`, `editlayers-list`, `editlayers-info`, `editlayers-delete`, `editlayers-rename`, and `editlayers-create`. The slide-creation enforcement gap is tracked in [known issues](docs/KNOWN_ISSUES.md).
+- Layers declares and enforces ten rate limit buckets, including `editlayers-save`, `editlayers-image-view-anon`, `editlayers-image-view`, `editlayers-render`, `editlayers-pdf-view`, `editlayers-list`, `editlayers-info`, `editlayers-delete`, `editlayers-rename`, and `editlayers-create`. Run `node scripts/check-rate-limits.js` against the exact integration build.
 - Saved PDF GET and HEAD requests share [their own limit](wiki/Configuration-Reference.md#saved-pdf-views). Review existing render overrides when upgrading.
 - Defaults ship in `extension.json`.
   `pingLimiter()` reports "not limited" for a bucket nobody configured, so a
@@ -59,10 +59,12 @@ On Windows, ensure PHP Composer is used (`composer.phar` or full path). A Python
 
 ## Current security boundaries
 
-File writes require ordinary page editing authority as well as Layers rights. Delete/rename uses creator identity or `layers-admin`, checking the complete mutation scope. Do not confuse a hidden edit button, layer lock or `noedit` markup with authorization. Shared slides are not yet protected by the embedding SOP page's history/ownership.
+The [December 27 review](docs/FRESH_CODEBASE_REVIEW_2026_12_27.md) documents exact-file admission, render staging, dependency and operational review findings. Follow the release acceptance matrix before claiming an independent security signoff.
+
+File writes require ordinary page editing authority as well as Layers rights. Delete/rename uses creator identity or `layers-admin`, checking the complete mutation scope. Do not confuse a hidden edit button, layer lock or `noedit` markup with authorization. Page-owned layer sets use the owning page revision and ordinary page permissions. Retained shared layer sets are read-only after the page-history migration completes. Pre-migration shared operations must still bind the intended file or slide and enforce their permission checks.
 
 Keep cached PDF exports outside the web document root and deliver through `Special:LayersExport`. Source-title binding supplements the access check; file-content identity alone is insufficient. Regenerate old caches after the post-1.5.95 fix.
 
-Audit shipped dependencies, including vendored pdf.js even though its npm package is a development dependency. `npm audit --omit=dev` alone misses that runtime asset. Preserve license notices when replacing bundles.
+Audit shipped dependencies and vendored PDF.js. The current manifest declares `pdfjs-dist` as a production dependency. Verify the installed bundle and worker hashes against `resources/asset-licenses.json` and retain notices when updating assets. Run production and development advisory checks separately.
 
 See [current status](docs/CURRENT_STATUS.md) and the [codebase review](codebase_review.md) for open issues. Layer revision pruning, best-effort audit calls and asynchronous exports are not corporate revision-compliance guarantees. Backports to other branches require explicit verification.

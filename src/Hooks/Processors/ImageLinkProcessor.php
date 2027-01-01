@@ -16,8 +16,11 @@ namespace MediaWiki\Extension\Layers\Hooks\Processors;
 use MediaWiki\Extension\Layers\Database\LayersDatabase;
 use MediaWiki\Extension\Layers\Logging\LoggerAwareTrait;
 use MediaWiki\Extension\Layers\Utility\ForeignFileHelper;
+use MediaWiki\Extension\Layers\Utility\LegacyEmbedSelection;
+use MediaWiki\Extension\Layers\Utility\LegacyRowSelection;
 use MediaWiki\Extension\Layers\Utility\SetNameResolver;
 use MediaWiki\MediaWikiServices;
+use MediaWiki\FileRepo\File\File;
 use MediaWiki\Title\Title;
 
 /**
@@ -148,6 +151,9 @@ class ImageLinkProcessor {
 
 			// Determine target page for multi-page (PDF) files
 			$page = $this->extractPageFromParams( $handlerParams, $frameParams );
+			if ( $file && !LegacyRowSelection::permitsForeignSource( $file, $page ) ) {
+				return true;
+			}
 
 			// Respect explicit off/none
 			if ( $this->paramExtractor->isDisabled( $layersFlag ) ) {
@@ -169,12 +175,49 @@ class ImageLinkProcessor {
 
 			// Check for direct JSON layer data in params
 			$layersArray = $this->paramExtractor->extractLayersJson( $handlerParams );
+			$explicit = LegacyRowSelection::isExplicit( $setNameFromQueue ) ? $setNameFromQueue : $layersFlag;
+			if ( !LegacyRowSelection::isExplicit( $explicit ) &&
+				LegacyRowSelection::isExplicit( $handlerParams['layerset'] ?? null ) ) {
+				$explicit = $handlerParams['layerset'];
+			}
+			if ( !LegacyRowSelection::isExplicit( $explicit ) ) {
+				$linkFlag = $this->extractLayersParamFromMediaLink( $res, [] );
+				if ( LegacyRowSelection::isExplicit( $linkFlag ) ) {
+					$explicit = $linkFlag;
+				}
+			}
+			if ( LegacyRowSelection::isExplicit( $explicit ) ) {
+				$id = LegacyRowSelection::id( $explicit );
+				if ( $file && $id !== null ) {
+					$res = $this->htmlInjector->injectExactSelection( $res, $id, $file->getName() );
+					$this->pageHasLayers = true;
+					if ( $layersLink !== null ) {
+						$res = $this->applyLayersLink( $res, $file, $layersLink, $explicit );
+					}
+				}
+				return true;
+			}
 
 			// Determine if layers are enabled from any source:
 			// - $layersFlag: extracted from handler/frame params, link attribs, or data-mw
 			// - $setNameFromQueue: extracted from wikitext by onParserBeforeInternalParse
 			// - $layersArray: direct JSON layer data in params
 			$layersEnabled = ( $layersFlag !== null || $setNameFromQueue !== null || $layersArray !== null );
+
+			if ( $file instanceof File && $layersEnabled ) {
+				$selection = $setNameFromQueue ?? $setName ?? $layersFlag ?? 'on';
+				$deferred = LegacyEmbedSelection::build( $file, $selection, $page, $this->getDatabase() );
+				if ( $deferred !== null ) {
+					$res = $this->htmlInjector->injectDeferredSelection( $res, $deferred['attributes'] );
+					$this->pageHasLayers = true;
+					if ( $layersLink !== null ) {
+						$selector = LegacyEmbedSelection::parse( $selection );
+						$res = $this->applyLayersLink( $res, $file, $layersLink, $selector['name'],
+							$deferred['attributes']['data-layers-source'], $page );
+					}
+				}
+				return true;
+			}
 
 			// Log layer processing state for troubleshooting
 			$this->logDebug( sprintf(
@@ -243,7 +286,6 @@ class ImageLinkProcessor {
 			if ( !$file ) {
 				return true;
 			}
-
 			// Extract layers param from result HTML or attributes
 			$param = $this->extractLayersParamFromMediaLink( $res, $attribs );
 			if ( $param === null ) {
@@ -252,6 +294,31 @@ class ImageLinkProcessor {
 
 			// Respect explicit off/none
 			if ( $this->paramExtractor->isDisabled( $param ) ) {
+				return true;
+			}
+			if ( LegacyRowSelection::isExplicit( $param ) ) {
+				$id = LegacyRowSelection::id( $param );
+				if ( $id !== null ) {
+					$attribs['class'] = trim( ( $attribs['class'] ?? '' ) . ' layers-thumbnail' );
+					$attribs['data-layer-setid'] = (string)$id;
+					$attribs['data-layers-intent'] = $param;
+					$attribs['data-file-name'] = $file->getName();
+					$res = $this->htmlInjector->injectExactSelection( $res, $id, $file->getName() );
+					$this->pageHasLayers = true;
+				}
+				return true;
+			}
+			if ( $file instanceof File ) {
+				$deferred = LegacyEmbedSelection::build( $file, $param, 1, $this->getDatabase() );
+				if ( $deferred !== null ) {
+					$attribs['class'] = trim( ( $attribs['class'] ?? '' ) . ' layers-thumbnail' );
+					$attribs = array_replace( $attribs, $deferred['attributes'] );
+					$res = $this->htmlInjector->injectDeferredSelection( $res, $deferred['attributes'] );
+					$this->pageHasLayers = true;
+				}
+				return true;
+			}
+			if ( !LegacyRowSelection::permitsForeignSource( $file, 1 ) ) {
 				return true;
 			}
 
@@ -456,13 +523,10 @@ class ImageLinkProcessor {
 			return $this->extractLayerDataFromSet( $latest );
 		}
 
-		// 'id:123' => specific set by ID — verify it belongs to this file
-		if ( preg_match( '/^id:(\d+)$/', $param, $idM ) ) {
-			$ls = $db->getLayerSet( (int)$idM[1] );
-			if ( $ls && $ls['imgName'] !== $filename ) {
-				$ls = null;
-			}
-			return $this->extractLayerDataFromSet( $ls );
+		if ( LegacyRowSelection::isExplicit( $param ) ) {
+			$ls = LegacyRowSelection::forRenderedFile( $db, $file, $param, 1 );
+			$data = $this->extractLayerDataFromSet( $ls );
+			return $data === null ? null : $data + [ 'setName' => (string)$ls['name'] ];
 		}
 
 		// 'name:setname' => specific named set
@@ -571,9 +635,13 @@ class ImageLinkProcessor {
 	 * @param mixed $file The File object
 	 * @param string $linkType 'editor', 'editor-newtab', 'editor-return', 'editor-modal', 'viewer', or 'lightbox'
 	 * @param string|null $setName Optional layer set name for deep linking
+	 * @param string|null $sourceWitness Exact upload witness when available
+	 * @param int $page Source page number
 	 * @return string Modified HTML
 	 */
-	private function applyLayersLink( string $html, $file, string $linkType, ?string $setName ): string {
+	private function applyLayersLink( string $html, $file, string $linkType, ?string $setName,
+		?string $sourceWitness = null, int $page = 1
+	): string {
 		$filename = $file->getName();
 		$title = $file->getTitle();
 
@@ -601,11 +669,15 @@ class ImageLinkProcessor {
 				'action' => 'editlayers',
 				'setname' => $setName ?? ''
 			];
+			if ( $sourceWitness !== null ) {
+				$urlParams['sourcewitness'] = $sourceWitness;
+				$urlParams['page'] = $page;
+			}
 
 			// Add autocreate flag when linking to a specific named set
 			// This allows auto-creation of the set if it doesn't exist. Generic
 			// intents such as 'on' name no set, so there is nothing to create.
-			if ( SetNameResolver::isSpecificName( $setName ) ) {
+			if ( SetNameResolver::isSpecificName( $setName ) || ( $sourceWitness !== null && $setName !== null ) ) {
 				$urlParams['autocreate'] = '1';
 			}
 
@@ -677,8 +749,8 @@ class ImageLinkProcessor {
 
 			// Build viewer URL with layers parameter for fallback (no-JS case)
 			$viewerUrl = $title->getLocalURL( [
-				'layers' => $setName ?? 'on'
-			] );
+				'layers' => $sourceWitness !== null ? ( $setName !== null ? 'name:' . $setName : 'on' ) : ( $setName ?? 'on' )
+			] + ( $sourceWitness !== null ? [ 'sourcewitness' => $sourceWitness, 'page' => $page ] : [] ) );
 
 			$html = $this->replaceHref( $html, $viewerUrl );
 

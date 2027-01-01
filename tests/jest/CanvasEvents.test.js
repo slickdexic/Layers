@@ -653,6 +653,16 @@ describe( 'CanvasEvents', () => {
 	} );
 
 	describe( 'handleKeyDown', () => {
+		it.each( [ { defaultPrevented: true }, { isComposing: true }, { keyCode: 229 },
+			{ altKey: true }, { getModifierState: name => name === 'AltGraph' } ] )(
+			'ignores a consumed or composing keystroke (%p)', options => {
+				const event = { target: { tagName: 'CANVAS' }, key: 'a', ctrlKey: true, preventDefault: jest.fn(), ...options };
+				canvasEvents.handleKeyDown( event );
+				expect( mockCanvasManager.selectAll ).not.toHaveBeenCalled();
+				canvasEvents.handleKeyDown( { ...event, key: ' ', code: 'Space', ctrlKey: false } );
+				expect( mockCanvasManager.spacePressed ).toBe( false );
+			} );
+
 		it( 'should ignore keys in input fields', () => {
 			const event = {
 				target: { tagName: 'INPUT' },

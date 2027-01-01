@@ -15,9 +15,10 @@
 	}
 
 	// Require the server rendition for this exact source version.
-	function isValidSource( source ) {
+	function isValidSource( source, rasterizedPdf ) {
 		return typeof source === 'object' && source !== null && !Array.isArray( source ) &&
-			typeof source.url === 'string' && /^https?:\/\//i.test( source.url ) &&
+			typeof source.url === 'string' && ( /^https?:\/\//i.test( source.url ) ||
+				( rasterizedPdf && source.url.startsWith( 'data:image/png;base64,' ) ) ) &&
 			Number.isInteger( source.width ) && source.width > 0 && source.width <= MAX_DIMENSION &&
 			Number.isInteger( source.height ) && source.height > 0 && source.height <= MAX_DIMENSION;
 	}
@@ -55,7 +56,8 @@
 			}
 
 			const source = surface.kind === 'slide' ? null : bundle.source;
-			if ( surface.kind !== 'slide' && !isValidSource( source ) ) {
+			const rasterizedPdf = surface.kind === 'pdf' && options.rasterizedPdf === true;
+			if ( surface.kind !== 'slide' && !isValidSource( source, rasterizedPdf ) ) {
 				throw createInvalidRevisionViewError();
 			}
 
@@ -106,7 +108,8 @@
 			this._revisionId = revisionId;
 			this._surface = clonedDoc.surfaces[ 0 ];
 			this._direction = bundle.contentDirection;
-			this._source = source ? { url: source.url, width: source.width, height: source.height } : null;
+			this._source = source ? { url: source.url, width: source.width, height: source.height,
+				...( rasterizedPdf ? { rasterizedPdf } : {} ) } : null;
 			this._render = render;
 			this._message = message;
 			this._inline = options.inline === true;

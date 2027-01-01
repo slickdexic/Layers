@@ -58,6 +58,53 @@ describe( 'APIManager page-owned routing', () => {
 		editor.stateManager.destroy();
 	} );
 
+	function countPanel() {
+		const messages = require( '../../i18n/en.json' );
+		require( '../../resources/ext.layers.editor/LayerPanel.js' );
+		const view = Object.assign( Object.create( window.Layers.UI.LayerPanel.prototype ), {
+			editor, stateSubscriptions: [], renderLayerList: jest.fn(), updateLayers: jest.fn(),
+			updateCodePanel: jest.fn(), updatePropertiesPanel: jest.fn(), ariaLiveRegion: document.createElement( 'div' ),
+			msg: ( key, fallback, count ) => ( messages[ key ] || fallback ).replace( '$1', count )
+		} );
+		view.subscribeToState();
+		editor.layerPanel = view;
+		return view;
+	}
+
+	it( 'announces real admitted saved startup layers and preserves accepted draft feedback', async () => {
+		const view = countPanel(), say = jest.spyOn( view, 'announceToScreenReader' );
+		await manager.loadLayers( true );
+		await new Promise( resolve => setTimeout( resolve, 60 ) );
+		expect( editor.stateManager.get( 'layers' ) ).toHaveLength( 1 );
+		expect( view.ariaLiveRegion.textContent ).toBe( '1 layers total.' );
+		expect( say.mock.calls.flat() ).toEqual( [ '1 layers total.' ] );
+		const live = manager.pageOwnedBridge.getLiveState();
+		manager.pageOwnedBridge.restoreDraft( { editorState: { ...live,
+			layers: live.layers.concat( { ...live.layers[ 0 ], id: 'from-draft' } ) }, publicationBlocked: false } );
+		await new Promise( resolve => setTimeout( resolve, 60 ) );
+		expect( view.ariaLiveRegion.textContent ).toBe( 'Layer added.2 layers total.' );
+		expect( say.mock.calls.flat() ).toEqual( [ '1 layers total.', 'Layer added.2 layers total.' ] );
+	} );
+
+	it.each( [ false, true ] )( 'keeps empty or refused page-owned startup quiet, refused=%s', async refused => {
+		const view = countPanel(), say = jest.spyOn( view, 'announceToScreenReader' );
+		if ( refused ) {
+			api.get.mockRejectedValue( { code: 'layers-revision-unavailable' } );
+			await expect( manager.loadLayers( true ) ).rejects.toBeDefined();
+		} else {
+			const empty = { ...fixture, surfaces: [ { ...fixture.surfaces[ 0 ], layers: [], readingOrder: [] } ] };
+			api.get.mockResolvedValue( { layersread: { revisionId: 12, snapshot: empty, sourceGeometry: {} } } );
+			await manager.loadLayers( true );
+		}
+		expect( say ).not.toHaveBeenCalled();
+		// A later actual layer mutation is never consumed as the initial admission.
+		editor.stateManager.set( 'layers', [ fixture.surfaces[ 0 ].layers[ 0 ] ] );
+		editor.stateManager.set( 'layers', [] );
+		expect( say.mock.calls.flat() ).toEqual( [ 'Layer added.1 layers total.', 'Layer removed.0 layers total.' ] );
+		await new Promise( resolve => setTimeout( resolve, 60 ) );
+		expect( view.ariaLiveRegion.textContent ).toBe( 'Layer removed.0 layers total.' );
+	} );
+
 	it.each( [ true, false ] )( 'backs up while PDF history is live, editor-driven close = %s', async normal => {
 		await manager.loadLayers();
 		const order = [];

@@ -819,7 +819,7 @@ describe('LayersEditor cancel method', () => {
         editorInstance.filename = 'Test.png';
         editorInstance.stateManager = { get: jest.fn().mockReturnValue(true), set: jest.fn() };
         editorInstance.dialogManager = null;
-        editorInstance.draftManager = { clearDraft: jest.fn() };
+        editorInstance.draftManager = { clearOwnedDraft: jest.fn() };
         editorInstance.eventManager = { destroy: jest.fn() };
         editorInstance.uiManager = { destroy: jest.fn() };
         editorInstance.navigateBackToFileWithName = jest.fn();
@@ -1102,6 +1102,7 @@ describe('LayersEditor loadInitialLayers with deep links', () => {
         editorInstance.debugLog = jest.fn();
         editorInstance.isDestroyed = false;
         editorInstance.config = { initialSetName: 'anatomy-labels' };
+        editorInstance.layerPanel = { markInitialSavedLayers: jest.fn() };
         editorInstance.apiManager = {
             loadLayers: jest.fn(),
             loadLayersBySetName: mockLoadBySetName
@@ -1122,12 +1123,15 @@ describe('LayersEditor loadInitialLayers with deep links', () => {
         
         editorInstance.loadInitialLayers();
         
-        expect(mockLoadBySetName).toHaveBeenCalledWith('anatomy-labels');
+        expect(mockLoadBySetName).toHaveBeenCalledWith('anatomy-labels', { initial: true });
         
         // Wait for promise
         await jest.runAllTimersAsync();
         
         expect(editorInstance.stateManager.set).toHaveBeenCalledWith('layers', expect.any(Array));
+        expect(editorInstance.layerPanel.markInitialSavedLayers).toHaveBeenCalledWith(
+            editorInstance.stateManager.set.mock.calls.find(call => call[0] === 'layers')[1]
+        );
     });
 
     test('should auto-create set when autoCreate is true and set does not exist', async () => {
@@ -3096,13 +3100,13 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 			expect( inst.uiManager.destroy ).toHaveBeenCalled();
 		} );
 
-		test( 'should clear draft when closing without dirty', () => {
+		test( 'preserves a previously dismissed draft on clean Close', () => {
 			const mockClear = jest.fn();
-			const inst = createEditorInstance( { draftManager: { clearDraft: mockClear } } );
+			const inst = createEditorInstance( { draftManager: { clearOwnedDraft: mockClear } } );
 			inst.cancel = LayersEditor.prototype.cancel.bind( inst );
 			inst.stateManager.get = jest.fn( () => false );
 			inst.cancel( false );
-			expect( mockClear ).toHaveBeenCalled();
+			expect( mockClear ).not.toHaveBeenCalled();
 		} );
 
 		test( 'should use dialogManager when dirty and available', () => {
@@ -3517,7 +3521,7 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 			inst.selectionManager = { clearSelection: jest.fn() };
 			inst.toolbar = { updatePageNavState: jest.fn() };
 			inst.draftManager = { saveDraft: jest.fn(),
-				captureDraft: jest.fn().mockReturnValue( 'captured-draft' ), clearDraft: jest.fn() };
+				captureOwnedDraft: jest.fn().mockReturnValue( 'captured-draft' ), clearOwnedDraft: jest.fn() };
 			inst.syncPageInUrl = jest.fn();
 			inst.reloadAtPage = jest.fn();
 			inst.notifyUser = jest.fn();
@@ -3710,7 +3714,7 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 
 			expect( inst.pageBuffer.has( 1 ) ).toBe( false );
 			expect( inst.hasUnsavedChanges() ).toBe( false );
-			expect( inst.draftManager.clearDraft ).toHaveBeenCalledWith( {
+			expect( inst.draftManager.clearOwnedDraft ).toHaveBeenCalledWith( {
 				filename: inst.filename,
 				setName: '001',
 				page: 1
@@ -3725,21 +3729,19 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 			await inst.performPageNavigation( 7 );
 			inst.isDirtyFlag = false;
 
-			inst.draftManager.clearDraft.mockClear();
+			inst.draftManager.clearOwnedDraft.mockClear();
 			await inst.save();
 
-			expect( inst.draftManager.clearDraft ).toHaveBeenCalledWith( expect.objectContaining( {
+			expect( inst.draftManager.clearOwnedDraft ).toHaveBeenCalledWith( expect.objectContaining( {
 				filename: inst.filename,
 				setName: '001',
-				page: 1,
-				expectedDraft: 'captured-draft'
-			} ) );
-			expect( inst.draftManager.clearDraft ).toHaveBeenCalledWith( expect.objectContaining( {
+				page: 1
+			} ), 'captured-draft' );
+			expect( inst.draftManager.clearOwnedDraft ).toHaveBeenCalledWith( expect.objectContaining( {
 				filename: inst.filename,
 				setName: '001',
-				page: 4,
-				expectedDraft: 'captured-draft'
-			} ) );
+				page: 4
+			} ), 'captured-draft' );
 		} );
 
 		test( 'an older save cannot discard a replacement buffered snapshot', async () => {
@@ -3755,7 +3757,7 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 			finish( {} );
 			expect( await pending ).toBe( false );
 			expect( inst.pageBuffer.get( 1 ) ).toBe( newer );
-			expect( inst.draftManager.clearDraft ).not.toHaveBeenCalled();
+			expect( inst.draftManager.clearOwnedDraft ).not.toHaveBeenCalled();
 		} );
 
 		test( 'a page that fails to save stays in the buffer and retains its draft', async () => {
@@ -3769,15 +3771,15 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 				entry.page === 4 ? Promise.reject( new Error( 'nope' ) ) : Promise.resolve( {} )
 			) );
 
-			inst.draftManager.clearDraft.mockClear();
+			inst.draftManager.clearOwnedDraft.mockClear();
 			await inst.save();
 
 			// Page 1 succeeded -> cleared
-			expect( inst.draftManager.clearDraft ).toHaveBeenCalledWith( expect.objectContaining( {
+			expect( inst.draftManager.clearOwnedDraft ).toHaveBeenCalledWith( expect.objectContaining( {
 				page: 1
-			} ) );
+			} ), 'captured-draft' );
 			// Page 4 failed -> NOT cleared
-			const clearedPages = inst.draftManager.clearDraft.mock.calls.map( ( c ) => c[ 0 ] && c[ 0 ].page );
+			const clearedPages = inst.draftManager.clearOwnedDraft.mock.calls.map( ( c ) => c[ 0 ] && c[ 0 ].page );
 			expect( clearedPages ).not.toContain( 4 );
 			expect( inst.pageBuffer.has( 4 ) ).toBe( true );
 		} );
@@ -3796,20 +3798,20 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 			inst.uiManager = { destroy: jest.fn() };
 			inst.eventManager = { destroy: jest.fn() };
 
-			inst.draftManager.clearDraft.mockClear();
+			inst.draftManager.clearOwnedDraft.mockClear();
 			inst.cancel( false );
 
 			await Promise.resolve();
 
-			expect( inst.draftManager.clearDraft ).toHaveBeenCalledWith( expect.objectContaining( {
+			expect( inst.draftManager.clearOwnedDraft ).toHaveBeenCalledWith( expect.objectContaining( {
 				filename: inst.filename,
 				page: 1
 			} ) );
-			expect( inst.draftManager.clearDraft ).toHaveBeenCalledWith( expect.objectContaining( {
+			expect( inst.draftManager.clearOwnedDraft ).toHaveBeenCalledWith( expect.objectContaining( {
 				filename: inst.filename,
 				page: 4
 			} ) );
-			expect( inst.draftManager.clearDraft ).toHaveBeenCalledWith();
+			expect( inst.draftManager.clearOwnedDraft ).toHaveBeenCalledWith();
 			expect( inst.pageBuffer.isEmpty() ).toBe( true );
 		} );
 	} );

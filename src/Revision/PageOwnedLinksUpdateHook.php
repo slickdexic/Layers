@@ -16,7 +16,8 @@ use Wikimedia\Rdbms\IDBAccessObject;
 /**
  * Restore page-owned layer link metadata when a core parser path omits secondary-slot output.
  *
- * MediaWiki 1.45's Parsoid combined revision output intentionally returns only the main slot.
+ * MediaWiki 1.45's Parsoid combined revision output returns only the main slot.
+ * MediaWiki 1.47 collects metadata from its secondary slots as well.
  * LinksUpdate is the native boundary where the current revision's secondary-slot tracking data
  * can be merged without exposing the JSON content as page HTML.
  */

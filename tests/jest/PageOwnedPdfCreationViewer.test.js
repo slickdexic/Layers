@@ -127,6 +127,7 @@ describe( 'PDF creation overlay mounting', () => {
 		const Overlay = jest.fn( () => ( { init: jest.fn(), destroy: jest.fn() } ) );
 		window.Layers.Viewer.Overlay = Overlay;
 		require( '../../resources/ext.layers/viewer/PageOwnedPdfCreationViewerAdapter.js' );
+		require( '../../resources/ext.layers/viewer/PageOwnedViewerIntent.js' );
 		const lightbox = window.Layers.lightbox = { open: jest.fn(), close: jest.fn(), _sessionToken: 0 };
 		lightbox.open.mockImplementation( options => { lightbox.pageOwned = options.pageOwned; lightbox._sessionToken++; } );
 		const entry = { identity, kind: 'pdf', label: 'ABC', editUrl: '/wiki/Special:EditLayersPage?verified=1',
@@ -147,13 +148,42 @@ describe( 'PDF creation overlay mounting', () => {
 		const work = mount( reason ), dispose = await work.bootstrap.loadInline( document, work.api, 'Owner', 12 );
 		expect( work.Overlay ).toHaveBeenCalledTimes( 1 );
 		const controls = work.Overlay.mock.calls[ 0 ][ 0 ]; expect( controls.canEdit ).toBe( reason === 'editor' );
-		controls.onView( document.createElement( 'button' ) );
+		const opener = document.createElement( 'button' );
+		work.image.parentElement.append( opener );
+		controls.onView( opener );
 		const options = work.lightbox.open.mock.calls[ 0 ][ 0 ];
 		expect( options.pageOwned.bundle.surface.kind ).toBe( 'pdf' );
 		expect( await options.pageOwned.read() ).toEqual( work.work.viewer );
 		expect( work.api.get ).not.toHaveBeenCalled(); expect( work.image.alt ).toBe( 'Preserved caption' );
 		dispose(); expect( work.lightbox.close ).toHaveBeenCalledWith( true );
 		expect( work.image.parentElement ).toBe( document.body ); options.pageOwned.dispose();
+	} );
+	it( 'defers opening the empty PDF until the core arrives and reauthorizes the same initial page', async () => {
+		const work = mount( 'editor' );
+		delete window.Layers.lightbox;
+		let resolve;
+		const pending = new Promise( done => { resolve = done; } );
+		mw.loader = { using: jest.fn( () => pending ) };
+		const dispose = await work.bootstrap.loadInline( document, work.api, 'Owner', 12 );
+		try {
+			const controls = work.Overlay.mock.calls[ 0 ][ 0 ];
+			const opener = document.createElement( 'button' );
+			work.image.parentElement.append( opener );
+			expect( controls.canEdit ).toBe( true );
+			expect( mw.loader.using ).not.toHaveBeenCalled();
+			controls.onView( opener );
+			expect( work.api.post ).not.toHaveBeenCalled();
+			expect( opener.getAttribute( 'aria-busy' ) ).toBe( 'true' );
+			window.Layers.lightbox = work.lightbox;
+			resolve();
+			for ( let i = 0; i < 8; i++ ) { await Promise.resolve(); }
+			const options = work.lightbox.open.mock.calls[ 0 ][ 0 ];
+			expect( options.opener ).toBe( opener );
+			expect( ( await options.pageOwned.read() ).initialPage ).toBe( 2 );
+			expect( work.api.get ).not.toHaveBeenCalled();
+			expect( opener.hasAttribute( 'aria-busy' ) ).toBe( false );
+			options.pageOwned.dispose();
+		} finally { dispose(); }
 	} );
 	it.each( [ 'oldid', 'revision', 'foreign', 'page', 'payload', 'file', 'name' ] )(
 		'refuses %s occurrence admission', async reason => {

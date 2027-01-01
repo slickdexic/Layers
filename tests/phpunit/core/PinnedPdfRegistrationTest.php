@@ -65,9 +65,17 @@ class PinnedPdfRegistrationTest extends RealAssetTestCase {
 		$environment->setRequestInfo( $path, $query, $method );
 		$context = $environment->makeFauxContext();
 		$context->setAuthority( $actor );
-		$factory = new ResponseFactory( [ 'en' => $services->getMessageFormatterFactory()->getTextFormatter( 'en' ) ] );
-		$cors = new CorsUtils( new ServiceOptions( CorsUtils::CONSTRUCTOR_OPTIONS, $config ), $factory, $actor );
-		$router = EntryPoint::createRouter( $services, $context, $request, $factory, $cors );
+		$textFormatters = [ 'en' => $services->getMessageFormatterFactory()->getTextFormatter( 'en' ) ];
+		$corsOptions = new ServiceOptions( CorsUtils::CONSTRUCTOR_OPTIONS, $config );
+		// MediaWiki 1.47 moved the response factory's localization into the native router.
+		if ( ( new \ReflectionMethod( EntryPoint::class, 'createRouter' ) )->getNumberOfParameters() === 6 ) {
+			$cors = new CorsUtils( $corsOptions, $actor );
+			$router = EntryPoint::createRouter( $services, $context, $request, $textFormatters, false, $cors );
+		} else {
+			$factory = new ResponseFactory( $textFormatters );
+			$cors = new CorsUtils( $corsOptions, $factory, $actor );
+			$router = EntryPoint::createRouter( $services, $context, $request, $factory, $cors );
+		}
 		// A render or metadata refusal must not prevent delivery of an authorized, saved PDF.
 		foreach ( [ 'editlayers-render', 'editlayers-info' ] as $key ) {
 			$this->assertFalse( $actor->pingLimiter( $key ) );

@@ -76,6 +76,67 @@ class DirectEmbeddingRewriter {
 	}
 
 	/**
+	 * Verify read-only option boundaries of one complete native file source range.
+	 * Keep nested template and link bytes inside their original top-level option.
+	 * This does not admit nested source for adoption, editor selection or rewriting.
+	 *
+	 * @param string $raw Complete native file wrapper source
+	 * @return array Ordered raw option byte ranges relative to that wrapper, excluding its file target
+	 */
+	public function fileOptionRanges( string $raw ): array {
+		if ( !str_starts_with( $raw, '[[' ) || $this->balancedEnd( $raw, 0, '[[', 0 ) !== strlen( $raw ) ||
+			str_contains( $raw, '-{' ) ) {
+			$this->reject();
+		}
+		$end = strlen( $raw ) - 2;
+		$start = null;
+		$options = [];
+		for ( $i = 2; $i < $end; ) {
+			$nested = $this->opener( $raw, $i );
+			if ( $nested !== null ) {
+				$i = $this->balancedEnd( $raw, $i, $nested, 1 );
+				if ( $i > $end ) {
+					$this->reject();
+				}
+				continue;
+			}
+			if ( $raw[$i] === '<' ) {
+				$next = $this->skipLiteral( $raw, $i );
+				if ( $next === $i + 1 &&
+					preg_match( '/\G<\/?[A-Za-z][A-Za-z0-9_:.-]*(?:[^<>"\']|"[^"]*"|\'[^\']*\')*>/',
+						$raw, $tag, 0, $i ) ) {
+					if ( str_contains( $tag[0], '|' ) ) {
+						$this->reject();
+					}
+					$next = $i + strlen( $tag[0] );
+				}
+				$i = $next;
+				continue;
+			}
+			if ( $raw[$i] === '[' ) {
+				$close = strpos( $raw, ']', $i + 1 );
+				if ( $close === false || $close >= $end ||
+					strpbrk( substr( $raw, $i + 1, $close - $i - 1 ), '[|' ) !== false ) {
+					$this->reject();
+				}
+				$i = $close + 1;
+				continue;
+			}
+			if ( $raw[$i] === '|' ) {
+				if ( $start !== null ) {
+					$options[] = [ 'start' => $start, 'raw' => substr( $raw, $start, $i - $start ) ];
+				}
+				$start = $i + 1;
+			}
+			$i++;
+		}
+		if ( $start !== null ) {
+			$options[] = [ 'start' => $start, 'raw' => substr( $raw, $start, $end - $start ) ];
+		}
+		return $options;
+	}
+
+	/**
 	 * Make one scanner-verified candidate name a drawing of the page, retaining all other bytes:
 	 * a file embed's set selector becomes `layerset=<pageId>:<name>`, a slide embed's target
 	 * becomes `<pageId>:<name>` and loses its set selector.

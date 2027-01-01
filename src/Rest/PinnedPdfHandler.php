@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Rest;
 
+use MediaWiki\Extension\Layers\Revision\LegacySourceCapture;
+use MediaWiki\Extension\Layers\Revision\PinnedImageSource;
 use MediaWiki\Extension\Layers\Revision\PinnedPdfSource;
 use MediaWiki\Extension\Layers\Security\RateLimiter;
 use MediaWiki\Rest\Handler;
@@ -13,14 +15,14 @@ use MediaWiki\Title\TitleFactory;
 use MediaWiki\User\UserFactory;
 use Wikimedia\Message\MessageValue;
 
-/** Exact-version PDF endpoint authorized by its owner revision and stored binding. */
+/** Private, verified media responses for authorized layers and stored source identities. */
 class PinnedPdfHandler extends Handler {
-	private PinnedPdfSource $source;
+	private PinnedPdfSource|LegacySourceCapture $source;
 	private TitleFactory $titles;
 	private UserFactory $users;
 	private RateLimiter $limiter;
 
-	public function __construct( PinnedPdfSource $source, TitleFactory $titles,
+	public function __construct( PinnedPdfSource|LegacySourceCapture $source, TitleFactory $titles,
 		UserFactory $users, RateLimiter $limiter
 	) {
 		$this->source = $source;
@@ -60,21 +62,36 @@ class PinnedPdfHandler extends Handler {
 				return $response;
 			}
 			$query = $this->getRequest()->getQueryParams();
+			$legacy = $this->source instanceof LegacySourceCapture;
+			$allowed = $legacy ? [ 'filename', 'id', 'sha1' ] : [ 'owner', 'revid', 'binding' ];
+			$optional = [ 'maxage', 'smaxage' ];
+			if ( !$this->source instanceof PinnedImageSource ) {
+				$optional[] = 'archivepreview';
+			}
+			if ( $legacy ) {
+				$optional[] = 'sourcewitness';
+			}
 			foreach ( $query as $name => $value ) {
-				if ( !in_array( $name, [ 'owner', 'revid', 'binding', 'maxage', 'smaxage' ], true ) ||
+				if ( !in_array( $name, array_merge( $allowed, $optional ), true ) ||
 					!is_string( $value )
 				) {
 					return $this->unavailable();
 				}
 			}
-			if ( !isset( $query['owner'] ) || !isset( $query['revid'] ) || !isset( $query['binding'] ) ||
-				strlen( $query['owner'] ) > 512 || strlen( $query['binding'] ) > 128 ||
-				!preg_match( '/^[1-9][0-9]{0,9}$/D', $query['revid'] ) ||
-				(int)$query['revid'] > 2147483647
+			[ $titleKey, $idKey, $identityKey ] = $allowed;
+			$witness = $query['sourcewitness'] ?? null;
+			$archivePreview = isset( $query['archivepreview'] );
+			if ( ( $witness !== null && !preg_match( '/\A[0-9a-f]{64}\z/', $witness ) ) ||
+				( $archivePreview && ( $query['archivepreview'] !== '1' || $witness !== null ) ) ||
+				!isset( $query[$titleKey] ) || !isset( $query[$idKey] ) || !isset( $query[$identityKey] ) ||
+				strlen( $query[$titleKey] ) > 512 || strlen( $query[$identityKey] ) > 128 ||
+				!preg_match( '/^[1-9][0-9]{0,9}$/D', $query[$idKey] ) ||
+				(int)$query[$idKey] > 2147483647
 			) {
 				return $this->unavailable();
 			}
-			$owner = $this->titles->newFromText( $query['owner'] );
+			$owner = $legacy ? $this->titles->makeTitleSafe( NS_FILE, $query[$titleKey] ) :
+				$this->titles->newFromText( $query[$titleKey] );
 			if ( !$owner || !$owner->canExist() || $owner->isExternal() || $owner->hasFragment() ) {
 				return $this->unavailable();
 			}
@@ -82,8 +99,17 @@ class PinnedPdfHandler extends Handler {
 			if ( !$this->limiter->checkRateLimit( $user, 'pdf-view' ) ) {
 				return $this->unavailable( 429, 'layers-rate-limited' );
 			}
-			$capture = $this->source->capture( $owner, (int)$query['revid'], $query['binding'],
-				$this->getAuthority() );
+			if ( $this->source instanceof LegacySourceCapture ) {
+				[ $capture, $mime ] = $this->source->capture( $owner, (int)$query[$idKey], $query[$identityKey],
+					$this->getAuthority(), $witness, $archivePreview );
+			} elseif ( $this->source instanceof PinnedImageSource ) {
+				[ $capture, $mime ] = $this->source->captureImage( $owner, (int)$query[$idKey], $query[$identityKey],
+					$this->getAuthority() );
+			} else {
+				$capture = $this->source->capture( $owner, (int)$query[$idKey], $query[$identityKey],
+					$this->getAuthority(), $archivePreview );
+				$mime = 'application/pdf';
+			}
 			foreach ( [ 'If-Match', 'If-None-Match', 'If-Modified-Since', 'If-Unmodified-Since' ] as $header ) {
 				if ( $this->getRequest()->getHeaderLine( $header ) !== '' ) {
 					$capture->close();
@@ -91,7 +117,7 @@ class PinnedPdfHandler extends Handler {
 				}
 			}
 			$response = $this->getResponseFactory()->create();
-			$response->setHeader( 'Content-Type', 'application/pdf' );
+			$response->setHeader( 'Content-Type', $mime );
 			$response->setHeader( 'Content-Disposition', 'inline' );
 			$response->setHeader( 'Content-Length', (string)$capture->getLength() );
 			$response->setHeader( 'Accept-Ranges', 'none' );

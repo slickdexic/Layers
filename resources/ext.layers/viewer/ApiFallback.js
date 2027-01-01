@@ -101,6 +101,8 @@ class ApiFallback {
 
 		// Images explicitly marked by server intent (any non-empty intent value, including named sets)
 		addAll( 'img[data-layers-intent]:not([data-layer-data])' );
+		addAll( 'img[data-layers-deferred], a[data-layers-deferred] img' );
+		addAll( 'img[data-layer-setid]:not([data-layer-data]), a[data-layer-setid] > img:not([data-layer-data])' );
 
 		// Images inside links that explicitly request layers=
 		addAll( 'a[href*="layers="] > img:not([data-layer-data])' );
@@ -251,9 +253,19 @@ class ApiFallback {
 	 * @param {string} fileNs File namespace name
 	 */
 	processCandidate ( img, api, pageAllow, pageNsNum, fileNs ) {
-		if ( img.layersViewer ) {
+		if ( window.Layers?.Viewer?.LegacyDeferredReader?.filePageSelection( img ) !== undefined ) {
+			return this.viewerManager.loadDeferredImage?.( img, api );
+		}
+		if ( img.layersViewer || img.layersPending ) {
 			return;
 		}
+		if ( img.hasAttribute( 'data-layers-deferred' ) || img.closest( 'a' )?.hasAttribute( 'data-layers-deferred' ) ) {
+			return this.viewerManager.scheduleDeferredImage?.( img, api );
+		}
+		const manager = window.Layers?.Viewer?.Manager;
+		const pageIntent = img.hasAttribute( 'data-layers-intent' ) ? null : this.urlParser.getPageLayersParam?.();
+		const exact = manager?.exactRowId?.( img, this.urlParser, pageIntent );
+		if ( exact === 0 ) { return; }
 
 		// Check for explicit no-layers intent early
 		if ( img.hasAttribute( 'data-layers-intent' ) ) {
@@ -271,6 +283,7 @@ class ApiFallback {
 			this.debugLog( 'Candidate image:', img );
 			return;
 		}
+		if ( exact ) { return this.viewerManager.loadExactRow?.( img, api, filename ); }
 
 		// Check if image is allowed
 		const check = this.checkImageAllowed( img, pageAllow, pageNsNum, fileNs );

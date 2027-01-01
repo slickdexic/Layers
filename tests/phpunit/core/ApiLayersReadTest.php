@@ -311,7 +311,7 @@ class ApiLayersReadTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			public $afterPrepare;
 
 			public function prepareEditor( string $ownerText, int $revisionId, string $surfaceId,
-				\MediaWiki\Permissions\Authority $authority, ?int $targetPage = null
+				\MediaWiki\Permissions\Authority $authority, ?int $targetPage = null, bool $exactPdf = false
 			): array {
 				$result = parent::prepareEditor( $ownerText, $revisionId, $surfaceId, $authority, $targetPage );
 				( $this->afterPrepare )();

@@ -21,10 +21,10 @@
 			this.importsEnabled = false; this.importControl = null; this.importCatalog = null; this.importChoices = new WeakMap();
 			this.savedBridge = null; this.savedDrafts = null;
 			this.onPageHide = () => { if ( this.transferred && !this.disposed ) this.preserveSavedExit(); };
-			this.reader = new classes.PageOwnedPdfCreationReadClient( this.api );
+			this.reader = new classes.PageOwnedPdfCreationReadClient( this.api, preparation.context.exactSource?.sourceKey );
 			this.publisher = new classes.PageOwnedPublishClient( this.api, config );
-			this.savedDependencies = { reader: new classes.PageOwnedReadClient( this.api ),
-				pdfReader: new classes.PageOwnedPdfEditorReadClient( this.api ), publisher: this.publisher };
+			this.savedDependencies = { reader: new classes.PageOwnedReadClient( this.api, !!preparation.context.exactSource ),
+				pdfReader: new classes.PageOwnedPdfEditorReadClient( this.api, !!preparation.context.exactSource ), publisher: this.publisher };
 		}
 
 		alive() {
@@ -102,7 +102,7 @@
 			const page = this.host.getStatus().page;
 			const reader = new this.classes.PageOwnedPdfCreationReadClient( {
 				post: params => this.api.post( { ...params, assertuser } )
-			} );
+			}, this.preparation.context.exactSource?.sourceKey );
 			const fresh = await reader.read( { ...target, selection, page } );
 			if ( !this.canImport() || this.host.getStatus().page !== page ||
 				canonical( fresh.anchorSurface ) !== canonical( anchorSurface ) ) {

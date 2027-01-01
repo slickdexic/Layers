@@ -29,6 +29,7 @@ const fs = require( 'fs' );
 const path = require( 'path' );
 const os = require( 'os' );
 const http = require( 'http' );
+const containsResourceLoaderModule = require( './benchmark-resource-modules' );
 const {
 	benchmarkBase, verifyBenchmarkSite, scoreBenchmark,
 	verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup
@@ -42,9 +43,12 @@ test.describe.configure( { mode: 'serial' } );
  * @param {string} targetUrl
  * @return {Promise<number>} Number of compressed bytes received
  */
-function fetchGzipBytes( targetUrl ) {
+function fetchGzipBytes( targetUrl, verifiedReference = false ) {
 	return new Promise( ( resolve, reject ) => {
 		http.get( targetUrl, { headers: { 'Accept-Encoding': 'gzip' } }, ( res ) => {
+			if ( verifiedReference && ( res.statusCode !== 200 || res.headers[ 'content-encoding' ] !== 'gzip' ) ) {
+				res.resume(); reject( new Error( 'Module-byte replay must return 200 gzip' ) ); return;
+			}
 			const chunks = [];
 			res.on( 'data', ( chunk ) => chunks.push( chunk ) );
 			res.on( 'end', () => {
@@ -63,20 +67,71 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 	test.skip( !configPath || !fs.existsSync( configPath ), 'Requires an explicitly provisioned, seeded pilot automation owner' );
 
 	const config = JSON.parse( fs.readFileSync( configPath, 'utf8' ).replace( /^\uFEFF/, '' ) );
-	const base = benchmarkBase( config.base, process.env.LAYERS_E2E_DISPOSABLE === '1' );
+	const reference = config.reference8083 === true || config.reference8084 === true ? config : undefined;
+	const base = benchmarkBase( config.base, process.env.LAYERS_E2E_DISPOSABLE === '1', reference );
 
 	const owner = 'Layers_browser_acceptance';
+	const reportGuard = { posts: [], gzip: [], browserFailures: [] };
+	const tag = reference && process.env.LAYERS_ORIGIN_TIMING_TAG;
+	if ( tag && !/^[a-f0-9]{12}$/.test( tag ) ) { throw new Error( 'Invalid origin timing witness' ); }
+	let guardedParent = reference?.revisionId;
+	let browserSave = false;
+	const recordFailure = message => { reportGuard.browserFailures.push( message ); };
+	const watchPage = candidate => candidate.on( 'request', req => {
+		const url = new URL( req.url() );
+		if ( [ 'about:', 'data:', 'blob:' ].includes( url.protocol ) ) { return; }
+		if ( url.origin !== base || ( req.method() !== 'GET' && !( browserSave && req.method() === 'POST' && url.pathname === '/api.php' ) ) ) {
+			recordFailure( 'Unexpected browser request origin, method or endpoint' );
+			candidate.close().catch( () => {} );
+		}
+	} );
+	if ( reference ) { watchPage( page ); }
+	// A request-stage CDP guard pauses only the local API endpoint; unlike a
+	// persistent Playwright route it does not disable browser HTTP caching.
+	// During the original scoped Save route, enable that guard exclusively.
+	const cdp = reference ? await context.newCDPSession( page ) : null;
+	const enableGuard = () => cdp.send( 'Fetch.enable', { patterns: [ { urlPattern: base + '/api.php*', requestStage: 'Request' } ] } );
+	cdp?.on( 'Fetch.requestPaused', event => {
+		if ( event.request.method !== 'GET' ) {
+			recordFailure( 'Unexpected browser API write outside scoped Save' );
+			cdp.send( 'Fetch.failRequest', { requestId: event.requestId, errorReason: 'Aborted' } ).catch( () => {} );
+		} else {
+			cdp.send( 'Fetch.continueRequest', { requestId: event.requestId } ).catch( () => {} );
+		}
+	} );
+	if ( reference ) { await enableGuard(); }
 
 	const api = async ( data, post = false ) => {
 		const params = { ...data, format: 'json', formatversion: '2' };
+		if ( reference && post ) {
+			const login = data.action === 'login' && data.lgname === reference.username;
+			const publish = data.action === 'layerspublish' && data.owner?.replace( /_/g, ' ' ) === reference.owner &&
+				Number( data.pageid ) === reference.pageId && Number( data.baserevid ) === guardedParent;
+			if ( !login && !publish ) { throw new Error( 'Unexpected direct benchmark POST' ); }
+		}
+
 		const response = post ?
-			await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
-		return response.json();
+			await context.request.post( base + '/api.php', { form: params, ...( reference ? { maxRedirects: 0 } : {} ) } ) :
+			await context.request.get( base + '/api.php', { params, ...( reference ? { maxRedirects: 0 } : {} ) } );
+		if ( reference && ( response.status() !== 200 || new URL( response.url() ).origin !== base ||
+			new URL( response.url() ).pathname !== '/api.php' ) ) { throw new Error( 'Unexpected reference API response' ); }
+		const result = await response.json();
+		if ( reference && post && data.action === 'layerspublish' && result.layerspublish?.result === 'Success' ) {
+			const child = result.layerspublish.revid;
+			if ( !Number.isSafeInteger( child ) || child <= guardedParent ) { throw new Error( 'Invalid published revision' ); }
+			const parent = guardedParent;
+			const confirmation = await api( { action: 'query', prop: 'revisions', revids: child, rvprop: 'ids' } );
+			const checked = confirmation.query?.pages?.[ 0 ];
+			if ( checked?.pageid !== reference.pageId || checked.revisions?.[0]?.parentid !== parent ||
+				checked.revisions[0].revid !== child ) { throw new Error( 'Published child did not match guarded source' ); }
+			guardedParent = child;
+			reportGuard.posts.push( { parent, child } );
+		}
+		return result;
 	};
 
 	// Authenticate as QA actor
-	await verifyBenchmarkSite( api, base );
+	await verifyBenchmarkSite( api, base, reference );
 	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
 	const login = await api( {
 		action: 'login',
@@ -85,6 +140,12 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 		lgtoken: loginToken
 	}, true );
 	expect( login.login.result ).toBe( 'Success' );
+	if ( reference ) {
+		const actor = ( await api( { action: 'query', meta: 'userinfo', uiprop: 'rights' } ) ).query.userinfo;
+		if ( actor.name !== reference.username || !actor.rights.includes( 'editlayers' ) || actor.rights.includes( 'layers-admin' ) ) {
+			throw new Error( 'Wrong synthetic restricted actor' );
+		}
+	}
 	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
 	await page.setViewportSize( { width: 1920, height: 1080 } );
 
@@ -127,7 +188,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 
 	const original = await verifyBenchmarkFixture( api, owner, {
 		mainText: knownBaselineMainText,
-		snapshot: knownBaselineSnapshot
+		snapshot: knownBaselineSnapshot, ...( reference ? { pageId: reference.pageId, revisionId: reference.revisionId } : {} )
 	} );
 	const { pageId } = original;
 	const diffMinutes = ( serverTime - Date.parse( original.timestamp ) ) / 60000;
@@ -182,7 +243,8 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			server: siteGeneral.server,
 			sitename: siteGeneral.sitename,
 			phpversion: siteGeneral.phpversion,
-			note: 'The test wiki runs inside a Docker container with an extension checkout mounted over a Windows filesystem share. This shared-folder mount introduces substantial disk I/O and stat overhead for PHP file inclusion and asset loading, making measurements slower than a standard production Linux deployment.'
+			note: reference ? 'Maintained synthetic local-storage reference, independently verified installed package ' + reference.commit + ' (SHA-256 ' + reference.packageSha256 + ')' :
+				'The test wiki runs inside a Docker container with an extension checkout mounted over a Windows filesystem share. This shared-folder mount introduces substantial disk I/O and stat overhead for PHP file inclusion and asset loading, making measurements slower than a standard production Linux deployment.'
 		}
 	};
 
@@ -258,7 +320,17 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 
 			// Measure Layers' own bytes in a fresh browser context (cache cannot hide anything)
 			const p1Context = await browser.newContext();
+			if ( reference ) { await p1Context.route( '**/*', route => {
+				const request = route.request();
+				const target = new URL( request.url() );
+				if ( request.method() !== 'GET' || target.origin !== base ) {
+					recordFailure( 'Unexpected fresh owner request' );
+					return route.abort();
+				}
+				return route.continue();
+			} ); }
 			const p1Page = await p1Context.newPage();
+			if ( reference ) { watchPage( p1Page ); }
 			await p1Page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
 			await p1Page.waitForLoadState( 'networkidle' );
 
@@ -280,14 +352,31 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			let ownerLayersGzipBytes = 0;
 			if ( ownerLayersModules.length > 0 ) {
 				const loadUrl = `${ base }/load.php?modules=${ encodeURIComponent( ownerLayersModules.join( '|' ) ) }&lang=en&skin=vector-2022`;
-				ownerLayersGzipBytes = await fetchGzipBytes( loadUrl );
+				ownerLayersGzipBytes = await fetchGzipBytes( loadUrl, !!reference );
 			}
 
 			// Measure Main_Page in the fresh browser context (page without layer sets)
-			await p1Page.goto( `${ base }/index.php?title=Main_Page` );
-			await p1Page.waitForLoadState( 'networkidle' );
+			let plainPage = p1Page;
+			let plainContext = p1Context;
+			if ( reference ) {
+				await p1Context.close();
+				plainContext = await browser.newContext();
+				await plainContext.route( '**/*', route => {
+				const request = route.request();
+				const target = new URL( request.url() );
+				if ( request.method() !== 'GET' || target.origin !== base ) {
+					recordFailure( 'Unexpected fresh plain request' );
+					return route.abort();
+				}
+				return route.continue();
+				} );
+				plainPage = await plainContext.newPage();
+				watchPage( plainPage );
+			}
+			await plainPage.goto( `${ base }/index.php?title=Main_Page` );
+			await plainPage.waitForLoadState( 'networkidle' );
 
-			const mainPageLayersModules = await p1Page.evaluate( () => {
+			const mainPageLayersModules = await plainPage.evaluate( () => {
 				if ( !window.mw || !window.mw.loader ) return [];
 				return window.mw.loader.getModuleNames().filter( ( name ) =>
 					name.startsWith( 'ext.layers' ) && window.mw.loader.getState( name ) === 'ready'
@@ -297,10 +386,14 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			let mainPageLayersGzipBytes = 0;
 			if ( mainPageLayersModules.length > 0 ) {
 				const loadUrl = `${ base }/load.php?modules=${ encodeURIComponent( mainPageLayersModules.join( '|' ) ) }&lang=en&skin=vector-2022`;
-				mainPageLayersGzipBytes = await fetchGzipBytes( loadUrl );
+				mainPageLayersGzipBytes = await fetchGzipBytes( loadUrl, !!reference );
 			}
-			const plainRequests = await p1Page.evaluate( layersRequests );
-			await p1Context.close();
+			const plainRequests = await plainPage.evaluate( layersRequests );
+			await plainContext.close();
+			if ( reference ) {
+				reportGuard.gzip.push( { run: runIndex, status: ownerLayersModules.length ? 200 : null,
+					encoding: ownerLayersModules.length ? 'gzip' : null, ownerRequests, plainRequests } );
+			}
 
 			runData.perf1 = {
 				ownerPageLayersGzipBytes: ownerLayersGzipBytes,
@@ -433,19 +526,8 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					if ( parsed.origin + parsed.pathname !== base + '/load.php' ) {
 						return false;
 					}
-					return parsed.searchParams.getAll( 'modules' ).some( ( rawModules ) => {
-						let modules = rawModules;
-						for ( let i = 0; i < 3; i++ ) {
-							try {
-								const decoded = decodeURIComponent( modules );
-								if ( decoded === modules ) break;
-								modules = decoded;
-							} catch ( e ) {
-								break;
-							}
-						}
-						return modules.split( /[|,]/ ).some( ( name ) => name.trim() === 'ext.layers.history' );
-					} );
+					return parsed.searchParams.getAll( 'modules' ).some( modules =>
+						containsResourceLoaderModule( modules, 'ext.layers.history' ) );
 				} catch ( e ) {
 					return false;
 				}
@@ -460,7 +542,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 			await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }`, { waitUntil: 'commit' } );
 
 			// Poll with requestAnimationFrame until pixel inside seeded solid probe rectangle is painted with its color
-			const perf2Timing = await page.evaluate( async ( fileName ) => {
+			const perf2Timing = await page.evaluate( async ( { fileName, loaderPath } ) => {
 				return new Promise( ( resolve, reject ) => {
 					const timeout = setTimeout( () => {
 						reject( new Error( 'PERF-2 timeout: layer set was not painted within 30 seconds' ) );
@@ -505,32 +587,18 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 								resources.find( ( r ) => r.initiatorType === 'img' && r.name.includes( fileName ) );
 						}
 						const coreImgLoadTime = window.__perf2?.coreImgLoad || coreImgEntry?.responseEnd || null;
-						const isHistoryModuleResource = ( entry ) => {
+						const resourceLoaderTimings = resources.flatMap( entry => {
 							try {
 								const parsed = new URL( entry.name );
-								if ( parsed.origin !== location.origin || !parsed.pathname.endsWith( '/load.php' ) ) {
-									return false;
+								if ( parsed.origin === location.origin && parsed.pathname === loaderPath ) {
+									return [ { modules: parsed.searchParams.getAll( 'modules' ), timing: toTiming( entry ) } ];
 								}
-								return parsed.searchParams.getAll( 'modules' ).some( ( rawModules ) => {
-									let modules = rawModules;
-									for ( let i = 0; i < 3; i++ ) {
-										try {
-											const decoded = decodeURIComponent( modules );
-											if ( decoded === modules ) break;
-											modules = decoded;
-										} catch ( e ) {
-											break;
-										}
-									}
-									return modules.split( /[|,]/ ).some( ( name ) => name.trim() === 'ext.layers.history' );
-								} );
 							} catch ( e ) {
-								return false;
+								// Ignore malformed resource URLs in the timing witness.
 							}
-						};
-						const moduleEntry = resources.find( isHistoryModuleResource ) || null;
+							return [];
+						} );
 						const lrEntry = resources.find( ( r ) => r.name.includes( 'action=layersread' ) ) || null;
-						const moduleTiming = toTiming( moduleEntry );
 						const layersreadTiming = toTiming( lrEntry );
 						const pinnedImageSrc = window.__perf2?.pinnedImageSrc;
 						const pinnedImageEntry = pinnedImageSrc ?
@@ -551,8 +619,7 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 							pinnedImageDecodedAt: window.__perf2?.pinnedImageDecodedAt ?? null,
 							pinnedImageErrorAt: window.__perf2?.pinnedImageErrorAt ?? null,
 							pinnedImageDecodePromiseStatus: decodePromiseStatus,
-							moduleTiming,
-							moduleTimingSource: moduleEntry ? 'resource-timing' : null,
+							resourceLoaderTimings,
 							timeOrigin: performance.timeOrigin,
 							layersreadTiming,
 							pinnedImageTiming
@@ -583,8 +650,12 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 					};
 					requestAnimationFrame( checkPainted );
 				} );
-			}, file.name );
+			}, { fileName: file.name, loaderPath: new URL( base + '/load.php' ).pathname } );
 			page.off( 'request', captureHistoryModuleRequest );
+			const moduleEntry = perf2Timing.resourceLoaderTimings.find( entry => entry.modules.some( modules =>
+				containsResourceLoaderModule( modules, 'ext.layers.history' ) ) );
+			perf2Timing.moduleTiming = moduleEntry?.timing || null;
+			perf2Timing.moduleTimingSource = moduleEntry ? 'resource-timing' : null;
 			const observedHistoryModuleRequest = historyModuleRequests[ 0 ] || null;
 			if ( observedHistoryModuleRequest ) {
 				const timing = observedHistoryModuleRequest.timing();
@@ -1121,16 +1192,27 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 				} );
 			}
 
-			const editorSave = await saveBenchmarkEditor( page, api, `${ base }/api.php`,
-				{ owner, pageId, revisionId: hundredBaseRevId }, () => page.locator( '.save-button' ).click() );
+			if ( reference ) { await cdp.send( 'Fetch.disable' ); browserSave = true; }
+			let editorSave;
+			try {
+				editorSave = await saveBenchmarkEditor( page, api, `${ base }/api.php`,
+					{ owner, pageId, revisionId: hundredBaseRevId, ...( reference ? { reference: true,
+						referenceTag: tag ? `save-${ hundredBaseRevId }-${ tag }` : undefined } : {} ) },
+					() => page.locator( '.save-button' ).click() );
+			} finally {
+				if ( reference ) { browserSave = false; await enableGuard(); }
+			}
+			if ( reference ) { guardedParent = editorSave.revisionId; }
 			lastOwnedRevision = editorSave.revisionId;
 			const publishDurationMs = editorSave.durationMs;
 
 			// Measure time to open previous revision in Special:ViewLayersPage
+			if ( tag ) { await page.setExtraHTTPHeaders( { 'x-layers-perf5': `view-${ hundredBaseRevId }-${ tag }` } ); }
 			const tView0 = performance.now();
 			await page.goto( `${ base }/index.php?title=Special:ViewLayersPage&owner=${ encodeURIComponent( owner ) }&revid=${ hundredBaseRevId }&surface=${ p4Surface.id }` );
 			await page.locator( '#layers-history-container canvas' ).waitFor( { state: 'visible', timeout: 30000 } );
 			const tView1 = performance.now();
+			if ( tag ) { await page.setExtraHTTPHeaders( {} ); }
 			const viewPrevRevDurationMs = Number( ( tView1 - tView0 ).toFixed( 2 ) );
 
 			runData.perf5 = {
@@ -1600,6 +1682,10 @@ test( 'PERF-0 repeatable performance benchmark: PERF-1 to PERF-7 baseline', asyn
 
 	// Publish a report only after the fixture readback confirms cleanup.
 	finalReport.fixtureCleanup = fixtureCleanup;
+	if ( reference ) {
+		finalReport.referenceGuard = reportGuard;
+		if ( reportGuard.browserFailures.length ) { throw new Error( 'Unexpected browser traffic during reference qualification' ); }
+	}
 	const resultsDir = path.join( __dirname, 'results' );
 	fs.mkdirSync( resultsDir, { recursive: true } );
 	const stamp = runStartedAt.slice( 0, 16 ).replace( 'T', '-' ).replace( ':', '' );

@@ -349,6 +349,15 @@ class ApiLayersSave extends ApiBase {
 			// each page has its own layer sets and its own canvas dimensions.
 			// For images and single-page files this is always 1.
 			$page = $this->resolvePageParam( $file, (int)( $params['page'] ?? 1 ) );
+			$sha1 = $this->getFileSha1( $file, $fileDbKey );
+			$openingHash = $params['sourcesha1'] ?? null;
+			$openingWitness = $params['sourcewitness'] ?? null;
+			if ( ( $openingHash !== null && ( !preg_match( '/\A(?:[0-9a-z]{31}|[0-9a-f]{40})\z/', $openingHash ) ||
+				!hash_equals( $sha1, $openingHash ) ) ) ||
+				!$this->matchesLegacyOpeningWitness( $file, $openingWitness ) ||
+				!$this->isExactCurrentLegacySource( $title, $sha1, $page, $file ) ) {
+				$this->dieWithError( LayersConstants::ERROR_FILE_NOT_FOUND, 'filenotfound' );
+			}
 
 			$imgWidth = (int)$file->getWidth( $page );
 			$imgHeight = (int)$file->getHeight( $page );
@@ -359,7 +368,6 @@ class ApiLayersSave extends ApiBase {
 			// MIME: Allows future filtering (e.g., only allow layers on images)
 			// If file is replaced, SHA1 changes, creating logical separation
 			// Uses ForeignFileHelperTrait::getFileSha1() for consistent foreign file handling
-			$sha1 = $this->getFileSha1( $file, $fileDbKey );
 			$mimeType = $file->getMimeType();
 
 			// Log file metadata for debugging (especially for foreign files)
@@ -394,6 +402,10 @@ class ApiLayersSave extends ApiBase {
 						&& !$rateLimiter->checkRateLimit( $user, 'create' )
 					) {
 				$this->dieWithError( LayersConstants::ERROR_RATE_LIMITED, 'ratelimited' );
+			}
+			// Validation and row selection have finished. Refuse if the upload changed before saving.
+			if ( !$this->isExactCurrentLegacySource( $title, $sha1, $page, $file ) ) {
+				$this->dieWithError( LayersConstants::ERROR_FILE_NOT_FOUND, 'filenotfound' );
 			}
 			// - Calculates and stores size for monitoring/limits
 			// Returns: new layer set ID (ls_id) or null on failure
@@ -640,6 +652,14 @@ class ApiLayersSave extends ApiBase {
 				ApiBase::PARAM_REQUIRED => true,
 			],
 			'setname' => [
+				ApiBase::PARAM_TYPE => 'string',
+				ApiBase::PARAM_REQUIRED => false,
+			],
+			'sourcesha1' => [
+				ApiBase::PARAM_TYPE => 'string',
+				ApiBase::PARAM_REQUIRED => false,
+			],
+			'sourcewitness' => [
 				ApiBase::PARAM_TYPE => 'string',
 				ApiBase::PARAM_REQUIRED => false,
 			],

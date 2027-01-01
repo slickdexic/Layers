@@ -574,8 +574,11 @@
 			return this.isSlide ? slideFields : sourceFields;
 		}
 
-		/** @return {Promise<Object>} Loaded selected surface, with no legacy normalization or draft recovery */
-		async load() {
+		/**
+		 * @param {boolean} [initial=false] Initial saved-set hydration, before draft recovery
+		 * @return {Promise<Object>} Loaded selected surface, with no legacy normalization or draft recovery
+		 */
+		async load( initial = false ) {
 			const state = await this.session.load();
 			this._requireActive();
 			const draft = this.session.getDraft();
@@ -591,13 +594,14 @@
 				throw this._error( 'layers-editor-surface-unavailable' );
 			}
 			this.isSlide = surface.kind === 'slide';
-			this._applyState( state );
+			this._applyState( state, true, initial );
 			this.editor.stateManager.set( 'isDirty', false );
 			this.loaded = true;
 			if ( this.pdfCoordinator ) {
 				this.pdfCoordinator.initialize();
-				if ( entryPage !== undefined && entryPage !== this.session.getPdfStatus().page ) {
-					if ( !await this.pdfCoordinator.turn( entryPage ) ) {
+				if ( config.pageOwned?.pdfContext?.exactSource ||
+					( entryPage !== undefined && entryPage !== this.session.getPdfStatus().page ) ) {
+					if ( !await this.pdfCoordinator.turn( entryPage ?? this.session.getPdfStatus().page ) ) {
 						this.loaded = false;
 						throw this._error( 'layers-editor-session-unavailable' );
 					}
@@ -636,7 +640,7 @@
 		}
 
 		/** @param {Object} state Canvas/layers pair @private */
-		_applyState( state, resetHistory = true ) {
+		_applyState( state, resetHistory = true, initial = false ) {
 			window.Layers.WikiImages?.openEditor( this, state.layers );
 			const store = this.editor.stateManager;
 			store.set( 'isSlide', this.isSlide );
@@ -645,6 +649,7 @@
 			}
 			store.set( 'baseWidth', state.canvas.width );
 			store.set( 'baseHeight', state.canvas.height );
+			if ( initial ) { this.editor.layerPanel?.markInitialSavedLayers?.( state.layers ); }
 			store.set( 'layers', state.layers );
 			if ( this.editor.canvasManager ) {
 				this.editor.canvasManager.setBaseDimensions( state.canvas.width, state.canvas.height );
@@ -710,7 +715,7 @@
 			}
 			const layers = this.editor.stateManager.get( 'layers' );
 			// Whole-PDF Import history retains complete finite data, including unknown null fields.
-			state.layers = wholePdfImportPublications.has( this ) ? this.session._pdfCopy( layers ) :
+			state.layers = this.pdfCoordinator || wholePdfImportPublications.has( this ) ? this.session._pdfCopy( layers ) :
 				Array.isArray( layers ) ? layers.map( withoutClearedValues ) : layers;
 			this.editor.canvasManager?.inlineTextEditor?.projectDraft?.( state.layers );
 			return state;

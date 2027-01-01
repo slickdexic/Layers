@@ -11,8 +11,9 @@ use Wikimedia\AtEase\AtEase;
 use Wikimedia\FileBackend\FSFile\TempFSFile;
 use Wikimedia\Rdbms\IDBAccessObject;
 
-/** Captures an exact PDF source for the registered pinned-PDF REST handler. */
+/** Captures the exact stored PDF, with shared admission for the separate image source. */
 class PinnedPdfSource {
+	protected const SURFACE_KIND = 'pdf';
 
 	private PageHistoryAccess $access;
 	private SourceVersionResolver $sources;
@@ -31,31 +32,49 @@ class PinnedPdfSource {
 	 * @param int $revisionId
 	 * @param string $binding
 	 * @param Authority $authority Original reader
+	 * @param bool $archivePreview Require the exact PDF to be retained in the local archive
 	 * @return PinnedPdfStream Owned request-local bytes, never cached
 	 * @throws \DomainException Generic unavailable result without a diagnostic chain
 	 */
-	public function capture( Title $owner, int $revisionId, string $binding, Authority $authority ): PinnedPdfStream {
+	public function capture( Title $owner, int $revisionId, string $binding, Authority $authority,
+		bool $archivePreview = false
+	): PinnedPdfStream {
+		return $this->captureAsset( $owner, $revisionId, $binding, $authority, $archivePreview )[0];
+	}
+
+	/** @return array{0:PinnedPdfStream,1:string} Exact admitted stream and approved MIME. */
+	protected function captureAsset( Title $owner, int $revisionId, string $binding, Authority $authority,
+		bool $archivePreview = false
+	): array {
 		$copy = null;
 		$handle = null;
 		$capture = null;
 		try {
 			[ $surface, $file ] = $this->select( $owner, $revisionId, $binding, $authority );
+			$archiveLocation = null;
+			if ( $archivePreview ) {
+				if ( SourceRenditions::archivedPdfPageCount( $file ) === null ) {
+					throw new \DomainException( 'layers-revision-unavailable' );
+				}
+				$archiveLocation = SourceRenditions::location( $file );
+			}
 			$hex = \Wikimedia\base_convert( $surface['source']['sha1'], 36, 16, 40 );
 			$copy = $this->copyFile( $file );
 			$handle = AtEase::quietCall( static fn () => fopen( $copy->getPath(), 'rb' ) );
 			$expectedSource = $surface['source'];
-			$admission = function () use ( $owner, $revisionId, $binding, $authority, $expectedSource ) {
-				[ $selected ] = $this->select( $owner, $revisionId, $binding, $authority );
-				if ( $selected['source'] !== $expectedSource ) {
+			$mime = $file->getMimeType();
+			$admission = function () use ( $owner, $revisionId, $binding, $authority, $expectedSource, $mime, $archiveLocation ) {
+				[ $selected, $freshFile ] = $this->select( $owner, $revisionId, $binding, $authority );
+				if ( $selected['source'] !== $expectedSource || $freshFile->getMimeType() !== $mime ) {
 					throw new \DomainException( 'layers-revision-unavailable' );
+				}
+				if ( $archiveLocation !== null ) {
+					SourceRenditions::assertLocation( $archiveLocation, $freshFile );
 				}
 			};
 			$capture = PinnedPdfStream::capture( $handle, $hex, static fn () => $copy->purge(), $admission );
-			[ $again ] = $this->select( $owner, $revisionId, $binding, $authority );
-			if ( $again['source'] !== $surface['source'] ) {
-				throw new \DomainException( 'layers-revision-unavailable' );
-			}
-			return $capture;
+			$capture->assertCanDeliver();
+			return [ $capture, $mime ];
 		} catch ( \Throwable $exception ) {
 			if ( $capture ) {
 				$capture->close();
@@ -105,13 +124,18 @@ class PinnedPdfSource {
 		}
 		$content = $this->access->read( $owner, $revisionId, $authority, $ownerId );
 		foreach ( json_decode( $content->getText(), true, 64, JSON_THROW_ON_ERROR )['surfaces'] as $surface ) {
-			if ( $surface['id'] === $identity['surfaceId'] && $surface['kind'] === 'pdf' ) {
+			if ( $surface['id'] === $identity['surfaceId'] && $surface['kind'] === static::SURFACE_KIND ) {
 				$files = $this->sources->resolve( $content, $authority, [ $surface['id'] ] );
-				if ( isset( $files[$surface['id']] ) ) {
-					return [ $surface, $files[$surface['id']] ];
+				$file = $files[$surface['id']] ?? null;
+				if ( $file && static::supportsMime( $file ) ) {
+					return [ $surface, $file ];
 				}
 			}
 		}
 		throw new \DomainException( 'layers-revision-unavailable' );
+	}
+
+	public static function supportsMime( File $file ): bool {
+		return $file->getMimeType() === 'application/pdf';
 	}
 }

@@ -45,7 +45,7 @@ class PageCopyMigrationPdfPageTest extends \MediaWikiIntegrationTestCase {
 
 	private function assertRenderedPage( Title $title, string $text, int $page ): void {
 		$html = $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $title,
-			ParserOptions::newFromAnon(), true, true, $this->latest( $title )->getId() )->getRawText();
+			ParserOptions::newFromAnon(), true, true, $this->latest( $title )->getId() )->getContentHolderText();
 		$document = new \DOMDocument();
 		$document->loadHTML( $html, LIBXML_NOERROR | LIBXML_NOWARNING );
 		$images = $document->getElementsByTagName( 'img' );
@@ -57,13 +57,17 @@ class PageCopyMigrationPdfPageTest extends \MediaWikiIntegrationTestCase {
 	 * @dataProvider provideNativePageOptions
 	 * @param string $language
 	 * @param string $options
-	 * @param int $page
+	 * @param int $page Page if the native handler rejects the optional alternate value
+	 * @param string|null $alternatePage Native page value with version-specific validation
 	 */
 	public function testNativePageOptionsCopyExactSelectedPayload(
-		string $language, string $options, int $page
+		string $language, string $options, int $page, ?string $alternatePage = null
 	): void {
 		$this->setContentLang( $language );
 		$file = $this->upload( 'Migration_pdf_' . wfRandomString() . '.pdf', 'test-multipage.pdf' );
+		if ( $alternatePage !== null && $file->getHandler()->validateParam( 'page', $alternatePage ) ) {
+			$page = min( $file->pageCount(), max( 1, (int)$alternatePage ) );
+		}
 		$rowIds = [ 1 => $this->saveSet( $file, 'Notes', 1, 'PDF page one', 1 ),
 			2 => $this->saveSet( $file, 'Notes', 1, 'PDF page two', 2 ) ];
 		$stepOne = $this->pilot->newFilePageMigration();
@@ -115,7 +119,10 @@ class PageCopyMigrationPdfPageTest extends \MediaWikiIntegrationTestCase {
 			'Reverse ordering' => [ 'en', 'page=2|page=1|', 1 ],
 			'Last valid alias wins' => [ 'en', 'page=2|page 1|', 1 ],
 			'Invalid does not erase valid' => [ 'en', 'page=2|page=oops|', 2 ],
-			'Leading zero' => [ 'en', 'page=02|', 1 ],
+			'Leading zero' => [ 'en', 'page=02|', 1, '02' ],
+			'Leading zero after page one' => [ 'en', 'page=1|page=02|', 1, '02' ],
+			'Zero after valid' => [ 'en', 'page=2|page=0|', 2, '0' ],
+			'Negative after valid' => [ 'en', 'page=2|page=-1|', 2, '-1' ],
 			'Zero' => [ 'en', 'page=0|', 1 ],
 			'Negative' => [ 'en', 'page=-1|', 1 ],
 			'Trailing junk' => [ 'en', 'page=2x|', 1 ],
@@ -123,7 +130,9 @@ class PageCopyMigrationPdfPageTest extends \MediaWikiIntegrationTestCase {
 			'Empty value' => [ 'en', 'page=|', 1 ],
 			'Value whitespace' => [ 'en', 'page= 2 |', 2 ],
 			'Page three clamps' => [ 'en', 'page=3|', 2 ],
-			'Large canonical integer clamps' => [ 'en', 'page=1000|', 2 ]
+			'Large canonical integer clamps' => [ 'en', 'page=1000|', 2 ],
+			'Overflow digits clamp if accepted' => [ 'en', 'page=99999999999999999999999999999|', 1,
+				'99999999999999999999999999999' ]
 		];
 	}
 

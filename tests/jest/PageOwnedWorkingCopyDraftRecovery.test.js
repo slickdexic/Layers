@@ -27,6 +27,27 @@ async function imported( kind = 'slide', mode = 'replace' ) {
 beforeEach( () => { records.clear(); mw.msg = key => key; } );
 
 describe( 'complete working-copy draft recovery', () => {
+	test.each( [ 'slide', 'image' ] )( '%s author reading order survives local recovery and publication', async kind => {
+		const source = await context( kind, true );
+		const layers = source.store.state.layers.concat( { id: 'second-note', type: 'text', text: 'Second' } );
+		source.store.set( 'layers', layers ); source.history.saveState( 'Add note' );
+		const order = [ 'second-note', layers[ 0 ].id ];
+		source.history.recordReadingOrder( order );
+		const writer = controller( source, 'a'.repeat( 32 ) ); writer.persist();
+		const destination = await context( kind, true ), reader = controller( destination, 'b'.repeat( 32 ) );
+		reader.selectRecovery( 'a'.repeat( 32 ) );
+		await destination.bridge.restoreDraft( reader.inspectRecovery() );
+		expect( destination.session.getDraft().snapshot.surfaces[ 0 ].readingOrder ).toEqual( order );
+		expect( destination.history.undo() ).toBe( true );
+		expect( destination.history.redo() ).toBe( true );
+		destination.publisher.publish.mockResolvedValue( { revisionId: 13 } );
+		await destination.bridge.save();
+		const published = JSON.parse( destination.publisher.publish.mock.calls[ 0 ][ 0 ].snapshotJson );
+		expect( published.surfaces[ 0 ].readingOrder ).toEqual( order );
+		expect( published.surfaces[ 0 ].layers ).toEqual( layers );
+		expect( published.surfaces[ 1 ] ).toEqual( destination.base.surfaces[ 1 ] );
+	} );
+
 	test.each( [ 'slide', 'image' ] )( '%s Import recovery retains reading order and actual one-step Undo/Redo', async kind => {
 		const source = await imported( kind ), writer = controller( source, 'a'.repeat( 32 ) );
 		writer.persist(); const before = clone( source.session.getDraft().snapshot );

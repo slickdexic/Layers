@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Layers\Revision;
 
 use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\FileRepo\File\File;
+use MediaWiki\FileRepo\File\OldLocalFile;
 use MediaWiki\FileRepo\LocalRepo;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Title\Title;
@@ -96,17 +97,18 @@ class SourceVersionResolver {
 	 * The archive check applies even on a members-only wiki with no public reader.
 	 * @param array $surface Validated image or PDF surface
 	 * @param Authority|null $reader Additional title access check when the audience includes this reader
+	 * @param bool $archivedOnly Require a retained local archive storage object
 	 * @return bool Whether the pin still exists, is visible and meets the supplied read check
 	 */
-	public function hasVisiblePin( array $surface, ?Authority $reader ): bool {
+	public function hasVisiblePin( array $surface, ?Authority $reader, bool $archivedOnly = false ): bool {
 		try {
 			$pin = (object)[ 'kind' => $surface['kind'], 'source' => (object)$surface['source'] ];
 			$title = $this->sourceTitle( $pin->source );
 			if ( $reader && !$reader->authorizeRead( 'read', $title ) ) {
 				return false;
 			}
-			$this->visibleFile( $pin, $title );
-			return true;
+			$file = $this->visibleFile( $pin, $title );
+			return !$archivedOnly || $file instanceof OldLocalFile;
 		} catch ( \DomainException $e ) {
 			return false;
 		}

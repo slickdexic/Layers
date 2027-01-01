@@ -60,10 +60,18 @@ class PageOwnedPilotRegistration implements MediaWikiServicesHook {
 		$services->addServiceManipulator( 'MergeHistoryFactory', static function ( $native, $container ) {
 			return $container->getService( 'LayersPageOwnedPilot' )->wrapMergeFactory( $native );
 		} );
+		if ( version_compare( MW_VERSION, '1.47', '<' ) ) {
+			// Older EditPage creates preview options directly from WikiPage.
+			$services->addServiceManipulator( 'ContentTransformer', static function ( $native ) {
+				return $native instanceof LegacyPreviewContentTransformer ? $native :
+					new LegacyPreviewContentTransformer( $native );
+			} );
+		}
 		PageFormsPreview::register( $services );
 		$hooks = $services->getHookContainer();
 		$hooks->register( 'RejectParserCacheValue', [ BoundSlideHooks::class, 'acceptCachedPins' ] );
 		$hooks->register( 'RejectParserCacheValue', [ CargoHooks::class, 'acceptCachedInputs' ] );
+		$hooks->register( 'RejectParserCacheValue', [ WikitextHooks::class, 'acceptCachedExactReferences' ] );
 		$hooks->register( 'OutputPageParserOutput', static function ( $out, $parsed ) use ( $services ) {
 			BoundSlideHooks::output( $out, $parsed, $services->getService( 'LayersPageOwnedPilot' ) );
 		} );

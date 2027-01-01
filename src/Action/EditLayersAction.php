@@ -10,10 +10,13 @@ namespace MediaWiki\Extension\Layers\Action;
 
 use MediaWiki\Extension\Layers\Migration\FilePageDrawings;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
+use MediaWiki\Extension\Layers\Revision\PageHistoryAccess;
 use MediaWiki\Extension\Layers\Revision\PageOwnedBindingOptions;
 use MediaWiki\Extension\Layers\Utility\ForeignFileHelper;
 use MediaWiki\Extension\Layers\Utility\FramingHeaders;
+use MediaWiki\Extension\Layers\Utility\LegacyRowSelection;
 use MediaWiki\Extension\Layers\Validation\SetNameSanitizer;
+use MediaWiki\FileRepo\File\File;
 use MediaWiki\Html\Html;
 use MediaWiki\SpecialPage\SpecialPage;
 
@@ -37,6 +40,8 @@ class EditLayersAction extends \Action {
 	/** @inheritDoc */
 	public function show() {
 		$out = $this->getOutput();
+		$out->disableClientCache();
+		$out->setCdnMaxage( 0 );
 		$user = $this->getUser();
 		$title = $this->getTitle();
 		$request = $this->getRequest();
@@ -69,12 +74,35 @@ class EditLayersAction extends \Action {
 			$out->showErrorPage( 'error', 'layers-not-file-page' );
 			return;
 		}
+		if ( !$this->getAuthority()->authorizeRead( 'read', $title ) ) {
+			$out->showErrorPage( 'error', 'layers-file-not-found' );
+			return;
+		}
 
 		$repoGroup = \MediaWiki\MediaWikiServices::getInstance()->getRepoGroup();
-		$file = $repoGroup->findFile( $title );
+		$file = $repoGroup->findFile( $title, [ 'latest' => true ] );
 		if ( !$file || !$file->exists() ) {
 			$out->showErrorPage( 'error', 'layers-file-not-found' );
 			return;
+		}
+		// An editor link from cached media markup must open the upload that the
+		// reader saw. Direct File-page entry points can still omit this witness.
+		$sourceWitness = $request->getVal( 'sourcewitness' );
+		if ( $sourceWitness !== null ) {
+			$current = $repoGroup->findFile( $title, [ 'ignoreRedirect' => true, 'latest' => true ] );
+			try {
+				$actual = $current instanceof File ? LegacyRowSelection::sourceWitness( $current ) : null;
+				$admitted = $actual !== null && hash_equals( $actual, $sourceWitness ) &&
+					LegacyRowSelection::isCurrentFile( $title, $current->getSha1(),
+						ForeignFileHelper::clampPage( $current, $request->getInt( 'page', 1 ) ), $this->getAuthority(), $current );
+			} catch ( \Throwable $e ) {
+				$admitted = false;
+			}
+			if ( !$admitted ) {
+				$out->showErrorPage( 'error', 'layers-revision-unavailable' );
+				return;
+			}
+			$file = $current;
 		}
 
 		// Get optional layer set name from URL (deep linking support)
@@ -90,6 +118,24 @@ class EditLayersAction extends \Action {
 		if ( $initialSetName !== '' && !SetNameSanitizer::isValid( $initialSetName ) ) {
 			$initialSetName = '';
 		}
+		$explicitRow = null;
+		$explicitId = $request->getVal( 'layersetid' );
+		if ( $explicitId !== null ) {
+			$file = $repoGroup->findFile( $title, [ 'ignoreRedirect' => true, 'latest' => true ] );
+			$explicitRow = LegacyRowSelection::forRenderedFile( $services->getService( 'LayersDatabase' ),
+				$file, 'id:' . $explicitId, $request->getInt( 'page', 1 ), $this->getAuthority() );
+			if ( !$explicitRow || !SetNameSanitizer::isCanonical( (string)$explicitRow['name'] ) ) {
+				$out->showErrorPage( 'error', 'layers-revision-unavailable' );
+				return;
+			}
+			$initialSetName = (string)$explicitRow['name'];
+		}
+		$sourceIdentity = $file instanceof File ? $this->readableSourceIdentity( $file ) : null;
+		if ( $sourceIdentity === null ) {
+			$out->showErrorPage( 'error', $sourceWitness === null && $explicitId === null ?
+				'layers-file-not-found' : 'layers-revision-unavailable' );
+			return;
+		}
 
 		if ( MigrationState::isCompleteNow() ) {
 			// Shared sets are read-only now; the file's layer sets belong to its File: page.
@@ -100,13 +146,13 @@ class EditLayersAction extends \Action {
 			} elseif ( $file->isMultipage() && $file->pageCount() > 0 ) {
 				$page = min( $page, $file->pageCount() );
 			}
-			$this->showFilePageDrawings( $file->getName(), $initialSetName, $page );
+			$this->showFilePageDrawings( $file->getName(), $initialSetName, $page, $explicitRow ? $file : null );
 			return;
 		}
 
 		// Check if auto-create is requested (for layerslink=editor to non-existent sets)
 		// Auto-create is allowed for any user with editlayers permission (already checked above)
-		$autoCreate = $request->getBool( 'autocreate' );
+		$autoCreate = $explicitRow === null && $request->getBool( 'autocreate' );
 
 		// Get return URL for editor-return mode
 		$returnTo = $request->getText( 'returnto', '' );
@@ -135,15 +181,6 @@ class EditLayersAction extends \Action {
 		$pageCount = ForeignFileHelper::getPageCount( $file );
 		$page = ForeignFileHelper::clampPage( $file, $request->getInt( 'page', 1 ) );
 
-		// Page title
-		$out->setPageTitle(
-			wfMessage( 'layers-editor-title' )->text()
-			. ': ' . $file->getName()
-		);
-
-		// Load editor module
-		$out->addModules( 'ext.layers.editor' );
-
 		// Init config via JS config vars; module will bootstrap itself.
 		// For multi-page files, request the rasterized thumbnail of the
 		// specific page; Special:Redirect/file cannot target a page, so use
@@ -157,6 +194,19 @@ class EditLayersAction extends \Action {
 			$fileUrl = $this->getPublicImageUrl( $file );
 		}
 		$isForeign = ForeignFileHelper::isForeignFile( $file );
+		$currentWitness = LegacyRowSelection::sourceWitness( $file );
+		$baseWidth = (int)$file->getWidth( $page );
+		$baseHeight = (int)$file->getHeight( $page );
+		// Rendition generation can run hooks. Do not expose the prepared editor
+		// if either title or the selected upload changed visibility or identity.
+		if ( $this->readableSourceIdentity( $file ) !== $sourceIdentity ) {
+			$out->showErrorPage( 'error', $sourceWitness === null && $explicitId === null ?
+				'layers-file-not-found' : 'layers-revision-unavailable' );
+			return;
+		}
+
+		$out->setPageTitle( wfMessage( 'layers-editor-title' )->text() . ': ' . $sourceIdentity['name'] );
+		$out->addModules( 'ext.layers.editor' );
 
 		// Log URL generation for troubleshooting foreign file issues
 		$logger = \MediaWiki\Logger\LoggerFactory::getInstance( 'Layers' );
@@ -171,7 +221,9 @@ class EditLayersAction extends \Action {
 		$config = \MediaWiki\MediaWikiServices::getInstance()->getMainConfig();
 		$out->addJsConfigVars( [
 			'wgLayersEditorInit' => [
-				'filename' => $file->getName(),
+				'filename' => $sourceIdentity['name'],
+				'sourceSha1' => $sourceIdentity['sha1'],
+				'sourceWitness' => $currentWitness,
 				'imageUrl' => $fileUrl,
 				// Foreign file flag for client-side handling
 				'debug_isForeign' => $isForeign,
@@ -185,8 +237,8 @@ class EditLayersAction extends \Action {
 				// Native page dimensions define the canonical base coordinate
 				// space so layers are drawn/reloaded consistently regardless of
 				// the rasterized background thumbnail's pixel size.
-				'baseWidth' => (int)$file->getWidth( $page ),
-				'baseHeight' => (int)$file->getHeight( $page ),
+				'baseWidth' => $baseWidth,
+				'baseHeight' => $baseHeight,
 			],
 			'wgLayersReturnToUrl' => $returnToUrl,
 			'wgLayersIsModalMode' => $isModalMode,
@@ -208,6 +260,38 @@ class EditLayersAction extends \Action {
 
 		// The editor will auto-initialize using the LayersEditor.js bootstrap code
 		// No inline scripts needed - CSP compliance is maintained
+	}
+
+	/**
+	 * Admit the actual resolved File title as well as the requested File page.
+	 * Redirects remain valid only while both titles and the current upload are readable.
+	 *
+	 * @return array|null Internal identity of the authorized, current native upload
+	 */
+	private function readableSourceIdentity( File $file ): ?array {
+		try {
+			$services = \MediaWiki\MediaWikiServices::getInstance();
+			$requested = $this->getTitle();
+			$title = $services->getTitleFactory()->makeTitleSafe( NS_FILE, $file->getName() );
+			$authority = $this->getAuthority();
+			if ( !$title || !$authority->authorizeRead( 'read', $requested ) ||
+				( !$title->equals( $requested ) && !$authority->authorizeRead( 'read', $title ) ) ||
+				!$file->exists() || !$file->isVisible() || $file->isDeleted( File::DELETED_FILE ) ) {
+				return null;
+			}
+			$current = $services->getRepoGroup()->findFile( $title, [ 'ignoreRedirect' => true, 'latest' => true ] );
+			$identity = [ 'name' => $file->getName(), 'repo' => $file->getRepo(),
+				'timestamp' => $file->getTimestamp(), 'sha1' => $file->getSha1() ];
+			if ( !$current instanceof File || !$current->exists() || !$current->isVisible() ||
+				$current->isDeleted( File::DELETED_FILE ) || $current->getName() !== $title->getDBkey() ||
+				$identity !== [ 'name' => $current->getName(), 'repo' => $current->getRepo(),
+					'timestamp' => $current->getTimestamp(), 'sha1' => $current->getSha1() ] ) {
+				return null;
+			}
+			return $identity;
+		} catch ( \Throwable $e ) {
+			return null;
+		}
 	}
 
 	/**
@@ -366,12 +450,39 @@ class EditLayersAction extends \Action {
 	 * @param string $setName Requested set, '' for none
 	 * @param int $page Requested PDF page
 	 */
-	private function showFilePageDrawings( string $fileName, string $setName, int $page ): void {
+	private function showFilePageDrawings( string $fileName, string $setName, int $page,
+		?File $exactFile = null
+	): void {
 		$out = $this->getOutput();
 		$title = $this->getTitle();
 		[ $revisionId, $drawings ] = FilePageDrawings::current( $title, $this->getAuthority() );
 		$drawing = $drawings ? FilePageDrawings::select( $title, $revisionId, $this->getAuthority(),
 			$setName, $page ) : null;
+		if ( $exactFile !== null ) {
+			// A migrated named layer set might belong to an older upload with the
+			// same file title and label. Preserve the exact current-ID destination.
+			if ( !$drawing ) {
+				$out->showErrorPage( 'error', 'layers-revision-unavailable' );
+				return;
+			}
+			$services = \MediaWiki\MediaWikiServices::getInstance();
+			try {
+				$content = ( new PageHistoryAccess( $services->getRevisionLookup() ) )->read(
+					$title, $revisionId, $this->getAuthority() );
+				$surfaces = array_column( json_decode( $content->getText(), true )['surfaces'], null, 'id' );
+				$pin = $surfaces[$drawing['id']]['source'] ?? null;
+				if ( !$pin || $pin['sha1'] !== $exactFile->getSha1() ||
+					$pin['timestamp'] !== $exactFile->getTimestamp() || $pin['page'] !== $page ) {
+					throw new \DomainException();
+				}
+			} catch ( \DomainException $e ) {
+				$out->showErrorPage( 'error', 'layers-revision-unavailable' );
+				return;
+			}
+			$out->redirect( SpecialPage::getTitleFor( 'EditLayersPage' )->getLocalURL( [
+				'owner' => $title->getPrefixedDBkey(), 'revid' => $revisionId, 'surface' => $drawing['id'] ] ) );
+			return;
+		}
 		if ( $drawing !== null ) {
 			$out->redirect( FilePageDrawings::editUrl( $title, $drawing['id'] ) );
 			return;

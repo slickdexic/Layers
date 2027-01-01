@@ -1,5 +1,7 @@
 'use strict';
 
+const { png } = require( './fixtures/rasterImages.js' );
+
 require( '../../resources/ext.layers.editor/canvas/LocalImageInput.js' );
 require( '../../resources/ext.layers.editor/LayersValidator.js' );
 require( '../../resources/ext.layers.shared/DrawingFields.js' );
@@ -306,7 +308,7 @@ describe( 'Local images on the editable canvas', () => {
 		const toolbar = Object.create( Toolbar.prototype );
 		editor.toolbar = toolbar;
 		toolbar.editor = editor;
-		toolbar.readFileAsDataURL = async () => 'data:image/png;base64,AAAA';
+		toolbar.readFileAsDataURL = async () => png;
 		toolbar.loadImage = async () => ( { naturalWidth: 80, naturalHeight: 40 } );
 		const handler = jest.spyOn( toolbar, 'handleImageImport' );
 		transfer( 'drop', cm.canvas, [ file ] );
@@ -322,7 +324,7 @@ describe( 'Local images on the editable canvas', () => {
 		cm.events = { localImages: input };
 		editor.stateManager.addLayer = jest.fn();
 		editor.saveState = jest.fn();
-		toolbar.readFileAsDataURL = async () => 'data:image/png;base64,AAAA';
+		toolbar.readFileAsDataURL = async () => png;
 		toolbar.loadImage = async () => ( { naturalWidth: 80, naturalHeight: 40 } );
 		const pending = toolbar.handleImageImport( file );
 		change();
@@ -338,7 +340,7 @@ describe( 'Local images on the editable canvas', () => {
 		toolbar.editor = editor;
 		cm.events = { localImages: input };
 		editor.stateManager.addLayer = jest.fn();
-		toolbar.readFileAsDataURL = async () => 'data:image/png;base64,AAAA';
+		toolbar.readFileAsDataURL = async () => png;
 		toolbar.loadImage = async () => {
 			if ( step === 'closed' ) {
 				input.destroy();

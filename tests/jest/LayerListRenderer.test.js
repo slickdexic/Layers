@@ -97,6 +97,67 @@ describe( 'LayerListRenderer', () => {
 		} );
 	} );
 
+	describe( 'scroll container for virtual keyboard navigation', () => {
+		const VirtualLayerList = require( '../../resources/ext.layers.editor/ui/VirtualLayerList.js' );
+		const LayerItemEvents = require( '../../resources/ext.layers.editor/panel/LayerItemEvents.js' );
+		let panel, items, previousVirtualList;
+
+		beforeEach( () => {
+			previousVirtualList = window.Layers.UI.VirtualLayerList;
+			window.Layers.UI.VirtualLayerList = VirtualLayerList;
+			// editor-fixed.css gives both the panel and the inner, bounded list
+			// vertical overflow. Only the inner list scrolls through the rows.
+			panel = document.createElement( 'div' );
+			panel.style.overflowY = 'auto';
+			const inner = document.createElement( 'div' );
+			mockLayerList.style.overflowY = 'auto';
+			mockLayerList.style.maxHeight = '200px';
+			Object.defineProperty( panel, 'clientHeight', { value: 620 } );
+			Object.defineProperty( mockLayerList, 'clientHeight', { value: 200 } );
+			inner.appendChild( mockLayerList );
+			panel.appendChild( inner );
+			document.body.appendChild( panel );
+		} );
+
+		afterEach( () => {
+			items?.destroy(); items = null;
+			renderer?._virtualList?.destroy();
+			panel.remove();
+			window.Layers.UI.VirtualLayerList = previousVirtualList;
+		} );
+
+		test( 'finds the inner list and reveals 100-layer keyboard End/Home targets', () => {
+			mockGetLayers.mockReturnValue( Array.from( { length: 100 }, ( _, index ) => ( {
+				id: 'layer-' + index, type: 'rectangle'
+			} ) ) );
+			renderer = new LayerListRenderer( { layerList: mockLayerList, getLayers: mockGetLayers } );
+			expect( renderer._virtualList.container ).toBe( mockLayerList );
+			renderer.render();
+			items = new LayerItemEvents( { layerList: mockLayerList, getLayers: mockGetLayers,
+				revealLayerRow: id => renderer.findLayerRow( id, true ) } );
+			const first = mockLayerList.querySelector( '[data-layer-id="layer-0"] .layer-name' );
+			first.focus();
+			first.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'End', bubbles: true, cancelable: true } ) );
+			expect( document.activeElement.closest( '.layer-item' ).dataset.layerId ).toBe( 'layer-99' );
+			expect( mockLayerList.scrollTop ).toBeGreaterThan( 0 );
+			expect( panel.scrollTop ).toBe( 0 );
+			expect( mockLayerList.querySelectorAll( '.layer-item' ).length ).toBeLessThan( 100 );
+			document.activeElement.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Home', bubbles: true, cancelable: true } ) );
+			expect( document.activeElement.closest( '.layer-item' ).dataset.layerId ).toBe( 'layer-0' );
+			expect( mockLayerList.scrollTop ).toBe( 0 );
+			expect( mockLayerList.querySelectorAll( '.layer-item' ).length ).toBeLessThan( 100 );
+		} );
+
+		test( 'keeps a supplied scroll container and still finds an overflow ancestor for a non-scrolling list', () => {
+			renderer = new LayerListRenderer( { layerList: mockLayerList, scrollContainer: panel } );
+			expect( renderer._virtualList.container ).toBe( panel );
+			renderer._virtualList.destroy();
+			mockLayerList.style.overflowY = 'visible';
+			renderer = new LayerListRenderer( { layerList: mockLayerList } );
+			expect( renderer._virtualList.container ).toBe( panel );
+		} );
+	} );
+
 	describe( 'render', () => {
 		beforeEach( () => {
 			renderer = new LayerListRenderer( {

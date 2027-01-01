@@ -1,6 +1,8 @@
 /** One PDF selection transfer, represented on both page timelines. */
 ( function () {
 	'use strict';
+	const Pdf = typeof module !== 'undefined' && module.require ?
+		module.require( './PageOwnedPdfWorkingSet.js' ) : window.Layers.Editor.PageOwnedPdfWorkingSet;
 
 	const msg = ( key, ...args ) => mw.msg( 'layers-pdf-transfer-' + key, ...args );
 	const fail = () => window.Layers.SelectionTransfer.refuse( 'layers-pdf-transfer-refused' );
@@ -40,12 +42,12 @@
 		for ( const layer of layers ) { window.Layers.SelectionTransfer.offset( layer, dx, dy ); }
 	}
 
-	function append( timeline, layers, marker ) {
+	function append( timeline, surface, layers, marker ) {
 		const index = timeline.historyIndex;
 		timeline.history.length = index + 1;
 		if ( timeline.lastSaveHistoryIndex > index ) { timeline.lastSaveHistoryIndex = -1; }
-		timeline.history.push( { layers, pdfTransfer: marker, timestamp: Date.now(),
-			description: msg( marker.move ? 'move' : 'copy' ) } );
+		timeline.history.push( { ...Pdf.entry( Pdf.edit( surface, { canvas: surface.canvas, layers } ),
+			msg( marker.move ? 'move' : 'copy' ) ), pdfTransfer: marker } );
 		if ( timeline.history.length > timeline.maxHistorySteps ) {
 			timeline.history.shift();
 			timeline.lastSaveHistoryIndex = Math.max( -1, timeline.lastSaveHistoryIndex - 1 );
@@ -59,7 +61,7 @@
 	// Work exclusively on detached page data. No editor state changes during either access check.
 	async function prepare( editor, action, here, peer, local, other ) {
 		const transfer = window.Layers.SelectionTransfer;
-		check( equal( entry( local ).layers, here.layers ) && equal( entry( other ).layers, peer.layers ) );
+		check( Pdf.matches( entry( local ), here, equal ) && Pdf.matches( entry( other ), peer, equal ) );
 		let marker = action.marker;
 		if ( action.step ) {
 			for ( const timeline of [ local, other ] ) {
@@ -76,8 +78,8 @@
 			check( !fresh.copies.some( l => here.layers.some( old => l.id === old.id ) ) );
 			marker = { id: fresh.roots[ 0 ], from: editor.page, to: action.peer, move: action.move,
 				before: action.ids, after: fresh.roots };
-			append( local, action.move ? transfer.remove( here.layers, selected ) : here.layers, marker );
-			append( other, fresh.next, marker );
+			append( local, here, action.move ? transfer.remove( here.layers, selected ) : here.layers, marker );
+			append( other, peer, fresh.next, marker );
 		}
 		const next = entry( local ).layers, nextPeer = entry( other ).layers;
 		for ( const layers of [ next, nextPeer ] ) { transfer.fit( layers ); }

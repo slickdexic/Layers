@@ -1,5 +1,15 @@
 # Upgrading layer sets to page revision history
 
+## December 31 · Verified full 1.5.x migrations on supported cores
+
+**OPS-1, DATA-1/3, HIST-6/8, SEC-2/6, CARGO-4.** The [dynamic template and full migration qualification](V2_DYNAMIC_TEMPLATE_AND_FULL_MIGRATION_2026_12_31.md) rehearses the exact released 1.5.0 image-only legacy schema and richer 1.5.95 image/PDF/slide history on MediaWiki 1.46.6 and 1.47.2 with MySQL. Both routes use the normal registered schema updater, links refresh, reviewed full migration preview/commit, repeat, native search reindex and the documented backup/recovery procedure. The preflight also checks excluded namespaces when Layers selector metadata is missing. Review and retain the original database and uploads, compare each saved revision and source, and follow the shared report inventory hold before proceeding on a real wiki. The actual synthetic tests qualify these starting versions and fixtures; site-specific data, other starting versions and database backends still require their own rehearsal.
+
+## December 31 · Verified already-migrated 1.8.5 upgrade on supported cores
+
+**OPS-1, DATA-1/3, HIST-6/8, SEC-2/6, CARGO-4.** The [supported-version qualification](V2_TEMPLATE_EXPANSION_AND_SUPPORTED_UPGRADE_2026_12_31.md) rehearses the actual released 1.8.5 code and the new 2.0 candidate on MediaWiki 1.47.2 and 1.46.6 with PHP 8.3.38 and MySQL 8.4.6. Each rehearsal started with exact released-code synthetic data whose page-history state was already completed. The registered updater preserved existing history, slots, source files and retained legacy rows and repaired the known obsolete 40-byte identifier CHECK and missing prefixed-table checks. The repeated updater was safe. Existing non-identifier safety ceilings and site-specific checks are retained, so a site that deliberately raised its PHP limits should review existing database constraints during its rehearsal. The supported 48-byte foreign identifier now fits the known legacy CHECK. Use the [shared report hold](SHARED_REPORT_UPGRADE.md) first, protect matching code/configuration, database and current/archive uploads, run normal MediaWiki update, confirm previously completed migration stays complete, refresh links, reindex search and drain jobs. The separate full earlier-release rehearsals above record actual 1.5.0 and 1.5.95 legacy conversion scope. A fresh 1.5.x migration applies the ordinary procedure below, with a site-specific rehearsal on a supported core. The synthetic setup and actual upgrade checks do not qualify affected shared-report installs, every older release, every backend or an automatic content restore.
+
+## Existing migration procedure
+
 **Wiki image trial · FEAT-3c, DATA-4/5.** Keep the new writer disabled
 outside isolated qualification. The file page ID, upload timestamp and
 hash must survive together. Back up the database, original uploads,
@@ -37,16 +47,11 @@ the approved names `<slide> (<set>)` when separate slide names are needed.
 
 ## Starting version and prerequisites
 
-**The full rehearsal starts at Layers 1.5.95.** The documented full
-upgrade path is **1.5.95 → the 1.8 candidate**, on MediaWiki 1.44.6 / MySQL.
-This is the qualified starting point, not a runtime version gate or proof that
-earlier releases cannot upgrade directly. Do not describe it as a technical
-minimum enforced by the extension.
+**The documented full rehearsals now begin at released Layers 1.5.0 for image histories and 1.5.95 for the richer image/PDF/slide scenario.** Both were rehearsed on the supported MediaWiki 1.46.6 and 1.47.2 cores with MySQL. The earlier 1.44.6 / MySQL 1.5.95-to-1.8 rehearsal is additional historical evidence. These starting points are qualified by the actual rehearsals. The extension still uses its existing runtime version requirements. The full migration operator procedure still requires an actual site-specific rehearsal before upgrading.
 
 The native schema updater also passes isolated tests using released layouts
 from **0.8.2, 1.0.0, 1.3.0 and 1.5.0**. Those tests preserve a representative
-legacy payload and pass reruns; they are not complete old-release-to-1.8
-application migrations. For an earlier installation, rehearse its actual data
+legacy payload and pass reruns. The full 1.5.0 image-history rehearsal above adds application migration evidence for that released version. For an earlier installation, rehearse its actual data
 on a copy before choosing a direct or staged route. An intermediate 1.5.95 hop
 is not established as technically necessary, and a blind staged upgrade is not
 a substitute for that rehearsal. See [test coverage](UPGRADE_PATH_ACCEPTANCE.md).
@@ -110,9 +115,7 @@ Do not insert the completion record by hand.
 
 ## 1. Prepare and rehearse
 
-Use a copy of the actual wiki first. The retained upgrade rehearsal covers
-Layers 1.5.95 on MySQL and native MediaWiki 1.44.6; it does not establish every
-1.5.x/database combination. The candidate requires MediaWiki 1.44 or newer,
+Use a copy of the actual wiki first. The full historical rehearsals cover first stable 1.5.0 image histories and richer 1.5.95 content on the supported MySQL cores above. The earlier 1.44.6 evidence remains available. Other 1.5.x releases and database combinations require a site-specific rehearsal. The candidate requires MediaWiki 1.44 or newer,
 with that core release's PHP/database requirements. A separate older-core
 branch is not interchangeable with this candidate.
 
@@ -339,6 +342,11 @@ A fresh installation with no legacy sets also runs the dry run and unscoped
 `--commit` once; that records completion without adding content revisions.
 Do not insert the completion record manually to skip a refused migration.
 
+An unshown legacy slide with a historical layer-set name that cannot be represented
+exactly under the current naming rules is refused as `invalid-layer-set-name`.
+Its original rows are retained and the command cannot record global completion.
+Review the affected names and source rows before retrying.
+
 An unchanged template's legacy show-intent must still select the same Default
 layer set after completion. If its old latest set has another name, migration
 refuses that group as `template-latest-set` and blocks global completion. Review
@@ -471,6 +479,14 @@ php extensions/Layers/maintenance/migrateLayersToPageHistory.php --undo --commit
 Review the first command's plan before applying it. Undo restores unedited
 migration targets and removes pages created solely by migration. A target edited
 since migration is refused as `edited-since-migration`; newer work remains.
+A missing or inconsistent predecessor is refused as `missing-migration-parent`.
+A deleted-text or suppressed predecessor is refused as `hidden-migration-parent`;
+if its visibility changes after planning, Undo refuses the publication as
+`layers-revision-unavailable`. Undo checks the exact page, head and migration
+revision chain before deleting a migration-created page. It refuses stale plans
+as `layers-edit-conflict` and pages requiring multiple native deletion batches
+as `layers-revision-save-failed`. Review the current page and its history before
+retrying or using another administrator recovery procedure.
 A successful process exit can include skipped targets. Read every
 refusal before proceeding. Unscoped Undo clears the completion record
 even if newer edits were skipped. Check the flag again and keep access

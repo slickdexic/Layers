@@ -169,7 +169,7 @@ class PdfPageRoutingTest extends \MediaWikiIntegrationTestCase {
 
 	private function parse( string $text, ?int $revisionId = null ): string {
 		return $this->getServiceContainer()->getParserFactory()->create()->parse( $text, $this->title,
-			ParserOptions::newFromAnon(), true, true, $revisionId ?? $this->revisionId )->getRawText();
+			ParserOptions::newFromAnon(), true, true, $revisionId ?? $this->revisionId )->getContentHolderText();
 	}
 
 	private function images( string $html ): array {
@@ -218,11 +218,18 @@ class PdfPageRoutingTest extends \MediaWikiIntegrationTestCase {
 	}
 
 	public function testRepeatedAndMalformedOptionsMatchNativeRenderedPages(): void {
+		$handler = $this->file->getHandler();
+		$leadingZero = $handler->validateParam( 'page', '02' );
+		$zero = $handler->validateParam( 'page', '0' );
+		$negative = $handler->validateParam( 'page', '-1' );
 		foreach ( [
 			[ 'page=1|page=2|', 2, 'beta' ],
 			[ 'page=2|page=1|', 1, null ],
 			[ 'page=2|page=oops|', 2, 'beta' ],
-			[ 'page=02|', 1, null ],
+			[ 'page=02|', $leadingZero ? 2 : 1, $leadingZero ? 'beta' : null ],
+			[ 'page=1|page=02|', $leadingZero ? 2 : 1, $leadingZero ? 'beta' : null ],
+			[ 'page=2|page=0|', $zero ? 1 : 2, $zero ? null : 'beta' ],
+			[ 'page=2|page=-1|', $negative ? 1 : 2, $negative ? null : 'beta' ],
 			[ 'page=0|', 1, null ],
 			[ 'page=-1|', 1, null ],
 			[ 'page=2x|', 1, null ],

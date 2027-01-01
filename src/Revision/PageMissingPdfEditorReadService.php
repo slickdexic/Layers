@@ -36,18 +36,20 @@ class PageMissingPdfEditorReadService {
 	 * @param string $expected Complete saved embedding bytes
 	 * @param int $targetPage Requested internal PDF page
 	 * @param Authority $authority Original requesting authority
+	 * @param string|null $sourceKey Exact original selected occurrence and current PDF pin
 	 * @return array Native target, original base and requested-page context
 	 */
 	public function read( int $pageId, int $revisionId, int $start, string $expected,
-		int $targetPage, Authority $authority
+		int $targetPage, Authority $authority, ?string $sourceKey = null
 	): array {
 		try {
 			if ( $start < 0 || $expected === '' || !mb_check_encoding( $expected, 'UTF-8' ) ||
-				$targetPage < 1 || $targetPage > DocumentSchema::MAX_SURFACES ) {
+				$targetPage < 1 || $targetPage > DocumentSchema::MAX_SURFACES ||
+				( $sourceKey !== null && !preg_match( '/\A[0-9a-f]{64}\z/D', $sourceKey ) ) ) {
 				throw new \DomainException();
 			}
-			$captured = $this->capture( $pageId, $revisionId, $start, $expected, $targetPage, $authority );
-			$fresh = $this->capture( $pageId, $revisionId, $start, $expected, $targetPage, $authority );
+			$captured = $this->capture( $pageId, $revisionId, $start, $expected, $targetPage, $authority, $sourceKey );
+			$fresh = $this->capture( $pageId, $revisionId, $start, $expected, $targetPage, $authority, $sourceKey );
 			if ( $captured !== $fresh ||
 				$this->owner( $pageId, $revisionId, $authority )->getPrefixedDBkey() !==
 					$captured['target']['owner'] ) {
@@ -68,7 +70,7 @@ class PageMissingPdfEditorReadService {
 	}
 
 	private function capture( int $pageId, int $revisionId, int $start, string $expected,
-		int $targetPage, Authority $authority
+		int $targetPage, Authority $authority, ?string $sourceKey
 	): array {
 		$owner = $this->owner( $pageId, $revisionId, $authority );
 		$revision = $this->revisions->getRevisionById( $revisionId, IDBAccessObject::READ_LATEST );
@@ -83,7 +85,7 @@ class PageMissingPdfEditorReadService {
 			$revision->getContent( PageRevisionWriter::SLOT, RevisionRecord::RAW )->serialize() : null;
 		$base = $hasSlot ? $this->reader->read( $owner, $revisionId, $authority, $pageId, [] ) : null;
 		$admitted = $this->pilot->prepareBoundEditor( $pageId, $revisionId, $start, $expected,
-			$authority )['pageOwned'] ?? [];
+			$authority, $sourceKey !== null )['pageOwned'] ?? [];
 		$anchor = $admitted['newSurface'] ?? null;
 		if ( ( $admitted['pageId'] ?? null ) !== $pageId ||
 			( $admitted['revisionId'] ?? null ) !== $revisionId ||
@@ -92,6 +94,10 @@ class PageMissingPdfEditorReadService {
 			!is_array( $anchor ) || ( $anchor['id'] ?? null ) !== ( $admitted['surfaceId'] ?? null ) ||
 			( $anchor['kind'] ?? null ) !== 'pdf' || ( $anchor['layers'] ?? null ) !== [] ) {
 			throw new \DomainException();
+		}
+		if ( $sourceKey !== null ) {
+			$this->pilot->assertExactMissingPdf( $pageId, $revisionId, $start, $expected, $anchor,
+				$sourceKey, $authority );
 		}
 		$pin = $anchor['source'];
 		$stored = $base['snapshot']['surfaces'] ?? [];
@@ -110,7 +116,7 @@ class PageMissingPdfEditorReadService {
 		}
 		$surface = $targetPage === $pin['page'] ? $anchor : $this->newSurface->prepare(
 			$pageId, $revisionId, [ 'kind' => 'file', 'target' => $pin['fileTitle'], 'options' => [] ],
-			$anchor['label'], $authority, $targetPage, $pin )['surface'];
+			$anchor['label'], $authority, $targetPage, $pin, $sourceKey === null )['surface'];
 		$source = array_replace( $pin, [ 'page' => $targetPage ] );
 		if ( $surface['id'] !== NewPageDrawing::surfaceId( $pageId, $revisionId, $anchor['label'],
 			$pin['fileTitle'], $targetPage ) || in_array( $surface['id'], array_column( $stored, 'id' ), true ) ||
@@ -126,8 +132,12 @@ class PageMissingPdfEditorReadService {
 			$surface['canvas']['height'] !== max( 1, (int)round( $geometry['height'] * $scale ) ) ) {
 			throw new \DomainException();
 		}
-		$rendition = $this->renditions->forSurface( $file, $surface );
-		$fresh = $this->pilot->prepareBoundEditor( $pageId, $revisionId, $start, $expected, $authority );
+		$delivery = $sourceKey === null ? [ 'rendition' => $this->renditions->forSurface( $file, $surface ) ] :
+			SourceRenditions::exactPdfEditor(
+				PageMissingPdfViewerReadService::assetUrl( $pageId, $revisionId, $start, $expected, $sourceKey ),
+				$count, $surface, $geometry, $sourceKey );
+		$fresh = $this->pilot->prepareBoundEditor( $pageId, $revisionId, $start, $expected, $authority,
+			$sourceKey !== null );
 		if ( ( $fresh['pageOwned'] ?? null ) !== $admitted ) {
 			throw new \DomainException();
 		}
@@ -138,6 +148,10 @@ class PageMissingPdfEditorReadService {
 				throw new \DomainException();
 			}
 		}
+		if ( $sourceKey !== null ) {
+			$this->pilot->assertExactMissingPdf( $pageId, $revisionId, $start, $expected, $anchor,
+				$sourceKey, $authority );
+		}
 		$this->owner( $pageId, $revisionId, $authority );
 		return [ 'target' => [ 'pageId' => $pageId, 'owner' => $owner->getPrefixedDBkey(),
 			'revisionId' => $revisionId, 'surfaceId' => $anchor['id'] ],
@@ -147,7 +161,7 @@ class PageMissingPdfEditorReadService {
 				'revisionId' => $revisionId, 'binding' => 'v1:' . $pageId . ':' . $anchor['id'],
 				'kind' => 'pdf', 'label' => $anchor['label'], 'initialPage' => $pin['page'], 'pageCount' => $count,
 				'page' => $targetPage, 'members' => [], 'surface' => $surface, 'stored' => false,
-				'sourceGeometry' => $geometry, 'rendition' => $rendition ] ];
+				'sourceGeometry' => $geometry ] + $delivery ];
 	}
 
 	private function document( array $surface ): LayersDocumentContent {

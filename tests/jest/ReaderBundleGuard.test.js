@@ -76,7 +76,7 @@ describe( 'reader module composition', () => {
 		return Array.from( visited ).flatMap( name => modules[ name ].scripts || [] )
 			.map( file => path.basename( file ) );
 	}
-	it.each( [ 'ext.layers', 'ext.layers.history', 'ext.layers.viewer.core' ] )(
+	it.each( [ 'ext.layers', 'ext.layers.history', 'ext.layers.viewer.inline', 'ext.layers.viewer.core' ] )(
 		'keeps editor helpers out of %s', name => {
 			const scripts = scriptsFor( name );
 			expect( scripts ).toContain( 'LayerRenderer.js' );
@@ -95,11 +95,34 @@ describe( 'reader module composition', () => {
 			}
 		}
 	);
+	it( 'keeps the full-size viewer out of the page-owned article and history closure', () => {
+		const inline = [ 'ReaderInk.js', 'LayerText.js', 'ViewerOverlay.js', 'PageOwnedViewerIntent.js' ];
+		const fullSize = [ 'LayersViewer.js', 'UrlParser.js', 'PdfRenderer.js', 'PdfBuilder.js',
+			'ViewerPanController.js', 'ViewerToolbarController.js', 'LayersLightbox.js' ];
+		for ( const name of [ 'ext.layers.history', 'ext.layers.sharedHistory' ] ) {
+			const scripts = scriptsFor( name );
+			for ( const file of inline ) {
+				expect( scripts.filter( script => script === file ) ).toHaveLength( 1 );
+			}
+			for ( const file of fullSize ) {
+				expect( scripts ).not.toContain( file );
+			}
+		}
+		for ( const name of [ 'ext.layers.viewer.core', 'ext.layers' ] ) {
+			const scripts = scriptsFor( name );
+			for ( const file of inline.concat( fullSize ) ) {
+				expect( scripts.filter( script => script === file ) ).toHaveLength( 1 );
+			}
+		}
+	} );
 	it( 'loads viewer styles independently of script execution', () => {
 		expect( modules[ 'ext.layers.render' ].styles ).toContain( 'fonts.css' );
-		for ( const name of [ 'ext.layers.history', 'ext.layers.viewer.core' ] ) {
-			expect( modules[ name ].dependencies ).toContain( name + '.styles' );
-			expect( modules[ name + '.styles' ].styles ).toHaveLength( 1 );
+		for ( const [ name, styles ] of [
+			[ 'ext.layers.history', 'ext.layers.history.styles' ],
+			[ 'ext.layers.viewer.inline', 'ext.layers.viewer.core.styles' ]
+		] ) {
+			expect( modules[ name ].dependencies ).toContain( styles );
+			expect( modules[ styles ].styles ).toHaveLength( 1 );
 			expect( modules[ name ].styles ).toBeUndefined();
 		}
 	} );

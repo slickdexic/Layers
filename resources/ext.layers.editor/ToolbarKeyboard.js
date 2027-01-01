@@ -28,10 +28,13 @@
 		 * @param {KeyboardEvent} e - The keyboard event
 		 */
 		handleKeyboardShortcuts( e ) {
-		if ( e.target && e.target.closest &&
-			e.target.closest( 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"]' ) ) { return; }
-		// Don't handle shortcuts when typing in input fields
-		if ( e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.contentEditable === 'true' ) {
+		const target = e.target;
+		if ( e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.getModifierState?.( 'AltGraph' ) || e.altKey || !target ||
+			target.closest?.( 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"]' ) ) { return; }
+		// A select's type-ahead and the input method own their keystrokes too.
+		if ( this.editor.eventManager?.isInputElement?.( target ) ??
+			( [ 'INPUT', 'TEXTAREA', 'SELECT' ].includes( target.tagName ) || target.isContentEditable ||
+				[ 'true', 'plaintext-only' ].includes( target.contentEditable ) ) ) {
 			return;
 		}
 
@@ -211,24 +214,7 @@
 				e.preventDefault();
 				this.handleZoom( 'fit' );
 				break;
-			case 'delete':
-			case 'backspace':
-				this.editor.deleteSelected();
-				break;
-			case 'escape':
-				// Cancel multi-phase angle dimension if in progress
-				if ( this.editor.canvasManager && this.editor.canvasManager.drawingController &&
-					this.editor.canvasManager.drawingController.isAngleDimensionInProgress() ) {
-					this.editor.canvasManager.drawingController.cancelAngleDimension();
-					this.editor.canvasManager.tempLayer = null;
-					this.editor.canvasManager.renderLayers( this.editor.layers );
-					this.toolbar.selectTool( 'pointer' );
-				} else if ( this.editor.config && this.editor.config.pageOwned ) {
-					this.editor.cancel( true );
-				} else {
-					this.editor.cancel();
-				}
-				break;
+			// Delete, Backspace and Escape are owned by EventManager.
 		}
 	}
 

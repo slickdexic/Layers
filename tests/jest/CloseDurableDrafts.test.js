@@ -16,7 +16,7 @@ describe( 'Close with asynchronous draft storage', () => {
 		editor.hasUnsavedChanges = () => false;
 		editor.uiManager = { destroy: jest.fn(), hideSpinner: jest.fn() };
 		editor.stateManager = { set: jest.fn() };
-		editor.draftManager = { clearDraft: jest.fn() };
+		editor.draftManager = { clearOwnedDraft: jest.fn() };
 		editor.navigateBackToFileWithName = jest.fn();
 		editor.apiManager = { pageOwnedDrafts: controller };
 	} );
@@ -24,7 +24,7 @@ describe( 'Close with asynchronous draft storage', () => {
 	test.each( [ true, false ] )( 'waits for cleanup result %s and suppresses repeated Close', async ok => {
 		editor.cancel( true ); editor.cancel( true );
 		expect( controller.finalizeCloseAsync ).toHaveBeenCalledTimes( 1 );
-		expect( editor.draftManager.clearDraft ).not.toHaveBeenCalled();
+		expect( editor.draftManager.clearOwnedDraft ).not.toHaveBeenCalled();
 		expect( editor.uiManager.destroy ).not.toHaveBeenCalled();
 		finish( ok ); await Promise.resolve();
 		expect( editor.uiManager.destroy ).toHaveBeenCalledTimes( ok ? 1 : 0 );
@@ -36,7 +36,7 @@ describe( 'Close with asynchronous draft storage', () => {
 		editor.cancel( true ); reject( new Error( 'layers-draft-storage-failed' ) );
 		await Promise.resolve();
 		expect( editor.uiManager.destroy ).not.toHaveBeenCalled();
-		expect( editor.draftManager.clearDraft ).not.toHaveBeenCalled();
+		expect( editor.draftManager.clearOwnedDraft ).not.toHaveBeenCalled();
 		expect( notify ).toHaveBeenCalled();
 		editor.cancel( true );
 		expect( controller.finalizeCloseAsync ).toHaveBeenCalledTimes( 2 );

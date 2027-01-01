@@ -17,6 +17,8 @@ namespace MediaWiki\Extension\Layers\Api\Traits;
 use MediaWiki\Extension\Layers\Database\LayersDatabase;
 use MediaWiki\Extension\Layers\LayersConstants;
 use MediaWiki\Extension\Layers\Security\RateLimiter;
+use MediaWiki\Extension\Layers\Utility\LegacyRowSelection;
+use MediaWiki\FileRepo\File\File;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Permissions\PermissionStatus;
 use MediaWiki\Title\Title;
@@ -28,7 +30,7 @@ use MediaWiki\Title\Title;
  * - Database schema validation
  * - File title/existence validation
  * - Owner or admin permission checks
- * - SHA1 mismatch fallback lookups
+ * - Exact-current source lookups
  * - Rate limiter creation
  *
  * Requires: ApiBase (for error methods) and ForeignFileHelperTrait (for getFileSha1).
@@ -152,39 +154,47 @@ trait LayersApiHelperTrait {
 	}
 
 	/**
-	 * Get layer set with SHA1 mismatch fallback for foreign files.
-	 *
-	 * Foreign files may have been saved with a different SHA1 before
-	 * InstantCommons support was fully implemented. This method attempts
-	 * to find the set using the stored SHA1 if the expected one doesn't match.
+	 * Get a named layer set for the exact current upload and internal page.
 	 *
 	 * @param LayersDatabase $db The LayersDatabase instance
-	 * @param string $imgName Image name (DB key form)
-	 * @param string &$sha1 Expected SHA1 (modified by reference if fallback used)
+	 * @param Title $title Current file title
+	 * @param File $file Current file version selected by the request
+	 * @param string $sha1 Exact source file hash
 	 * @param string $setName Name of the layer set
+	 * @param int $page Internal page number
 	 * @return array|null The layer set data, or null if not found
 	 */
-	protected function getLayerSetWithFallback(
+	protected function getLayerSetForCurrentSource(
 		LayersDatabase $db,
-		string $imgName,
-		string &$sha1,
+		Title $title,
+		$file,
+		string $sha1,
 		string $setName,
 		int $page = 1
 	): ?array {
-		$layerSet = $db->getLayerSetByName( $imgName, $sha1, $setName, $page );
+		return $this->isExactCurrentLegacySource( $title, $sha1, $page, $file ) ?
+			$db->getLayerSetByName( $title->getDBkey(), $sha1, $setName, $page ) : null;
+	}
 
-		if ( !$layerSet ) {
-			// SHA1 mismatch fallback: for foreign files, the SHA1 may have been
-			// saved before InstantCommons support was added.
-			$storedSha1 = $db->findSetSha1( $imgName, $setName, $page );
-			if ( $storedSha1 !== null && $storedSha1 !== $sha1 ) {
-				// Caller can use this to log the fallback via getLogger()
-				$sha1 = $storedSha1;
-				$layerSet = $db->getLayerSetByName( $imgName, $sha1, $setName, $page );
-			}
-		}
+	/**
+	 * @param Title $title
+	 * @param string $sha1
+	 * @param int $page
+	 * @param File $file
+	 */
+	protected function isExactCurrentLegacySource( Title $title, string $sha1, int $page, $file ): bool {
+		return LegacyRowSelection::isCurrentFile( $title, $sha1, $page, $this->getAuthority(), $file );
+	}
 
-		return $layerSet;
+	/**
+	 * Verify the exact opening upload when a legacy editor supplies its witness.
+	 *
+	 * @param mixed $file Candidate native file
+	 * @param string|null $witness Opening upload witness
+	 * @return bool Whether the witness is absent or matches the file
+	 */
+	protected function matchesLegacyOpeningWitness( $file, ?string $witness ): bool {
+		return $witness === null || ( $file instanceof File && LegacyRowSelection::sourceWitness( $file ) === $witness );
 	}
 
 	/**

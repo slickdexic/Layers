@@ -1,5 +1,9 @@
 ( function () {
 	'use strict';
+	const Pdf = typeof module !== 'undefined' && module.require ?
+		module.require( './PageOwnedPdfWorkingSet.js' ) : window.Layers.Editor.PageOwnedPdfWorkingSet;
+	const Background = typeof module !== 'undefined' && module.require ?
+		module.require( './PageOwnedPdfBackground.js' ) : window.Layers.Editor.PageOwnedPdfBackground;
 	function canonical( value ) {
 		if ( Array.isArray( value ) ) {
 			return '[' + value.map( canonical ).join( ',' ) + ']';
@@ -14,10 +18,13 @@
 		constructor( bridge, reader ) {
 			this.bridge = bridge;
 			this.reader = reader;
+			this.exactSource = reader.exactSource === true || !!bridge.session._pdfContext?.exactSource;
 			this.generation = 0;
 			this.version = 0;
 			this.timelines = new Map();
 			this.stage = null;
+			this.background = new Background();
+			this.pendingStage = null;
 			this.committing = false;
 			this.recovering = false;
 			this.unsubscribers = [];
@@ -27,7 +34,12 @@
 			const editor = this.bridge.editor, pdf = this.bridge.session.getPdfStatus();
 			editor.page = pdf.page;
 			editor.pageCount = pdf.pageCount;
-			this.timelines.set( pdf.page, editor.historyManager.captureTimeline() );
+			if ( !this.timelines.has( pdf.page ) ) {
+				const timeline = this.freshTimeline( this.bridge.session.getPdfWorkingState() );
+				editor.historyManager.restoreTimeline( timeline );
+				this.timelines.set( pdf.page, timeline );
+			}
+			editor.historyManager.setPdfSurfaceOwner( this );
 			for ( const key of [ 'layers', 'backgroundVisible', 'backgroundOpacity' ] ) {
 				this.unsubscribers.push( editor.stateManager.subscribe( key, () => {
 					if ( !this.committing && !this.bridge.disposed ) {
@@ -36,6 +48,54 @@
 					}
 				} ) );
 			}
+		}
+
+		supportsPdfSurfaceHistory() {
+			return this.bridge.loaded && !this.bridge.disposed && !this.bridge.session.getStatus().readOnly;
+		}
+
+		readingSurface() {
+			return { id: this.bridge.session.getPdfStatus().activeSurfaceId, ...this.bridge.session.getPdfWorkingState() };
+		}
+
+		canEditReadingOrder() {
+			try {
+				this.assertReady();
+				return !this.turnPending && !this.bridge.editor.historyManager.batchMode;
+			} catch ( error ) { return false; }
+		}
+
+		captureHistoryState( order ) {
+			const session = this.bridge.session;
+			if ( order !== undefined ) {
+				if ( !this.canEditReadingOrder() ) { throw new Error( 'layers-editor-session-unavailable' ); }
+				session.updatePdfWorkingState( Pdf.edit( session.getPdfWorkingState(), this.bridge.getLiveState(), order ) );
+			} else { this.bridge.capture(); }
+			return session.getPdfWorkingState();
+		}
+
+		inspectHistoryState() {
+			const session = this.bridge.session;
+			return Pdf.edit( session.getPdfWorkingState(), this.bridge.getLiveState() );
+		}
+
+		restoreHistoryState( entry, apply ) {
+			const session = this.bridge.session;
+			if ( !this.supportsPdfSurfaceHistory() || this.recovering || this.committing ) { return false; }
+			let display;
+			this.committing = true;
+			try {
+				const previous = session.getPdfWorkingState(), state = Pdf.entryState( entry, previous );
+				display = Pdf.prepareDisplay( this.bridge.editor, state );
+				session.updatePdfWorkingState( state );
+				try { display.commit(); } catch ( error ) { session.updatePdfWorkingState( previous ); throw error; }
+				Pdf.refreshDisplay( display, () => apply( state ) );
+			} catch ( error ) { return false; } finally {
+				if ( display ) { display.release(); }
+				this.committing = false;
+			}
+			this.syncDirty();
+			return true;
 		}
 
 		/** Return the existing navigator's inventory from this admitted saved PDF group. */
@@ -61,6 +121,10 @@
 				this.bridge.session.cancelPreparedPdfDraft( this.recoveryOperation.handle || this.recoveryOperation.preparation );
 				this.recoveryOperation = null;
 				this.recovering = false;
+			}
+			if ( this.pendingStage ) {
+				this.pendingStage.dispose();
+				this.pendingStage = null;
 			}
 			if ( this.stage ) {
 				this.stage.dispose();
@@ -94,12 +158,17 @@
 		request( page ) {
 			const draft = this.bridge.session.getDraft();
 			return this.reader.read( { owner: draft.owner, revisionId: draft.baseRevisionId,
-				binding: draft.pdf.binding, page } );
+				binding: draft.pdf.binding, page } ).then( context => {
+				if ( this.exactSource && ( !context.exactSource || Object.hasOwn( context.exactSource, 'sourceKey' ) ) ) {
+					throw new Error( 'layers-page-load-failed' );
+				}
+				return context;
+			} );
 		}
 
 		freshTimeline( state, saved = true ) {
 			return this.bridge.editor.historyManager.copyTimeline( {
-				history: [ { layers: state.layers, description: 'Initial state', timestamp: Date.now() } ],
+				history: [ Pdf.entry( state, 'Initial state' ) ],
 				historyIndex: 0, lastSaveHistoryIndex: saved ? 0 : -1,
 				maxHistorySteps: this.bridge.editor.historyManager.maxHistorySteps
 			} );
@@ -157,6 +226,11 @@
 				if ( !shape( member.timeline, [ 'history', 'historyIndex', 'lastSaveHistoryIndex', 'maxHistorySteps' ] ) ) fail();
 				member.timeline = this.bridge.editor.historyManager.copyTimeline( member.timeline );
 				if ( !member.timeline.history.length ) fail();
+				const current = stored || contexts?.find( value => value.page === member.page )?.surface;
+				if ( current ) {
+					Pdf.promoteCurrent( member.timeline, current, ( a, b ) => canonical( a ) === canonical( b ) );
+					Pdf.validateTimeline( member.timeline, current );
+				}
 				pages.add( member.page );
 				ids.add( member.surfaceId );
 			}
@@ -174,7 +248,7 @@
 		async turn( page, action ) {
 			if ( this.bridge.disposed || this.bridge.editor?.apiManager?.pageOwnedRecoveryActions?.pdfBusy ) { return false; }
 			let generation = this.generation;
-			let stage;
+			let stage, pending;
 			try {
 				this.assertReady();
 				this.invalidate();
@@ -205,9 +279,9 @@
 					current();
 					if ( action.display === previous ) { context = source; }
 				}
-				stage = editor.canvasManager.stageExactBackground( context.rendition.url );
-				this.stage = stage;
-				await stage.promise;
+				pending = this.pendingStage = this.background.prepare( editor.canvasManager, context, current,
+					value => { stage = this.stage = value; } );
+				if ( await pending.promise !== stage ) { throw new Error( 'layers-page-load-failed' ); }
 				current();
 				const draft = session.getDraft();
 				const anchor = draft.snapshot.surfaces.find( member => member.id === draft.surfaceId );
@@ -215,10 +289,10 @@
 					item.label === anchor.label && item.source.fileTitle === anchor.source.fileTitle &&
 					item.source.page === page ) || peer.surface;
 				let target = editor.historyManager.preflightTimeline( this.timelines.has( page ) ?
-					this.timelines.get( page ) : this.freshTimeline( { layers: member.layers } ) );
+					this.timelines.get( page ) : this.freshTimeline( member ) );
 				let pair;
 				if ( action ) {
-					pair = await window.Layers.Editor.PdfPageTransfer.plan( editor, action, session.getEditorState(), member, timeline, target );
+					pair = await window.Layers.Editor.PdfPageTransfer.plan( editor, action, session.getPdfWorkingState(), member, timeline, target );
 					current();
 					editor.historyManager.preflightPdfImportTimeline( timeline, previous );
 					editor.historyManager.preflightPdfImportTimeline( target, page );
@@ -229,11 +303,8 @@
 					editor.historyManager.preflightPdfImportTimeline( target, page );
 				}
 				editor.canvasManager.preflightStagedBackground( stage );
-				if ( stage.url !== context.rendition.url || stage.info.width !== context.rendition.width ||
-					stage.info.height !== context.rendition.height ) {
-					throw new Error( 'layers-page-load-failed' );
-				}
 				current();
+				pending.verify( stage );
 				this.committing = true;
 				try {
 					const state = pair ? session.transferPdfLayers( peer, pair ) : session.selectPdfPage( context );
@@ -245,7 +316,8 @@
 					this.bridge._applyState( state, false );
 					editor.historyManager.restoreTimeline( target );
 					editor.canvasManager.commitStagedBackground( stage );
-					editor.config.imageUrl = context.rendition.url;
+					editor.config.imageUrl = stage.url;
+					if ( context.exactSource ) { editor.imageUrl = stage.url; }
 					editor.page = page;
 					editor.pageCount = context.pageCount;
 					editor.syncPageInUrl( page );
@@ -268,6 +340,8 @@
 				return false;
 			} finally {
 				if ( generation === this.generation ) { this.turnPending = false; }
+				pending?.dispose();
+				if ( this.pendingStage === pending ) { this.pendingStage = null; }
 				if ( stage ) {
 					stage.dispose();
 					if ( this.stage === stage ) {
@@ -292,7 +366,7 @@
 				timeline.lastSaveHistoryIndex = -1;
 				if ( member ) {
 					for ( let index = timeline.history.length - 1; index >= 0; index-- ) {
-						if ( canonical( timeline.history[ index ].layers ) === canonical( member.layers ) ) {
+						if ( Pdf.matches( timeline.history[ index ], member, ( a, b ) => canonical( a ) === canonical( b ) ) ) {
 							timeline.lastSaveHistoryIndex = index;
 							break;
 						}
@@ -330,7 +404,7 @@
 			this.recovering = true;
 			const operation = {};
 			this.recoveryOperation = operation;
-			let stage, handle;
+			let stage, pending, handle;
 			const image = editor.canvasManager.backgroundImage;
 			const current = () => {
 				if ( this.bridge.disposed || editor.isDestroyed || editor.canvasManager.isDestroyed ||
@@ -351,27 +425,21 @@
 					current();
 				}
 				const initial = contexts.find( context => context.page === pdf.initialPage );
-				stage = editor.canvasManager.stageExactBackground( initial.rendition.url );
-				this.stage = stage;
-				await stage.promise;
+				pending = this.pendingStage = this.background.prepare( editor.canvasManager, initial, current,
+					value => { stage = this.stage = value; } );
+				if ( await pending.promise !== stage ) { throw new Error( 'layers-page-load-failed' ); }
 				current();
-				if ( stage.info.width !== initial.rendition.width || stage.info.height !== initial.rendition.height ) {
-					throw new Error( 'layers-page-load-failed' );
-				}
 				if ( history ) this.copyDraftHistory( history, candidate.pdfDraft, contexts );
 				const timeline = history ? preparedTimelines.get( pdf.initialPage ) :
-					this.freshTimeline( { layers: anchor.layers }, false );
+					this.freshTimeline( anchor, false );
 				operation.preparation = session.preparePdfDraftWithHistory( candidate.pdfDraft, contexts );
 				handle = await operation.preparation;
 				operation.handle = handle;
 				for ( const value of preparedTimelines.values() ) editor.historyManager.preflightTimeline( value );
 				editor.historyManager.preflightTimeline( timeline );
 				editor.canvasManager.preflightStagedBackground( stage );
-				if ( stage.url !== initial.rendition.url || stage.info.width !== initial.rendition.width ||
-					stage.info.height !== initial.rendition.height ) {
-					throw new Error( 'layers-page-load-failed' );
-				}
 				current();
+				pending.verify( stage );
 				this.committing = true;
 				try {
 					const state = session.commitPreparedPdfDraft( handle );
@@ -379,7 +447,8 @@
 					this.bridge._applyState( state, false );
 					editor.historyManager.restoreTimeline( timeline );
 					editor.canvasManager.commitStagedBackground( stage );
-					editor.config.imageUrl = initial.rendition.url;
+					editor.config.imageUrl = stage.url;
+					if ( initial.exactSource ) { editor.imageUrl = stage.url; }
 					editor.page = pdf.initialPage;
 					editor.pageCount = pdf.pageCount;
 					editor.syncPageInUrl( pdf.initialPage );
@@ -392,6 +461,8 @@
 					this.committing = false;
 				}
 			} finally {
+				pending?.dispose();
+				if ( this.pendingStage === pending ) { this.pendingStage = null; }
 				session.cancelPreparedPdfDraft( handle || operation.preparation );
 				if ( this.recoveryOperation === operation ) {
 					this.recoveryOperation = null;
@@ -406,6 +477,7 @@
 
 		dispose() {
 			this.invalidate();
+			this.background.destroy();
 			this.unsubscribers.forEach( unsubscribe => unsubscribe() );
 			this.unsubscribers = [];
 		}

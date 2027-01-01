@@ -1,7 +1,9 @@
 /** Standalone historical view startup. Never loads the editor or resolves latest content. */
 ( function () {
 	'use strict';
-	const HOSTS = '.layers-bound-slide, img.layers-bound-file, .layers-bound-file-view';
+	const HOSTS = '.layers-bound-slide, img.layers-bound-file:not([data-layers-pdf-preview]), .layers-bound-file-view';
+	const ARCHIVE_SOURCE = 'data-layers-archive-source';
+	const EXACT_SOURCE = 'data-layers-exact-binding';
 	const mounted = new WeakMap();
 	// Diff pages show the same drawing at two revisions; the server emits these hosts per request.
 	const COMPARISON_HOSTS = '.layers-drawing-diff-view';
@@ -11,11 +13,12 @@
 	// {{name}} in drawing text shows the value the page gives through {{#layers_fields:}}.
 	const DrawingFields = () => window.Layers.DrawingFields;
 	/** Prepare async slide assets for printing. Hold paint until shown, focused or printed. */
-	function renderInline( canvas, surface, failure, source, defer, links ) {
+	function renderInline( canvas, surface, failure, source, defer, links, onPaint, waitForArt ) {
 		if ( links ) {
 			// Linked slides must participate in tab order even before scrolling them into view.
 			let overlay;
 			const painted = interaction => {
+				onPaint?.();
 				if ( overlay ) {
 					overlay.refresh( canvas );
 				} else {
@@ -24,14 +27,14 @@
 				return overlay.items;
 			};
 			const release = window.Layers.Viewer.renderPageOwnedRevision(
-				canvas, surface, failure, window.Layers.LayerRenderer, document.fonts, source, false, painted );
+				canvas, surface, failure, window.Layers.LayerRenderer, document.fonts, source, false, painted, waitForArt );
 			return () => {
 				overlay?.dispose();
 				release();
 			};
 		}
 		const paint = paused => window.Layers.Viewer.renderPageOwnedRevision(
-			canvas, surface, failure, window.Layers.LayerRenderer, document.fonts, source, paused );
+			canvas, surface, failure, window.Layers.LayerRenderer, document.fonts, source, paused, onPaint, waitForArt );
 		if ( !defer || surface.kind !== 'slide' || typeof window.IntersectionObserver !== 'function' ) {
 			return paint();
 		}
@@ -103,6 +106,14 @@
 	function fieldsFromConfig( config ) {
 		return DrawingFields().fromConfig( config );
 	}
+	/** Scope all page-owned readers to the verified preview instead of the special page. */
+	function articleContext() {
+		const preview = mw.config.get( 'wgLayersFormPreview' );
+		return preview ? { root: document.getElementById( 'wikiPreview' ), owner: preview.owner,
+			revisionId: preview.revisionId, fields: fieldsFromConfig( preview.fields ), preview: true } :
+			{ root: document, owner: mw.config.get( 'wgPageName' ), revisionId: mw.config.get( 'wgRevisionId' ),
+				fields: fieldsFromConfig( mw.config.get( 'wgLayersDrawingFields' ) ), preview: false };
+	}
 	function mount( container, bundle, options ) {
 		let view;
 		try {
@@ -111,10 +122,11 @@
 				adapter: new window.Layers.Editor.PageOwnedSnapshotAdapter(),
 				message: ( ...args ) => mw.msg( ...args ),
 				render: ( canvas, surface, failure, source ) => {
-					const draw = () => renderInline( canvas, surface, failure, source,
-						options?.deferUntilVisible, options?.links );
+					const failed = options?.onFailure ? () => { failure(); options.onFailure(); } : failure;
+					const draw = () => renderInline( canvas, surface, failed, source,
+						options?.deferUntilVisible, options?.links, options?.onPaint, options?.waitForArt );
 					const images = window.Layers.WikiImages;
-					return images?.has( surface.layers ) ? images.inline( canvas, surface, bundle, draw, failure ) : draw();
+					return images?.has( surface.layers ) ? images.inline( canvas, surface, bundle, draw, failed ) : draw();
 				}
 			}, options ) );
 			view.mount( container );
@@ -123,6 +135,7 @@
 				view.dispose();
 			}
 			container.textContent = mw.msg( 'layers-page-history-render-failed' );
+			options?.onFailure?.();
 		}
 		return () => {
 			if ( view ) {
@@ -130,18 +143,20 @@
 			}
 		};
 	}
-	function mountControls( container, bundle, binding, fields, api, readOnly = false ) {
+	function mountControls( container, bundle, binding, fields, api, readOnly = false, requireExactImage = false, viewerOptions ) {
 		const Overlay = !container.hasAttribute( 'data-layers-no-controls' ) && window.Layers.Viewer.Overlay;
 		const Adapter = window.Layers.Viewer.PageOwnedViewerAdapter;
-		const lightbox = window.Layers.lightbox;
-		if ( typeof Overlay !== 'function' || typeof Adapter !== 'function' || !lightbox ||
+		const Intent = window.Layers.Viewer.PageOwnedViewerIntent;
+		if ( typeof Overlay !== 'function' || typeof Adapter !== 'function' || !Intent ||
 			!Number.isInteger( bundle.pageId ) || binding !== 'v1:' + bundle.pageId + ':' + bundle.surface.id ) {
 			return () => {};
 		}
-		let context;
-		let disposed = false;
+		let context, lightbox;
 		container.classList.add( 'layers-bound-controls' );
 		const config = mw.config;
+		const bindingMarker = container.getAttribute( 'data-layers-binding' );
+		const revisionMarker = container.getAttribute( 'data-layers-revision' );
+		const history = container.id === 'layers-history-container';
 		const canEdit = !readOnly && typeof bundle.editUrl === 'string' && bundle.editUrl.trim().length > 0 &&
 			!container.hasAttribute( 'data-layers-noedit' ) && config.get( 'wgAction' ) === 'view' &&
 			!new URL( window.location.href ).searchParams.has( 'oldid' ) &&
@@ -151,16 +166,20 @@
 			bundle.revisionId === config.get( 'wgRevisionId' );
 		const overlay = new Overlay( { container, canEdit,
 			onEdit: () => { window.location.href = bundle.editUrl; },
-			onView: ( opener ) => {
-				if ( disposed ) {
-					return;
-				}
-				context = new Adapter( { api: api || new mw.Api(), bundle, binding, fields } );
-				lightbox.open( { filename: bundle.surface.label, pageOwned: context, opener } );
-			} } );
+			onView: opener => intent.activate( opener ) } );
 		overlay.init();
+		const occurrence = Intent.occurrence( overlay, container );
+		const intent = Intent.create( opener => occurrence( opener ) &&
+			container.classList.contains( 'layers-bound-controls' ) && !container.hasAttribute( 'data-layers-no-controls' ) &&
+			container.getAttribute( 'data-layers-binding' ) === bindingMarker &&
+			container.getAttribute( 'data-layers-revision' ) === revisionMarker &&
+			( !history || config.get( 'wgLayersRevisionView' ) === bundle ), ( viewer, opener ) => {
+			context = new Adapter( { api: api || new mw.Api(), bundle, binding, fields, requireExactImage, ...viewerOptions } );
+			lightbox = viewer;
+			lightbox.open( { filename: bundle.surface.label, pageOwned: context, opener } );
+		} );
 		return () => {
-			disposed = true;
+			intent.dispose();
 			overlay.destroy();
 			container.classList.remove( 'layers-bound-controls' );
 			if ( context && lightbox.pageOwned === context ) {
@@ -172,9 +191,10 @@
 		const config = typeof mw !== 'undefined' && mw.config;
 		const entries = config && config.get( 'wgLayersCreationOverlays' );
 		const Overlay = window.Layers.Viewer.Overlay;
-		const lightbox = window.Layers.lightbox;
+		const Intent = window.Layers.Viewer.PageOwnedViewerIntent;
 		const disposers = [];
-		if ( !entries || typeof entries !== 'object' || typeof Overlay !== 'function' || !lightbox ||
+		let exactMedia, exactModule;
+		if ( !entries || typeof entries !== 'object' || typeof Overlay !== 'function' || !Intent ||
 			config.get( 'wgAction' ) !== 'view' || config.get( 'wgRevisionId' ) !== revisionId ||
 			config.get( 'wgCurRevisionId' ) !== revisionId || config.get( 'wgDiffOldId' ) ||
 			config.get( 'wgDiffNewId' ) || new URL( window.location.href ).searchParams.has( 'oldid' ) ||
@@ -211,82 +231,194 @@
 					typeof window.Layers.Viewer.PageOwnedPdfCreationViewerAdapter !== 'function' ) ) ) {
 				return;
 			}
-			const host = isImage ? document.createElement( 'span' ) : container;
-			if ( isImage ) {
-				host.style.display = 'inline-block';
-				host.style.maxWidth = '100%';
-				container.before( host );
-				host.appendChild( container );
-			}
-			host.classList.add( 'layers-bound-controls' );
-			let disposed = false;
-			let session;
-			let context;
-			const overlay = new Overlay( { container: host,
-				canEdit: typeof entry.editUrl === 'string' && entry.editUrl.length > 0 &&
-					!container.hasAttribute( 'data-layers-noedit' ),
-				onEdit: () => { window.location.href = entry.editUrl; },
-				onView: ( opener ) => {
-					if ( !disposed ) {
-						if ( isPdf ) {
-							context = new window.Layers.Viewer.PageOwnedPdfCreationViewerAdapter( {
-								api: api || new mw.Api(), viewer: entry.preview.viewer, selection: entry.preview.selection } );
-							lightbox.open( { filename: entry.label, pageOwned: context, opener } );
-						} else {
-							lightbox.open( Object.assign( {}, entry.preview, { filename: entry.label,
-								explicitEmpty: true, opener } ) );
-						}
-						session = lightbox._sessionToken;
+			const exact = container.getAttribute( 'data-layers-exact-creation' );
+			const exactEntry = exact === '1' && entry.exactSource === true;
+			const snapshot = exactEntry ? JSON.stringify( entry ) : null;
+			const noEdit = container.getAttribute( 'data-layers-noedit' );
+			const link = container.closest( 'a' ), href = link?.getAttribute( 'href' );
+			const contextCurrent = () => config.get( 'wgLayersCreationOverlays' )?.[ identity ] === entry &&
+				config.get( 'wgCurRevisionId' ) === revisionId && config.get( 'wgRevisionId' ) === revisionId &&
+				config.get( 'wgArticleId' ) === parts[ 0 ] && config.get( 'wgAction' ) === 'view' &&
+				!config.get( 'wgDiffOldId' ) && !config.get( 'wgDiffNewId' ) &&
+				!new URL( window.location.href ).searchParams.has( 'oldid' ) &&
+				!new URL( window.location.href ).searchParams.has( 'diff' ) &&
+				( !exactEntry || JSON.stringify( entry ) === snapshot );
+			const mountControl = node => {
+				const host = isImage ? document.createElement( 'span' ) : node;
+				if ( isImage ) {
+					host.style.display = 'inline-block';
+					host.style.maxWidth = '100%';
+					node.before( host );
+					host.appendChild( node );
+				}
+				host.classList.add( 'layers-bound-controls' );
+				let session, context, lightbox;
+				const preview = entry.preview;
+				const sourceAttributes = isImage ? [ 'src', 'srcset', 'sizes' ] : [];
+				const source = sourceAttributes.map( name => node.getAttribute( name ) );
+				const overlay = new Overlay( { container: host,
+					canEdit: typeof entry.editUrl === 'string' && entry.editUrl.length > 0 &&
+						!node.hasAttribute( 'data-layers-noedit' ),
+					onEdit: () => { if ( admitted() ) { window.location.href = entry.editUrl; } },
+					onView: opener => intent.activate( opener ) } );
+				try { overlay.init(); } catch ( error ) {
+					try { overlay.destroy(); } finally {
+						if ( isImage && host.contains( node ) ) { host.replaceWith( node ); }
 					}
-				} } );
-			overlay.init();
+					throw error;
+				}
+				const occurrence = Intent.occurrence( overlay, host );
+				const admitted = () => mounted.get( node ) === dispose && contextCurrent() &&
+					host.contains( node ) && node.classList.contains( isImage ? 'layers-creation-image' : 'layers-creation-slide' ) &&
+					node.getAttribute( 'data-layers-creation' ) === identity && entry.preview === preview &&
+					( !exactEntry || node.getAttribute( 'data-layers-exact-creation' ) === exact &&
+						node.getAttribute( 'data-layers-noedit' ) === noEdit && node.closest( 'a' ) === link &&
+						link?.getAttribute( 'href' ) === href ) &&
+					sourceAttributes.every( ( name, i ) => node.getAttribute( name ) === source[ i ] );
+				const intent = Intent.create( opener => occurrence( opener ) && admitted(), ( viewer, opener ) => {
+					lightbox = viewer;
+					if ( isPdf ) {
+						context = new window.Layers.Viewer.PageOwnedPdfCreationViewerAdapter( {
+							api: api || new mw.Api(), viewer: preview.viewer, selection: preview.selection } );
+						lightbox.open( { filename: entry.label, pageOwned: context, opener } );
+					} else {
+						lightbox.open( Object.assign( {}, preview, { filename: entry.label, explicitEmpty: true, opener } ) );
+					}
+					session = lightbox._sessionToken;
+				} );
+				const dispose = () => {
+					if ( mounted.get( node ) !== dispose ) {
+						return;
+					}
+					intent.dispose();
+					if ( session !== undefined && lightbox._sessionToken === session &&
+						( isPdf ? lightbox.pageOwned === context : lightbox.explicitEmpty ) ) {
+						lightbox.close( true );
+					}
+					overlay.destroy();
+					mounted.delete( node );
+					host.classList.remove( 'layers-bound-controls' );
+					if ( isImage && host.contains( node ) ) {
+						host.replaceWith( node );
+					}
+				};
+				mounted.set( node, dispose );
+				return dispose;
+			};
+			if ( exact === null && entry.exactSource === undefined ) {
+				disposers.push( mountControl( container ) );
+				return;
+			}
+			if ( !exactEntry || !isImage ) {
+				return;
+			}
+			const parent = container.parentNode;
+			const original = [ 'src', 'srcset', 'sizes', 'resource', 'data-layers-creation',
+				'data-layers-exact-creation', 'data-layers-noedit' ];
+			const values = original.map( name => container.getAttribute( name ) );
+			let replacement, releaseControls;
+			let stop = () => {};
+			const current = () => mounted.get( container ) === dispose && container.isConnected &&
+				root.contains( container ) && container.parentNode === parent && container.closest( 'a' ) === link &&
+				link?.getAttribute( 'href' ) === href && contextCurrent() &&
+				original.every( ( name, index ) => container.getAttribute( name ) === values[ index ] );
 			const dispose = () => {
-				if ( mounted.get( container ) !== dispose ) {
-					return;
-				}
-				disposed = true;
-				if ( session !== undefined && lightbox._sessionToken === session &&
-					( isPdf ? lightbox.pageOwned === context : lightbox.explicitEmpty ) ) {
-					lightbox.close( true );
-				}
-				overlay.destroy();
+				if ( mounted.get( container ) !== dispose ) { return; }
 				mounted.delete( container );
-				host.classList.remove( 'layers-bound-controls' );
-				if ( isImage && host.contains( container ) ) {
-					host.replaceWith( container );
-				}
+				releaseControls?.();
+				if ( replacement?.parentNode === parent ) { replacement.replaceWith( container ); }
+				stop();
 			};
 			mounted.set( container, dispose );
+			const start = () => {
+				if ( !current() || !window.Layers.Viewer.ExactCreationMedia ) { dispose(); return; }
+				exactMedia ||= window.Layers.Viewer.ExactCreationMedia.create();
+				stop = exactMedia.schedule( container, entry, parts, current, node => {
+					if ( current() ) {
+						replacement = node;
+						container.replaceWith( replacement );
+						releaseControls = mountControl( replacement );
+						return true;
+					}
+					return false;
+				}, dispose );
+			};
+			if ( window.Layers.Viewer.ExactCreationMedia ) { start(); }
+			else {
+				try {
+					exactModule ||= mw.loader.using( 'ext.layers.history.creation' );
+					Promise.resolve( exactModule ).then( start, dispose );
+				} catch ( error ) { dispose(); }
+			}
 			disposers.push( dispose );
 		} );
 		return () => disposers.forEach( ( dispose ) => dispose() );
 	}
 	// An old disposer must not remove a newer view on the same host.
-	function trackView( host, viewDispose, controlsDispose ) {
+	function trackView( host, viewDispose, controlsDispose, original = null ) {
 		const dispose = () => {
 			if ( mounted.get( host ) === dispose ) {
 				controlsDispose();
 				viewDispose();
 				mounted.delete( host );
+				if ( original ) { mounted.delete( original ); }
 			}
 		};
 		mounted.set( host, dispose );
+		if ( original ) { mounted.set( original, dispose ); }
 		return dispose;
 	}
-	function mountInline( root, bundles, fields, api, selected, preview = false ) {
+	/** One visibility observer per batch of exact source occurrences. */
+	function mountInline( root, bundles, fields, api, selected, preview = false, request = null ) {
 		const disposers = [];
+		const pending = new Map();
+		let observer, renderer;
+		const schedule = ( container, run ) => {
+			const target = container.closest( 'a' ) || container;
+			const stop = () => {
+				observer?.unobserve( container );
+				pending.delete( container );
+				target.removeEventListener( 'focusin', start );
+				window.removeEventListener( 'beforeprint', start );
+			};
+			const start = () => {
+				stop();
+				run();
+			};
+			try {
+				observer ||= new IntersectionObserver( entries => {
+					entries.forEach( entry => {
+						if ( entry.isIntersecting ) { pending.get( entry.target )?.(); }
+					} );
+				} );
+				pending.set( container, start );
+				target.addEventListener( 'focusin', start );
+				window.addEventListener( 'beforeprint', start );
+				if ( target.contains( document.activeElement ) ) { start(); }
+				else { observer.observe( container ); }
+			} catch ( error ) { start(); }
+			return stop;
+		};
 		root.querySelectorAll( HOSTS ).forEach( ( container ) => {
 			if ( mounted.has( container ) ) {
 				return;
 			}
 			const binding = container.getAttribute( 'data-layers-binding' );
+			const archive = container.getAttribute( ARCHIVE_SOURCE );
+			const exact = container.getAttribute( EXACT_SOURCE );
+			if ( request && ( request.hosts.get( container ) !== binding ||
+				container.getAttribute( 'data-layers-revision' ) !== String( request.revisionId ) ||
+				request.archives.get( container ) !== archive || request.exact.get( container ) !== exact ) ) {
+				return;
+			}
 			if ( selected && !selected.has( binding ) ) {
 				return;
 			}
 			const unavailable = () => {
 				if ( container.classList.contains( 'layers-bound-slide' ) &&
 					container.hasAttribute( 'data-layers-unavailable' ) ) {
-					container.textContent = container.getAttribute( 'data-layers-unavailable' );
+					container.textContent = request?.rateLimited ? mw.msg( 'layers-slide-read-limit' ) :
+						container.getAttribute( 'data-layers-unavailable' );
 				}
 			};
 			if ( !bundles || !Object.prototype.hasOwnProperty.call( bundles, binding ) ) {
@@ -297,6 +429,14 @@
 			if ( !bundle || !bundle.surface ||
 				String( bundle.revisionId ) !== container.getAttribute( 'data-layers-revision' ) ) {
 				unavailable();
+				return;
+			}
+			if ( archive !== null && ( archive !== '1' || container.tagName !== 'IMG' || bundle.source?.archived !== true ) ) {
+				return;
+			}
+			const exactUrl = exact === '1' && window.Layers.Viewer.PageOwnedViewerAdapter?.exactAssetUrl( bundle.source );
+			if ( exact !== null && ( !exactUrl || container.tagName !== 'IMG' || !Number.isInteger( bundle.pageId ) ||
+				binding !== 'v1:' + bundle.pageId + ':' + bundle.surface.id ) ) {
 				return;
 			}
 			const admitted = bundle;
@@ -336,36 +476,103 @@
 				parseFloat( container.style.width ) ) + 'px';
 			const label = container.getAttribute( 'alt' ) || container.getAttribute( 'data-layers-label' ) || '';
 			host.setAttribute( 'data-layers-label', label );
-			if ( container !== host ) {
-				container.replaceWith( host );
+			if ( archive === null && !exactUrl ) {
+				if ( container !== host ) { container.replaceWith( host ); }
+				const viewDispose = mount( host, bundle, { inline: true, label, links } );
+				const controlsDispose = mountControls( host, admitted, binding, fields, api, preview );
+				disposers.push( trackView( host, viewDispose, controlsDispose ) );
+				return;
 			}
-			const viewDispose = mount( host, bundle, { inline: true, label, links } );
-			const controlsDispose = mountControls( host, admitted, binding, fields, api, preview );
-			disposers.push( trackView( host, viewDispose, controlsDispose ) );
+			// Keep native media available until the verified replacement has painted.
+			const parent = container.parentNode;
+			const attributes = [ 'src', 'srcset', 'sizes', 'resource', 'data-layers-binding', 'data-layers-revision',
+				ARCHIVE_SOURCE, EXACT_SOURCE ];
+			const original = attributes.map( name => container.getAttribute( name ) );
+			let controlsDispose, viewDispose, cancel, stopped = false;
+			const active = () => !stopped && container.isConnected && container.parentNode === parent &&
+				attributes.every( ( name, index ) => container.getAttribute( name ) === original[ index ] );
+			const onPaint = () => {
+				if ( active() ) {
+					container.replaceWith( host );
+					controlsDispose = mountControls( host, admitted, binding, fields, api, preview,
+						!!exactUrl && admitted.surface.kind === 'image' );
+				}
+			};
+			const open = ( source, rasterizedPdf = false ) => {
+				if ( active() ) {
+					viewDispose = mount( host, { ...bundle, source }, { inline: true, label, links, onPaint, rasterizedPdf } );
+				}
+			};
+			if ( exactUrl ) {
+				const controller = new AbortController();
+				const stop = schedule( container, async () => {
+					if ( !active() ) { return; }
+					const source = bundle.source;
+					if ( bundle.surface.kind === 'image' ) {
+						open( { ...source, url: exactUrl } );
+						return;
+					}
+					const page = bundle.surface.source?.page;
+					if ( !Number.isInteger( page ) || page < 1 || !Number.isInteger( source.pageCount ) ||
+						page > source.pageCount ) { return; }
+					try {
+						await mw.loader.using( 'ext.layers.viewer.pdf' );
+						if ( !active() ) { return; }
+						renderer ||= new window.Layers.Viewer.PdfRenderer();
+						const width = parseFloat( host.style.width ) || source.width;
+						const result = await renderer.renderPage( exactUrl, page, { exactVersion: true,
+							expectedPageCount: source.pageCount, signal: controller.signal, isCurrent: active,
+							targetWidth: Math.max( 1, Math.min( 4096, Math.ceil( width * ( window.devicePixelRatio || 1 ) ) ) ) } );
+						if ( result?.pageCount === source.pageCount && result.dataUrl?.startsWith( 'data:image/png;base64,' ) ) {
+							open( { url: result.dataUrl, width: result.width, height: result.height }, true );
+						}
+					} catch ( error ) { /* The native media stays available. */ }
+				} );
+				cancel = () => { stop(); controller.abort(); };
+			} else {
+				open( bundle.source );
+			}
+			disposers.push( trackView( host, () => viewDispose?.(), () => {
+				stopped = true;
+				cancel?.();
+				controlsDispose?.();
+				if ( host.parentNode === parent ) { host.replaceWith( container ); }
+			}, container ) );
 		} );
-		return () => disposers.forEach( ( dispose ) => dispose() );
+		return () => {
+			disposers.forEach( dispose => dispose() );
+			observer?.disconnect();
+			renderer?.destroy();
+		};
 	}
 	// The API limit applies to each request, not to the number of changed surfaces.
-	function readBatches( api, owner, revid, bindings, controls ) {
+	function readBatches( api, owner, revid, bindings, controls, exactSource = false ) {
 		const batches = [];
 		for ( let i = 0; i < bindings.length; i += 50 ) {
 			const selected = bindings.slice( i, i + 50 );
-			const pending = Promise.resolve().then( () => api.get( { action: 'layersread', formatversion: 2,
-				owner, revid, binding: selected, ...( controls ? { controls: 1 } : {} ) } ) )
-				.then( response => response?.layersread?.bindings || {} ).catch( () => ( {} ) );
-			batches.push( { bindings: selected, pending } );
+			const batch = { bindings: selected };
+			batch.pending = Promise.resolve().then( () => api.get( { action: 'layersread', formatversion: 2,
+				owner, revid, binding: selected, ...( controls ? { controls: 1 } : {} ),
+				...( exactSource ? { exactsource: true } : {} ) } ) )
+				.then( response => response?.layersread?.bindings || {} ).catch( code => {
+					batch.rateLimited = code === 'ratelimited';
+					return {};
+				} );
+			batches.push( batch );
 		}
 		return batches;
 	}
 	/** Load layer sets for the exact displayed revision. @return {Promise<Function>} Disposer */
 	function loadInline( root, api, owner, revisionId, fields, preview = false ) {
 		const creationDispose = preview ? () => {} : mountCreation( root, revisionId, api );
-		const bindings = [];
+		const bindings = [], hosts = new Map(), archives = new Map(), exact = new Map();
 		root.querySelectorAll( HOSTS ).forEach( ( host ) => {
 			const binding = host.getAttribute( 'data-layers-binding' );
-			if ( binding && host.getAttribute( 'data-layers-revision' ) === String( revisionId ) &&
-				!bindings.includes( binding ) ) {
-				bindings.push( binding );
+			if ( binding && host.getAttribute( 'data-layers-revision' ) === String( revisionId ) ) {
+				hosts.set( host, binding );
+				archives.set( host, host.getAttribute( ARCHIVE_SOURCE ) );
+				exact.set( host, host.getAttribute( EXACT_SOURCE ) );
+				if ( !bindings.includes( binding ) ) { bindings.push( binding ); }
 			}
 		} );
 		if ( !bindings.length || typeof owner !== 'string' || !owner || !Number.isInteger( revisionId ) ) {
@@ -373,19 +580,11 @@
 			return Promise.resolve( creationDispose );
 		}
 		const reader = window.Layers && window.Layers.InlineRead;
-		const early = !preview && reader && typeof reader.take === 'function' ? reader.take( root, owner, revisionId, bindings ) : null;
-		let batches;
-		if ( early ) {
-			batches = early.batches || [ { pending: Promise.resolve( early ).catch( () => ( {} ) ) } ];
-		} else {
-			batches = readBatches( api, owner, revisionId, bindings, !preview );
-		}
-		if ( batches.length === 1 ) {
-			return batches[ 0 ].pending.then( bundles => {
-				const release = mountInline( root, bundles, fields, api, null, preview );
-				return () => { creationDispose(); release(); };
-			} );
-		}
+		const exactSource = Array.from( exact.values() ).some( value => value === '1' );
+		const early = !preview && reader?.take?.( root, owner, revisionId, bindings, hosts, exactSource );
+		// A cached earlier read module returns a single promise for short articles.
+		const batches = early ? early.batches || [ { bindings, pending: early } ] :
+			readBatches( api, owner, revisionId, bindings, !preview, exactSource );
 		let stopped = false;
 		const disposers = [ creationDispose ];
 		const dispose = () => {
@@ -397,15 +596,14 @@
 		window.addEventListener( 'pagehide', dispose, { once: true } );
 		const current = () => root !== document || ( mw.config.get( 'wgPageName' ) === owner &&
 			mw.config.get( 'wgRevisionId' ) === revisionId );
-		return Promise.all( batches.map( batch => Promise.resolve( batch.pending ).catch( () => ( {} ) )
-			.then( bundles => {
-				if ( !stopped && current() ) {
-					disposers.push( mountInline( root, bundles, fields, api, new Set( batch.bindings ), preview ) );
-				}
-			} ) ) ).then( () => {
-				if ( !stopped && current() ) { mountInline( root, {}, fields, api ); }
-				return dispose;
-			} );
+		// Each request owns its original hosts and its own failure state. A final
+		// catch-all pass would overwrite a specific refusal or a newer revision.
+		return Promise.all( batches.map( batch => batch.pending.then( bundles => {
+			if ( !stopped && current() ) {
+				const request = { hosts, archives, exact, revisionId, rateLimited: !preview && batch.rateLimited };
+				disposers.push( mountInline( root, bundles, fields, api, new Set( batch.bindings ), preview, request ) );
+			}
+		} ) ) ).then( () => dispose );
 	}
 	/**
 	 * Fetch and mount each comparison host's layer set at its own revision.
@@ -446,7 +644,8 @@
 					for ( const binding of batch.bindings ) {
 						const bundle = Object.prototype.hasOwnProperty.call( bundles, binding ) ? bundles[ binding ] : null;
 						for ( const host of groups.get( binding ) ) {
-							if ( mounted.has( host ) ) { continue; }
+							if ( mounted.has( host ) || !root.contains( host ) || !host.matches( COMPARISON_HOSTS ) ||
+								host.dataset.layersBinding !== binding || Number( host.dataset.layersRevision ) !== revision ) { continue; }
 							if ( bundle?.revisionId !== revision || !bundle.surface ||
 								binding !== 'v1:' + bundle.pageId + ':' + bundle.surface.id ) {
 								unavailable( host );
@@ -472,7 +671,7 @@
 			}
 		} );
 	}
-	window.Layers.Viewer.history = { mount, watchHistory };
+	window.Layers.Viewer.history = { mount, mountControls, withFields, watchHistory, articleContext };
 	if ( typeof module !== 'undefined' && module.exports ) {
 		module.exports = mount;
 		module.exports.mountInline = mountInline;
@@ -500,18 +699,10 @@
 				dispose = () => { controlsDispose(); viewDispose(); };
 			} else {
 				const api = new mw.Api();
-				const preview = mw.config.get( 'wgLayersFormPreview' );
-				const root = preview && document.getElementById( 'wikiPreview' );
-				if ( preview && !root ) {
-					return;
-				}
-				Promise.all( preview ? [
-					loadInline( root, api, preview.owner, preview.revisionId, fieldsFromConfig( preview.fields ), true )
-				] : [
-					loadInline( document, api, mw.config.get( 'wgPageName' ), mw.config.get( 'wgRevisionId' ),
-						fieldsFromConfig( mw.config.get( 'wgLayersDrawingFields' ) ) ),
-					loadComparison( document, api, mw.config.get( 'wgPageName' ) )
-				] ).then( ( disposers ) => {
+				const { root, owner, revisionId, fields, preview } = articleContext();
+				if ( !root ) { return; }
+				Promise.all( [ loadInline( root, api, owner, revisionId, fields, preview ),
+					...( preview ? [] : [ loadComparison( root, api, owner ) ] ) ] ).then( ( disposers ) => {
 					const inlineDispose = () => disposers.forEach( ( part ) => part() );
 					if ( disposed ) {
 						inlineDispose();

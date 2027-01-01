@@ -9,6 +9,11 @@
 	const distance = ( a, b ) => Math.hypot( a.x - b.x, a.y - b.y );
 	const geometry = () => window.Layers.FreeformGeometry;
 
+	function samePoints( left, right ) {
+		return left.length === right.length &&
+			left.every( ( point, i ) => point.x === right[ i ].x && point.y === right[ i ].y );
+	}
+
 	// Signed polygon area can be zero for an entirely valid bow tie.
 	function valid( points ) {
 		if ( points.length < 3 || points.length > limit ) {
@@ -51,6 +56,9 @@
 			manager.freeformTool?.destroy();
 			manager.freeformTool = new FreeformPolygonTool( manager, layer );
 			manager.freeformTool.refresh();
+			if ( layer ) {
+				manager.freeformTool.updatePointHistoryButtons();
+			}
 		}
 
 		constructor( manager, layer ) {
@@ -62,6 +70,11 @@
 			this.origin = layer && geometry().center( layer.points );
 			this.points = layer ? layer.points.map( p => geometry().rotate( p, this.origin, layer.rotation || 0 ) ) : [];
 			this.selected = layer ? 0 : -1;
+			if ( layer ) {
+				this.originalWorld = this.points.slice();
+				this.undoPoints = [];
+				this.redoPoints = [];
+			}
 			this.events = new AbortController();
 			this.controls();
 			this.bind();
@@ -140,11 +153,16 @@
 					e.stopImmediatePropagation();
 				}, options );
 			}
-			for ( const type of [ 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'dblclick' ] ) {
+			for ( const type of [ 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'dblclick' ] ) {
 				this.canvas.addEventListener( type, e => {
+					if ( type === 'lostpointercapture' && this.drag?.id !== e.pointerId ) {
+						return;
+					}
 					e.preventDefault();
 					e.stopImmediatePropagation();
-					if ( e.isPrimary !== false && !this.cm.interactionController?.shouldBlockInteraction() ) {
+					// A busy editor can reject new gestures but must release an interrupted one.
+					if ( type === 'pointercancel' || type === 'lostpointercapture' ||
+						( e.isPrimary !== false && !this.cm.interactionController?.shouldBlockInteraction() ) ) {
 						this.pointer( e );
 					}
 				}, options );
@@ -167,18 +185,24 @@
 			} else if ( !this.layer && ( key === 'Backspace' || ( e.ctrlKey || e.metaKey ) && key === 'z' ) ) {
 				this.back();
 			} else if ( this.layer && !onBar && key === 'Tab' ) {
-				this.selected = ( this.selected + ( e.shiftKey ? -1 : 1 ) + n ) % n;
-				this.edge = null;
-				this.refresh();
+				if ( !this.drag ) {
+					this.selected = ( this.selected + ( e.shiftKey ? -1 : 1 ) + n ) % n;
+					this.edge = null;
+					this.refresh();
+				}
 			} else if ( this.layer && ( key === 'Delete' || key === 'Backspace' ) ) {
 				this.drop();
 			} else if ( this.layer && arrows[ key ] && this.selected >= 0 ) {
-				const p = this.points[ this.selected ];
-				const [ x, y ] = arrows[ key ];
-				p.x += x * ( e.shiftKey ? 10 : 1 );
-				p.y += y * ( e.shiftKey ? 10 : 1 );
-				this.changed = true;
-				this.refresh();
+				if ( !this.drag ) {
+					const before = this.pointSnapshot();
+					const p = this.points[ this.selected ];
+					const [ x, y ] = arrows[ key ];
+					const step = e.shiftKey ? 10 : 1;
+					this.points[ this.selected ] = { x: p.x + x * step, y: p.y + y * step };
+					this.recordPointEdit( before );
+					this.updatePointHistoryButtons();
+					this.refresh();
+				}
 			} else {
 				return;
 			}
@@ -206,6 +230,19 @@
 		}
 
 		pointer( e ) {
+			if ( e.type === 'pointercancel' || e.type === 'lostpointercapture' ) {
+				if ( this.drag?.id === e.pointerId ) {
+					this.points = this.drag.before.points;
+					this.drag = null;
+					this.cm.smartGuidesController?.clearGuides();
+					this.updatePointHistoryButtons();
+					this.refresh();
+				}
+				return;
+			}
+			if ( this.drag && ( this.drag.id !== e.pointerId || e.type === 'pointerdown' ) ) {
+				return;
+			}
 			const p = this.cm.getMousePoint( e );
 			const reach = ( e.pointerType === 'touch' ? 14 : 7 ) * this.scale();
 			if ( e.type === 'dblclick' ) {
@@ -237,15 +274,13 @@
 			} else if ( e.type === 'pointermove' && !this.layer && this.points.length < limit ) {
 				this.preview = this.snap( p );
 			} else if ( e.pointerId === this.drag?.id && this.drag ) {
-				if ( e.type === 'pointercancel' ) {
-					this.points[ this.selected ] = this.drag.start;
-					this.changed = this.drag.wasChanged;
-				} else if ( distance( p, this.drag.pointer ) > 0 ) {
-					this.points[ this.selected ] = this.snap( p );
-					this.changed = true;
-				}
+				const before = this.drag.before;
+				this.points[ this.selected ] = distance( p, this.drag.pointer ) === 0 ?
+					before.points[ this.selected ] : this.snap( p );
 				if ( e.type !== 'pointermove' ) {
 					this.drag = null;
+					this.recordPointEdit( before );
+					this.updatePointHistoryButtons();
 				}
 			} else {
 				return;
@@ -266,7 +301,8 @@
 			} );
 			if ( this.selected >= 0 ) {
 				this.canvas.setPointerCapture( id );
-				this.drag = { id, start: this.points[ this.selected ], pointer: p, wasChanged: this.changed };
+				this.drag = { id, pointer: p, before: this.pointSnapshot() };
+				this.updatePointHistoryButtons();
 			} else {
 				const edge = closestEdge( this.points, p );
 				if ( edge && edge.distance <= reach ) {
@@ -282,22 +318,78 @@
 		}
 
 		insert() {
-			if ( this.edge && this.points.length < limit ) {
+			if ( !this.drag && this.edge && this.points.length < limit ) {
+				const before = this.pointSnapshot();
 				this.selected = this.edge.i + 1;
 				this.points.splice( this.selected, 0, this.edge.point );
-				this.changed = true;
 				this.edge = null;
+				this.recordPointEdit( before );
+				this.updatePointHistoryButtons();
 				this.refresh();
 			}
 		}
 
 		drop() {
-			if ( this.selected >= 0 && this.points.length > 3 ) {
+			if ( !this.drag && this.selected >= 0 && this.points.length > 3 ) {
+				const before = this.pointSnapshot();
 				this.points.splice( this.selected, 1 );
 				this.selected %= this.points.length;
-				this.changed = true;
+				this.recordPointEdit( before );
+				this.updatePointHistoryButtons();
 				this.refresh();
 			}
+		}
+
+		// Existing-shape edits remain private until Done. Snapshot the coordinates
+		// (vertices are replaced, never mutated) and the point/edge selection.
+		pointSnapshot() {
+			return { points: this.points.slice(), selected: this.selected, edge: this.edge };
+		}
+
+		recordPointEdit( before ) {
+			if ( samePoints( before.points, this.points ) ) {
+				return;
+			}
+			this.undoPoints.push( before );
+			const max = this.editor.historyManager?.maxHistorySteps || 50;
+			if ( this.undoPoints.length > max ) {
+				this.undoPoints.shift();
+			}
+			this.redoPoints = [];
+		}
+
+		canUndo() {
+			return !this.drag && this.undoPoints.length > 0 &&
+				!this.cm.interactionController?.shouldBlockInteraction();
+		}
+
+		canRedo() {
+			return !this.drag && this.redoPoints.length > 0 &&
+				!this.cm.interactionController?.shouldBlockInteraction();
+		}
+
+		undoEdit() {
+			return this.canUndo() && this.restorePointEdit( this.undoPoints, this.redoPoints );
+		}
+
+		redoEdit() {
+			return this.canRedo() && this.restorePointEdit( this.redoPoints, this.undoPoints );
+		}
+
+		restorePointEdit( from, to ) {
+			to.push( this.pointSnapshot() );
+			const { points, selected, edge } = from.pop();
+			this.points = points;
+			this.selected = selected;
+			this.edge = edge;
+			this.cm.smartGuidesController?.clearGuides();
+			this.refresh();
+			this.updatePointHistoryButtons();
+			return true;
+		}
+
+		updatePointHistoryButtons() {
+			this.editor.historyManager?.updateUndoRedoButtons?.();
 		}
 
 		refresh() {
@@ -305,10 +397,10 @@
 				return;
 			}
 			const full = this.points.length >= limit;
-			this.done.disabled = !valid( this.points );
+			this.done.disabled = !!this.drag || !valid( this.points );
 			if ( this.layer ) {
 				this.add.disabled = !this.edge || full;
-				this.remove.disabled = this.selected < 0 || this.points.length <= 3;
+				this.remove.disabled = !!this.drag || this.selected < 0 || this.points.length <= 3;
 			} else {
 				this.undo.disabled = !this.points.length;
 			}
@@ -400,19 +492,20 @@
 		}
 
 		finish() {
-			if ( this.cm.freeformTool !== this || !valid( this.points ) ) {
+			if ( this.cm.freeformTool !== this || this.drag || !valid( this.points ) ) {
 				return false;
 			}
 			const polygon = this.polygon();
 			const live = this.layer && this.editor.getLayerById( this.layer.id );
-			if ( this.changed && !this.matches( live ) ) {
+			const changed = this.layer && !samePoints( this.originalWorld, this.points );
+			if ( changed && !this.matches( live ) ) {
 				return false;
 			}
 			this.destroy();
 			if ( !this.layer ) {
 				this.editor.addLayer( polygon );
 				this.editor.setCurrentTool( 'pointer' );
-			} else if ( this.changed ) {
+			} else if ( changed ) {
 				this.editor.updateLayer( live.id, { points: polygon.points }, { discrete: true } );
 			}
 			this.cm.redraw();
@@ -439,6 +532,9 @@
 			}
 			this.cm.smartGuidesController?.clearGuides();
 			this.cm.freeformTool = null;
+			if ( this.layer ) {
+				this.updatePointHistoryButtons();
+			}
 		}
 	}
 

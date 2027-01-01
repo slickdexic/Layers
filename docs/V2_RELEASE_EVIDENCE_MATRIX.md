@@ -1,5 +1,116 @@
 # Layers 2.0 release evidence matrix
 
+## December 31 · Native context and security beta gate
+
+The [native expansion and beta readiness qualification](V2_BETA_READINESS_AND_SECURITY_2026_12_31.md) records the exact native source/selector contexts, held opaque expansion cases, current advisory review, compatible dependency fixes, test coverage and local versus hosted release evidence.
+
+## December 31 · Complex expansion and supported-version upgrades
+
+The [supported upgrade and native expansion qualification](V2_TEMPLATE_EXPANSION_AND_SUPPORTED_UPGRADE_2026_12_31.md) records the verified literal gallery and native prose-group proof, database CHECK correction, exact released 1.8.5-to-candidate upgrade rehearsals on supported 1.47.2 and 1.46.6, and owner-approved maintained compatibility lane. Unresolved complex frames and historical migration paths retain their explicit acceptance boundaries.
+
+## December 31 · Native Parsoid activation and complex expansion contexts
+
+The [native activation and complex-context qualification](V2_PARSOID_COMPLEX_CONTEXTS_AND_NATIVE_ACTIVATION_2026_12_31.md) records the owner-approved live parser configuration, saved-data and actual article verification, exact gallery and template caption proof, historical sources, submitted form previews, and the current release acceptance boundaries. Parameterized or dynamically generated gallery frames and other ambiguous expansions still require independent native source proof. Preserve their native presentation, and complete supported-version installation and upgrade qualification and the remaining owner, performance and accessibility gates.
+
+## December 31 · Template expansion and default-Parsoid qualification
+
+The [native expansion and default-parser qualification](V2_PARSOID_EXPANSION_AND_DEFAULT_QUALIFICATION_2026_12_31.md) records supported occurrence-level caption recovery, native PDF handler page validation, standalone slide creation geometry and the default article/cache/link/search test matrix. It lists the remaining limits and owner acceptance requirements.
+
+## December 31 · Exact PDF editor backgrounds and complex template expansion
+
+The [native PDF editor and complex-template qualification](V2_PARSOID_PDF_EDITOR_AND_TEMPLATE_EXPANSION_2026_12_31.md) records
+private source delivery through editor initialization, page navigation,
+publication handoff and the verified native expansion paths. Its remaining
+gates and installation acceptance requirements are documented there.
+
+## December 31 · Native repeated/template creation and polygon Undo
+
+The [exact creation and point-history qualification](V2_PARSOID_REPEATED_TEMPLATE_CREATION_AND_POLYGON_2026_12_31.md) covers repeated
+and nested-template native creation, private current-source paint and route
+validation, source replacement, polygon Ctrl-Z/Redo and interrupted drag
+recovery and healthy native rollback replay. The later December 31 PDF editor and complex-template record gives the current remaining gates.
+
+## December 30 · Native Parsoid creation and optional extension matrix
+
+The [native creation and optional extension qualification](V2_PARSOID_NATIVE_CREATION_QUALIFICATION_2026_12_30.md)
+records current literal image/PDF creation, native direct/template slides,
+source replacement refusal, read-only controls, first Save and all four
+Cargo/Page Forms combinations. Exact source admission for repeated and
+generated file creation and displaced generated captions still needs proof.
+Broader owner journeys, native default-parser, compatibility and physical
+acceptance also remain open.
+
+## December 30 · Exact proof for native Parsoid repeats
+
+The [repeat qualification](V2_PARSOID_NAMED_REPEAT_QUALIFICATION_2026_12_30.md) covers named and default legacy
+references and exact source delivery for repeated page-owned bindings.
+The [approved archived PDF recovery](V2_PARSOID_ARCHIVED_PDF_PREVIEW_QUALIFICATION_2026_12_30.md) covers native
+error spans and unavailable current-page previews. The
+[native form and source preview qualification](V2_PARSOID_FORM_PREVIEW_QUALIFICATION_2026_12_30.md) covers the verified
+base handoff with stock 6.2.1 in isolation. The owner-approved
+[installed Page Forms upgrade](V2_PAGEFORMS_621_8080_INSTALLATION_2026_12_30.md) completes the 8080 dependency repair.
+Broader reader, compatibility and owner acceptance remain open.
+
+## December 30 · Native VisualEditor media continuity
+
+Direct VisualEditor edits on the same native media occurrence retain its
+authored Layers options. The [native edit evidence](V2_PARSOID_VISUALEDITOR_QUALIFICATION_2026_12_30.md) distinguishes
+stock editor transport, serializer cases and an isolated real save.
+Default-Parsoid acceptance still includes generated and archived media,
+exact source per occurrence, verified previews and owner journeys.
+
+## December 30 · Owner-approved parser continuity
+
+At the December 30 checkpoint, 8080 used the documented temporary legacy article parser on its existing
+MediaWiki 1.47.2 installation. The compatibility run restored the established
+gallery presentation and passed 176 core checks. The independent default
+Parsoid release gate includes exact per-occurrence source admission,
+edited media option serialization and the remaining owner journeys.
+[Current installation and qualification](NATIVE_PARSOID_QUALIFICATION_2026_12_30.md).
+
+## Owner-approved follow-up · December 30
+
+The reader/editor information quota and decoded raster limits below
+were approved and implemented. The supported 8080 transition preserves
+its data and the independent compatibility and reference lanes. See the
+[current 1.47 LTS qualification](V2_MEDIAWIKI_147_QUALIFICATION_2026_12_30.md) for the tested checkpoint,
+exact patched PHP version and any remaining acceptance work.
+
+## December 30 · Candidate security checkpoint
+
+**SEC-1–7, DATA-1–3, HIST-6/8, CARGO-4, OPS-1–4.** The
+[2.0 candidate security review](V2_SECURITY_REVIEW_2026_12_30.md)
+records current native read reauthorization, hidden legacy-author
+and resolved-file protection, guarded migration recovery, release
+tooling and qualification evidence. The mandatory native suite
+now includes the new captured-parent, reauthorization, migration
+safety and metadata cases. The broader release remains open for
+pending reader/editor quota and embedded-raster behavior decisions,
+supported patched core/PHP qualification, missing full browser
+fixture coverage and owner/physical acceptance. Compatibility
+results keep their exact candidate identities and environments.
+
+## December 30 · exact local candidate and environment
+
+**PERF-0/2, OPS-2/3/4, SEC-2/6/7, DATA-1, CARGO-4.**
+The [release and 8080 migration evidence](V2_RELEASE_AND_8080_LINUX_RUNTIME_2026_12_30.md)
+records exact candidate c1fd4ddb, all corrected automated local
+source gates and deterministic PDF.js asset/package production, the
+approved C-backed Linux-native 8080 runtime/data-integrity proof,
+and the 83.5% improvement on the matching main startup request.
+The focused installed 1.45 native suite passed 29 cases and the
+complete installed 1.44.6 native suite passed 814 exact discovered
+cases, including the 18 expected Cargo-dependent skips. Installed
+browser PDF worker and module fallback, and all live registered
+ResourceLoader scripts on both cores passed. OPS-3/4, SEC-2/7
+and CARGO-4 advance with this exact local evidence. Keep
+SEC-6 full source review, final shipped-asset provenance, exact
+supported-core/native/browser/upgrade coverage, owner's S1–S7,
+physical-device and full public release gates open where their
+actual qualification is incomplete. 8083 remains the representative
+Linux performance reference; its normal-readiness results and
+true empty-origin misses remain separate.
+
 **December 19, 2026 · OPS-4.** This working index covers all 67 rows of
 [charter §5](PROJECT_CHARTER.md#5-pillars-and-exit-criteria). Use it with
 the [engineering queue](IMPLEMENTATION_HANDOFF_PLAN.md).

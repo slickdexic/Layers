@@ -19,7 +19,6 @@ use MediaWiki\Permissions\Authority;
 use MediaWiki\Request\FauxRequest;
 use MediaWiki\Rest\Module\Module;
 use MediaWiki\Rest\RequestData;
-use MediaWiki\Rest\ResponseFactory;
 use MediaWiki\Session\Session;
 use MediaWiki\User\User;
 use Wikimedia\FileBackend\FSFile\TempFSFile;
@@ -293,9 +292,6 @@ class MissingPdfViewerTest extends RealAssetTestCase {
 		foreach ( [ 'GET', 'HEAD', 'wrong-key', 'conditional', 'extra' ] as $mode ) {
 			$handler = new CreationPdfHandler( $this->reader(), $services->getUserFactory(), $limiter );
 			$handler->initContext( $this->createMock( Module::class ), '/layers/v0/pdf/creation', [] );
-			$handler->initServices( $fixture['actor'], new ResponseFactory( [ 'en' =>
-				$services->getMessageFormatterFactory()->getTextFormatter( 'en' ) ] ), $services->getHookContainer() );
-			$handler->initSession( $this->createMock( Session::class ) );
 			$params = $query;
 			if ( $mode === 'wrong-key' ) {
 				$params['sourcekey'] = str_repeat( '0', 64 );
@@ -303,9 +299,11 @@ class MissingPdfViewerTest extends RealAssetTestCase {
 			if ( $mode === 'extra' ) {
 				$params['filename'] = 'Other.pdf';
 			}
-			$handler->initForExecute( new RequestData( [ 'method' => $mode === 'HEAD' ? 'HEAD' : 'GET',
+			$request = new RequestData( [ 'method' => $mode === 'HEAD' ? 'HEAD' : 'GET',
 				'queryParams' => $params, 'headers' => $mode === 'conditional' ? [ 'If-None-Match' => '*' ] :
-					[ 'Range' => 'bytes=0-3' ] ] ) );
+					[ 'Range' => 'bytes=0-3' ] ] );
+			RestHandlerTestInitialization::forRequest( $handler, $services, $fixture['actor'],
+				$this->createMock( Session::class ), $request );
 			$response = $handler->execute();
 			$handler->applyCacheControl( $response );
 			foreach ( PinnedPdfResponseHeaders::HEADERS as $header => $value ) {

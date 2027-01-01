@@ -554,6 +554,8 @@
 		}
 
 		handleKeyDown( e ) {
+			if ( e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.getModifierState?.( 'AltGraph' ) ||
+				( e.altKey && !e.key?.startsWith( 'Arrow' ) ) ) { return; }
 			if ( e.target && e.target.closest &&
 				e.target.closest( 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"]' ) ) { return; }
 			const cm = this.cm;

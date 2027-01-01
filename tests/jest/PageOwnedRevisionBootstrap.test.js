@@ -6,9 +6,10 @@ const mount = require( '../../resources/ext.layers/viewer/PageOwnedRevisionBoots
 const fixture = require( '../fixtures/revisions/slide-document-v1.json' );
 
 describe( 'Page-owned callback overlays', () => {
-	let root, bundle, oldConfig, api;
+	let root, bundle, oldConfig, oldLoader, api;
 	beforeEach( () => {
 		require( '../../resources/ext.layers/viewer/ViewerOverlay.js' );
+		require( '../../resources/ext.layers/viewer/PageOwnedViewerIntent.js' );
 		require( '../../resources/ext.layers/viewer/PageOwnedViewerAdapter.js' );
 		root = document.createElement( 'div' ); document.body.append( root );
 		bundle = { owner: 'Owner', pageId: 10, revisionId: 42, surface: fixture.surfaces[ 0 ], editUrl: '/edit-exact' };
@@ -16,15 +17,77 @@ describe( 'Page-owned callback overlays', () => {
 		window.Layers.Viewer.renderPageOwnedRevision = jest.fn( () => jest.fn() );
 		window.Layers.lightbox = { open: jest.fn(), close: jest.fn() };
 		oldConfig = mw.config.get;
+		oldLoader = mw.loader;
 		mw.config.get = jest.fn( ( key ) => ( { wgAction: 'view', wgRevisionId: 42, wgCurRevisionId: 42 } )[ key ] );
 		mw.msg = jest.fn( ( key ) => key );
 	} );
-	afterEach( () => { mw.config.get = oldConfig; root.remove(); } );
+	afterEach( () => { mw.config.get = oldConfig; mw.loader = oldLoader; root.remove(); } );
 	function host() {
 		const node = document.createElement( 'div' ); node.className = 'layers-bound-slide';
 		node.dataset.layersBinding = 'v1:10:presentation'; node.dataset.layersRevision = '42';
 		root.append( node ); return node;
 	}
+	function coldCore() {
+		const lightbox = window.Layers.lightbox;
+		delete window.Layers.lightbox;
+		let resolve;
+		const pending = new Promise( done => { resolve = done; } );
+		mw.loader = { using: jest.fn( () => pending ), getState: () => 'loading' };
+		return { lightbox, async finish() {
+			window.Layers.lightbox = lightbox;
+			mw.loader.getState = () => 'ready';
+			resolve();
+			for ( let i = 0; i < 8; i++ ) { await Promise.resolve(); }
+		} };
+	}
+	it( 'keeps both controls available without full-size code and creates only the latest admitted adapter', async () => {
+		const cold = coldCore(), first = host(), second = host();
+		const Adapter = window.Layers.Viewer.PageOwnedViewerAdapter;
+		const construct = jest.fn( function ( options ) { return new Adapter( options ); } );
+		window.Layers.Viewer.PageOwnedViewerAdapter = construct;
+		const dispose = mount.mountInline( root, { 'v1:10:presentation': bundle }, {}, api );
+		try {
+			expect( root.querySelectorAll( '.layers-viewer-overlay-btn--edit' ) ).toHaveLength( 2 );
+			const a = first.querySelector( '.layers-viewer-overlay-btn--view' );
+			const b = second.querySelector( '.layers-viewer-overlay-btn--view' );
+			expect( mw.loader.using ).not.toHaveBeenCalled();
+			a.click(); a.click(); b.focus(); b.click();
+			await Promise.resolve();
+			expect( mw.loader.using ).toHaveBeenCalledTimes( 1 );
+			expect( construct ).not.toHaveBeenCalled();
+			expect( a.hasAttribute( 'aria-busy' ) ).toBe( false );
+			expect( b.getAttribute( 'aria-busy' ) ).toBe( 'true' );
+			expect( document.activeElement ).toBe( b );
+			await cold.finish();
+			expect( construct ).toHaveBeenCalledTimes( 1 );
+			expect( cold.lightbox.open ).toHaveBeenCalledWith( expect.objectContaining( { opener: b,
+				pageOwned: expect.objectContaining( { bundle, binding: 'v1:10:presentation' } ) } ) );
+			expect( b.hasAttribute( 'aria-busy' ) ).toBe( false );
+			a.click();
+			expect( cold.lightbox.open ).toHaveBeenCalledTimes( 2 );
+			expect( mw.loader.using ).toHaveBeenCalledTimes( 1 );
+		} finally {
+			dispose();
+			window.Layers.Viewer.PageOwnedViewerAdapter = Adapter;
+		}
+	} );
+	it.each( [ 'binding', 'revision', 'host', 'base', 'dispose' ] )( 'retires the old cold View after %s changes', async change => {
+		const cold = coldCore(), node = host();
+		const dispose = mount.mountInline( root, { 'v1:10:presentation': bundle }, {}, api );
+		const opener = node.querySelector( '.layers-viewer-overlay-btn--view' );
+		const base = document.createElement( 'base' );
+		try {
+			opener.click();
+			if ( change === 'binding' ) { node.dataset.layersBinding = 'v1:10:other'; }
+			if ( change === 'revision' ) { node.dataset.layersRevision = '43'; }
+			if ( change === 'host' ) { node.replaceWith( node.cloneNode( true ) ); }
+			if ( change === 'base' ) { base.href = '/different/'; document.head.append( base ); }
+			if ( change === 'dispose' ) { dispose(); }
+			await cold.finish();
+			expect( cold.lightbox.open ).not.toHaveBeenCalled();
+			expect( opener.hasAttribute( 'aria-busy' ) ).toBe( false );
+		} finally { base.remove(); dispose(); }
+	} );
 	it( 'reads the saved base without editor controls and retains the preview canvas on refusal', async () => {
 		const slide = host();
 		slide.innerHTML = '<div role="img" aria-label="Inlet"></div>';
@@ -279,6 +342,227 @@ describe( 'Historical viewer bootstrap', () => {
 			dispose();
 		} );
 
+		it.each( [ undefined, false, 'true' ] )( 'retains the native image without strict archive proof (%s)', archived => {
+			const link = image( 'v1:10:plan', '42' );
+			const native = link.querySelector( 'img' );
+			native.setAttribute( 'data-layers-archive-source', '1' );
+			mount.mountInline( container, { 'v1:10:plan': { ...pdfBundle, source: { ...pdfBundle.source, archived } } } );
+			expect( link.querySelector( 'img' ) ).toBe( native );
+			expect( window.Layers.Viewer.renderPageOwnedRevision ).not.toHaveBeenCalled();
+		} );
+
+		it.each( [ 'paint', 'failure', 'changed' ] )( 'waits for an archived rendition to paint (%s)', result => {
+			require( '../../resources/ext.layers/viewer/ViewerOverlay.js' );
+			require( '../../resources/ext.layers/viewer/PageOwnedViewerIntent.js' );
+			require( '../../resources/ext.layers/viewer/PageOwnedViewerAdapter.js' );
+			document.body.append( container );
+			const link = image( 'v1:10:plan', '42' );
+			const native = link.querySelector( 'img' );
+			native.setAttribute( 'data-layers-archive-source', '1' );
+			native.setAttribute( 'src', '/current-thumbnail.jpg' );
+			const admitted = { ...pdfBundle, pageId: 10, source: { ...pdfBundle.source, archived: true } };
+			const dispose = mount.mountInline( container, { 'v1:10:plan': admitted } );
+			const [ canvas, , failed, , , source, , painted ] = window.Layers.Viewer.renderPageOwnedRevision.mock.calls[ 0 ];
+			try {
+				expect( link.querySelector( 'img' ) ).toBe( native );
+				expect( canvas.isConnected ).toBe( false );
+				expect( source.url ).toBe( pdfBundle.source.url );
+				if ( result === 'paint' ) {
+					painted();
+					expect( link.querySelector( 'canvas' ) ).toBe( canvas );
+					expect( container.querySelector( '.layers-viewer-overlay-btn--view' ) ).not.toBeNull();
+				} else {
+					if ( result === 'changed' ) {
+						native.setAttribute( 'src', '/another-thumbnail.jpg' );
+						painted();
+					} else { failed(); }
+					expect( link.querySelector( 'img' ) ).toBe( native );
+					expect( link.querySelector( 'canvas' ) ).toBeNull();
+					expect( link.querySelector( '[role="status"]' ) ).toBeNull();
+				}
+			} finally {
+				dispose();
+				container.remove();
+			}
+			expect( link.querySelector( 'img' ) ).toBe( native );
+		} );
+
+		it( 'discards an inline response when the original archive marker is removed', async () => {
+			const link = image( 'v1:10:plan', '42' );
+			const native = link.querySelector( 'img' );
+			native.setAttribute( 'data-layers-archive-source', '1' );
+			const admitted = { ...pdfBundle, source: { ...pdfBundle.source, archived: true } };
+			const api = { get: jest.fn( async () => ( { layersread: { bindings: { 'v1:10:plan': admitted } } } ) ) };
+			const pending = mount.loadInline( container, api, 'Owner', 42 );
+			native.removeAttribute( 'data-layers-archive-source' );
+			const dispose = await pending;
+			expect( link.querySelector( 'img' ) ).toBe( native );
+			expect( window.Layers.Viewer.renderPageOwnedRevision ).not.toHaveBeenCalled();
+			dispose();
+		} );
+
+		describe( 'current embeds with exact source proof', () => {
+			const binding = 'v1:10:plan';
+			const marker = 'data-layers-exact-binding';
+			let previousObserver, previousRenderer, previousLoader, observe, unobserve, disconnect, intersect;
+
+			beforeEach( () => {
+				require( '../../resources/ext.layers/viewer/ViewerOverlay.js' );
+				require( '../../resources/ext.layers/viewer/PageOwnedViewerIntent.js' );
+				require( '../../resources/ext.layers/viewer/PageOwnedViewerAdapter.js' );
+				previousObserver = window.IntersectionObserver;
+				previousRenderer = window.Layers.Viewer.PdfRenderer;
+				previousLoader = mw.loader;
+				observe = jest.fn();
+				unobserve = jest.fn();
+				disconnect = jest.fn();
+				window.IntersectionObserver = jest.fn( function ( callback ) {
+					intersect = target => callback( [ { target, isIntersecting: true } ] );
+					Object.assign( this, { observe, unobserve, disconnect } );
+				} );
+				document.body.append( container );
+			} );
+
+			afterEach( () => {
+				window.IntersectionObserver = previousObserver;
+				window.Layers.Viewer.PdfRenderer = previousRenderer;
+				mw.loader = previousLoader;
+				container.remove();
+			} );
+
+			function occurrence() {
+				const link = image( binding, '42' );
+				link.setAttribute( 'href', '/wiki/Original_target' );
+				const native = link.querySelector( 'img' );
+				native.setAttribute( 'src', '/current-thumbnail.jpg' );
+				native.setAttribute( marker, '1' );
+				return { link, native };
+			}
+
+			function admitted( kind, source = {} ) {
+				const pin = { ...pdfBundle.surface.source };
+				if ( kind === 'image' ) {
+					pin.fileTitle = 'File:Plan.png';
+					pin.page = 1;
+				}
+				return { ...pdfBundle, pageId: 10, surface: { ...pdfBundle.surface, kind, source: pin },
+					source: { ...pdfBundle.source, assetUrl: '/rest.php/layers/v0/' + kind, exactVersion: true,
+						...( kind === 'pdf' ? { pageCount: 3 } : {} ), ...source } };
+			}
+
+			it.each( [
+				[ 'the asset is missing', undefined, true, '1' ],
+				[ 'the asset is foreign', 'https://foreign.test/asset', true, '1' ],
+				[ 'the flag is a string', '/asset', 'true', '1' ],
+				[ 'the marker is malformed', '/asset', true, '2' ]
+			] )( 'keeps the native picture when %s', ( name, assetUrl, exactVersion, value ) => {
+				const { link, native } = occurrence();
+				native.setAttribute( marker, value );
+				const bundle = admitted( 'image', { assetUrl, exactVersion } );
+				const dispose = mount.mountInline( container, { [ binding ]: bundle } );
+				try {
+					expect( link.querySelector( 'img' ) ).toBe( native );
+					expect( native.getAttribute( 'src' ) ).toBe( '/current-thumbnail.jpg' );
+					expect( observe ).not.toHaveBeenCalled();
+					expect( window.Layers.Viewer.renderPageOwnedRevision ).not.toHaveBeenCalled();
+				} finally { dispose(); }
+			} );
+
+			it( 'keeps each repeated native link until its exact focused or visible image paints', () => {
+				const first = occurrence(), second = occurrence();
+				const bundle = admitted( 'image' );
+				const dispose = mount.mountInline( container, { [ binding ]: bundle } );
+				try {
+					expect( window.IntersectionObserver ).toHaveBeenCalledTimes( 1 );
+					expect( observe.mock.calls ).toEqual( [ [ first.native ], [ second.native ] ] );
+					expect( window.Layers.Viewer.renderPageOwnedRevision ).not.toHaveBeenCalled();
+
+					first.link.focus();
+					const [ canvas, , , , , source, , painted ] = window.Layers.Viewer.renderPageOwnedRevision.mock.calls[ 0 ];
+					expect( source.url ).toBe( new URL( bundle.source.assetUrl, location.href ).href );
+					expect( first.link.querySelector( 'img' ) ).toBe( first.native );
+					expect( canvas.isConnected ).toBe( false );
+					painted();
+					expect( first.link.querySelector( 'canvas' ) ).toBe( canvas );
+					expect( first.link.getAttribute( 'href' ) ).toBe( '/wiki/Original_target' );
+					expect( first.link.querySelector( 'button' ) ).toBeNull();
+					expect( document.activeElement ).toBe( first.link );
+					expect( container.querySelectorAll( '.layers-viewer-overlay-btn--view' ) ).toHaveLength( 1 );
+					expect( second.link.querySelector( 'img' ) ).toBe( second.native );
+
+					intersect( second.native );
+					const failed = window.Layers.Viewer.renderPageOwnedRevision.mock.calls[ 1 ][ 2 ];
+					failed();
+					expect( second.link.querySelector( 'img' ) ).toBe( second.native );
+					expect( second.link.querySelector( 'canvas' ) ).toBeNull();
+				} finally { dispose(); }
+				expect( first.link.querySelector( 'img' ) ).toBe( first.native );
+				expect( disconnect ).toHaveBeenCalledTimes( 1 );
+			} );
+
+			it( 'discards an exact-source response when its original marker is removed', async () => {
+				const { link, native } = occurrence();
+				const api = { get: jest.fn( async () => ( { layersread: { bindings: { [ binding ]: admitted( 'image' ) } } } ) ) };
+				const pending = mount.loadInline( container, api, 'Owner', 42 );
+				native.removeAttribute( marker );
+				const dispose = await pending;
+				try {
+					expect( api.get ).toHaveBeenCalledWith( expect.objectContaining( { exactsource: true } ) );
+					expect( link.querySelector( 'img' ) ).toBe( native );
+					expect( observe ).not.toHaveBeenCalled();
+					expect( window.Layers.Viewer.renderPageOwnedRevision ).not.toHaveBeenCalled();
+				} finally { dispose(); }
+			} );
+
+			it.each( [ 'paint', 'changed marker', 'dispose', 'wrong page count' ] )(
+				'renders a repeated PDF inline without loading the full-size viewer (%s)', async result => {
+					const { link, native } = occurrence();
+					const bundle = admitted( 'pdf' );
+					let finish;
+					const rendering = new Promise( resolve => { finish = resolve; } );
+					const renderer = { renderPage: jest.fn( () => rendering ), destroy: jest.fn() };
+					window.Layers.Viewer.PdfRenderer = jest.fn( function () { return renderer; } );
+					mw.loader = { using: jest.fn( async () => {} ) };
+					const dispose = mount.mountInline( container, { [ binding ]: bundle } );
+					try {
+						expect( mw.loader.using ).not.toHaveBeenCalled();
+						intersect( native );
+						await Promise.resolve();
+						expect( mw.loader.using.mock.calls ).toEqual( [ [ 'ext.layers.viewer.pdf' ] ] );
+						expect( renderer.renderPage ).toHaveBeenCalledWith(
+							new URL( bundle.source.assetUrl, location.href ).href, 2,
+							expect.objectContaining( { exactVersion: true, expectedPageCount: 3, signal: expect.any( AbortSignal ) } )
+						);
+						const [ , , options ] = renderer.renderPage.mock.calls[ 0 ];
+						const dataUrl = 'data:image/png;base64,preview';
+						expect( options.isCurrent() ).toBe( true );
+						if ( result === 'changed marker' ) {
+							native.removeAttribute( marker );
+							expect( options.isCurrent() ).toBe( false );
+						}
+						if ( result === 'dispose' ) {
+							dispose();
+							expect( options.signal.aborted ).toBe( true );
+						}
+						finish( { dataUrl, pageCount: result === 'wrong page count' ? 4 : 3, width: 240, height: 180 } );
+						await rendering;
+						expect( link.querySelector( 'img' ) ).toBe( native );
+						if ( result === 'paint' ) {
+							const [ canvas, , , , , source, , painted ] = window.Layers.Viewer.renderPageOwnedRevision.mock.calls[ 0 ];
+							expect( source ).toEqual( { url: dataUrl, width: 240, height: 180, rasterizedPdf: true } );
+							expect( canvas.isConnected ).toBe( false );
+							painted();
+							expect( link.querySelector( 'canvas' ) ).toBe( canvas );
+						} else {
+							expect( window.Layers.Viewer.renderPageOwnedRevision ).not.toHaveBeenCalled();
+						}
+					} finally { if ( result !== 'dispose' ) { dispose(); } }
+					expect( renderer.destroy ).toHaveBeenCalledTimes( 1 );
+					expect( link.querySelector( 'img' ) ).toBe( native );
+				}
+			);
+		} );
+
 		it( 'gives the canvas host the image\'s own box, so the page layout does not move', () => {
 			const link = image( 'v1:10:plan', '42' );
 			const img = link.querySelector( 'img' );
@@ -431,6 +715,27 @@ describe( 'Historical viewer bootstrap', () => {
 			finish( reply( 42, [ 'v1:10:new' ] ) );
 			const dispose = await loading;
 			expect( container.querySelector( 'canvas' ) ).toBeNull();
+			dispose();
+			expect( cleanup ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'mounts a late comparison reply only in its original unchanged occurrence', async () => {
+			const hosts = Array.from( { length: 5 }, () => side( 'v1:10:a', '41' ) );
+			let finish;
+			const response = new Promise( resolve => { finish = resolve; } );
+			const loading = mount.loadComparison( container, { get: () => response }, 'Owner' );
+			hosts[ 0 ].dataset.layersBinding = 'v1:10:changed';
+			hosts[ 1 ].dataset.layersRevision = '42';
+			hosts[ 2 ].classList.remove( 'layers-drawing-diff-view' );
+			hosts[ 3 ].replaceWith( hosts[ 3 ].cloneNode( true ) );
+			finish( reply( 41, [ 'v1:10:a' ] ) );
+			const dispose = await loading;
+			for ( const host of hosts.slice( 0, 4 ) ) {
+				expect( host.querySelector( 'canvas' ) ).toBeNull();
+				expect( host.querySelector( '.layers-drawing-diff__loading' ) ).not.toBeNull();
+			}
+			expect( container.querySelectorAll( 'canvas' ) ).toHaveLength( 1 );
+			expect( hosts[ 4 ].querySelector( 'canvas' ) ).not.toBeNull();
 			dispose();
 			expect( cleanup ).toHaveBeenCalledTimes( 1 );
 		} );

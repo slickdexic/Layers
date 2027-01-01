@@ -41,22 +41,44 @@ final class AtomicPdfCache {
 
 	/** @param string $path @return bool */
 	private static function isCompletePdf( string $path ): bool {
-		$file = AtEase::quietCall( 'fopen', $path, 'rb' );
+		$file = self::openComplete( $path );
 		if ( !$file ) {
 			return false;
 		}
+		fclose( $file );
+		return true;
+	}
+
+	/**
+	 * Open a complete PDF for delivery, retaining the exact verified stream handle.
+	 *
+	 * @param string $path Private PDF cache path
+	 * @return resource|null Verified open stream or null
+	 */
+	public static function openComplete( string $path ) {
+		if ( !is_file( $path ) ) {
+			return null;
+		}
+		$file = AtEase::quietCall( 'fopen', $path, 'rb' );
+		if ( !$file ) {
+			return null;
+		}
+		$complete = false;
 		try {
 			if ( fread( $file, 5 ) !== '%PDF-' || fseek( $file, 0, SEEK_END ) !== 0 ) {
-				return false;
+				return null;
 			}
 			$size = ftell( $file );
 			if ( $size === false || fseek( $file, max( 0, $size - 1024 ) ) !== 0 ) {
-				return false;
+				return null;
 			}
 			$tail = stream_get_contents( $file );
-			return is_string( $tail ) && preg_match( '/%%EOF\s*$/', $tail ) === 1;
+			$complete = is_string( $tail ) && preg_match( '/%%EOF\s*$/', $tail ) === 1 && rewind( $file );
+			return $complete ? $file : null;
 		} finally {
-			fclose( $file );
+			if ( !$complete ) {
+				fclose( $file );
+			}
 		}
 	}
 }

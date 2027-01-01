@@ -494,6 +494,48 @@ describe( 'CustomShapeRenderer', () => {
 
 			expect( createdBlob ).toContain( 'fill="#00ff00"' );
 		} );
+
+		test( 'decodes exact artwork independently and only paints through an ordered redraw', () => {
+			const images = [];
+			global.Image = jest.fn( () => {
+				const image = {};
+				images.push( image );
+				return image;
+			} );
+			const rect = { shapeId: 'shared', svg: '<svg><rect/></svg>', width: 20, height: 30 };
+			const circle = { ...rect, svg: '<svg><circle/></svg>', x: 40 };
+			const redraw = jest.fn();
+			const draw = layer => renderer.render( mockCtx,
+				{ id: layer.shapeId, svg: layer.svg }, layer, { onLoad: redraw } );
+			draw( rect );
+			draw( circle );
+			draw( { ...rect, shapeId: 'copied' } );
+			expect( images ).toHaveLength( 2 );
+			images[ 1 ].onload();
+			images[ 0 ].onload();
+			expect( redraw ).toHaveBeenCalledTimes( 2 );
+			expect( mockCtx.drawImage ).not.toHaveBeenCalled();
+			draw( circle );
+			draw( { ...rect, x: 80 } );
+			expect( mockCtx.drawImage.mock.calls ).toEqual( [
+				[ images[ 1 ], 40, 0, 20, 30 ], [ images[ 0 ], 80, 0, 20, 30 ]
+			] );
+		} );
+
+		test( 'invalidates pending artwork on teardown, even if a queued load event fires', () => {
+			const image = {};
+			global.Image = jest.fn( () => image );
+			const redraw = jest.fn();
+			renderer.render( mockCtx, { svg: '<svg/>' }, {}, { onLoad: redraw } );
+			const queuedEvent = image.onload;
+			renderer.destroy();
+			queuedEvent();
+			expect( global.URL.revokeObjectURL ).toHaveBeenCalledTimes( 1 );
+			expect( renderer.svgImageCache.size ).toBe( 0 );
+			expect( renderer.pendingLoads.size ).toBe( 0 );
+			expect( redraw ).not.toHaveBeenCalled();
+			expect( mockCtx.drawImage ).not.toHaveBeenCalled();
+		} );
 	} );
 
 	describe( 'drawSVGImage', () => {

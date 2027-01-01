@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Layers\Revision;
 
 use MediaWiki\Content\WikitextContent;
 use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
+use MediaWiki\Page\PageReferenceValue;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Revision\RevisionRecord;
@@ -131,7 +132,8 @@ class PageHistoryAccess {
 
 	/**
 	 * Stored surfaces of an owner's revision, for change detection only. Never returned to a client.
-	 * Anything unavailable yields no surfaces, so every proposed surface is treated as changed.
+	 * Only creation or a verified parent without a Layers slot starts with no surfaces.
+	 * @throws PublicationException If there is no safe base for the proposed replacement.
 	 *
 	 * @param Title $owner
 	 * @param int $revisionId
@@ -139,17 +141,32 @@ class PageHistoryAccess {
 	 * @return \stdClass[]
 	 */
 	public function getStoredSurfaces( Title $owner, int $revisionId, Authority $authority ): array {
-		if ( $revisionId <= 0 ) {
+		if ( $revisionId === 0 ) {
 			return [];
 		}
-		$revision = $this->revisionLookup->getRevisionById( $revisionId, IDBAccessObject::READ_LATEST );
-		if ( !$revision || $revision->getPageId() !== $owner->getArticleID( IDBAccessObject::READ_LATEST ) ||
-			!$revision->hasSlot( PageRevisionWriter::SLOT ) ) {
+		// Read the actual current revision by local title on the primary. A Title's LinkCache
+		// entry can retain a provisional latest ID after a rolled-back native publication.
+		// The writer still checks the parent again during preparation and at commit.
+		if ( !$owner->canExist() || $owner->isExternal() || $owner->hasFragment() ) {
+			throw new PublicationException( 'layers-edit-conflict' );
+		}
+		$reference = PageReferenceValue::localReference( $owner->getNamespace(), $owner->getDBkey() );
+		$revision = $this->revisionLookup->getRevisionByTitle( $reference, 0, IDBAccessObject::READ_LATEST );
+		if ( !$revision || $revision->getId() !== $revisionId || $revision->getPageId() < 1 ||
+			!$reference->isSamePageAs( $revision->getPage() ) ) {
+			throw new PublicationException( 'layers-edit-conflict' );
+		}
+		if ( !$revision->hasSlot( PageRevisionWriter::SLOT ) ) {
 			return [];
+		}
+		// As in readWithRevision(), honour visibility even on an imported current revision.
+		if ( !RevisionRecord::userCanBitfield( $revision->getVisibility(), RevisionRecord::DELETED_TEXT,
+			$authority, $revision->getPage() ) ) {
+			throw new PublicationException( 'layers-owner-edit-denied' );
 		}
 		$content = $revision->getContent( PageRevisionWriter::SLOT, RevisionRecord::FOR_THIS_USER, $authority );
 		if ( !$content instanceof LayersDocumentContent || !$content->isReadable() ) {
-			return [];
+			throw new PublicationException( 'layers-invalid-snapshot' );
 		}
 		return json_decode( $content->getText(), false, 64, JSON_THROW_ON_ERROR )->surfaces;
 	}

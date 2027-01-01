@@ -125,22 +125,14 @@ class ApiLayersRename extends ApiBase {
 			// SECURITY: 'editlayers' is a global right; also gate on the per-title
 			// 'edit' permission so protection and read restrictions are honoured.
 			$this->requireTitleEditPermission( $title );
+			if ( !$this->matchesLegacyOpeningWitness( $file, $params['sourcewitness'] ?? null ) ) {
+				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
+			}
 
 			$sha1 = $this->getFileSha1( $file, $imgName );
 			$page = $this->resolvePageParam( $file, (int)( $params['page'] ?? 1 ) );
 
-			// Find source layer set with SHA1 fallback (via LayersApiHelperTrait)
-			$originalSha1 = $sha1;
-			$layerSet = $this->getLayerSetWithFallback( $db, $imgName, $sha1, $oldName, $page );
-
-			if ( $sha1 !== $originalSha1 ) {
-				$this->getLogger()->info( 'Layers rename: SHA1 mismatch, using stored value', [
-					'imgName' => $imgName,
-					'oldName' => $oldName,
-					'expectedSha1' => $originalSha1,
-					'storedSha1' => $sha1
-				] );
-			}
+			$layerSet = $this->getLayerSetForCurrentSource( $db, $title, $file, $sha1, $oldName, $page );
 
 			if ( !$layerSet ) {
 				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
@@ -155,6 +147,9 @@ class ApiLayersRename extends ApiBase {
 			// PERMISSION CHECK: Only owner or admin can rename (via LayersApiHelperTrait)
 			if ( !$this->isOwnerOrAdmin( $db, $user, $imgName, $sha1, $oldName, $page ) ) {
 				$this->dieWithError( LayersConstants::ERROR_RENAME_PERMISSION_DENIED, 'permissiondenied' );
+			}
+			if ( !$this->isExactCurrentLegacySource( $title, $sha1, $page, $file ) ) {
+				$this->dieWithError( LayersConstants::ERROR_LAYERSET_NOT_FOUND, 'setnotfound' );
 			}
 
 			// Recheck ownership of every affected page under the database locks.
@@ -245,6 +240,10 @@ class ApiLayersRename extends ApiBase {
 			],
 			'allpages' => [
 				ApiBase::PARAM_TYPE => 'boolean',
+				ApiBase::PARAM_REQUIRED => false,
+			],
+			'sourcewitness' => [
+				ApiBase::PARAM_TYPE => 'string',
 				ApiBase::PARAM_REQUIRED => false,
 			],
 		];

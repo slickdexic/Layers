@@ -57,7 +57,7 @@ to wiki content. Follow the applicable asset terms when reusing the artwork.
 
 The worker and upstream license match the installed locked `pdfjs-dist`
 4.10.38 package. The API library reproduces byte-for-byte through the documented
-UMD wrapper and worker-import-comment loader. Do not hand-edit either bundle;
+UMD wrapper, worker-import-comment loader and runtime filename substitution. Do not hand-edit either bundle;
 follow [the vendoring procedure](resources/lib/pdfjs/README.md).
 
 See [the bounded release audit](docs/SHIPPED_ASSET_AUDIT.md) for verification and

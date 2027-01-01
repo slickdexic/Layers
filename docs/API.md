@@ -25,8 +25,10 @@ npm run docs
 | Owner/source admission | [PageOwnedPilot.php](../src/Revision/PageOwnedPilot.php) · [PageHistoryAccess.php](../src/Revision/PageHistoryAccess.php) |
 | Native document/identity | [DocumentSchema.php](../src/Revision/DocumentSchema.php) · [LayerSetIdentity.php](../src/Revision/LayerSetIdentity.php) |
 | Legacy save/read | [ApiLayersSave.php](../src/Api/ApiLayersSave.php) · [ApiLayersInfo.php](../src/Api/ApiLayersInfo.php) |
+| Legacy exact-source delivery | [LegacySourceCapture.php](../src/Revision/LegacySourceCapture.php) · [PinnedPdfHandler.php](../src/Rest/PinnedPdfHandler.php) |
 | Legacy delete/rename | [ApiLayersDelete.php](../src/Api/ApiLayersDelete.php) · [ApiLayersRename.php](../src/Api/ApiLayersRename.php) |
 | Legacy slide listing/export | [ApiLayersList.php](../src/Api/ApiLayersList.php) · [ApiLayersExport.php](../src/Api/ApiLayersExport.php) |
+| Authorized legacy PDF export delivery | [LegacyPdfExportManifest.php](../src/Utility/LegacyPdfExportManifest.php) · [SpecialLayersExport.php](../src/SpecialPages/SpecialLayersExport.php) |
 | Validation | [ServerSideLayerValidator.php](../src/Validation/ServerSideLayerValidator.php) · [LayerLinkValidator.php](../src/Validation/LayerLinkValidator.php) |
 | Native/legacy persistence | [PageRevisionWriter.php](../src/Revision/PageRevisionWriter.php) · [LayersDatabase.php](../src/Database/LayersDatabase.php) |
 | Viewer | [LayersViewer.js](../resources/ext.layers/LayersViewer.js) · [LayersLightbox.js](../resources/ext.layers/viewer/LayersLightbox.js) |
@@ -38,3 +40,33 @@ The [architecture](ARCHITECTURE.md) and older proposals contain dated design
 records; their old unregistered/default-off statements do not override the
 current source and API guide. Later search/Cargo/link milestones do not hold up
 the page-ownership release.
+
+## Legacy generated PDF exports
+
+`layerspdfexport` returns a `Special:LayersExport` URL tied to the exact current
+file version and a private manifest of every retained revision contributing to
+the PDF. Rendering loads the selected row IDs from the primary database and
+includes blank pages in document order. The reader may include the
+`sourcewitness` returned by Layers to prevent exporting a replacement upload
+from a previously opened viewer. With that witness, a supplied set name is the
+actual saved name, including names that are otherwise generic wikitext flags.
+
+Cache reuse and delivery each recheck current source visibility and all
+contributing revision identities. A renamed set can retain its existing export
+if its source and contributing rows remain authorized. A deleted or pruned row
+revokes the whole export even when the underlying file remains available.
+Pre-manifest URLs and invalid manifests produce the existing unavailable-export
+response. Use the normal export action to regenerate from the current admitted
+selection. Existing stored PDF bytes are retained until normal cache cleanup.
+
+New manifests and PDF generation intermediates are stored in the dedicated
+`private-v1` subdirectory of `$wgLayersExportDirectory` (or the default export
+directory), outside uploaded files and the known document root. On POSIX systems
+the export base must exclude group and other write access (for example, mode
+0755), and the child is accessible only to the PHP worker's user. Cache
+maintenance may run under that service user or an authorized root CLI. Existing
+unsafe directories are refused without changing their permissions or contents.
+Operators should provision the cache in a trusted parent path and configure
+equivalent ACLs on other systems. Administrators must also exclude the export
+directory from custom web server aliases or mappings. The existing cache purge
+covers this subdirectory and its manifests.

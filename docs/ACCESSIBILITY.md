@@ -2,7 +2,53 @@
 
 > **Current guidance:** This describes implemented controls and design practices, not a complete accessibility certification. Canvas rendering does not automatically provide a readable or searchable transcript. Current page-owned layer-text search is included after migration and cleanup; accessible transcript acceptance remains separate work; see the [charter](PROJECT_CHARTER.md).
 
-**Last Updated:** November 21, 2026
+**Last Updated:** December 29, 2026
+
+The owner-approved [visible-viewport full-size viewer repair](VISIBLE_VIEWPORT_VIEWER_BEHAVIOUR_BRIEF_2026_12_29.md)
+addresses existing controls falling beyond the visible 320-pixel Minerva
+phone viewport when the article layout expands at normal browser scale.
+The same full-size viewer uses the actual visible rectangle, retains all
+existing controls and native browser pinch, with bounded toolbar scrolling,
+focus reveal and close/refusal lifecycle cleanup. The dated qualification
+records exact native browser/emulation evidence and device retest separately.
+The owner selected available desktop/mobile emulation; physical hardware
+qualification remains pending.
+
+The [broader qualification](SCREEN_READER_PERFORMANCE_QUALIFICATION_2026_12_28.md)
+now includes actual Windows Narrator speech on the native image link and
+viewer actions, PDF page change and return focus, and editor entry and layer
+count. Browser checks separately qualify keyboard author reading order and
+drag-free folder transfers with Undo/Redo. The approved reader-text repair
+keeps complete ordered authorized instructions, including linked text,
+and the original native action. The nonempty-folder Delete dialog uses the
+existing count/question as its accessible description and supports Escape
+as safe Cancel. The dated record distinguishes spoken scope, remaining
+device/assistive-technology workflows, and installed qualification.
+
+The [approved initial saved-layer announcement](INITIAL_LAYER_COUNT_BEHAVIOUR_BRIEF_2026_12_28.md)
+uses the aggregate count for admitted saved content entering the editor. Real
+layer additions and removals, draft recovery and PDF page status keep their
+existing announcements. WCAG 2.2 status-message evaluation includes checking
+the accuracy of the message as well as its live-region semantics. The exact
+installed 71464fbb image and PDF journeys verified the real live-region
+messages for startup totals, unchanged/changed page counts and actual
+first additions/removals, including a saved empty page. The subsequent
+actual Windows Narrator/Edge replay confirmed the corrected 100-layer
+startup, independent Presets actions and safe dialog cancellation, the
+nonempty-folder question and complete authored linked reader transcript.
+The supplemental actual speech replay also verified Highlight, Save current
+style, its named input, Cancel and invoking/disclosure focus restoration.
+Wider device/AT qualification retains its separate scope.
+
+The Layer actions menu supports **Move to folder…** and **Remove from folder**
+with one layer or folder selected. Use the named destination list, then **Move**.
+Eligible page-owned image and slide editors expose **Reading order…** through
+the same menu, including with no layer selected. Move text layers earlier or
+later and apply the sequence, or restore automatic spatial order. The editor
+also provides a labelled JPEG export dialog with quality, size, dimensions,
+keyboard focus return and cancellation. These controls advance UI-3/4/5/6/8.
+See the [follow-up review](REMAINING_REVIEW_RESULTS_2026_12_27.md) for the
+qualification scope and remaining manual acceptance.
 
 The [approved PC repair](PC_EDITOR_ACCESSIBILITY_BEHAVIOUR_BRIEF.md) now isolates
 editor focus while retaining body-mounted dialogs/menus, exposes separate named
@@ -160,6 +206,20 @@ keyboard transform moves no focus and would otherwise be silent.
 - When dialogs close, focus returns to the triggering element
 - Input fields properly receive focus when needed (e.g., new set name input)
 
+### Keyboard command ownership and media links
+
+The [December 28 approved behavior](STARTUP_ACCESSIBILITY_BEHAVIOUR_BRIEF_2026_12_28.md)
+assigns focused layer-list keys to that row. The [approved visible-list
+navigation](LAYER_LIST_FILTER_KEYBOARD_BEHAVIOUR_BRIEF_2026_12_28.md) follows
+filtered, expanded and virtual rows while preserving grab-area stack reorder.
+The editor leaves native text/selection
+editing to its own controls and routes global Delete/Escape exactly once.
+In the reader, the original media link and authorized hover/focus controls
+must each be independently reachable. When a focused full-size pan direction
+becomes unavailable at its boundary, focus stays with a usable control
+inside the viewer. Current regression and performance evidence is in the
+[startup and accessibility review](STARTUP_ACCESSIBILITY_REVIEW_2026_12_28.md).
+
 ### Screen Reader Support
 
 The extension uses MediaWiki's internationalization system (`mw.message()`) for all user-facing text, ensuring:
@@ -171,10 +231,18 @@ The extension uses MediaWiki's internationalization system (`mw.message()`) for 
 
 ### High Priority
 
-1. **Canvas Content Not Accessible**
-   - The HTML5 canvas element is inherently inaccessible to screen readers
-   - Layer content (shapes, text, annotations) cannot be read by assistive technology
-   - **Recommendation**: Add a screen-reader-only layer list describing visible layers
+1. **Canvas content and text alternatives (partial)**
+   - The rendered canvas needs separate accessible content. The reader exposes
+     eligible, actually painted and authorized text in a localized Layer text
+     group, ordered by the saved author reading order or the automatic visual
+     reading order. Hidden or inaccessible text and other PDF pages are
+     excluded. See the [current reader accessibility evidence](STARTUP_ACCESSIBILITY_REVIEW_2026_12_28.md).
+   - Page-owned image, slide and PDF editors provide Reading order… where
+     writable native working-copy history and draft recovery are qualified.
+     The layer list exposes named editor controls, selection and status.
+   - Non-text graphics still require meaningful text alternatives from the
+     surrounding content or the author. Complete independent keyboard-only
+     authoring and manual screen-reader qualification remain separate gates.
 
 2. ~~**No Skip Links**~~ ✅ RESOLVED (December 2025)
    - ~~Users cannot quickly skip to main content areas~~

@@ -125,7 +125,7 @@ class PageOwnedPilotLifecycleTest extends MediaWikiIntegrationTestCase {
 		$claimed = $s->getParserFactory()->create()->parse( $text, $old, ParserOptions::newFromAnon(), true, true,
 			$redirect->getId() );
 		$this->assertNull( $claimed->getExtensionData( BoundSlideHooks::DATA_KEY ) );
-		$this->assertStringNotContainsString( 'layers-bound-slide', $claimed->getRawText() );
+		$this->assertStringNotContainsString( 'layers-bound-slide', $claimed->getContentHolderText() );
 		$this->assertSame( [], $pilot->prepareBoundViewers( $old, $redirect->getId(), [ $binding ], $actor ) );
 		// A session opened before the move cannot save onto the page now at the old title.
 		try {

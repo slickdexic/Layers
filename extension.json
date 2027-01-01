@@ -16,10 +16,52 @@
 		"MediaWiki\\Extension\\Layers\\": "src/"
 	},
 	"callback": "MediaWiki\\Extension\\Layers\\Hooks\\PageOwnedPilotRegistration::onRegistration",
+	"ParsoidModules": [
+		{
+			"name": "Layers",
+			"domProcessors": [ "MediaWiki\\Extension\\Layers\\Parsoid\\MediaPostProcessor" ]
+		}
+	],
 	"ServiceWiringFiles": [
 		"services.php"
 	],
 	"RestRoutes": [
+		{
+			"path": "/layers/v0/image",
+			"method": "GET",
+			"class": "MediaWiki\\Extension\\Layers\\Rest\\PinnedPdfHandler",
+			"services": [ "LayersPinnedImageSource", "TitleFactory", "UserFactory", "LayersRateLimiter" ]
+		},
+		{
+			"path": "/layers/v0/image",
+			"method": "HEAD",
+			"class": "MediaWiki\\Extension\\Layers\\Rest\\PinnedPdfHandler",
+			"services": [ "LayersPinnedImageSource", "TitleFactory", "UserFactory", "LayersRateLimiter" ]
+		},
+		{
+			"path": "/layers/v0/image/creation",
+			"method": "GET",
+			"class": "MediaWiki\\Extension\\Layers\\Rest\\CreationPdfHandler",
+			"services": [ "LayersMissingImageViewerRead", "UserFactory", "LayersRateLimiter" ]
+		},
+		{
+			"path": "/layers/v0/image/creation",
+			"method": "HEAD",
+			"class": "MediaWiki\\Extension\\Layers\\Rest\\CreationPdfHandler",
+			"services": [ "LayersMissingImageViewerRead", "UserFactory", "LayersRateLimiter" ]
+		},
+		{
+			"path": "/layers/v0/legacy-source",
+			"method": "GET",
+			"class": "MediaWiki\\Extension\\Layers\\Rest\\PinnedPdfHandler",
+			"services": [ "LayersLegacySourceCapture", "TitleFactory", "UserFactory", "LayersRateLimiter" ]
+		},
+		{
+			"path": "/layers/v0/legacy-source",
+			"method": "HEAD",
+			"class": "MediaWiki\\Extension\\Layers\\Rest\\PinnedPdfHandler",
+			"services": [ "LayersLegacySourceCapture", "TitleFactory", "UserFactory", "LayersRateLimiter" ]
+		},
 		{
 			"path": "/layers/v0/pdf/creation",
 			"method": "GET",
@@ -367,6 +409,7 @@
 				"PageOwnedSnapshotAdapter.js",
 				"Sha256.js",
 				"PageOwnedPdfWorkingSet.js",
+				"PageOwnedPdfBackground.js",
 				"PageOwnedEditorSession.js",
 				"PageOwnedPdfEditorReadClient.js",
 				"PageOwnedPdfEditorCoordinator.js",
@@ -444,6 +487,7 @@
 				"layers-prop-opacity",
 				"layers-prop-link",
 				"layers-prop-link-help",
+				"layers-invalid-snapshot",
 				"layers-prop-link-invalid",
 				"layers-prop-rotation",
 				"layers-conflict-combined",
@@ -610,7 +654,7 @@
 		"ext.layers.history": {
 			"localBasePath": "resources",
 			"remoteExtPath": "Layers/resources",
-			"dependencies": [ "ext.layers.history.read", "jquery", "mediawiki.api", "mediawiki.user", "ext.layers.render", "ext.layers.bounds", "ext.layers.viewer.core", "ext.layers.history.styles" ],
+			"dependencies": [ "ext.layers.history.read", "jquery", "mediawiki.api", "mediawiki.user", "ext.layers.render", "ext.layers.bounds", "ext.layers.viewer.inline", "ext.layers.history.styles" ],
 			"scripts": [
 				"ext.layers.editor/PageOwnedSnapshotAdapter.js",
 				"ext.layers/viewer/PageOwnedRevisionView.js",
@@ -625,7 +669,21 @@
 				"ext.layers/viewer/PageOwnedInlineLinks.js",
 				"ext.layers/viewer/PageOwnedRevisionBootstrap.js"
 			],
-			"messages": [ "layers-page-history-caption", "layers-page-history-render-failed", "layers-wiki-image-incomplete", "layers-wiki-image-export" ]
+			"messages": [ "layers-page-history-caption", "layers-page-history-render-failed", "layers-wiki-image-incomplete", "layers-wiki-image-export", "layers-slide-read-limit" ]
+		},
+		"ext.layers.history.creation": {
+			"localBasePath": "resources/ext.layers",
+			"remoteExtPath": "Layers/resources/ext.layers",
+			"targets": [ "desktop", "mobile" ],
+			"dependencies": [ "ext.layers.viewer.inline" ],
+			"scripts": [ "viewer/ExactCreationMedia.js" ]
+		},
+		"ext.layers.history.pdfPreview": {
+			"localBasePath": "resources/ext.layers",
+			"remoteExtPath": "Layers/resources/ext.layers",
+			"targets": [ "desktop", "mobile" ],
+			"dependencies": [ "ext.layers.history", "ext.layers.viewer.pdf" ],
+			"scripts": [ "viewer/ArchivedPdfPreview.js" ]
 		},
 		"ext.layers.viewer.core.styles": {
 			"localBasePath": "resources/ext.layers",
@@ -633,7 +691,7 @@
 			"targets": [ "desktop", "mobile" ],
 			"styles": [ "viewer/LayersLightbox.css" ]
 		},
-		"ext.layers.viewer.core": {
+		"ext.layers.viewer.inline": {
 			"localBasePath": "resources/ext.layers",
 			"remoteExtPath": "Layers/resources/ext.layers",
 			"targets": [ "desktop", "mobile" ],
@@ -641,20 +699,44 @@
 			"scripts": [
 				"viewer/ReaderInk.js",
 				"viewer/LayerText.js",
+				"viewer/ViewerOverlay.js",
+				"viewer/PageOwnedViewerIntent.js"
+			],
+			"messages": [
+				"layers-reader-text",
+				"layers-viewer-overlay-label",
+				"layers-viewer-edit",
+				"layers-viewer-view",
+				"layers-revision-unavailable",
+				"layers-lightbox-loading",
+				"layers-set-load-error"
+			]
+		},
+		"ext.layers.viewer.pdf": {
+			"localBasePath": "resources/ext.layers",
+			"remoteExtPath": "Layers/resources/ext.layers",
+			"targets": [ "desktop", "mobile" ],
+			"scripts": [ "viewer/PdfRenderer.js" ]
+		},
+		"ext.layers.viewer.core": {
+			"localBasePath": "resources/ext.layers",
+			"remoteExtPath": "Layers/resources/ext.layers",
+			"targets": [ "desktop", "mobile" ],
+			"dependencies": [ "ext.layers.viewer.inline", "ext.layers.viewer.pdf" ],
+			"scripts": [
 				"LayersViewer.js",
 				"viewer/UrlParser.js",
-				"viewer/ViewerOverlay.js",
-				"viewer/PdfRenderer.js",
-				"viewer/PdfBuilder.js",
+					"viewer/PdfBuilder.js",
 				"viewer/ViewerPanController.js",
 				"viewer/ViewerToolbarController.js",
 				"viewer/LayersLightbox.js"
 			],
 			"messages": [
-				"layers-reader-text",
 				"layers-lightbox-close",
 				"layers-lightbox-close-tooltip",
 				"layers-lightbox-loading",
+				"layers-lightbox-image-load-failed",
+				"layers-lightbox-zoom-reset-value",
 				"layers-lightbox-alt",
 				"layers-lightbox-print",
 				"layers-lightbox-print-tooltip",
@@ -698,10 +780,7 @@
 				"layers-zoom-fit",
 				"layers-page-prev",
 				"layers-page-next",
-				"layers-page-indicator",
-				"layers-viewer-overlay-label",
-				"layers-viewer-edit",
-				"layers-viewer-view"
+				"layers-page-indicator"
 			]
 		},
 		"ext.layers.bounds": {
@@ -754,6 +833,7 @@
 				"FreeformGeometry.js",
 				"ShapeRenderer.js",
 				"EffectsRenderer.js",
+				"RasterImageLimits.js",
 				"WikiImages.js",
 				"ImageLayerRenderer.js",
 				"LayerRenderer.js",
@@ -780,6 +860,8 @@
 			"scripts": [
 				"viewer/FreshnessChecker.js",
 				"viewer/SlideController.js",
+				"viewer/LegacyRowViewerAdapter.js",
+				"viewer/LegacyDeferredReader.js",
 				"viewer/ViewerManager.js",
 				"viewer/ApiFallback.js",
 				"init.js"
@@ -918,6 +1000,7 @@
 				"ui/BackgroundLayerController.js",
 				"ui/FolderOperationsController.js",
 				"ui/ContextMenuController.js",
+				"ui/EditorActionDialogs.js",
 				"ui/SetSelectorController.js",
 				"ui/ColorPickerDialog.js",
 				"ui/ColorControlFactory.js",
@@ -1225,6 +1308,7 @@
 				"layers-import-layers",
 				"layers-import-success",
 				"layers-import-error",
+				"layers-import-destination-changed",
 				"layers-import-unsaved-confirm",
 				"layers-default-text-prefix",
 				"layers-default-empty",
@@ -1482,6 +1566,32 @@
 				"layers-setname-exists",
 				"layers-export-image",
 				"layers-export-image-tooltip",
+				"layers-editor-action-changed",
+				"layers-folder-move-complete",
+				"layers-folder-remove-complete",
+				"layers-move-folder-dialog",
+				"layers-folder-move",
+				"layers-folder-destination",
+				"layers-export-jpeg",
+				"layers-download-jpeg",
+				"layers-jpeg-quality",
+				"layers-jpeg-size",
+				"layers-jpeg-size-option",
+				"layers-jpeg-background",
+				"layers-jpeg-dimensions",
+				"layers-jpeg-size-unavailable",
+				"layers-reading-order",
+				"layers-reading-earlier",
+				"layers-reading-later",
+				"layers-reading-automatic",
+				"layers-reading-apply",
+				"layers-reading-list",
+				"layers-reading-selected-text",
+				"layers-reading-auto-status",
+				"layers-reading-manual-status",
+				"layers-error-canvas",
+				"layers-draft-unreadable",
+				"layers-draft-date-unknown",
 				"layers-export-success",
 				"layers-export-failed",
 				"layers-wiki-image-title",
@@ -1802,11 +1912,14 @@
 				"layers-folder-expand",
 				"layers-rename",
 				"layers-legacy-draft-notice",
+				"layers-legacy-draft-source-notice",
 				"layers-legacy-draft-review",
 				"layers-legacy-draft-dismiss",
 				"layers-legacy-draft-dialog-title",
 				"layers-legacy-draft-dialog-desc",
+				"layers-legacy-draft-source-desc",
 				"layers-legacy-draft-unscoped-warning",
+				"layers-legacy-draft-source-warning",
 				"layers-legacy-draft-malformed",
 				"layers-legacy-draft-export",
 				"layers-legacy-draft-import",

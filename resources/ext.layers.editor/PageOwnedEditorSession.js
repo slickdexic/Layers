@@ -6,6 +6,8 @@
 
 	const preparedPdfDrafts = new WeakMap();
 	const pendingPdfDrafts = new WeakMap();
+	const pdfWorkingSet = () => typeof module !== 'undefined' && module.require ?
+		module.require( './PageOwnedPdfWorkingSet.js' ) : window.Layers.Editor.PageOwnedPdfWorkingSet;
 
 	function failure( code ) {
 		return Object.assign( new Error( code ), { code } );
@@ -992,7 +994,7 @@
 			catch ( error ) { return [ 'working-copy-import-cleanup-failed' ]; }
 		}
 
-		prepareWorkingCopyState( state ) {
+		prepareWorkingCopyState( state, readingOrder ) {
 			try {
 				const guard = restoreCaptureWork( this ), copied = restoreClone( state );
 				if ( !copied || Array.isArray( copied ) || Object.keys( copied ).length !== 2 ||
@@ -1001,7 +1003,12 @@
 				}
 				const selected = guard.snapshot.surfaces.find( member => member.id === guard.descriptors._surfaceId.value );
 				const stateWithOrder = { ...copied, surfaceId: selected.id };
-				if ( importHasOwn( selected, 'readingOrder' ) ) {
+				if ( readingOrder !== undefined ) {
+					if ( readingOrder !== null ) {
+						if ( !Array.isArray( readingOrder ) ) { throw restoreUnavailable(); }
+						stateWithOrder.readingOrder = restoreClone( readingOrder );
+					}
+				} else if ( importHasOwn( selected, 'readingOrder' ) ) {
 					const oldIds = new Set( selected.layers.filter( layer => layer && typeof layer === 'object' ).map( layer => layer.id ) );
 					const counts = new Map();
 					copied.layers.forEach( layer => {
@@ -1468,16 +1475,29 @@
 				throw failure( 'layers-editor-read-only' );
 			}
 			if ( this._pdf ) {
-				const next = this._adapter.withEditorState( this._pdfView(), this._pdf.activeSurfaceId, state );
-				const blank = this._pdfBlank( this._pdf.activeSurfaceId );
-				if ( blank && !JSON.parse( this._savedJson ).surfaces.some( ( surface ) => surface.id === blank.id ) &&
-					comparable( next.surfaces.find( ( surface ) => surface.id === blank.id ) ) === comparable( blank ) ) {
-					next.surfaces = next.surfaces.filter( ( surface ) => surface.id !== blank.id );
-				}
-				this._snapshot = next;
+				this.updatePdfWorkingState( pdfWorkingSet().edit( this.getPdfWorkingState(), state ) );
 				return;
 			}
 			this._snapshot = this._adapter.withEditorState( this._snapshot, this._surfaceId, state );
+		}
+
+		getPdfWorkingState() {
+			this._requireLoaded();
+			if ( !this._pdf ) { throw failure( 'layers-editor-session-unavailable' ); }
+			const surface = this._pdfView().surfaces.find( member => member.id === this._pdf.activeSurfaceId );
+			return this._pdfCopy( pdfWorkingSet().state( surface ) );
+		}
+
+		updatePdfWorkingState( state ) {
+			this._requireLoaded();
+			if ( !this._pdf || this._readOnly ) { throw failure( 'layers-editor-session-unavailable' ); }
+			const next = this._adapter.withPdfWorkingCopyRestore( this._pdfView(), this._pdf.activeSurfaceId, state );
+			const blank = this._pdfBlank( this._pdf.activeSurfaceId );
+			if ( blank && !JSON.parse( this._savedJson ).surfaces.some( surface => surface.id === blank.id ) &&
+				comparable( next.surfaces.find( surface => surface.id === blank.id ) ) === comparable( blank ) ) {
+				next.surfaces = next.surfaces.filter( surface => surface.id !== blank.id );
+			}
+			this._snapshot = next;
 		}
 
 		/** @return {string} The drawing's name, including a rename not yet saved */
@@ -1674,8 +1694,9 @@
 			const snapshot = this._snapshot, pdf = this._pdf;
 			try {
 				this._pdf = { ...pdf, admissions: new Map( pdf.admissions ), temporary: new Map( pdf.temporary ) };
-				this.update( { ...this.getEditorState(), layers: pair.next } );
-				this.update( { ...this.selectPdfPage( context ), layers: pair.nextPeer } );
+				this.updatePdfWorkingState( pdfWorkingSet().entryState( pair.local.history[ pair.local.historyIndex ], this.getPdfWorkingState() ) );
+				this.selectPdfPage( context );
+				this.updatePdfWorkingState( pdfWorkingSet().entryState( pair.other.history[ pair.other.historyIndex ], this.getPdfWorkingState() ) );
 				if ( pair.stay ) {
 					this._pdf.page = pdf.page;
 					this._pdf.activeSurfaceId = pdf.activeSurfaceId;
@@ -1743,6 +1764,7 @@
 			const fixed = this._pdfCopy( surface );
 			delete fixed.canvas;
 			delete fixed.layers;
+			delete fixed.readingOrder;
 			delete fixed.label;
 			return fixed;
 		}
@@ -1795,6 +1817,10 @@
 					comparable( ids.has( member.id ) ? this._pdfFixed( member ) : member ) ) {
 					throw failure( 'layers-editor-session-unavailable' );
 				}
+				if ( ids.has( member.id ) ) {
+					this._adapter.withPdfWorkingCopyRestore( { schemaVersion: 1, surfaces: [ member ] }, member.id,
+						pdfWorkingSet().state( local ) );
+				}
 			}
 			const temporary = new Map( this._pdf.temporary );
 			const admissions = new Map( this._pdf.admissions );
@@ -1832,10 +1858,11 @@
 							this._pdfNativeId( { revisionId: this._revisionId, surface: admitted.surface } ) !== admitted.surface.id :
 						member.id !== admitted.surface.id ) || comparable( this._pdfFixed( member ) ) !==
 					comparable( this._pdfFixed( blank ) ) ||
-					comparable( { canvas: member.canvas, layers: member.layers } ) ===
-					comparable( { canvas: blank.canvas, layers: blank.layers } ) ) {
+					comparable( pdfWorkingSet().state( member ) ) === comparable( pdfWorkingSet().state( blank ) ) ) {
 					throw failure( 'layers-editor-session-unavailable' );
 				}
+				this._adapter.withPdfWorkingCopyRestore( { schemaVersion: 1, surfaces: [ blank ] }, blank.id,
+					pdfWorkingSet().state( member ) );
 				temporary.set( member.id, blank );
 				admissions.set( member.id, record || { revisionId: this._revisionId, surface: blank } );
 				recordById.delete( member.id );
@@ -2092,6 +2119,7 @@
 				if ( this._pageId !== undefined ) {
 					request.pageId = this._pageId;
 				}
+				this._publisher.confirmSavedCreation?.( this._revisionId, this._savedJson, this._pageId );
 				const result = await this._publisher.publish( request );
 				if ( this._phase === 'disposed' ) {
 					throw failure( 'layers-editor-session-unavailable' );
@@ -2141,6 +2169,7 @@
 				check(); if ( sources.size ) { await provenanceRevalidate( this, active, check ); } check();
 				const request = { owner, pageId, baseRevisionId, snapshotJson, summary,
 					...( sources.size ? { importSources: Array.from( sources.values() ) } : {} ) };
+				this._publisher.confirmSavedCreation?.( baseRevisionId, baseJson, pageId );
 				const result = await publisher.call( request ); check();
 				if ( !result || !Number.isInteger( result.revisionId ) || result.revisionId < baseRevisionId || result.revisionId > 2147483647 ||
 					( sources.size && result.revisionId === baseRevisionId ) ) { throw failure( 'layers-publication-outcome-unknown' ); }
@@ -2176,6 +2205,7 @@
 				check(); if ( sources.size ) { await provenanceRevalidate( this, active, check ); } check();
 				const request = { ...( sources.size ? { surfaceId } : { owner } ), pageId, baseRevisionId, snapshotJson, summary,
 					...( sources.size ? { importSources: Array.from( sources.values() ) } : {} ) };
+				this._publisher.confirmSavedCreation?.( baseRevisionId, baseJson, pageId );
 				const result = await publisher.call( request ); check();
 				if ( !result || !Number.isInteger( result.revisionId ) || result.revisionId <= baseRevisionId || result.revisionId > 2147483647 ) { throw failure( 'layers-publication-outcome-unknown' ); }
 				this.completeCreationImport( result.revisionId );
@@ -2205,6 +2235,10 @@
 				this._requireLoaded();
 				if ( bundle.revisionId !== revisionId ) {
 					throw failure( 'layers-invalid-read-response' );
+				}
+				if ( this._publisher.canReconcileCreation &&
+					!this._publisher.canReconcileCreation( revisionId, bundle.snapshot, this._pageId ) ) {
+					throw failure( 'layers-editor-reconciliation-required' );
 				}
 				if ( this._pdf ) {
 					return this._pdfReconcile( bundle.snapshot, revisionId );

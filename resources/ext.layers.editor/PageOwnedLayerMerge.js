@@ -33,6 +33,16 @@
 		return result;
 	}
 
+	// PDF author order is a distinct optional field, including a meaningful empty list.
+	function pdfOrder( base, mine, saved, layers ) {
+		const present = new Set( layers.map( layer => layer.id ) );
+		const sequence = surface => Object.hasOwn( surface, 'readingOrder' ) ?
+			surface.readingOrder.filter( id => present.has( id ) ) : null;
+		const a = sequence( base ), b = sequence( mine ), c = sequence( saved );
+		requireSafe( same( a, b ) || same( a, c ) || same( b, c ) );
+		return same( a, b ) ? c : b;
+	}
+
 	class PageOwnedLayerMerge {
 		static current( session ) { return active.get( session ); }
 
@@ -104,6 +114,11 @@
 			if ( !row ) { return local; }
 			const layers = this.layers( local.id, local.layers );
 			const next = { ...local, layers };
+			if ( local.kind === 'pdf' ) {
+				const selected = pdfOrder( row.before, local, row.saved, layers );
+				if ( selected === null ) { delete next.readingOrder; } else { next.readingOrder = selected; }
+				return next;
+			}
 			if ( row.before.readingOrder || local.readingOrder || row.saved.readingOrder ) {
 				const ids = indexed( layers );
 				const sequence = s => s.readingOrder || s.layers.map( layer => layer.id );

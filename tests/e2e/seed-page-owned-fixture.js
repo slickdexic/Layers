@@ -13,9 +13,11 @@ const assert = require( 'assert' );
 	}
 	const api = await request.newContext();
 	const get = async params => ( await api.get( base + '/api.php', {
+		maxRedirects: 0,
 		params: { ...params, format: 'json', formatversion: 2 }
 	} ) ).json();
 	const post = async params => ( await api.post( base + '/api.php', {
+		maxRedirects: 0,
 		form: { ...params, format: 'json', formatversion: 2 }
 	} ) ).json();
 	try {

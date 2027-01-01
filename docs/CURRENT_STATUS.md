@@ -1,5 +1,777 @@
 # Current release status
 
+## December 31 · Native contexts and beta readiness
+
+**SEC-1–7, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, CARGO-4, PERF-6, OPS-1–4.** The owner approved the additional native Template/history/preview and exact gallery-helper repair. The `docs/V2_BETA_READINESS_AND_SECURITY_2026_12_31.md` record identifies the exact supported native scope, migration hold, final security and dependency review, local and hosted qualification status, and the conditions for beta publication. The reviewed high-severity development lockfile fixes preserve shipped runtime assets and all existing reader controls. The proposed beta uses SemVer `2.0.0-beta.1` after the publication gate and owner authorization.
+
+## December 31 · Dynamic expansion and full legacy migration
+
+**SEC-2/6, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, PERF-6, CARGO-4, OPS-1–4.** The native proof admits bounded literal-target dynamic gallery caption arguments, defaulted local parameters and precisely witnessed nested media panels. Verified direct literal legacy gallery hints retain their exact named selection in native parsing. Meaningful unresolved or contradictory hint metadata holds full migration until it can be verified. The direct saved Template view also restores its exact defaulted layer selector and authored serializer behavior. Migration preflight freshly checks omitted search metadata for excluded consumers and keeps existing enrolled owners discoverable. Actual earlier-release native upgrades on supported cores qualify first stable Layers 1.5.0 image histories and the richer 1.5.95 image/PDF/slide scenario, including interrupted resume, exact retained history, search, Undo, replay and verified recovery. See `docs/V2_DYNAMIC_TEMPLATE_AND_FULL_MIGRATION_2026_12_31.md` for the exact test evidence and remaining acceptance. The wider controls/layout review continues after 2.0.
+
+## December 31 · Complex expansion and supported-version upgrades
+
+**SEC-2/6, DATA-1/3, HIST-6/8, UI-4/10, TYPES-1/2, FEAT-3/9, PERF-6, CARGO-4, OPS-1–4.** The native exact-source proof admits independently verified literal parameter gallery frames and native template groups with exact ordinary surrounding prose while preserving native rendering, authored syntax and role-specific controls. Prefixed MySQL installations now receive their own schema CHECK constraints, and the recognized obsolete 40-byte file-identifier restriction is replaced with the existing supported 48-byte limit. The exact candidate passed installed-core upgrade rehearsals from the released Layers 1.8.5. The owner-approved synthetic MediaWiki 1.46.6 compatibility lane is maintained at 8085, preserving the existing main and compatibility environments. The report `docs/V2_TEMPLATE_EXPANSION_AND_SUPPORTED_UPGRADE_2026_12_31.md` records tested scope and remaining acceptance. The corrected supported-core follow-up restores stock source-preview provenance on MediaWiki 1.44–1.46. The complete installed 1.46.6 required native suite passed 884 cases and 13,127 assertions with 21 expected skips. The exact 1.47 default, optional-free and legacy suites also passed. Unproved native frames remain native, and the wider controls and layout review remains post-2.0.
+
+## December 31 · Native Parsoid live and complex expansion qualification
+
+**SEC-2/6, DATA-1/3, HIST-6/8, UI-4/10, TYPES-1/2/4, FEAT-3/9, PERF-6, OPS-2/3/4.**
+The owner-approved native Parsoid default is active on 8080 (MediaWiki 1.47.2, PHP 8.3.38). The verified backup, standard maintenance, real article reads and saved-data/media integrity checks passed. Direct and statically generated complex gallery captions, independently distinguishable template siblings, publicly readable historical sources and exact submitted Page Forms/source previews use the native occurrence proof and preserve authored serialization. Unprovable contexts retain their safe native presentation. The report `docs/V2_PARSOID_COMPLEX_CONTEXTS_AND_NATIVE_ACTIVATION_2026_12_31.md` records the evidence and remaining release gates. Earlier parser-setting statements below belong to their historical checkpoints. The wider controls and control-layout review is deferred until after v2.0.
+
+## December 31 · Template expansion and default-Parsoid qualification
+
+**SEC-2/6, DATA-1/3, HIST-1/4/6/8, UI-4/10, TYPES-1/2/3/4, FEAT-3/9, PERF-6, OPS-2/3/4.**
+The native caption proof now resolves distinct direct repeated captions using the exact saved occurrence, and recovers uniquely witnessed outer template invocations while refusing ambiguous unresolved siblings. PDF routing follows the registered native handler's page rules. Explicit standalone slide geometry is carried through first Save. The default article/cache, link/search and optional-extension qualification and remaining release gates are recorded in `docs/V2_PARSOID_EXPANSION_AND_DEFAULT_QUALIFICATION_2026_12_31.md`. At that checkpoint the approved temporary legacy article parser remained active. The latest December 31 activation record supersedes that setting.
+
+## December 31 · Exact PDF editor backgrounds and complex template expansion
+
+**SEC-2/6, DATA-1/3, HIST-1/4/6/8, UI-4/10, TYPES-2/4, PERF-5/6.**
+Exact missing and saved whole-PDF editor sessions use verified private
+originals, native geometry and atomic raster staging through navigation,
+draft recovery and first-Save handoff. The supported complex displaced
+caption proof restores authored native content and conditional controls.
+See `docs/V2_PARSOID_PDF_EDITOR_AND_TEMPLATE_EXPANSION_2026_12_31.md`
+for qualification, compatibility boundaries and remaining expansion gates.
+
+## December 31 · Native repeated/template creation and polygon Undo
+
+**SEC-2, DATA-1, HIST-1/4/6, UI-3/6/10, FEAT-1, TYPES-1/2/4, PERF-6.**
+Supported repeated and generated native image/PDF creation uses separately
+verified private media, exact request-time current source admission and
+existing first-Save routes. Polygon point edits have private Undo/Redo
+history until Done, which commits one document entry. See
+`docs/V2_PARSOID_REPEATED_TEMPLATE_CREATION_AND_POLYGON_2026_12_31.md` for code, test results and boundaries. The later December 31 PDF editor and complex-template record gives the current qualification.
+
+## December 30 · Native Parsoid creation and optional extensions
+
+**SEC-2, DATA-1, HIST-1/4/6, UI-10, TYPES-2/4, FEAT-9, CARGO-4.**
+Current literal native image and PDF creation and direct/template slide
+controls use the existing first-Save routes after exact owner/source proof.
+The independently isolated Cargo and Page Forms matrix qualified reader,
+form and field metadata with each optional extension independently present
+or absent. See `docs/V2_PARSOID_NATIVE_CREATION_QUALIFICATION_2026_12_30.md` for results and limits. Generated file
+creation, ambiguous direct repeats and displaced generated captions remain
+native release gates. The approved temporary 8080 legacy article parser
+continues until native acceptance is complete.
+
+## December 30 · Page Forms 6.2.1 installed on 8080
+
+**SEC-2/6, DATA-1, HIST-6, FEAT-9, CARGO-4, OPS-1–4.**
+The owner approved the official dependency upgrade. Page Forms 6.2.1
+is installed and its named form entry point renders on MediaWiki 1.47.2.
+Saved rows, original and archived files and the other services matched
+before and after deployment. See `docs/V2_PAGEFORMS_621_8080_INSTALLATION_2026_12_30.md` for the installed proof.
+
+## December 30 · Exact native form and source preview base
+
+**SEC-2/6, DATA-1, HIST-6, FEAT-9, CARGO-4, UI-4/8, TYPES-2/4, PERF-6, OPS-1–4.**
+The native Page Forms and whole-page source preview paths use the exact
+submitted readable saved revision and request-local draft values. The
+native form preview and its readers remain read-only. See
+`docs/V2_PARSOID_FORM_PREVIEW_QUALIFICATION_2026_12_30.md` for qualification and outstanding release gates.
+
+## December 30 · Native archived PDF preview recovery
+
+**SEC-2/6, DATA-1/3, HIST-6/8, UI-4/8/10, TYPES-2, PERF-6, OPS-1–4.**
+Native Parsoid restores the authorized archived page when the native
+preview is unavailable. Media, link and caption remain available until
+the verified page paints. View starts on the authorized archived page.
+See `docs/V2_PARSOID_ARCHIVED_PDF_PREVIEW_QUALIFICATION_2026_12_30.md` for the native proof and remaining gates.
+
+## December 30 · Named and default native Parsoid repeats
+
+**SEC-2/6, DATA-1/3, FEAT-3, HIST-6/8, UI-4/8/10, TYPES-2, PERF-6, OPS-1–4.**
+Verified legacy repeats load the requested layer set with its current
+upload. Repeated page-owned bindings use the exact saved original.
+Native media remains available until that proof is ready. See
+`docs/V2_PARSOID_NAMED_REPEAT_QUALIFICATION_2026_12_30.md` for qualification and the remaining archived PDF
+preview gate. At that checkpoint 8080 used the approved temporary legacy article parser.
+
+## December 30 · Exact native Parsoid source delivery
+
+**SEC-2/6, DATA-1/3, FEAT-3, HIST-6/8, UI-4/10, OPS-1–4.** A native
+legacy ID uses its own authorized verified upload even on repeated File
+titles. Page-owned archived images and saved PDF pages use the exact
+archived rendition after private authorization. Unproved named repeats
+and native missing-media cases retain their native presentation. See
+`docs/V2_PARSOID_EXACT_SOURCE_QUALIFICATION_2026_12_30.md` for isolated release evidence and the approved 8080
+legacy article parser setting.
+
+## December 30 · Native VisualEditor media options
+
+**DATA-1/3, SEC-2/6, HIST-6, UI-4/10, OPS-1–4.** Native editing keeps
+literal Layers options on the same image or gallery card. The installed
+1.47.2 core exercised VisualEditor serialization and a real save in isolated
+tests, retaining the prior revision and Layers slot. Remaining default
+Parsoid release gates and the approved 8080 legacy article parser setting
+are recorded in `docs/V2_PARSOID_VISUALEDITOR_QUALIFICATION_2026_12_30.md`.
+
+## December 30 · 8080 parser continuity and native Parsoid
+
+**SEC-2/6, DATA-1, FEAT-3, HIST-6, UI-4/10, OPS-1–4.** 8080 retains
+MediaWiki 1.47.2 and PHP 8.3.38 with the owner-approved temporary legacy
+article parser. The restart, link refresh and search reindex preserved
+saved content and all original media. The 176-case native compatibility
+run passed 2,649 assertions. The native Parsoid reader increment and its
+remaining exact-source and editor gates are recorded in
+`docs/NATIVE_PARSOID_QUALIFICATION_2026_12_30.md`.
+
+## December 30 · Supported 8080 and availability safeguards
+
+**SEC-3/4/6/7, DATA-1–3, HIST-6/8, OPS-1–4.** The existing 8080 wiki
+now runs MediaWiki 1.47.2 LTS and Apache PHP 8.3.38. Saved data, settings,
+original uploads, published ports and the independent compatibility and
+reference services were verified. The default Parsoid reader remains active. Its gallery integration
+is an open v2.0 release requirement.
+The approved viewer/editor information
+quota and decoded raster limits are active. The current source passed
+20,487 JavaScript and 1,811 standalone PHP checks. The upgraded wiki
+passed 77 focused native checks, six installed Chromium cases and all
+26 live ResourceLoader modules. See `docs/V2_MEDIAWIKI_147_QUALIFICATION_2026_12_30.md`.
+
+## December 30 · Security review and v2 qualification
+
+**SEC-1–7, DATA-1–3, HIST-6/8, CARGO-4, OPS-1–4.** The reviewed
+local checkpoint cface357d rechecks authorized owner/file access
+after native rendition generation, protects hidden legacy authors
+and resolved File-page redirects, preserves the exact parent in
+legacy audit edits, and makes migration Undo and historical slide
+migration fail safely. Release CI and browser test-identity
+safeguards are also updated. 8080 received the current reviewed
+checkpoint through its verified Linux-volume publisher with the
+same core, database, media and ports.
+
+The local source gates passed all 20,479 JavaScript tests and
+1,803 PHP unit tests, plus PHP syntax/style, 24 offline release
+checks and five isolated test-login controls. Chromium passed
+22 offline and six installed read-only cases. All 26 live
+ResourceLoader modules passed. The current 8080 build passed all 72
+focused native checks and 646 assertions. The exact same package
+passed 31 focused native checks and 255 assertions on 8082 (1.44.6).
+Both native runs had zero failures, errors or skips, with saved
+data and the isolated test cleanup verified.
+
+The full release remains open. Vendor advisories identify the
+installed Docker PHP versions below critical upstream fixes,
+along with the 1.44 end-of-life and imminent 1.45 support boundary.
+The supported patched environment transition, special-page quota
+and embedded-raster safeguards await the scoped owner decisions.
+Full fixture-dependent browser, physical-device and owner
+acceptance remain separate. See the detailed current report in
+`docs/V2_SECURITY_REVIEW_2026_12_30.md`.
+
+## December 30 · Linux-local main wiki and v2 release gate
+
+**PERF-0/2, OPS-2/3/4, SEC-2/6/7, DATA-1, CARGO-4.** The owner
+retained Docker and selected 8083 as the representative performance
+reference. The approved 8080 runtime relocation succeeded on the
+C:-backed Linux named volume, preserving the original editable
+repository, core, database, uploads, log history and compatibility
+environments. The identical main public startup route's repeated
+median fell from 6,032.445 ms to 992.553 ms (83.5%). This response
+timing is separate from the representative reader-paint measurement
+on 8083, including its documented readiness conditions.
+
+The release checkpoint c1fd4ddb passed 380 JavaScript suites,
+20,479 tests, 93.81% statement coverage, 1,803 PHP unit tests and
+4,581 assertions, PHP syntax and coding standards, asset and package
+checks. The PDF.js vendoring repair eliminates two absolute
+build-checkout URLs and reproduces identical API bytes from two
+physical sources. The current known PDF.js advisories exclude the
+shipped locked version. The npm runtime audit and independent OSV
+locked Packagist check returned no matches; 16 moderate development
+npm advisories and the blocked Composer advisory retrieval remain
+recorded. Preserve the larger SEC-6 review and remaining release gates.
+
+The current 8080 focused native test passed 29 cases and 234
+assertions across source suppression, deferred embeds, legacy PDF
+export authorization/completeness and Cargo projection. The
+full saved-data and 7,515 source-media file witnesses, plus nine
+existing historical Cargo test tables, matched after isolation
+cleanup. Linux minus-x passed on the exact installed package.
+
+The existing 8082 MediaWiki 1.44.6 candidate passed its 99-case
+mandatory native suite (2,579 assertions, all 97 required Cargo-free
+cases, no skips or failures), native maintenance, 26/26 actual
+ResourceLoader modules and authorized browser viewer checks. Its
+normal PDF.js worker and forced module fallback produced identical
+rendered PDF pages. The full isolated native suite also passed
+814 exact discovered/executed cases, 12,094 assertions, 796 passes
+and the 18 expected optional-Cargo skips, with zero failures,
+errors or warnings. Cleanup and retained data verification passed.
+
+See the detailed release and environment qualification in
+`docs/V2_RELEASE_AND_8080_LINUX_RUNTIME_2026_12_30.md`.
+
+## December 30 · Linux cold-origin profile and deployment readiness
+
+**PERF-0/2, OPS-2/4, SEC-2, DATA-1.** On the retained Linux-like
+8083 reference the unprepared first-origin reader previously measured
+711.5 ms. A separate actual browser diagnostic measured 789.8 ms cold
+and 228.8 ms warm, with all guards passing. Core/Vector stylesheet
+generation used 668.5 ms CPU, startup 260.3 ms CPU and the first
+reader pack 335.7 ms CPU with zero opcode misses. All 14 profiled
+requests recorded zero block inputs and major faults. Native APCu
+generation, including cold CSS and script work, remains the critical
+first-origin cost. No new PHP file-cache or native Core/configuration
+change was justified. The diagnostic observer was removed and the
+original configuration/package/data/security and empty queue verified.
+
+An explicit native deployment readiness phase fetched only the exact
+three known public startup, core stylesheet and reader-pack routes
+and one repeat using ordinary MediaWiki cache behavior. All six body,
+HTTP/freshness/version and peer guards passed without private request
+or browser priming. The six request loop took 1.78 seconds (host
+phase 2.11 seconds). The first actual fresh browser after readiness
+passed at **235.8 ms**, with five subsequent visits all passing
+(214.2 ms median) and a genuine 361-second idle visit **216.6 ms**.
+All seven browser correctness and timing gates passed. Native
+empty-process timings remain separately recorded misses. The
+conventional Linux-like environment and original Apache/PHP settings
+remain verified, with explicit operational readiness as a distinct
+workload. No Layers runtime, transport or host configuration changed.
+
+After qualification the owner authorized a separate 8083 local test
+account for the owner with administrator and Layers edit/admin rights.
+MediaWiki also created its normal maintenance rights-log performer.
+Login and rights were verified, prior synthetic accounts and data
+were preserved and the queue drained. The new account credential is
+private and was given to the owner separately.
+
+The complete evidence is in
+`docs/LINUX_COLD_START_READINESS_QUALIFICATION_2026_12_30.md`.
+
+## December 30 · Linux reference cache-reclamation and startup qualification
+
+**PERF-0/2, OPS-2/4, SEC-2, DATA-1.** The owner requested a representative
+modern Linux Apache/MediaWiki testing setup. Actual 8083 PHP startup
+took 1,646 ms on the first conditional request, 58 ms on an immediate
+repeat, and 691 ms after genuine idle on a different worker with 1,202
+source-validation deadlines due. Read-only kernel evidence confirmed
+WSL cache eviction (`drop_caches:3`) during two measured idle periods.
+The owner approved `autoMemoryReclaim=disabled`. The controlled VM
+restart preserved all nine container identities, mounts and states
+(six running), the current 8080 runtime and saved data, other wiki
+identities and native 8084 settings.
+
+The exact same-process combined cache comparison improved genuine idle
+reader paint from 366.9 to **173.5 ms**, with startup TTFB falling from
+252.9 to 74.2 ms. Six warm visits passed, with a 117.45 ms median. The
+initially empty visit missed at 806.4 ms. No kernel cache-drop events
+or counter increments occurred during quiet. All security, cache,
+source and actual pixel guards passed. Temporary Apache/PHP cache
+settings and artifacts were removed and the approved WSL setting
+retained. With ordinary original Apache/PHP settings on 8083, the
+first fresh visit missed at 711.5 ms, five warm visits passed (214.6 ms
+median), and genuine idle passed at **208.5 ms** (62.4% below the
+previous 554.9 ms). All seven ordinary baseline guards passed.
+
+The no-Docker native 8084 expired visit missed at 558.3 ms and five
+warm visits passed (234.0 ms median). The smaller TCP send-buffer test
+failed and the underlying Windows fresh-close transport defect remains
+open. Use the C:-backed Linux-local 8083 for representative Linux
+performance, 8084 for independent Windows diagnostics and 8080 for the
+latest integration. The initially empty-origin criterion remains open.
+
+The complete evidence is in
+`docs/STARTUP_REVALIDATION_TRANSPORT_QUALIFICATION_2026_12_30.md`.
+
+## December 30 · Guarded Linux combined-cache qualification
+
+**PERF-0/2, OPS-2/4, SEC-2, DATA-1.** The owner approved a reversible
+combined private opcode disk cache, exact six-route public ResourceLoader
+cache and TTL600 realpath trial on the maintained Linux 8083 exact 7ac
+runtime. Native freshness, role/origin/source, timestamp60 and checksum
+validation stayed enabled. The 36 origin parity, 36 positive, 97 bypass
+and 18 force-reload tests passed. Independent physical proof matched
+the 12 public entities and absence of private request metadata. Scoring
+used separate newly empty cache directories. Every actual browser guard
+passed. First empty-process paint was 820.5 ms. The same-release restart
+retaining ordinary A-generated cache was **126.6 ms**, five warm fresh
+visits all passed (median **111.5 ms**), and a genuine 361-second idle
+visit missed at **1,401.5 ms**. Native startup REVALIDATE took 1,268.8 ms
+while the still-fresh versioned reader pack remained a 2.7 ms HIT. The
+300 ms all-condition criterion remains open. Deferred actual web-SAPI,
+cache, authorization and source checks passed; original Apache/PHP
+configuration, package, data and zero queues were restored and verified,
+all temporary private candidate directories and runners removed. Native
+Windows 8084's direct TLS and fresh-close transport remain independently
+open. The 8080 integration records documentation only.
+
+The complete evidence is in
+`docs/LINUX_COMBINED_CACHE_QUALIFICATION_2026_12_30.md`.
+
+## December 30 · Linux opcode disk-cache restart qualification
+
+**PERF-0/2, OPS-2/4, SEC-2, DATA-1.** The owner approved a reversible
+private PHP second-level opcode disk-cache trial on the existing Linux
+8083 exact 7ac runtime. Timestamp and checksum validation, shared-memory
+OPcache and original revalidation bounds stayed enabled. The initially
+empty ordinary fresh browser passed all exact guards at 1,835.2 ms.
+Its actual visit generated 1,567 private opcode files (39,039,520 bytes)
+with verified safe aggregate and no binary contents read. The same
+container restarted with that exact aggregate retained and no startup
+warmup; its first fresh browser measured 825.4 ms (55% improvement,
+300 ms target still missed). All five matched fresh-browser warm visits
+passed, median 255.4 ms. The first browser after genuine 361-second idle
+painted in 771.6 ms, a miss and slower than the previous unchanged
+554.9 ms idle result. All eight actual browser guards passed. Actual
+post-score PHP web-SAPI confirmed the candidate and existing 120s
+realpath TTL; original config/INI/package/source/fixtures/queues/guards
+were restored, exact private cache and both temporary runners removed.
+A narrowly guarded public ResourceLoader cache plus private opcode
+cache and immutable Linux path-cache candidate is proposed for separate
+owner approval. Native 8084's direct browser TLS and raw Windows
+transport issue remain independently open.
+
+The complete evidence is in
+`docs/LINUX_OPCODE_DISK_CACHE_QUALIFICATION_2026_12_30.md`.
+
+## December 30 · Local HTTP/2 transport and independent Linux reference
+
+**PERF-0/2, OPS-2/4, SEC-2, DATA-1.** The owner declined submitting the
+prepared Norton support request. No external case or Norton setting
+change occurred. The bounded native 8084 cleartext HTTP/2 contrast
+preserved the original HTTP/1.x cache admission. After a pre-request
+driver import failure and exact rollback, the corrected trial passed
+4/4 persistent HTTP/1.1 and 4/4 persistent h2c cases, 8/10 fresh-close
+HTTP/1.1 and 12/12 fresh h2c sessions. Both failed H1 identity responses
+lost the same 55,025-byte tail and reset after about 19 seconds while
+interleaved fresh h2c exact responses completed. Original Apache, PHP,
+private settings, package, cache, fixtures and queues were restored and
+verified. This supports a bounded protocol/connection-lifetime mitigation;
+the raw Windows TCP fault and direct browser TLS interception remain open.
+Native 8084's first long-idle reader miss remains 983.7 ms.
+
+The owner also approved the independent existing 8083 Linux-local
+reference update to the exact same 7ac2ad436847 runtime, preserving
+its volume, port and synthetic fixtures. A temporary official Playwright
+Linux runner used direct guest loopback 127.0.0.1:80 and the exact
+localhost:8083 authority without Windows forwarding. All seven exact
+reader guards passed. First post-restart cold-process paint was
+1,997.3 ms, five fresh warm-origin visits 236.7–271.6 ms (median
+245.6), and first fresh browser after genuine 361-second idle 554.9 ms.
+The two genuine origin-condition misses retain the 300 ms PERF-2
+gate open. The Linux result independently confirms origin
+ResourceLoader startup and packed-script latency beyond Windows
+transport. No adjusted score or threshold was used.
+
+All 16 direct guest HTTP/1.1 response controls and two synthetic raw
+TCP half-close controls completed exact. Final 8083 package/fixture/
+root/guard/queue verification passed all ten groups and the temporary
+runner was removed. A separate supported persistent PHP opcode disk
+cache restart candidate is proposed for comparison only, pending
+approval; no configuration was changed for it in this qualification.
+
+The complete local qualification is in
+`docs/NATIVE_H2C_TRANSPORT_QUALIFICATION_2026_12_30.md`.
+
+## December 30 · Native HTTPS/HTTP2 admission and Norton interception
+
+**PERF-0/2, OPS-2/4, SEC-2, DATA-1.** The owner-approved reversible
+HTTPS/HTTP2 Early Hints trial prepared an exact scoped origin-only and
+finite cache configuration, with a disposable Chromium-local trust
+profile. Both IPv4 and IPv6 direct OpenSSL handshakes received a Norton
+Web/Mail Shield-generated certificate that differed from the configured
+localhost leaf, with verification code 20. Browser-local correct CA and
+Node trusted-CA requests also failed. Norton TLS interception is directly
+observed; its association with the independent raw Windows TCP reset is
+unverified. HTTPS public cache admission and 103/browser timing could
+therefore not proceed. Norton protections and Windows root stores were
+unchanged. The original HTTP/PHP/settings/cache and exact saved fixtures
+were restored, root/API/Version verified, and six disposable profiles
+and both trial private keys safely removed. A restored fresh-close
+Special:Version read reproduced the known reset. A separate corrected
+long-idle HTTP reader passed the exact rendering/request/control guards
+at 983.7 ms after 915.987 seconds of real startup age, missing the
+300 ms target. The earlier guarded warm-origin result retains its scope.
+A focused Norton support request has been prepared; submission is pending.
+The complete evidence is in
+`docs/NATIVE_HTTPS_H2_EARLY_HINTS_QUALIFICATION_2026_12_30.md`.
+
+## December 29 · IPv4 adaptive execution and native reader constraints
+
+**PERF-0/2, OPS-2/4, SEC-2, DATA-1.** The owner-approved reversible
+IPv4 adaptive execution trial reproduced the independent Windows TCP
+tail/FIN loss on its third case. A complete 773,105-byte raw send left
+53,735 bytes missing, with 107,470 bytes retransmitted and a pending FIN
+before the 18.949-second reset. Four contemporaneous inline baseline
+cases also reset, including exact native HTTP gzip and identity. The
+temporary mode was restored, all 126 Windows configuration fields
+matched, and the reference cache, package and fixtures remained exact.
+Neither the earlier normal-MSS candidate nor adaptive addresses the
+host defect. The actual first naturally expired reader remains above
+300 ms. The earlier warm-origin/fresh-client results remain qualified.
+Offline review found that first expired native Apache cache validation
+is synchronous and exact authorized API preloading alone cannot close
+the measured timing gap. Production HTTPS/HTTP/2 Early Hints could
+overlap native public startup with article generation, subject to
+separate qualification. The full evidence and unchanged performance
+and security gates are documented in
+`docs/NATIVE_IPV4_ADAPTIVE_READER_QUALIFICATION_2026_12_29.md`.
+
+## December 29 · IPv4 MTU and combined native reader qualification
+
+**PERF-0/2, OPS-2/4, SEC-2, DATA-1.** The owner-approved reversible
+IPv4 active-store large-MTU contrast reproduced a host TCP reset even
+at the actual negotiated MSS of 1,460 instead of 65,495. The exact
+independent 773,105-byte send left 765 bytes missing, with 1,530 bytes
+retransmitted and a pending FIN before the 19.014-second reset. Large
+MTU is insufficient to explain or repair the native Windows delivery
+defect. The temporary setting was restored and all 126 Windows
+configuration fields verified. Focused Packet Monitor capture failed its
+initial filter-state guard; read-only follow-up confirmed unchanged
+filter state and unavailable WFP failure auditing. No capture or audit
+setting changed. The combined native PHP path/opcode
+cache trial passed 48 exact public/role/bypass/private data controls.
+The actual fresh cold-process browser took 977.7 ms and the same-process
+first fresh browser after genuine 301-second startup expiry took
+394.8 ms (target 300 ms). All source and cache body checks passed, but
+the insufficient performance gain did not justify retaining longer PHP
+source-validation bounds. The original native PHP and Apache settings
+are restored. Prior warm-origin/fresh-client reader and history results
+remain qualified. The complete additional native evidence is recorded in
+`docs/NATIVE_IPV4_MTU_READER_QUALIFICATION_2026_12_29.md`.
+
+## December 29 · Windows TCP and native startup optimization
+
+**PERF-0/2, OPS-2/4, SEC-2, DATA-1.** Exact 8084 paired TCP state polling
+captured a failed fresh-closing dynamic response with Apache counting the
+complete output while the server remained `FIN_WAIT_1` and the client
+`ESTABLISHED` for about 19 seconds. An independent Windows loopback TCP
+socket pair reproduced the exact 65,280-byte-multiple plateau without
+HTTP, Apache, PHP or Layers. Windows reported complete 211,822-byte send,
+195,840 received bytes, 31,964 retransmitted tail bytes and a reset after
+18.929 seconds. The underlying Windows delivery path is now independently
+identified. Packet Monitor requires unavailable administrator privileges;
+the strict, temporary event-summary trace failed scope validation and
+was stopped with no event data retained. The precise platform component
+and repair remain open. Native CDB driver parity and CLI ResourceLoader
+phase timing found little warm-startup benefit; a controlled OPcache
+validation interval trial saved 35.729 ms but was restored because it
+cannot meet the 300 ms expired-reader gate and delays PHP source-change
+validation. The prior reader/history benchmark passes remain scoped to
+fresh client and warm origin. Exact native fixture, package, cache and
+queues remain verified. Full evidence and disposition are in
+`docs/NATIVE_WINDOWS_TRANSPORT_STARTUP_QUALIFICATION_2026_12_29.md`.
+
+## December 29 · Native expired-startup and fresh-close follow-up
+
+**PERF-0/2, OPS-2/4, SEC-2, DATA-1.** The maintained 8084 native reference
+reproduced the expired-reader miss at 467.8 ms, with 358.022 ms native
+startup headers. A matching-Etag origin 304 and equivalent full 200 took
+195.76 and 193.44 ms. Same-connection PHP path-cache expiry at 120 seconds
+cost 396.306 ms after 310 seconds; a 600-second candidate reduced that to
+237.238 ms (40.1%). Its ordinary fresh expired browser still took 492.5 ms,
+so the original TTL120 was restored. A final marked cold-process natural
+expiry attributed 717.282 ms of the 725.686 ms Apache request to PHP's
+native conditional startup computation. The earlier five independent and five
+standard warm-origin/fresh-client reader scores remain qualified.
+Matched static/dynamic transport controls isolated the native dynamic
+fresh-close reset. A supported Apache residual-flush trial also failed
+and was restored. The decisive numeric transport observation recorded
+773,105 bytes reported by Apache/APR, normal close in 17.592 ms, and client
+truncation at 718,080 bytes/reset at 18,963.85 ms. The exact Windows
+delivery/close cause remains open. The native package, finite cache
+admission, source/slots and queues remain exact. See
+`docs/NATIVE_EXPIRED_STARTUP_TRANSPORT_QUALIFICATION_2026_12_29.md` for the
+complete controls, restored settings and remaining acceptance boundaries.
+
+## December 29 · Native cold-reader and history target
+
+**PERF-0/1/2/5/6, SEC-2, DATA-1, OPS-2/3/4.** The exact native
+8084 public ResourceLoader cache admits the observed startup, ordinary
+core CSS, Restore-form CSS and three exact versioned reader script
+variants. The local protocol refinement restricts the new keys to
+explicit HTTP/1.1 keep-alive and retains native public headers, private
+bypass, exact source and saved-slot guards. The previous on-demand
+code and renderer are byte-identical. The final five independent
+fresh-browser scores were 131.8, 130.0, 106.3, 107.5 and 131.6 ms
+(median 130.0 ms), and all five standard scores passed (128.0, 141.2,
+58.3, 60.5, 58.6 ms). The explicit 479.2 ms final independent warm-up
+shows the remaining expired-startup origin cost. Browser historical
+navigation was 147.36–274.64 ms and all native Save/history request
+scopes passed. The preceding first standard 332.4 ms miss and all
+other baseline scores are retained in their distinct scope. The
+native fresh-close transport resets remain reproducible and their
+component cause is unresolved. Two isolated Apache socket settings
+were tested and restored. All 26 installed native scripts passed complete same-socket persistent
+response and Node syntax validation. A separate final fresh-close
+control reproduced the reset and request-timeout/TCP-IP observations
+did not identify the origin. Natural form CSS expiry revalidated at
+301.001 seconds with complete unchanged bytes. Persistent and
+unadmitted protocol evidence remain distinct. All final source, saved state, cache policy, scope,
+benchmark and outstanding reliability evidence is recorded in
+`docs/COLD_READER_TARGET_QUALIFICATION_2026_12_29.md`.
+
+## December 29 · Approved on-demand full-size reader viewer
+
+**PERF-1/2/6, UI-3/4/8/10, SEC-2, DATA-1, OPS-3/4.** The implemented
+owner-approved module split removes 170,979 raw bytes from the initial
+page-owned reader closure. The existing full-size module loads on explicit
+View with localized loading/failure feedback and strict current occurrence
+admission. Legacy loaders retain the eager viewer; sparse PDF inline
+admission and exact source checks remain in the reader. The additional
+comparison guard prevents a stale read from mounting after a host changes.
+The existing reader gzip and 300 ms timing gates remain in effect. All
+source and actual native installation findings belong in
+`docs/ON_DEMAND_VIEWER_QUALIFICATION_2026_12_29.md`.
+
+The installed exact runtime `7ac2ad436847` passed 20,478 Jest tests,
+250 native-minified source checks and 26 installed main-wiki script
+checks. Guarded current/historical PDF, eager legacy File, image, slide,
+320 CSS-pixel viewer and load failure/retry cases passed without changing
+saved slots. The on-demand split lowered initial Layers transfer from
+112,745 to 89,362 gzip bytes; plain pages transferred zero. All ten
+native server Save/history samples passed in both guarded standard
+comparisons. A second 8084 operator trial isolated slow native core CSS,
+validated 48 public/cache/authorization controls and reduced the five
+independent fresh reader median from 979.8 to 363.0 ms (62.95%). The
+standard cold reader improved from 1,009.8 to 382.9 ms; all warm visits
+passed. The 300 ms all-visit target and first cold browser history
+remain open. An exact large native script body reset across fresh
+Python and curl connections; successful complete syntax and unchanged
+Apache/fixture witnesses are retained separately. No packed cache or
+broader private caching was enabled. See the dated qualification
+report and exact private receipts for the distinct scopes.
+
+## December 29 · Native C-drive reference qualification
+
+**PERF-0/1/2/5/6, OPS-2/3/4.** The owner authorized a native C-drive
+MediaWiki reference without Docker. The new maintained 8084 root is
+native Windows Apache 2.4.72 / PHP 8.3.38 TS, SQLite/APCu/OPcache and
+the exact signed MediaWiki 1.45.3 core and reviewed Layers integration,
+initially `f1b0e3fd95d2`. Its code and native data are on C: with
+private settings/receipts outside the web root. Both loopback listeners
+and exact native web SAPI modules, installed package hashes, migration,
+source, slots, both queues and benign HTTP guards passed. The existing
+8080 main wiki is exact and 8083 remains the retained comparison.
+
+All ten matched native server Save/history samples meet the one-second
+criterion (136–291 ms Save scope, 99–154 ms history scope); the
+first native standard browser history visit remains slower. Standard
+reader cold 1,348.7 ms failed, all four warm visits passed; the separate
+five independent fresh native reader visits failed. Native web cache
+capacity was healthy. Direct native startup headers measured about
+392–420 ms. Two packed identity requests and a trial packed cache HIT
+reset during body delivery, retained as separate reliability findings.
+The source audit identified about 181 KB of full-size-only viewer
+JavaScript in the initial article closure. The owner subsequently approved the on-demand View behavior. See
+`docs/PAGE_OWNED_VIEWER_ON_DEMAND_BEHAVIOUR_BRIEF_2026_12_29.md`.
+
+The startup-only native public cache was independently qualified:
+complete byte-equivalent hits, force-reload, private API, identity,
+packed and other exact bypass checks, protected paths, one finite public
+entity. Initial native startup-only comparator cold paint 1,097.6 ms,
+all four warm visits pass and independent median improved to 989.0 ms
+but all five independent visits still miss. All ten native server
+Save/history durations pass again (Save 121.936–202.951 ms, history
+89.846–120.577 ms). The full initial default response arrival to
+module-ready gap was approximately 694 ms on the comparator cold
+visit. A behavior-preserving resolution cannot weaken exact-source
+authorization, script readiness or the code/measurement gates. The owner
+approved the full-size viewer deferral after these measurements.
+A bounded native trace found only 65.5 ms of renderer main-thread tasks
+in a 279.6 ms post-packed-to-read gap, read beginning 2.8 ms after DCL;
+the full gap cannot be assigned to Layers JavaScript evaluation.
+
+See `docs/NATIVE_C_REFERENCE_QUALIFICATION_2026_12_29.md` for each result and receipt.
+
+## December 29 · Cold reader and outstanding reliability follow-up
+
+**PERF-0/2/5, OPS-3/4, DATA-1, SEC-2, UI-10.** The dated
+`docs/COLD_READER_RELIABILITY_FOLLOWUP_2026_12_29.md` records the
+exact cold-reader baseline and rejected native module grouping,
+four reproducible sparse PDF async regressions, and early historical
+editor refusal before unnecessary snapshot/rendition preparation.
+The retained PDF and PHP corrections passed 20,437 ordinary Jest tests
+across 379 suites with no worker warning, five native editor preparation,
+23 read API and three revalidation tests. The original native module
+packaging and 300 ms timing target stay in force.
+
+The starting 8080 and synthetic 8083 integration was
+`5a66cee7680144fe6a346a59bdfe4e24fd75195c`, verified exact on MediaWiki
+1.45.3 (3,193 files; 2,018 runtime hashes on main; 25/25 live scripts).
+The native Arabic viewer, narrow normal/doubled text, focus and backdrop
+replays passed. Its standard full cold reader missed the 300 ms target at
+322.2 ms. The additional exact historical six-fresh-context comparison
+retained a 486.1 ms baseline cold miss and rejected grouping after a
+1,299.0 ms first trial visit and worse later median. Both exact saved
+fixtures and installed identity were verified after restoring the
+baseline reference. The forward source only contains the verified
+reliability and historical preparation corrections. Final installed
+acceptance and the paired native startup attribution appear in the dated
+qualification document.
+
+## December 29 · Worker teardown, transport localization and visible viewport
+
+Both current maintained roots (8080 and synthetic 8083) use the exact
+reviewed integration `1f6c4b524b278e491ccacdbc1be4b0289a104958`,
+MediaWiki 1.45.3, 3,193 package files and SHA-256
+`f277ce7e94cedf2a89a3fcc17029116f0ba809b4f5545af7a9186fd9bc72d631`.
+All 2,018 main runtime hashes, native migration and update/link/search
+maintenance, root API and Special:Version, zero queues and 25/25 live
+ResourceLoader script responses passed. The existing reference API-only
+connection policy remains on its same-volume exact installed image.
+
+The owner selected available desktop and mobile emulation with physical
+hardware qualification pending. The actual installed Chrome/Edge desktop
+reader/editor and landscape touch editor flows passed guarded verification;
+Minerva phone/PDF 320px controls were found off-screen when the layout
+viewport expanded beyond the visible viewport. The owner approved the
+visible-viewport viewer correction. Reviewed source keeps the existing
+controls, scroll/focus, native pinch and exact source/saved-layer behavior;
+focused viewport/cleanup tests pass. The complete ordinary source replay
+passes 20,431 tests in 379 suites without a worker warning. A subsequent native RTL diagnostic revealed a moving fixed-layout origin
+and CSS direction transformation, addressed in the forward correction
+with logical inline calibration and a full backdrop. The forward source
+passes 20,433 tests in 379 suites without a worker-shutdown warning.
+Installed qualification is recorded in the dated evidence.
+
+The actual network diagnosis reproduced 6.84s Save under temporary original
+API persistence. Numeric browser/socket/origin evidence locates the stall in
+a ~31.5-second guest TCP SYN_RECV handshake on Docker Desktop's Windows
+published-port path, before Apache had received request bytes. Native origin
+service was 111.155 ms; no Chrome HTTP retry was recorded. The qualified
+local API-only mitigation remains retained; no specific documented vendor
+version remedy was established. Physical packet drop point and independent
+deployment acceptance remain open.
+
+Four corrected-source full 378-suite/20,415-test Jest diagnostic runs passed
+without the intermittent warning, including equal-cold C/F replays with
+light native worker receipts. No referenced test/runtime handle was identified;
+the historical worker force-exit warning remains unproven in these reruns.
+The incorrect Promise-object assertion was repaired without changing runner
+timeout or dependencies. Detailed current evidence is in
+`docs/SCREEN_READER_PERFORMANCE_QUALIFICATION_2026_12_28.md`.
+
+## December 28 browser Save, cold reader and spoken qualification follow-up
+
+The current verified main wiki `http://localhost:8080/` and maintained
+synthetic 8083 reference use exact integration
+`28dd1ea33a621f1705bfd803df4fb0af40843be9`, MediaWiki 1.45.3. All 2,018 main
+runtime hashes, root API, Special:Version, native migration, update/link/search
+maintenance and zero jobs match, with 25/25 live scripts. The independently
+verified 3,191-file package has SHA-256
+`f852aeb2ecf74228f55a79881e3775083c9deb14a41c5674464045e840d2b5e6`.
+It contains benchmark diagnostic and qualification documentation changes;
+its runtime is byte-identical to the spoken-qualified integration.
+The maintained local 8083 API-only connection policy passed the final exact
+full benchmark: browser Save 263.51–274.34 ms, all five reader visits
+50.9–273.7 ms, all five independent fresh native reader visits 229.2–246.8 ms,
+origin Save/history maxima 161.287/72.445 ms, PERF-1–6 qualified including
+independent native PERF-5. PERF-7 retains the approved Beta exception.
+The precise host transport mechanism and wider deployment variability remain
+open; the API policy is part of the local reference operator.
+
+The owner-directed follow-up completed genuine spoken Windows Narrator/Edge
+checks for corrected saved startup, real addition/removal, all targeted
+Presets apply/manage/Save-style cancellation, safe folder confirmation,
+and complete authored linked reader text with separate native link focus.
+All guarded saved-slot witnesses remained exact, and the desktop was restored.
+The benchmark now recognizes MediaWiki's packed ResourceLoader module names
+in its passive timing diagnostics; the established thresholds are preserved.
+
+The actual continuous-CDP comparison reproduced a 13.37-second pre-origin
+browser Save stall on the maintained 8083 reference. Global KeepAlive Off
+suppressed it but failed every cold/reader timing. The subsequent API-only
+connection policy produced five browser Saves from 274.74 to 314.59 ms and
+all five image paints within 300 ms, with matched origin Save/history well
+below one second. It is a candidate local development-host mitigation scoped
+to `/api.php`, with static persistent connections preserved. The underlying
+physical connection mechanism remains unresolved. The exact renderer-group
+trial failed cold acceptance despite proven cross-closure HTTP cache reuse,
+so its property is excluded from the integration source. The qualification record `docs/SCREEN_READER_PERFORMANCE_QUALIFICATION_2026_12_28.md`
+keeps the individual measurements, actual speech and test scopes.
+
+## December 28 initial saved-layer count and transport follow-up
+
+The preceding verified 8080 and 8083 installation was `71464fbb4d57185c6b76cb968ef5bafc2be3d78e`
+on MediaWiki 1.45.3, independently built as the 3,190-file package with
+SHA-256 `b915e26314c3e44a43c9210b4c820573ec6dbac7ada8d8013ce44873e00c913b`.
+All 2,018 main-wiki runtime files, schema/link/search maintenance, migration,
+Special:Version, API root and empty job queue match. The approved initial
+saved-layer count repair advances UI-3/7/8 and passed 20,415 tests in 378
+suites, including 740 focused tests. Both installed image and PDF/blank-page
+real live-region journeys passed, with saved content unchanged. The final
+separate native 100-layer reader passed all five 300 ms visits (242.1 ms
+median). The broader benchmark passed PERF-1/3/4/6 and its independently
+tagged origin PERF-5; its first 329 ms image paint exceeded PERF-2, while all
+four warm visits met 300 ms. Two browser Saves delayed before origin for
+6.96 and 27.47 seconds despite origin processing below 172 ms. PERF-7's Beta
+exception remains. The read-only control on the preceding 9a9fff build
+completed all 18 requests under 85 ms; the full-workload delay remains open.
+See `docs/SCREEN_READER_PERFORMANCE_QUALIFICATION_2026_12_28.md`.
+
+## December 28 broader workload checkpoint
+
+The verified 8df67 and 9a9fff 8083 native reference builds passed PERF-1–6
+on all five scored benchmark iterations (including independent native
+origin Save/history timings). The 20-slide page deferred 17 sets with
+zero observed long tasks; in the final replay 100-layer movement reached
+at least 60 fps, and typed characters appeared within 20.1 ms. PERF-7
+remains under the approved Beta exception. The repeated browser Save transport
+outlier, actual Narrator scope, and installed ordered-reader/folder fixes are documented
+in `docs/SCREEN_READER_PERFORMANCE_QUALIFICATION_2026_12_28.md`.
+
+## December 28 local engineering checkpoint
+
+The preceding verified 8080 and 8083 integration was `9a9fff2ac30f271b7b58bcb6c935ef23affdda35`
+on MediaWiki 1.45.3. The reviewed package contains 3,190 files; all runtime
+hashes, root API, Special:Version and complete maintenance match. The
+complete JavaScript replay passed 20,398 tests in 378 suites. The guarded
+installed editor and reader replay passed, including actual virtual scrolling,
+independent original image links and overlay controls, and saved-slot integrity.
+The approved Presets follow-up fixes independent application and management,
+prompt Cancel and confirmation, theme contrast, and compact popup focus.
+
+The owner-approved keyboard command and reader focus repairs advance DATA-1,
+FEAT-4 and UI-3/4/8/10. Filtered and virtualized layer-list keyboard navigation
+is also owner-approved. The startup review addresses the verified local 8080
+PHP cache exhaustion and isolates remaining ResourceLoader version-hash I/O.
+Evidence and the remaining acceptance gates are in
+`docs/STARTUP_ACCESSIBILITY_REVIEW_2026_12_28.md`. Local installed 8082
+compatibility evidence for `d7284db01ee46657efb1fadb040eee7a83e15f3a` retains
+its independent scope. The owner approved one C:-backed Linux-local reference
+wiki at localhost:8083 using synthetic data only. The reference is installed
+with the same verified package and uses local image and volume storage.
+The exact 9a9fff reference scored five of five native 100-layer visits under
+300 ms (241.5 ms median), following 238.0 ms on 8df67 and 266.6 ms on d037.
+Reference startup TTFB is 71.1 ms (three-round median); the measured mounted 8080 path
+remains around 5.6 seconds.
+Public release status remains unchanged.
+## December 27 local engineering checkpoint
+
+The approved reader repair deferred witnessed offscreen layer sets while
+preserving full-size controls and exact request admission. The corrected
+December 27 integration `d7284db01ee46657efb1fadb040eee7a83e15f3a` was verified
+on 8080 (MediaWiki 1.45.3) and 8082 (MediaWiki 1.44.6); the 8082 native
+read-only benchmark met its 300 ms target on five scored visits and all 97
+mandatory Cargo-free native cases passed. The engineering and compatibility
+evidence is recorded in `docs/READER_VIEWPORT_COMPATIBILITY_2026_12_27.md`.
+
+The next repair adds owner-approved source-bound legacy drafts and complete
+native PDF reading-order working states. The latest engineering record,
+including Cargo-free and performance qualification, is in
+`docs/DRAFT_PDF_QUALIFICATION_FOLLOWUP_2026_12_27.md`. The representative
+local paint target, ordinary legacy viewport deferral, device and installed
+MediaWiki 1.44 qualification remain open.
+
+The subsequent legacy security packet adds private retained-row export
+reauthorization and source-bound ordinary embed hydration. The owner approved
+regeneration of unverifiable historical export URLs through the current export
+action. Current findings and qualification are recorded locally in
+`docs/LEGACY_SECURITY_FOLLOWUP_2026_12_27.md`.
+
+Layers 2.0.0-alpha.1 on the MediaWiki 1.45.3 development wiki receives the
+owner-approved engineering review and follow-up repairs, recorded locally in
+`docs/FRESH_CODEBASE_REVIEW_2026_12_27.md` and
+`docs/REMAINING_REVIEW_RESULTS_2026_12_27.md`. This includes
+exact legacy-source authorization, robust JSON Import and recovery, bounded
+PDF rendering and active image decodes, author folder transfer and reading
+order controls, and a JPEG export dialog. See the review's remaining
+security, native PDF authoring, device and performance qualification gates.
+Production and the public release still have their own acceptance process.
+
 ## December 17 engineering checkpoint
 
 [5d246bbd](https://github.com/slickdexic/Layers/commit/5d246bbd1747e6ee0bbeffe833b93d70d7c9a9c2)

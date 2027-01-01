@@ -21,13 +21,6 @@
 	const AUTO_SAVE_DEBOUNCE_MS = 5000;
 
 	/**
-	 * Maximum draft age in milliseconds (24 hours)
-	 * Drafts older than this are automatically discarded
-	 * @constant {number}
-	 */
-	const MAX_DRAFT_AGE_MS = 24 * 60 * 60 * 1000;
-
-	/**
 	 * LocalStorage key prefix for legacy drafts (v1)
 	 * @constant {string}
 	 */
@@ -38,6 +31,51 @@
 	 * @constant {string}
 	 */
 	const STORAGE_KEY_PREFIX_V2 = 'layers-draft-v2:';
+	const FILE_DRAFT_PREFIX = 'layers-draft-v3:';
+	function validWitness( value ) {
+		return typeof value === 'string' && value.length === 64 && /^[0-9a-f]{64}$/.test( value );
+	}
+
+	function validSha1( value ) {
+		return typeof value === 'string' && ( value.length === 31 || value.length === 40 ) &&
+			/^(?:[0-9a-z]{31}|[0-9a-f]{40})$/.test( value );
+	}
+
+	function openingSource( config ) {
+		const witness = config?.sourceWitness;
+		const sha1 = config?.sourceSha1;
+		return { witness: validWitness( witness ) ? witness : null, sha1: validSha1( sha1 ) ? sha1 : null };
+	}
+
+	function fileDraftPrefix( targetKey ) {
+		return FILE_DRAFT_PREFIX + targetKey.slice( STORAGE_KEY_PREFIX_V2.length, -1 ) + ',';
+	}
+
+	function uniqueDraftKey( targetKey, source ) {
+		const bytes = window.crypto.getRandomValues( new Uint8Array( 16 ) );
+		const nonce = Array.from( bytes, byte => byte.toString( 16 ).padStart( 2, '0' ) ).join( '' );
+		return fileDraftPrefix( targetKey ) + JSON.stringify( [ source?.witness || null, source?.sha1 || null, nonce ] ).slice( 1 );
+	}
+
+	/** Read the upload identity without reading an unrelated source's potentially large draft. */
+	function fileKeySource( key, targetKey ) {
+		const prefix = fileDraftPrefix( targetKey );
+		if ( typeof key !== 'string' || !key.startsWith( prefix ) ) { return null; }
+		try {
+			const tuple = JSON.parse( '[' + key.slice( prefix.length ) );
+			if ( Array.isArray( tuple ) && tuple.length === 3 && typeof tuple[ 2 ] === 'string' &&
+				/^[0-9a-f]{32}$/.test( tuple[ 2 ] ) && tuple[ 2 ].length === 32 &&
+				( tuple[ 0 ] === null || validWitness( tuple[ 0 ] ) ) && ( tuple[ 1 ] === null || validSha1( tuple[ 1 ] ) ) ) {
+				return { sourceWitness: tuple[ 0 ], sourceSha1: tuple[ 1 ] };
+			}
+		} catch ( error ) { /* Invalid storage key remains untouched. */ }
+		return null;
+	}
+
+	function readableDraft( draft ) {
+		return draft && Array.isArray( draft.layers ) && draft.layers.every( ( layer ) =>
+			layer && typeof layer === 'object' && !Array.isArray( layer ) );
+	}
 
 	/**
 	 * DraftManager class
@@ -51,6 +89,8 @@
 		constructor( editor ) {
 			this.editor = editor;
 			this.filename = editor.filename || '';
+			this.isFileDraft = editor.config?.isSlide !== true;
+			this.openingSource = openingSource( editor.config );
 			this.wikiScope = ( editor && editor.wikiScope !== undefined && editor.wikiScope !== null ) ?
 				String( editor.wikiScope ) :
 				DraftManager.getWikiScope();
@@ -66,6 +106,9 @@
 			this.debounceTimer = null;
 			this.isRecoveryMode = false;
 			this.lastWriteFailed = false;
+			this.ownedDrafts = new Map();
+			this.unreadableDrafts = new Set();
+			this.loadedDraftRecord = null;
 			this.stateSubscription = null;
 			this.ambiguousLegacyRecord = null;
 			this.legacyNoticeElement = null;
@@ -232,11 +275,6 @@
 				this.stateSubscription = null;
 			}
 
-			// Nothing else ever removes a draft for a file the user will not reopen,
-			// so without this sweep localStorage fills up and every consumer on the
-			// wiki starts failing, not just the editor.
-			this.sweepExpiredDrafts();
-
 			// Subscribe to layer changes to trigger auto-save
 			if ( this.editor.stateManager && typeof this.editor.stateManager.subscribe === 'function' ) {
 				this.stateSubscription = this.editor.stateManager.subscribe( 'layers', () => {
@@ -246,75 +284,6 @@
 
 			// Start periodic auto-save check
 			this.startAutoSaveTimer();
-		}
-
-		/**
-		 * Remove expired Layers drafts for the current user and wiki.
-		 *
-		 * @param {boolean} [aggressive] Also drop the oldest surviving drafts
-		 * @return {number} Number of keys removed
-		 */
-		sweepExpiredDrafts( aggressive ) {
-			// Deliberately not isStorageAvailable(): that probes with a write, and
-			// the sweep runs on every editor open. The try/catch below covers a
-			// storage-denied environment just as well.
-			if ( typeof localStorage === 'undefined' || !localStorage ||
-				typeof localStorage.key !== 'function'
-			) {
-				return 0;
-			}
-			const currentKey = this.getStorageKey();
-			const survivors = [];
-			let removed = 0;
-			try {
-				for ( let i = localStorage.length - 1; i >= 0; i-- ) {
-					const key = localStorage.key( i );
-					if ( !key || key === currentKey ) {
-						continue;
-					}
-
-					let isCandidate = false;
-
-					// Check if v2 key belonging to current user and wiki
-					if ( key.indexOf( STORAGE_KEY_PREFIX_V2 ) === 0 ) {
-						const decoded = DraftManager.decodeKey( key );
-						if ( decoded && decoded.userScope === this.userScope && decoded.wikiScope === this.wikiScope ) {
-							isCandidate = true;
-						}
-					}
-
-					if ( !isCandidate ) {
-						continue;
-					}
-
-					let timestamp = 0;
-					try {
-						timestamp = ( JSON.parse( localStorage.getItem( key ) ) || {} ).timestamp || 0;
-					} catch ( parseError ) {
-						// Unparseable draft is dead weight regardless of age.
-					}
-					if ( !timestamp || ( Date.now() - timestamp ) > MAX_DRAFT_AGE_MS ) {
-						localStorage.removeItem( key );
-						removed++;
-					} else {
-						survivors.push( { key: key, timestamp: timestamp } );
-					}
-				}
-
-				if ( aggressive ) {
-					survivors.sort( ( a, b ) => a.timestamp - b.timestamp );
-					const drop = survivors.slice( 0, Math.ceil( survivors.length / 2 ) );
-					drop.forEach( ( entry ) => {
-						localStorage.removeItem( entry.key );
-						removed++;
-					} );
-				}
-			} catch ( e ) {
-				if ( typeof mw !== 'undefined' && mw.log && mw.log.warn ) {
-					mw.log.warn( '[DraftManager] Draft sweep failed:', e.message );
-				}
-			}
-			return removed;
 		}
 
 		/**
@@ -558,6 +527,10 @@
 			}
 
 			try {
+				if ( this.isFileDraft && !this.isOpeningSourceCurrent() ) {
+					this.lastWriteFailed = true;
+					return false;
+				}
 				const layers = this.editor.stateManager && this.editor.stateManager.get( 'layers' );
 				if ( !Array.isArray( layers ) ) {
 					return false;
@@ -568,8 +541,8 @@
 					'';
 				const currentPage = Math.max( 1, parseInt( this.editor.page, 10 ) || 1 );
 
-				const serialized = JSON.stringify( {
-					version: 2,
+				const draft = {
+					version: this.isFileDraft ? 3 : 2,
 					timestamp: Date.now(),
 					wikiScope: this.wikiScope,
 					userScope: this.userScope,
@@ -583,9 +556,30 @@
 					backgroundOpacity: this.editor.stateManager ?
 						this.editor.stateManager.get( 'backgroundOpacity' ) :
 						1.0
-				} );
+				};
+				if ( this.isFileDraft ) {
+					draft.sourceWitness = this.openingSource?.witness || null;
+					draft.sourceSha1 = this.openingSource?.sha1 || null;
+					return this.saveFileDraft( draft );
+				}
+				const serialized = JSON.stringify( draft );
 
-				localStorage.setItem( this.getStorageKey(), serialized );
+				const key = this.getStorageKey();
+				const existing = localStorage.getItem( key );
+				const reviewed = this.ownedDrafts.get( key );
+				if ( existing !== null && ( !reviewed || reviewed.key !== key || reviewed.raw !== existing ) ) {
+					this.lastWriteFailed = true;
+					return false;
+				}
+				localStorage.setItem( key, serialized );
+				if ( localStorage.getItem( key ) !== serialized ) {
+					this.lastWriteFailed = true;
+					return false;
+				}
+				this.ownedDrafts.set( key, { key, raw: serialized } );
+				if ( reviewed && reviewed.key !== key ) {
+					this.removeDraftRecord( reviewed );
+				}
 
 				if ( typeof mw !== 'undefined' && mw.log ) {
 					mw.log( '[DraftManager] Draft saved:', layers.length, 'layers' );
@@ -600,6 +594,115 @@
 				this.lastWriteFailed = true;
 				return false;
 			}
+		}
+
+		/** Each file backup has its own immutable record, including between browser tabs. */
+		saveFileDraft( draft ) {
+			const targetKey = this.getStorageKey();
+			const previous = this.ownedDrafts.get( targetKey );
+			// Periodic checks need not create additional copies of an unchanged snapshot.
+			if ( previous && localStorage.getItem( previous.key ) === previous.raw ) {
+				const old = JSON.parse( previous.raw );
+				if ( JSON.stringify( { ...draft, timestamp: old.timestamp } ) === previous.raw ) {
+					return true;
+				}
+			}
+			const key = uniqueDraftKey( targetKey, this.openingSource );
+			const raw = JSON.stringify( draft );
+			if ( localStorage.getItem( key ) !== null ) {
+				this.lastWriteFailed = true;
+				return false;
+			}
+			localStorage.setItem( key, raw );
+			if ( localStorage.getItem( key ) !== raw ) {
+				this.lastWriteFailed = true;
+				return false;
+			}
+			this.ownedDrafts.set( targetKey, { key, raw } );
+			// A source-less editor can replace a backup it wrote itself. It cannot own
+			// an older unverified record through recovery or clear one on Save.
+			if ( previous ) {
+				this.removeDraftRecord( previous );
+			}
+			return true;
+		}
+
+		/** Compare against the immutable source identity with which this editor opened. */
+		isOpeningSourceCurrent() {
+			const current = openingSource( this.editor?.config );
+			return Boolean( this.editor ) && current.witness === this.openingSource.witness &&
+				current.sha1 === this.openingSource.sha1;
+		}
+
+		fileSourceStatus( draft ) {
+			const source = this.openingSource;
+			const witness = validWitness( draft?.sourceWitness );
+			const sha1 = validSha1( draft?.sourceSha1 );
+			if ( ( witness && draft.sourceWitness !== source.witness ) || ( sha1 && draft.sourceSha1 !== source.sha1 ) ) {
+				return 'other';
+			}
+			return witness && sha1 ? 'exact' : 'unverified';
+		}
+
+		/** A v3 record must validate its entire target, even when found under a matching key. */
+		matchesFileTarget( draft, targetKey, source ) {
+			const context = DraftManager.decodeKey( targetKey );
+			return readableDraft( draft ) && draft.version === 3 && context && source &&
+				draft.sourceWitness === source.sourceWitness && draft.sourceSha1 === source.sourceSha1 &&
+				Object.keys( context ).every( field => draft[ field ] === context[ field ] );
+		}
+
+		/** Discover exact-source and older unverified records without rewriting either. */
+		findFileDrafts( options ) {
+			if ( !this.isOpeningSourceCurrent() ) { return { exact: null, unverified: null }; }
+			const targetKey = this.getStorageKey( options );
+			const prefix = fileDraftPrefix( targetKey );
+			let exact = null;
+			let unverified = null;
+			const moreRecent = ( a, b ) => !b || ( Number( a.draft?.timestamp ) || 0 ) > ( Number( b.draft?.timestamp ) || 0 ) ||
+				( a.draft?.timestamp === b.draft?.timestamp && a.key > b.key );
+			const consider = ( key, versioned ) => {
+				const keySource = versioned ? fileKeySource( key, targetKey ) : null;
+				if ( versioned && ( !keySource || this.fileSourceStatus( keySource ) === 'other' ) ) { return; }
+				const raw = localStorage.getItem( key );
+				if ( raw === null ) { return; }
+				let draft = null;
+				try { draft = JSON.parse( raw ); } catch ( error ) { /* Preserve unreadable bytes. */ }
+				const status = this.fileSourceStatus( draft );
+				if ( status === 'other' ) { return; }
+				const readable = readableDraft( draft );
+				const malformed = !readable || ( versioned && !this.matchesFileTarget( draft, targetKey, keySource ) );
+				if ( draft && typeof draft === 'object' && !this.matchesCurrentContext( draft, options ) ) { return; }
+				if ( malformed ) {
+					this.reportUnreadableDraft( key );
+				}
+				const record = { key, raw, draft, isMalformed: malformed, unverifiedSource: true,
+					unscopedWiki: draft?.wikiScope !== this.wikiScope || draft?.userScope !== this.userScope };
+				if ( versioned && !malformed && status === 'exact' ) {
+					if ( moreRecent( record, exact ) ) { exact = record; }
+				} else if ( moreRecent( record, unverified ) ) {
+					// A v1/v2 record has no immutable upload provenance, even if it contains a hash field.
+					unverified = record;
+				}
+			};
+			// Snapshot matching keys; concurrent additions remain eligible for the next review.
+			const keys = [];
+			for ( let i = 0; i < localStorage.length; i++ ) {
+				const key = localStorage.key( i );
+				if ( key && key.startsWith( prefix ) ) { keys.push( key ); }
+			}
+			for ( const key of keys ) { consider( key, true ); }
+			consider( targetKey, false );
+			if ( !options || options.wikiScope === undefined ) {
+				const target = DraftManager.decodeKey( targetKey );
+				for ( const scope of DraftManager.getCandidateWikiScopes() ) {
+					if ( scope !== target.wikiScope ) {
+						consider( DraftManager.encodeKey( scope, target.userScope, target.filename, target.setName, target.page ), false );
+					}
+				}
+			}
+			consider( this.getLegacyStorageKey( options ), false );
+			return { exact, unverified };
 		}
 
 		/**
@@ -624,11 +727,21 @@
 		 * Load a draft from localStorage (supporting v2 and validated legacy formats).
 		 *
 		 * @param {Object|number} [options] Target context options or explicit page number
-		 * @return {Object|null} The draft object or null if not found/expired
+		 * @return {Object|null} The draft object or null if not found or unreadable
 		 */
 		loadDraft( options ) {
 			this.ambiguousLegacyRecord = null;
+			this.loadedDraftRecord = null;
+			if ( this.isFileDraft ) {
+				try {
+					const { exact, unverified } = this.findFileDrafts( options );
+					this.ambiguousLegacyRecord = unverified;
+					this.loadedDraftRecord = exact && { key: exact.key, raw: exact.raw };
+					return exact ? exact.draft : null;
+				} catch ( error ) { return null; }
+			}
 			const targetKey = this.getStorageKey( options );
+			let sourceKey = targetKey;
 			const legacyKey = this.getLegacyStorageKey( options );
 
 			// Determine target identity tuple
@@ -656,7 +769,7 @@
 				let stored = localStorage.getItem( targetKey );
 
 				// Candidate wiki scope lookup fallback for prior review branch keys
-				if ( !stored && ( !options || options.wikiScope === undefined ) ) {
+				if ( stored === null && ( !options || options.wikiScope === undefined ) ) {
 					const candidateScopes = DraftManager.getCandidateWikiScopes();
 					for ( let i = 0; i < candidateScopes.length; i++ ) {
 						const cand = candidateScopes[ i ];
@@ -668,20 +781,21 @@
 							userScope: this.userScope
 						} );
 						const candStored = localStorage.getItem( candKey );
-						if ( candStored ) {
+						if ( candStored !== null ) {
 							stored = candStored;
+							sourceKey = candKey;
 							break;
 						}
 					}
 				}
 
-				if ( !stored ) {
+				if ( stored === null ) {
 					// Fallback to legacy key lookup
 					const legacyStored = localStorage.getItem( legacyKey );
-					if ( legacyStored ) {
+					if ( legacyStored !== null ) {
 						try {
 							const legacyDraft = JSON.parse( legacyStored );
-							if ( legacyDraft && Array.isArray( legacyDraft.layers ) ) {
+							if ( readableDraft( legacyDraft ) ) {
 								// Check for ambiguity (missing explicit identity fields)
 								const hasFilename = legacyDraft.filename !== undefined && legacyDraft.filename !== null;
 								const hasSetName = legacyDraft.setName !== undefined && legacyDraft.setName !== null;
@@ -711,31 +825,32 @@
 									return null;
 								}
 
-								// Check age of matching legacy draft
-								if ( legacyDraft.timestamp && ( Date.now() - legacyDraft.timestamp ) > MAX_DRAFT_AGE_MS ) {
-									localStorage.removeItem( legacyKey );
-									return null;
-								}
-
 								// Migrate: write to v2 key before removing legacy record
 								legacyDraft.version = 2;
 								legacyDraft.wikiScope = this.wikiScope;
 								legacyDraft.userScope = this.userScope;
 								const migratedSerialized = JSON.stringify( legacyDraft );
 								try {
-									localStorage.setItem( targetKey, migratedSerialized );
-									// Successfully written to new key: remove legacy record
-									localStorage.removeItem( legacyKey );
-									stored = migratedSerialized;
+									if ( localStorage.getItem( targetKey ) === null ) {
+										localStorage.setItem( targetKey, migratedSerialized );
+									}
+									if ( localStorage.getItem( targetKey ) === migratedSerialized ) {
+										this.removeDraftRecord( { key: legacyKey, raw: legacyStored } );
+										stored = migratedSerialized;
+									}
 								} catch ( quotaError ) {
 									// Quota failure: preserve legacy record, do NOT delete old data
 									if ( typeof mw !== 'undefined' && mw.log && mw.log.warn ) {
 										mw.log.warn( '[DraftManager] Quota exceeded migrating legacy draft; preserving legacy key' );
 									}
-									// Allow in-memory recovery
-									return legacyDraft;
+								}
+								if ( stored === null ) {
+									// Allow recovery from the exact unchanged legacy bytes.
+									sourceKey = legacyKey;
+									stored = legacyStored;
 								}
 							} else {
+								this.reportUnreadableDraft( legacyKey );
 								this.recordLegacyDraft( legacyKey, legacyStored, {
 									targetFilename,
 									targetSetName,
@@ -744,6 +859,7 @@
 								return null;
 							}
 						} catch ( parseErr ) {
+							this.reportUnreadableDraft( legacyKey );
 							this.recordLegacyDraft( legacyKey, legacyStored, {
 								targetFilename,
 								targetSetName,
@@ -754,21 +870,19 @@
 					}
 				}
 
-				if ( !stored ) {
+				if ( stored === null ) {
 					return null;
 				}
 
-				const draft = JSON.parse( stored );
-
-				// Check if draft is too old
-				if ( draft.timestamp && ( Date.now() - draft.timestamp ) > MAX_DRAFT_AGE_MS ) {
-					this.clearDraft( options );
+				let draft;
+				try {
+					draft = JSON.parse( stored );
+				} catch ( error ) {
+					this.reportUnreadableDraft( sourceKey );
 					return null;
 				}
-
-				// Validate draft structure
-				if ( !draft.layers || !Array.isArray( draft.layers ) ) {
-					this.clearDraft( options );
+				if ( !readableDraft( draft ) ) {
+					this.reportUnreadableDraft( sourceKey );
 					return null;
 				}
 
@@ -777,6 +891,7 @@
 					return null;
 				}
 
+				this.loadedDraftRecord = { key: sourceKey, raw: stored };
 				return draft;
 			} catch ( e ) {
 				if ( typeof mw !== 'undefined' && mw.log ) {
@@ -885,9 +1000,48 @@
 		 */
 		captureDraft( options ) {
 			try {
+				if ( this.isFileDraft ) { return this.findFileDrafts( options ).exact?.raw || null; }
 				return localStorage.getItem( this.getStorageKey( options ) );
 			} catch ( e ) {
 				return undefined;
+			}
+		}
+
+		/** Capture only a draft that this editor wrote or explicitly recovered. */
+		captureOwnedDraft( options ) {
+			return this.ownedDrafts.get( this.getStorageKey( options ) ) || null;
+		}
+
+		/** Remove only the exact bytes previously reviewed or written. */
+		removeDraftRecord( record ) {
+			try {
+				if ( record && localStorage.getItem( record.key ) === record.raw ) {
+					localStorage.removeItem( record.key );
+					return true;
+				}
+			} catch ( error ) {
+				// Storage may be denied; leave the existing record intact.
+			}
+			return false;
+		}
+
+		/** Clear this editor's backup without touching another editor's draft. */
+		clearOwnedDraft( options, record = this.captureOwnedDraft( options ) ) {
+			if ( this.isFileDraft && ( !this.openingSource.witness || !this.openingSource.sha1 || !this.isOpeningSourceCurrent() ) ) { return; }
+			const key = this.getStorageKey( options );
+			if ( record && this.ownedDrafts.get( key ) === record && this.removeDraftRecord( record ) ) {
+				this.ownedDrafts.delete( key );
+			}
+		}
+
+		/** Notify once without altering unreadable stored data. */
+		reportUnreadableDraft( key ) {
+			if ( this.unreadableDrafts.has( key ) ) { return; }
+			this.unreadableDrafts.add( key );
+			if ( typeof mw !== 'undefined' && mw.notify ) {
+				mw.notify( this.getMessage( 'layers-draft-unreadable',
+					'A saved draft could not be read. Your existing draft has been kept.' ),
+				{ type: 'warn', autoHide: false } );
 			}
 		}
 
@@ -902,11 +1056,15 @@
 		 * @param {string|null} [options.expectedDraft] Delete only this exact previously captured value
 		 */
 		clearDraft( options ) {
-			if ( !this.isStorageAvailable() ) {
-				return;
-			}
-
 			try {
+				if ( this.isFileDraft ) {
+					const record = this.captureOwnedDraft( options );
+					if ( !record || ( options && Object.prototype.hasOwnProperty.call( options, 'expectedDraft' ) &&
+						options.expectedDraft !== record.raw ) || ( typeof options?.maxTimestamp === 'number' &&
+						JSON.parse( record.raw ).timestamp > options.maxTimestamp ) ) { return; }
+					this.clearOwnedDraft( options, record );
+					return;
+				}
 				const targetKey = this.getStorageKey( options );
 
 				if ( options && Object.prototype.hasOwnProperty.call( options, 'expectedDraft' ) ) {
@@ -930,12 +1088,13 @@
 								return;
 							}
 						} catch ( parseError ) {
-							// Unparseable draft can be safely removed
+							return;
 						}
 					}
 				}
 
 				localStorage.removeItem( targetKey );
+				this.ownedDrafts.delete( targetKey );
 
 				// Legacy records are preserved; their wiki ownership may be unknown.
 
@@ -952,9 +1111,21 @@
 		 *
 		 * @return {boolean} True if recovery was successful
 		 */
-		recoverDraft() {
-			const draft = this.loadDraft();
-			if ( !draft || !draft.layers ) {
+		recoverDraft( reviewed ) {
+			let draft;
+			try {
+				if ( reviewed ) {
+					if ( localStorage.getItem( reviewed.key ) !== reviewed.raw ) { return false; }
+					draft = JSON.parse( reviewed.raw );
+				} else {
+					draft = this.loadDraft();
+					reviewed = this.loadedDraftRecord;
+				}
+			} catch ( error ) { return false; }
+			const targetKey = this.getStorageKey();
+			if ( !draft || !draft.layers || ( this.isFileDraft && ( !reviewed || !this.isOpeningSourceCurrent() ||
+				!this.matchesFileTarget( draft, targetKey, fileKeySource( reviewed.key, targetKey ) ) ||
+				this.fileSourceStatus( draft ) !== 'exact' ) ) ) {
 				return false;
 			}
 
@@ -963,20 +1134,24 @@
 			try {
 				const history = this.editor.historyManager;
 				const state = this.editor.stateManager;
+				if ( state?.isLocked || ( history && ( history.isDestroyed || history.batchMode ) ) ) {
+					throw new Error( 'Editor is not ready for draft recovery' );
+				}
+				const previous = state && typeof state.get === 'function' ? {
+					layers: state.get( 'layers' ), backgroundVisible: state.get( 'backgroundVisible' ),
+					backgroundOpacity: state.get( 'backgroundOpacity' ), isDirty: state.get( 'isDirty' )
+				} : null;
 				const before = history && state && typeof history.recordLegacyDraftRecovery === 'function' ? {
 					layers: history.getLayersSnapshot(),
 					background: { visible: state.get( 'backgroundVisible' ), opacity: state.get( 'backgroundOpacity' ) }
 				} : null;
-				// Set the layers from draft
-				if ( this.editor.stateManager ) {
-					this.editor.stateManager.update( {
-						layers: draft.layers,
-						backgroundVisible: draft.backgroundVisible !== undefined ?
-							draft.backgroundVisible : true,
-						backgroundOpacity: draft.backgroundOpacity !== undefined ?
-							draft.backgroundOpacity : 1.0,
-						isDirty: true
-					} );
+				const timeline = before && Array.isArray( history.history ) ? {
+					history: history.history.slice(), historyIndex: history.historyIndex,
+					lastSaveHistoryIndex: history.lastSaveHistoryIndex
+				} : null;
+				// The history recorder can add the legacy background to the current entry in place.
+				if ( timeline?.history[ timeline.historyIndex ] ) {
+					timeline.history[ timeline.historyIndex ] = { ...timeline.history[ timeline.historyIndex ] };
 				}
 
 				// Warn user if any image layers had their data stripped
@@ -988,6 +1163,38 @@
 					draft.layers.forEach( ( l ) => {
 						delete l._srcStripped;
 					} );
+				}
+
+				// Commit the recovered state and its Undo record together, before refreshing display.
+				try {
+					if ( state ) {
+						state.update( {
+							layers: draft.layers,
+							backgroundVisible: draft.backgroundVisible !== undefined ? draft.backgroundVisible : true,
+							backgroundOpacity: draft.backgroundOpacity !== undefined ? draft.backgroundOpacity : 1.0,
+							isDirty: true
+						} );
+					}
+					if ( before ) { history.recordLegacyDraftRecovery( before ); }
+				} catch ( error ) {
+					if ( timeline ) { Object.assign( history, timeline ); }
+					if ( previous ) {
+						try {
+							state.update( previous );
+							this.refreshDraftLayers( previous.layers );
+							history?.updateUndoRedoButtons?.();
+						} catch ( rollbackError ) {
+							if ( typeof mw !== 'undefined' && mw.log?.error ) {
+								mw.log.error( '[DraftManager] Failed to restore pre-recovery state:', rollbackError.message );
+							}
+						}
+					}
+					throw error;
+				}
+
+				this.ownedDrafts.set( targetKey, reviewed );
+				this.refreshDraftLayers( draft.layers );
+				if ( strippedCount > 0 ) {
 					if ( typeof mw !== 'undefined' && mw.notify && mw.message ) {
 						mw.notify(
 							mw.message( 'layers-draft-images-lost', strippedCount ).text(),
@@ -995,17 +1202,6 @@
 						);
 					}
 				}
-
-				// Re-render the layers
-				if ( this.editor.canvasManager ) {
-					this.editor.canvasManager.renderLayers( draft.layers );
-				}
-
-				// Update the layer panel
-				if ( this.editor.layerPanel && typeof this.editor.layerPanel.updateLayers === 'function' ) {
-					this.editor.layerPanel.updateLayers( draft.layers );
-				}
-				if ( before ) { history.recordLegacyDraftRecovery( before ); }
 
 				if ( typeof mw !== 'undefined' && mw.log ) {
 					mw.log( '[DraftManager] Recovered', draft.layers.length, 'layers from draft' );
@@ -1019,6 +1215,18 @@
 				return false;
 			} finally {
 				this.isRecoveryMode = false;
+			}
+		}
+
+		/** Refresh each view independently; the applied state and its history already agree. */
+		refreshDraftLayers( layers ) {
+			for ( const refresh of [ () => this.editor.canvasManager?.renderLayers( layers ),
+				() => this.editor.layerPanel?.updateLayers?.( layers ) ] ) {
+				try { refresh(); } catch ( error ) {
+					if ( typeof mw !== 'undefined' && mw.log?.error ) {
+						mw.log.error( '[DraftManager] Failed to refresh recovered draft:', error.message );
+					}
+				}
 			}
 		}
 
@@ -1090,6 +1298,10 @@
 			}
 			const legacyKey = this.getLegacyStorageKey( options );
 			try {
+				if ( this.isFileDraft ) {
+					this.ambiguousLegacyRecord = this.findFileDrafts( options ).unverified;
+					return this.ambiguousLegacyRecord;
+				}
 				const legacyStored = localStorage.getItem( legacyKey );
 				if ( legacyStored !== null && legacyStored !== undefined ) {
 					return this.recordLegacyDraft( legacyKey, legacyStored );
@@ -1139,7 +1351,10 @@
 
 			const textSpan = document.createElement( 'span' );
 			textSpan.className = 'layers-legacy-draft-notice-text';
-			textSpan.textContent = this.getMessage(
+			textSpan.textContent = rec.unverifiedSource ? this.getMessage(
+				'layers-legacy-draft-source-notice',
+				'Found a preserved draft for this file whose original upload could not be verified.'
+			) : this.getMessage(
 				'layers-legacy-draft-notice',
 				'Found a preserved legacy draft for this image from an earlier version.'
 			);
@@ -1256,7 +1471,7 @@
 		 * @return {boolean} True if destination matches captured destination
 		 */
 		isDestinationValid() {
-			if ( !this._recoveryDestination ) {
+			if ( !this._recoveryDestination || ( this.isFileDraft && !this.isOpeningSourceCurrent() ) ) {
 				return false;
 			}
 			const current = this.getDestinationContext();
@@ -1319,7 +1534,10 @@
 
 			const desc = document.createElement( 'p' );
 			desc.className = 'layers-legacy-dialog-desc';
-			desc.textContent = this.getMessage(
+			desc.textContent = rec.unverifiedSource ? this.getMessage(
+				'layers-legacy-draft-source-desc',
+				'Verify the metadata below before importing into your current layer set. The original draft will remain preserved in your browser.'
+			) : this.getMessage(
 				'layers-legacy-draft-dialog-desc',
 				'This draft was created before wiki scoping was introduced. Verify the metadata below before recovering into your current set. The original draft will remain preserved in your browser.'
 			);
@@ -1329,11 +1547,22 @@
 			const warning = document.createElement( 'div' );
 			warning.className = 'layers-legacy-warning';
 			warning.setAttribute( 'role', 'note' );
-			warning.textContent = this.getMessage(
+			warning.textContent = rec.unverifiedSource ? this.getMessage(
+				'layers-legacy-draft-source-warning',
+				'The original upload could not be verified. Review the file and layer set before importing.'
+			) : this.getMessage(
 				'layers-legacy-draft-unscoped-warning',
 				'Note: This draft has no verified wiki ownership.'
 			);
 			dialog.appendChild( warning );
+			if ( rec.unverifiedSource && rec.unscopedWiki ) {
+				const wikiWarning = document.createElement( 'div' );
+				wikiWarning.className = 'layers-legacy-warning';
+				wikiWarning.setAttribute( 'role', 'note' );
+				wikiWarning.textContent = this.getMessage( 'layers-legacy-draft-unscoped-warning',
+					'Note: This draft has no verified wiki ownership.' );
+				dialog.appendChild( wikiWarning );
+			}
 
 			// Metadata container (escaped text via textContent only)
 			const metaContainer = document.createElement( 'div' );
@@ -1519,7 +1748,8 @@
 				'Import into Current Set'
 			);
 
-			const canImport = !isMalformed && draftObj && Array.isArray( draftObj.layers ) && draftObj.layers.length > 0;
+			const canImport = !isMalformed && draftObj && Array.isArray( draftObj.layers ) &&
+				( rec.unverifiedSource || draftObj.layers.length > 0 );
 			if ( !canImport ) {
 				importBtn.disabled = true;
 				importBtn.setAttribute( 'aria-disabled', 'true' );
@@ -1725,7 +1955,8 @@
 				}
 			};
 
-			if ( !record || record.isMalformed || !record.draft || !Array.isArray( record.draft.layers ) ) {
+			if ( !record || record.isMalformed || !record.draft || !Array.isArray( record.draft.layers ) ||
+				( this.isFileDraft && ( !this.isOpeningSourceCurrent() || this.fileSourceStatus( record.draft ) === 'other' ) ) ) {
 				notifyValidationFailure();
 				return false;
 			}
@@ -1745,7 +1976,7 @@
 			}
 
 			// Validation failure is final. Show localized notification and keep record exportable.
-			if ( !layersToImport || !Array.isArray( layersToImport ) || layersToImport.length === 0 ) {
+			if ( !layersToImport || !Array.isArray( layersToImport ) || ( !record.unverifiedSource && layersToImport.length === 0 ) ) {
 				notifyValidationFailure();
 				return false;
 			}
@@ -1813,9 +2044,8 @@
 		 *
 		 * @return {Promise<boolean|null>} True to recover, false to discard, null to preserve
 		 */
-		showRecoveryDialog() {
+		showRecoveryDialog( draftInfo = this.getDraftInfo() ) {
 			return new Promise( ( resolve ) => {
-				const draftInfo = this.getDraftInfo();
 				if ( !draftInfo ) {
 					resolve( false );
 					return;
@@ -1823,7 +2053,8 @@
 
 				// Format the timestamp
 				const date = new Date( draftInfo.timestamp );
-				const timeStr = date.toLocaleString();
+				const timeStr = draftInfo.timestamp && Number.isFinite( date.getTime() ) ? date.toLocaleString() :
+					this.getMessage( 'layers-draft-date-unknown', 'an unknown date' );
 
 				const title = this.getMessage( 'layers-draft-recovery-title', 'Recover Unsaved Changes?' );
 				// en.json uses $1/$2; the code substituted {time}/{count}, so the real
@@ -1846,6 +2077,8 @@
 						dialog = manager.openWindow( 'message', {
 							message, title,
 							actions: [
+								...( this.isFileDraft ? [ { label: this.getMessage( 'layers-cancel', 'Cancel' ),
+									action: 'cancel', flags: [ 'safe' ] } ] : [] ),
 								{ label: discardBtn, action: 'reject' },
 								{ label: recoverBtn, action: 'accept', flags: [ 'primary', 'progressive' ] }
 							]
@@ -1892,19 +2125,20 @@
 		 * @return {Promise<boolean>} Resolves to true if draft was recovered
 		 */
 		async checkAndRecoverDraft() {
-			if ( this.hasDraft() ) {
-				const target = { filename: this.filename,
-					setName: this.editor.stateManager ? this.editor.stateManager.get( 'currentSetName' ) || '' : '',
-					page: Math.max( 1, parseInt( this.editor.page, 10 ) || 1 ) };
-				const observed = this.captureDraft( target );
-				const shouldRecover = await this.showRecoveryDialog();
+			const draft = this.loadDraft();
+			if ( draft && this.loadedDraftRecord ) {
+				const targetKey = this.getStorageKey();
+				const observed = this.loadedDraftRecord;
+				const shouldRecover = await this.showRecoveryDialog( {
+					layerCount: draft.layers.length, timestamp: draft.timestamp
+				} );
+				if ( this.isFileDraft && ( !this.isOpeningSourceCurrent() || this.getStorageKey() !== targetKey ) ) { return false; }
 
 				if ( shouldRecover ) {
-					if ( observed === undefined || this.getStorageKey() !== this.getStorageKey( target ) ||
-						observed !== this.captureDraft( target ) ) {
+					if ( !this.editor || this.getStorageKey() !== targetKey ) {
 						return false;
 					}
-					const recovered = this.recoverDraft();
+					const recovered = this.recoverDraft( observed );
 					if ( recovered ) {
 						// Show notification
 						if ( typeof mw !== 'undefined' && mw.notify ) {
@@ -1915,11 +2149,11 @@
 								{ type: 'success' }
 							);
 						}
+						if ( this.isFileDraft && this.ambiguousLegacyRecord ) { this.showLegacyNotice(); }
 					}
 					return recovered;
 				} else if ( shouldRecover === false ) {
-					// User chose to discard v2 draft
-					this.clearDraft( { ...target, expectedDraft: observed } );
+					this.removeDraftRecord( observed );
 					if ( this.hasLegacyDraft() ) {
 						this.showLegacyNotice();
 					}
@@ -1941,9 +2175,10 @@
 		 * Clears the draft since changes are now persisted
 		 *
 		 * @param {Object|number} [options] Target context options or explicit page number
+		 * @param {Object|null} [record] Owned backup captured before sending the save
 		 */
-		onSaveSuccess( options ) {
-			this.clearDraft( options );
+		onSaveSuccess( options, record = null ) {
+			this.clearOwnedDraft( options, record );
 		}
 
 		/**
@@ -1964,6 +2199,9 @@
 			this.editor = null;
 			this.filename = null;
 			this.ambiguousLegacyRecord = null;
+			this.ownedDrafts.clear();
+			this.unreadableDrafts.clear();
+			this.loadedDraftRecord = null;
 		}
 	}
 

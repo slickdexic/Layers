@@ -407,6 +407,7 @@
 			if ( !Array.isArray( layers ) ) {
 				return;
 			}
+			this.layerRenderer?.setActiveLayers?.( layers );
 			// Render in reverse order (bottom to top) if that's how the array is structured,
 			// or normal order if array is bottom-to-top.
 			// CanvasManager loop was: for ( var i = layers.length - 1; i >= 0; i-- )
@@ -436,6 +437,7 @@
 			if ( !targetCtx || !Array.isArray( layers ) ) {
 				return;
 			}
+			this.layerRenderer?.setActiveLayers?.( layers );
 
 			// Save original context and state
 			const originalCtx = this.ctx;
@@ -768,22 +770,10 @@
 
 			switch ( layer.type ) {
 				case 'rectangle':
-				case 'rect': {
-					let cornerRadius = ( layer.cornerRadius || 0 ) * this.zoom;
-					cornerRadius = Math.min( cornerRadius, Math.min( width, height ) / 2 );
-					if ( cornerRadius > 0 && this.ctx.roundRect ) {
-						this.ctx.roundRect( x, y, width, height, cornerRadius );
-					} else if ( cornerRadius > 0 ) {
-						this._drawRoundedRectPath( x, y, width, height, cornerRadius );
-					} else {
-						this.ctx.rect( x, y, width, height );
-					}
-					break;
-				}
+				case 'rect':
 				case 'textbox': {
-					// Textbox is like rectangle but always supports corner radius
-					let cornerRadius = ( layer.cornerRadius || 0 ) * this.zoom;
-					cornerRadius = Math.min( cornerRadius, Math.min( width, height ) / 2 );
+					const cornerRadius = Math.min( ( layer.cornerRadius || 0 ) * this.zoom,
+						Math.min( width, height ) * 0.5 );
 					if ( cornerRadius > 0 && this.ctx.roundRect ) {
 						this.ctx.roundRect( x, y, width, height, cornerRadius );
 					} else if ( cornerRadius > 0 ) {

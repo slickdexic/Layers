@@ -436,8 +436,9 @@
 		 * @param {number} [options.targetWidth=1600] Desired rendered width in px.
 		 * @param {number} [options.maxDimension=4000] Cap on the largest side.
 		 * @param {boolean} [options.exactVersion=false] Require complete credentialed transport.
-			 * @param {number} [options.expectedPageCount] Refuse a count mismatch before page selection.
-			 * @param {Function} [options.isCurrent] Opt-in render admission for the supplied viewer session.
+		 * @param {number} [options.expectedPageCount] Refuse a count mismatch before page selection.
+		 * @param {Function} [options.isCurrent] Opt-in render admission for the supplied viewer session.
+		 * @param {AbortSignal} [options.signal] Cancel an obsolete view without invalidating its shared PDF.
 		 * @return {Promise<Object>} Resolves to
 		 *   `{ dataUrl, width, height, pageCount }`.
 		 */
@@ -453,18 +454,23 @@
 
 			const exactVersion = options.exactVersion === true;
 			const strict = options.expectedPageCount !== undefined;
+			const signal = options.signal;
 			let active = true;
-			const current = () => active && ( typeof options.isCurrent !== 'function' || options.isCurrent() );
+			let task;
+			const current = () => active && !signal?.aborted && ( typeof options.isCurrent !== 'function' || options.isCurrent() );
+			const cancel = () => task?.cancel?.();
+			if ( !current() ) { return Promise.reject( new Error( 'layers-revision-unavailable' ) ); }
+			signal?.addEventListener( 'abort', cancel, { once: true } );
 			const documentPromise = this.getDocument( url, { exactVersion: exactVersion } );
 			const key = this._documentKey( url, options.exactVersion === true );
 			const work = documentPromise.then( ( doc ) => {
-				if ( strict && ( !current() || doc.numPages !== options.expectedPageCount ) ) {
+				if ( !current() || ( strict && doc.numPages !== options.expectedPageCount ) ) {
 					throw new Error( 'layers-revision-unavailable' );
 				}
 				const pageCount = doc.numPages || 1;
 				const page = Math.min( Math.max( 1, requested ), pageCount );
 				return doc.getPage( page ).then( ( pdfPage ) => {
-					if ( strict && !current() ) {
+					if ( !current() ) {
 						throw new Error( 'layers-revision-unavailable' );
 					}
 					const base = pdfPage.getViewport( { scale: 1 } );
@@ -483,23 +489,17 @@
 					canvas.width = width;
 					canvas.height = height;
 					const ctx = canvas.getContext( '2d' );
-					const task = pdfPage.render( {
+					task = pdfPage.render( {
 						canvasContext: ctx,
 						viewport: viewport
 					} );
 					return task.promise.then( () => {
+						if ( !current() ) { throw new Error( 'layers-revision-unavailable' ); }
 						let dataUrl = null;
 						try {
 							dataUrl = canvas.toDataURL( 'image/png' );
 						} catch ( e ) {
 							dataUrl = null;
-						}
-						if ( typeof pdfPage.cleanup === 'function' ) {
-							try {
-								pdfPage.cleanup();
-							} catch ( e ) {
-								// Non-fatal.
-							}
 						}
 						return {
 							dataUrl: dataUrl,
@@ -507,6 +507,11 @@
 							height: height,
 							pageCount: pageCount
 						};
+					} ).finally( () => {
+						task = null;
+						canvas.width = 0;
+						canvas.height = 0;
+						try { pdfPage.cleanup?.(); } catch ( e ) { /* The page may still be in use. */ }
 					} );
 				} );
 			} );
@@ -517,6 +522,9 @@
 				timeoutMs
 			).catch( ( err ) => {
 				active = false;
+				cancel();
+				// Navigation cancels a view task, not the document used by its successor.
+				if ( signal?.aborted ) { throw err; }
 				// On timeout the cached document promise is still pending, so a
 				// retry would queue behind the same stall. getDocument() only
 				// self-evicts on rejection, so drop it here too.
@@ -528,7 +536,7 @@
 				}
 				this.debugLog( 'renderPage failed:', err && err.message );
 				throw err;
-			} );
+			} ).finally( () => signal?.removeEventListener( 'abort', cancel ) );
 		}
 
 		/**

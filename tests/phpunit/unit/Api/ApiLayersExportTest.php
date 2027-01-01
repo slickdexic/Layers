@@ -4,6 +4,7 @@ namespace MediaWiki\Extension\Layers\Tests\Unit\Api;
 
 use MediaWiki\Extension\Layers\Api\ApiLayersExport;
 use MediaWiki\Extension\Layers\ThumbnailRenderer;
+use MediaWiki\Extension\Layers\Utility\LegacyPdfExportManifest;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
@@ -41,6 +42,16 @@ class ApiLayersExportTest extends TestCase {
 		$m = $ref->getMethod( $method );
 		$m->setAccessible( true );
 		return $m->invokeArgs( $module, $args );
+	}
+
+	private function row( int $page = 1 ): array {
+		return [ 'id' => 40 + $page, 'imgName' => 'file.pdf', 'imgSha1' => str_repeat( 'a', 31 ),
+			'name' => 'Default', 'page' => $page, 'revision' => 2, 'timestamp' => '20261227010000' ];
+	}
+
+	private function manifest( array $rows ): LegacyPdfExportManifest {
+		return LegacyPdfExportManifest::capture( 'wiki', 'file.pdf', str_repeat( 'a', 31 ), str_repeat( 'b', 64 ),
+			'Default', 800, ThumbnailRenderer::CACHE_VERSION, $rows );
 	}
 
 	public function testExtractLayersReturnsEmptyForNullSet(): void {
@@ -87,11 +98,10 @@ class ApiLayersExportTest extends TestCase {
 		$module = $this->getMockBuilder( ApiLayersExport::class )->disableOriginalConstructor()
 			->onlyMethods( [ 'createThumbnailRenderer' ] )->getMock();
 		$module->method( 'createThumbnailRenderer' )->willReturn( $renderer );
-		$db = new class {
-			public function getLayerSetByName() {
-				return [ 'data' => [ 'layers' => [ [ 'type' => 'text', 'text' => 'hello' ] ] ] ];
-			}
-		};
+		$row = $this->row();
+		$db = $this->createMock( \MediaWiki\Extension\Layers\Database\LayersDatabase::class );
+		$db->expects( $this->once() )->method( 'getLayerSet' )->with( $row['id'], true, true )
+			->willReturn( $row + [ 'data' => [ 'layers' => [ [ 'type' => 'text', 'text' => 'hello' ] ] ] ] );
 		$file = new class {
 			public bool $transformed = false;
 
@@ -101,17 +111,15 @@ class ApiLayersExportTest extends TestCase {
 			}
 		};
 		$this->assertNull( $this->invoke( $module, 'renderPageImage',
-			[ $file, $db, 'file.pdf', 'hash', 'Default', 1, 800, true ] ) );
+			[ $file, $db, $this->manifest( [ $row ] ), 1, 800 ] ) );
 		$this->assertFalse( $file->transformed );
 	}
 
 	public function testMissingSavedLayerSetDoesNotFallBackToPlainPage(): void {
 		$module = $this->newModule();
-		$db = new class {
-			public function getLayerSetByName() {
-				return null;
-			}
-		};
+		$row = $this->row();
+		$db = $this->createMock( \MediaWiki\Extension\Layers\Database\LayersDatabase::class );
+		$db->expects( $this->once() )->method( 'getLayerSet' )->with( $row['id'], true, true )->willReturn( null );
 		$file = new class {
 			public bool $transformed = false;
 
@@ -121,8 +129,17 @@ class ApiLayersExportTest extends TestCase {
 			}
 		};
 		$this->assertNull( $this->invoke( $module, 'renderPageImage',
-			[ $file, $db, 'file.pdf', 'hash', 'Default', 1, 800, true ] ) );
+			[ $file, $db, $this->manifest( [ $row ] ), 1, 800 ] ) );
 		$this->assertFalse( $file->transformed );
+	}
+
+	public function testChangedRetainedRevisionCannotRenderAsTheAdmittedRow(): void {
+		$row = $this->row();
+		$db = $this->createMock( \MediaWiki\Extension\Layers\Database\LayersDatabase::class );
+		$db->expects( $this->once() )->method( 'getLayerSet' )->with( $row['id'], true, true )
+			->willReturn( array_replace( $row, [ 'revision' => 3, 'data' => [] ] ) );
+		$this->assertNull( $this->invoke( $this->newModule(), 'renderPageImage',
+			[ null, $db, $this->manifest( [ $row ] ), 1, 800 ] ) );
 	}
 
 	public function testPageWithoutLayersUsesItsPlainPage(): void {
@@ -150,7 +167,7 @@ class ApiLayersExportTest extends TestCase {
 				}
 			};
 			$this->assertSame( $path, $this->invoke( $this->newModule(), 'renderPageImage',
-				[ $file, null, 'file.pdf', 'hash', 'Default', 1, 800, false ] ) );
+				[ $file, null, $this->manifest( [ null ] ), 1, 800 ] ) );
 		} finally {
 			unlink( $path );
 		}
@@ -162,7 +179,7 @@ class ApiLayersExportTest extends TestCase {
 		$module->expects( $this->exactly( 2 ) )->method( 'renderPageImage' )
 			->willReturnOnConsecutiveCalls( '/page-one.png', null );
 		$this->assertNull( $this->invoke( $module, 'renderAllPages',
-			[ null, null, 'file.pdf', 'hash', 'Default', 800, [ 1 => 'none', 2 => 'set', 3 => 'none' ] ] ) );
+			[ null, null, $this->manifest( [ null, $this->row( 2 ), null ] ), 800 ] ) );
 	}
 
 	public function testCompletePagesKeepTheirOrder(): void {
@@ -171,17 +188,18 @@ class ApiLayersExportTest extends TestCase {
 		$module->expects( $this->exactly( 3 ) )->method( 'renderPageImage' )
 			->willReturnOnConsecutiveCalls( '/one.png', '/two.png', '/three.png' );
 		$this->assertSame( [ '/one.png', '/two.png', '/three.png' ], $this->invoke( $module, 'renderAllPages',
-			[ null, null, 'file.pdf', 'hash', 'Default', 800, [ 1 => 'none', 2 => 'set', 3 => 'none' ] ] ) );
+			[ null, null, $this->manifest( [ null, $this->row( 2 ), null ] ), 800 ] ) );
 	}
 
 	public function testDroppedLayersRefuseEveryFreshRender(): void {
 		$root = sys_get_temp_dir() . '/layers-export-test-' . bin2hex( random_bytes( 8 ) );
-		mkdir( $root . '/thumb/layers', 0777, true );
-		$path = $root . '/thumb/layers/composite.png';
+		mkdir( $root . '/private-export/private-v1', 0700, true );
+		$path = $root . '/private-export/private-v1/composite.png';
 		file_put_contents( $path, 'test' );
 		try {
 			$config = $this->createMock( \MediaWiki\Config\Config::class );
-			$config->method( 'get' )->with( 'UploadDirectory' )->willReturn( $root );
+			$config->method( 'has' )->willReturnCallback( static fn ( $key ) => $key === 'LayersExportDirectory' );
+			$config->method( 'get' )->with( 'LayersExportDirectory' )->willReturn( $root . '/private-export' );
 			$renderer = $this->createMock( ThumbnailRenderer::class );
 			$nonces = [];
 			$renderer->method( 'generateLayeredThumbnail' )->willReturnCallback(
@@ -195,20 +213,19 @@ class ApiLayersExportTest extends TestCase {
 				->onlyMethods( [ 'createThumbnailRenderer', 'getConfig' ] )->getMock();
 			$module->method( 'createThumbnailRenderer' )->willReturn( $renderer );
 			$module->method( 'getConfig' )->willReturn( $config );
-			$db = new class {
-				public function getLayerSetByName() {
-					return [ 'data' => [ 'layers' => [ [ 'type' => 'image' ] ] ] ];
-				}
-			};
+			$row = $this->row();
+			$db = $this->createMock( \MediaWiki\Extension\Layers\Database\LayersDatabase::class );
+			$db->expects( $this->exactly( 2 ) )->method( 'getLayerSet' )->with( $row['id'], true, true )
+				->willReturn( $row + [ 'data' => [ 'layers' => [ [ 'type' => 'image' ] ] ] ] );
 			foreach ( [ 1, 2 ] as $attempt ) {
 				$this->assertNull( $this->invoke( $module, 'renderPageImage',
-					[ null, $db, 'file.pdf', 'hash', 'Default', 1, 800, true ] ), (string)$attempt );
+					[ null, $db, $this->manifest( [ $row ] ), 1, 800 ] ), (string)$attempt );
 			}
 			$this->assertCount( 2, array_unique( $nonces ) );
 		} finally {
 			unlink( $path );
-			rmdir( $root . '/thumb/layers' );
-			rmdir( $root . '/thumb' );
+			rmdir( $root . '/private-export/private-v1' );
+			rmdir( $root . '/private-export' );
 			rmdir( $root );
 		}
 	}

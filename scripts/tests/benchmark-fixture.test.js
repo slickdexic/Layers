@@ -1,11 +1,37 @@
+/* eslint-env node */
+/* global AggregateError */
 'use strict';
 
 const assert = require( 'node:assert/strict' );
 const { test } = require( 'node:test' );
+const containsResourceLoaderModule = require( '../../tests/perf/benchmark-resource-modules.js' );
 const {
 	benchmarkBase, verifyBenchmarkSite, scoreBenchmark,
 	verifyBenchmarkFixture, restoreBenchmarkFixture, saveBenchmarkEditor, runBenchmarkWithCleanup
 } = require( '../../tests/perf/benchmark-fixture' );
+
+test( 'finds the actual packed reader module without misclassifying read or styles', () => {
+	const modules = 'ext.layers.bounds,history,render|ext.layers.history.read,styles|jquery,site';
+	for ( const name of [ 'ext.layers.bounds', 'ext.layers.history', 'ext.layers.render',
+		'ext.layers.history.read', 'ext.layers.history.styles', 'jquery', 'site' ] ) {
+		assert.equal( containsResourceLoaderModule( modules, name ), true, name );
+	}
+	assert.equal( containsResourceLoaderModule( 'ext.layers.history.read,styles', 'ext.layers.history' ), false );
+	assert.equal( containsResourceLoaderModule( modules, 'history' ), false );
+	assert.equal( containsResourceLoaderModule( modules, 'ext.layers.editor' ), false );
+} );
+
+test( 'supports a single module, packed siblings and URLSearchParams decoding', () => {
+	assert.equal( containsResourceLoaderModule( 'ext.layers.history', 'ext.layers.history' ), true );
+	assert.equal( containsResourceLoaderModule( 'ext.layers.history,render', 'ext.layers.history' ), true );
+	const packed = new URL( 'http://localhost:8083/load.php?modules=ext.layers.bounds%2Chistory%7Cjquery' )
+		.searchParams.get( 'modules' );
+	assert.equal( containsResourceLoaderModule( packed, 'ext.layers.history' ), true );
+	assert.equal( containsResourceLoaderModule( 'ext.layers.historyExtra|ext.layers.history.styles', 'ext.layers.history' ), false );
+	assert.equal( containsResourceLoaderModule( ' ext.layers.history', 'ext.layers.history' ), false );
+	assert.equal( containsResourceLoaderModule( 'ext.layers.history%2Crender', 'ext.layers.history' ), false );
+	assert.equal( containsResourceLoaderModule( 'ext.layers.history.render,styles', 'ext.layers.history' ), false );
+} );
 
 const owner = 'Synthetic benchmark owner';
 const original = {
@@ -136,8 +162,10 @@ const seeded = {
 	}
 };
 
-function browserSave( send, fields = {} ) {
+function browserSave( send, fields = {}, unexpectedWrite = false ) {
 	const requests = [];
+	const requestHeaders = [];
+	let unexpectedAborted = false;
 	let handler;
 	let predicate;
 	let sawRequest;
@@ -158,6 +186,11 @@ function browserSave( send, fields = {} ) {
 		}
 	};
 	const clickSave = async () => {
+		if ( unexpectedWrite ) {
+			const unrelated = { method: () => 'POST', url: () => apiUrl, postData: () => 'action=edit' };
+			assert.equal( predicate( unrelated ), false );
+			await handler( { abort: async () => { unexpectedAborted = true; } }, unrelated );
+		}
 		const body = new URLSearchParams( {
 			action: 'layerspublish', owner: owner.replaceAll( ' ', '_' ),
 			pageid: String( seed.pageId ), baserevid: String( seed.revisionId ), ...fields
@@ -166,12 +199,14 @@ function browserSave( send, fields = {} ) {
 			method: () => 'POST',
 			url: () => apiUrl,
 			postData: () => body.toString(),
+			headers: () => ( { 'content-type': 'application/x-www-form-urlencoded' } ),
 			response: async () => intercepts
 		};
 		assert( predicate( request ), 'The Save must match the actual browser request listener' );
 		const route = {
-			async continue() {
+			async continue( options ) {
 				requests.push( Object.fromEntries( body ) );
+				requestHeaders.push( options?.headers );
 				const result = await send( body );
 				return { json: async () => result };
 			},
@@ -183,7 +218,8 @@ function browserSave( send, fields = {} ) {
 		sawRequest( request );
 		await intercepts;
 	};
-	return { page, clickSave, requests, guardInstalled: () => handler !== undefined };
+	return { page, clickSave, requests, requestHeaders, unexpectedAborted: () => unexpectedAborted,
+		guardInstalled: () => handler !== undefined };
 }
 
 function saveAndRestore( { current, requestFields, publishedParent, publishedPage, beforeSend } = {} ) {
@@ -249,6 +285,27 @@ test( 'editor Save advances the cleanup base only after the native read proves i
 	assert.deepEqual( latest(), { ...original, revisionId: 23 } );
 } );
 
+test( 'reference Save refuses any unexpected write and blocks a subsequent publication', async () => {
+	const browser = browserSave( async () => { throw new Error( 'Unexpected forward' ); }, {}, true );
+	await assert.rejects( saveBenchmarkEditor( browser.page, async () => {
+		throw new Error( 'Unexpected verification' );
+	}, apiUrl, { ...seed, reference: true }, browser.clickSave ), /blocked/ );
+	assert.equal( browser.unexpectedAborted(), true );
+	assert.equal( browser.requests.length, 0 );
+	assert.equal( browser.guardInstalled(), true );
+} );
+
+test( 'reference timing marker only augments the exact verified Save request', async () => {
+	const browser = browserSave( async () => ( { layerspublish: { result: 'Success', revid: 22 } } ) );
+	const api = async () => ( { query: { pages: [ { pageid: seed.pageId, revisions: [ { revid: 22, parentid: seed.revisionId } ] } ] } } );
+	await saveBenchmarkEditor( browser.page, api, apiUrl, {
+		...seed, reference: true, referenceTag: 'save-21-abcdefabcdef'
+	}, browser.clickSave );
+	assert.deepEqual( browser.requestHeaders, [ {
+		'content-type': 'application/x-www-form-urlencoded', 'x-layers-perf5': 'save-21-abcdefabcdef'
+	} ] );
+} );
+
 for ( const [ description, options, forwarded, nativeRead, failure ] of [
 	[ 'editor loaded the intervening revision with the same 100 layers', {
 		current: 'intervening', requestFields: { baserevid: '22' }
@@ -309,6 +366,69 @@ test( 'benchmark checks the actual script path before login', async () => {
 	await assert.rejects( verifyBenchmarkSite( site( '' ), root + path ), /different script path/ );
 	await assert.rejects( verifyBenchmarkSite( site( path ), root ), /different script path/ );
 	await assert.rejects( verifyBenchmarkSite( site( undefined ), root ), /different script path/ );
+} );
+
+const reference = {
+	reference8083: true, wikiId: 'layers_reference_8083', owner: 'Layers browser acceptance',
+	pageId: 4, revisionId: 6, commit: 'a'.repeat( 40 ), packageSha256: 'b'.repeat( 64 ),
+	layersVersion: '2.0.0-alpha.1'
+};
+
+test( 'reference benchmark admits only the explicitly verified synthetic owner', () => {
+	const root = 'http://localhost:8083';
+	assert.equal( benchmarkBase( root, false, reference ), root );
+	assert.throws( () => benchmarkBase( root, false ) );
+	assert.throws( () => benchmarkBase( root, true, reference ) );
+	for ( const base of [ 'http://localhost:8080', 'http://localhost:8082', root + '/other', root + '?x' ] ) {
+		assert.throws( () => benchmarkBase( base, false, reference ) );
+	}
+	for ( const change of [ { reference8083: false }, { wikiId: 'wrong' }, { owner: 'Main Page' },
+		{ pageId: 3 }, { pageId: '4' }, { revisionId: 0 }, { commit: 'latest' },
+		{ packageSha256: '' }, { layersVersion: '' } ] ) {
+		assert.throws( () => benchmarkBase( root, false, { ...reference, ...change } ) );
+	}
+} );
+
+test( 'native Windows reference admits only the explicitly verified 8084 fixture', () => {
+	const root = 'http://localhost:8084';
+	const native = { ...reference, reference8083: false, reference8084: true, wikiId: 'layers_reference_8084' };
+	assert.equal( benchmarkBase( root, false, native ), root );
+	assert.throws( () => benchmarkBase( root, false ) );
+	assert.throws( () => benchmarkBase( root, true, native ) );
+	assert.throws( () => benchmarkBase( root, false, reference ) );
+	assert.throws( () => benchmarkBase( root, false, { ...native, reference8083: true } ) );
+	assert.throws( () => benchmarkBase( 'http://localhost:8083', false, native ) );
+	assert.throws( () => benchmarkBase( 'http://localhost:8080', false, native ) );
+	assert.throws( () => benchmarkBase( root, false, { ...native, wikiId: reference.wikiId } ) );
+	assert.throws( () => benchmarkBase( root + '/other', false, native ) );
+} );
+
+test( 'maintained native reader admits 8084 only as a supported explicit read-only lane', () => {
+	const admitNativeReaderTarget = require( '../../tests/perf/native-reader-target.js' );
+	const root = 'http://localhost:8084/';
+	assert.equal( admitNativeReaderTarget( { base: root, readOnlyMaintainedWiki: true } ).href, root );
+	assert.throws( () => admitNativeReaderTarget( { base: root, disposable: true } ) );
+	assert.throws( () => admitNativeReaderTarget( { base: root, readOnlyMaintainedWiki: true, disposable: true } ) );
+	assert.throws( () => admitNativeReaderTarget( { base: root } ) );
+	assert.throws( () => admitNativeReaderTarget( { base: root + 'other', readOnlyMaintainedWiki: true } ) );
+} );
+
+test( 'reference benchmark checks native wiki identity and migration before login', async () => {
+	const root = 'http://localhost:8083';
+	const general = {
+		scriptpath: '', wikiid: reference.wikiId, generator: 'MediaWiki 1.45.3',
+		server: root, layerspagehistorymigrated: true
+	};
+	const site = ( overrides = {}, version = reference.layersVersion ) => async params => {
+		assert.deepEqual( params, { action: 'query', meta: 'siteinfo', siprop: 'general|extensions' } );
+		return { query: { general: { ...general, ...overrides }, extensions: [ { name: 'Layers', version } ] } };
+	};
+	await verifyBenchmarkSite( site(), root, reference );
+	for ( const mismatch of [ { wikiid: 'different' }, { generator: 'MediaWiki 1.44.6' },
+		{ server: 'http://localhost:8080' }, { layerspagehistorymigrated: false } ] ) {
+		await assert.rejects( verifyBenchmarkSite( site( mismatch ), root, reference ), /different site/ );
+	}
+	await assert.rejects( verifyBenchmarkSite( site( {}, 'wrong' ), root, reference ), /unverified Layers version/ );
 } );
 
 function samples() {

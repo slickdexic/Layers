@@ -1,10 +1,73 @@
 # Qualifying the release package and browser suite
 
+## December 31 · Complex expansion and supported-version upgrades
+
+The [supported upgrade and native expansion qualification](V2_TEMPLATE_EXPANSION_AND_SUPPORTED_UPGRADE_2026_12_31.md) records the verified literal gallery and native prose-group proof, database CHECK correction, exact released 1.8.5-to-candidate upgrade rehearsals on supported 1.47.2 and 1.46.6, and owner-approved maintained compatibility lane. Unresolved complex frames and historical migration paths retain their explicit acceptance boundaries.
+
+The existing obsolete-core compatibility lanes retain their purpose. Check current supported core and PHP lifecycle and the actual upgrade, package, native, browser and data witnesses before final release. The new hosted native workflow matrix is a release gate and still needs exact hosted execution.
+
+Include the [native activation and complex-context qualification](V2_PARSOID_COMPLEX_CONTEXTS_AND_NATIVE_ACTIVATION_2026_12_31.md) for the actual default article parser, native gallery captions, independently witnessed template siblings, exact historical media and submitted form preview. Keep the existing labels and controls, and preserve refusal of unproved occurrences.
+
+Include the [native expansion and default-Parsoid qualification](V2_PARSOID_EXPANSION_AND_DEFAULT_QUALIFICATION_2026_12_31.md) for the actual default page cache, role-specific control, revision-owned search/link and template-dependent caption proof. Run the final candidate in the supported native and compatibility configurations.
+
 **Before deploying the 2.0 trial** run the [shared report inventory](SHARED_REPORT_UPGRADE.md) against the old installation. Keep affected or uncertain upgrades on hold.
 
 These checks advance OPS-3 and OPS-4. Run them from the clean candidate
 checkout. Keep reports local with the commit SHA, wiki version, browser,
 loaded extensions, scenario, role and cleanup record.
+
+## December 30 · Supported upstream runtime prerequisite
+
+**SEC-6/7, OPS-1/3.** Check the exact candidate's MediaWiki release, PHP
+SAPI and patch level against current upstream advisories and support
+dates before signing off a production release. Current local 1.44.6
+and 1.45.3 results are compatibility evidence. The official lifecycle
+lists 1.44 as obsolete and 1.45 at its December 31, 2026 support end.
+The existing local Docker interpreter inventory is also below PHP's
+October 2026 critical fixes. Keep this deployment prerequisite open
+until an authorized supported-core and vendor-patched interpreter
+qualification passes on the reviewed candidate. Preserve the
+maintained compatibility lanes, owner fixture data and exact
+rollback backups. [MediaWiki lifecycle](https://www.mediawiki.org/wiki/Version_lifecycle/en)
+and [PHP security release](https://www.php.net/archive/2026.php#2026-10-21-5).
+
+The current supported qualification target is the official MediaWiki
+1.47 LTS line. Review enabled extension and skin compatibility, signed
+core provenance and actual PHP patch/module inventory first. Use the
+existing main lane only after owner approval and backup verification.
+Require native update, links/search/job maintenance, exact package and
+revision/multislot data witnesses, source/REST/legacy permission checks,
+and installed browser qualification before recording a supported
+result. [MediaWiki upgrade guidance](https://www.mediawiki.org/wiki/Manual:Upgrading).
+
+The current supported-core witness is the [8080 1.47 LTS qualification](V2_MEDIAWIKI_147_QUALIFICATION_2026_12_30.md).
+Use its installed package identity and distinguish the unchanged compatibility
+and reference lanes from the supported gate when recording release evidence.
+
+Require default-Parsoid acceptance separately from legacy-parser qualification
+on the supported core. The temporary setting on 8080 preserves the accepted
+reader experience while the native reader and editor gates remain open.
+[Parsoid reader qualification](NATIVE_PARSOID_QUALIFICATION_2026_12_30.md).
+Include the [native VisualEditor media checks](V2_PARSOID_VISUALEDITOR_QUALIFICATION_2026_12_30.md) for
+edited options, stock browser transport, revision ancestry and the Layers slot.
+Include the [native exact-source checks](V2_PARSOID_EXACT_SOURCE_QUALIFICATION_2026_12_30.md) for retained upload bytes,
+archive reauthorization and ordinary-media fallback.
+Include the [exact repeat checks](V2_PARSOID_NAMED_REPEAT_QUALIFICATION_2026_12_30.md) for the witnessed current legacy upload,
+private owner originals, viewport admission and immutable PDF output.
+Include [archived PDF recovery](V2_PARSOID_ARCHIVED_PDF_PREVIEW_QUALIFICATION_2026_12_30.md) for native fallback, empty and saved
+pages, suppression, link focus and full-size navigation.
+Include the [native form and source preview checks](V2_PARSOID_FORM_PREVIEW_QUALIFICATION_2026_12_30.md) for submitted
+base verification, layer-only revision invalidation and read-only fallback.
+Include [native creation and optional extension qualification](V2_PARSOID_NATIVE_CREATION_QUALIFICATION_2026_12_30.md)
+for exact current first-Save admission, source replacement, noedit,
+whole-PDF publication and all four Cargo/Page Forms registration combinations.
+Include [native repeated/template creation and polygon history](V2_PARSOID_REPEATED_TEMPLATE_CREATION_AND_POLYGON_2026_12_31.md)
+for independently verified missing media, conditional native controls,
+private source bytes, active point Undo/Redo, one-entry Done semantics and
+healthy replay after native rollback.
+Include [exact PDF editor and complex native template expansion](V2_PARSOID_PDF_EDITOR_AND_TEMPLATE_EXPANSION_2026_12_31.md)
+for private PDF backgrounds, refusal and retry, saved and sparse page
+navigation, source-bound first-Save handoff and verified caption provenance.
 
 ## Check the archive
 

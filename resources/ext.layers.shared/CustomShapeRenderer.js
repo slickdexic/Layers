@@ -1,4 +1,6 @@
 /* eslint-env node */
+const rasterLimits = ( typeof window !== 'undefined' && window.Layers?.RasterImageLimits ) ||
+	( typeof module !== 'undefined' && module.exports ? require( './RasterImageLimits.js' ) : null );
 /**
  * CustomShapeRenderer - Renders SVG shapes to canvas
  *
@@ -16,6 +18,7 @@ class CustomShapeRenderer {
 	 * @param {number} [options.cacheSize=100] - Maximum cached Path2D objects
 	 */
 	constructor( options = {} ) {
+		this.rasterBudget = options.rasterBudget;
 		/**
 		 * LRU cache for Path2D objects keyed by path string
 		 *
@@ -25,7 +28,7 @@ class CustomShapeRenderer {
 		this.pathCache = new Map();
 
 		/**
-		 * Cache for SVG Image objects keyed by SVG string hash
+		 * LRU cache for SVG images keyed by exact artwork and styling
 		 *
 		 * @private
 		 * @type {Map<string, HTMLImageElement>}
@@ -33,13 +36,13 @@ class CustomShapeRenderer {
 		this.svgImageCache = new Map();
 
 		/**
-		 * Set of cache keys currently being loaded
+		 * Map of cache keys currently being loaded and their cancellation functions
 		 * Prevents duplicate loads during async image creation
 		 *
 		 * @private
-		 * @type {Set<string>}
+		 * @type {Map<string, Function>}
 		 */
-		this.pendingLoads = new Set();
+		this.pendingLoads = new Map();
 
 		/**
 		 * Maximum cache size
@@ -181,7 +184,8 @@ class CustomShapeRenderer {
 	// Reuse the exact decoded symbol. Neither stale placeholders nor shadows belong to the link.
 	artworkPainter( layer ) {
 		if ( layer.svg ) {
-			const image = this.svgImageCache.get( this.svgKey( layer.shapeId, layer ) );
+			if ( this.rasterBudget && !this.rasterBudget.allows( layer, layer.svg ) ) { return null; }
+			const image = this.getSVGImage( this.svgKey( layer.svg, layer ) );
 			return image ? ctx => ctx.drawImage( image, 0, 0, layer.width, layer.height ) : null;
 		}
 		const { viewBox, fillRule, path, paths } = layer;
@@ -190,8 +194,18 @@ class CustomShapeRenderer {
 			{ ...layer, x: 0, y: 0, rotation: 0, opacity: 1, shadow: false } );
 	}
 
-	svgKey( shapeId, layer ) {
-		return `${ shapeId || layer.shapeId || layer.id || '' }|${ layer.stroke || '' }|${ layer.fill || '' }`;
+	svgKey( svg, layer ) {
+		// Library IDs can refer to different embedded artwork in saved revisions.
+		return JSON.stringify( [ layer.stroke || '', layer.fill || '' ] ) + svg;
+	}
+
+	getSVGImage( key ) {
+		const image = this.svgImageCache.get( key );
+		if ( image ) {
+			this.svgImageCache.delete( key );
+			this.svgImageCache.set( key, image );
+		}
+		return image;
 	}
 
 	/**
@@ -207,12 +221,14 @@ class CustomShapeRenderer {
 	 * @param {Object} [_options] - Render options
 	 */
 	renderSVG( ctx, shapeData, layer, _options = {} ) {
-		// Size-independent, compact key. Preparation and paint must share the same cache.
-		const cacheKey = this.svgKey( shapeData.id, layer );
+		// Size-independent exact identity, shared by preparation, paint and hit testing.
+		const cacheKey = this.svgKey( shapeData.svg, layer );
+		const admitted = !this.rasterBudget || this.rasterBudget.allows( layer, shapeData.svg );
+		const cached = admitted && this.getSVGImage( cacheKey );
 
-		if ( this.svgImageCache.has( cacheKey ) ) {
+		if ( cached ) {
 			if ( !_options.prepareOnly ) {
-				this.drawSVGImage( ctx, this.svgImageCache.get( cacheKey ), layer, _options );
+				this.drawSVGImage( ctx, cached, layer, _options );
 			}
 			return;
 		}
@@ -224,12 +240,11 @@ class CustomShapeRenderer {
 			ctx.strokeRect( layer.x || 0, layer.y || 0, layer.width || 100, layer.height || 100 );
 			ctx.restore();
 		}
-		if ( this.pendingLoads.has( cacheKey ) ) {
+		if ( !admitted || this.pendingLoads.has( cacheKey ) ) {
 			return;
 		}
-
-		// Mark as loading to prevent duplicate requests
-		this.pendingLoads.add( cacheKey );
+		const work = this.rasterBudget ? this.rasterBudget.shape( shapeData.svg ) : rasterLimits.svgWork( shapeData.svg );
+		if ( work === null ) { return; }
 
 		// Cache miss - need to create the image (slow path, only happens once per shape)
 		// Apply stroke color by replacing currentColor in SVG
@@ -248,15 +263,30 @@ class CustomShapeRenderer {
 		// The stroke-width in the SVG coordinate system scales proportionally
 		// when the image is drawn to the layer dimensions.
 
-		// Convert SVG to data URL
+		// Decode in isolation using a temporary object URL.
 		const svgBlob = new Blob( [ svgString ], { type: 'image/svg+xml;charset=utf-8' } );
 		const url = URL.createObjectURL( svgBlob );
+		const revoke = URL.revokeObjectURL.bind( URL );
 
-		// Create image and draw when loaded
 		const img = new Image();
-		img.onload = () => {
-			// Remove from pending
+		const cancel = () => {
+			img.onload = null;
+			img.onerror = null;
+			revoke( url );
+		};
+		this.pendingLoads.set( cacheKey, cancel );
+		const finish = () => {
+			if ( this.pendingLoads.get( cacheKey ) !== cancel ) {
+				return false;
+			}
 			this.pendingLoads.delete( cacheKey );
+			cancel();
+			return true;
+		};
+		img.onload = () => {
+			if ( !finish() ) {
+				return;
+			}
 
 			// Cache the loaded image
 			if ( this.svgImageCache.size >= this.maxCacheSize ) {
@@ -265,20 +295,13 @@ class CustomShapeRenderer {
 			}
 			this.svgImageCache.set( cacheKey, img );
 
-			URL.revokeObjectURL( url );
-			// A preloaded SVG must only paint through the active slide's ordered redraw.
-			if ( !_options.prepareOnly ) {
-				this.drawSVGImage( ctx, img, layer, _options );
-			}
+			// The owner redraws the current scene in layer order with current transforms.
 			if ( _options.onLoad ) {
 				_options.onLoad();
 			}
 		};
 		img.onerror = () => {
-			// Remove from pending on error too
-			this.pendingLoads.delete( cacheKey );
-			URL.revokeObjectURL( url );
-			if ( typeof mw !== 'undefined' && mw.log ) {
+			if ( finish() && typeof mw !== 'undefined' && mw.log ) {
 				mw.log.warn( 'CustomShapeRenderer: Failed to load SVG as image' );
 			}
 		};
@@ -705,10 +728,18 @@ class CustomShapeRenderer {
 	}
 
 	/**
-	 * Clear the path cache
+	 * Clear decoded artwork and invalidate outstanding loads.
 	 */
 	clearCache() {
 		this.pathCache.clear();
+		this.svgImageCache.clear();
+		this.pendingLoads.forEach( cancel => cancel() );
+		this.pendingLoads.clear();
+	}
+
+	destroy() {
+		this.clearCache();
+		this._hitTestCtx = null;
 	}
 
 	/**

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="core-bootstrap.php" failOnWarning="true" failOnRisky="true">
+  <testsuites>
+    <testsuite name="Layers native default Parsoid CI">
+      <file>core/ParsoidDefaultParserIntegrationTest.php</file>
+      <file>core/ParsoidCreationOverlayTest.php</file>
+      <file>core/ParsoidExactSourceTest.php</file>
+      <file>core/ParsoidFunctionMetadataTest.php</file>
+      <file>core/ParsoidGalleryTest.php</file>
+      <file>core/ParsoidMediaEditingTest.php</file>
+      <file>core/ParsoidMediaIntegrationTest.php</file>
+      <file>core/PageFormsPreviewTest.php</file>
+      <file>core/PageOwnedSearchPolicyTest.php</file>
+      <file>core/PageFieldDiscoveryTest.php</file>
+      <file>core/PageFieldMediaTest.php</file>
+      <file>core/PageFieldPublicationTest.php</file>
+      <file>core/CreationOverlayControlsTest.php</file>
+      <file>core/PdfPageRoutingTest.php</file>
+      <file>core/FileNamespaceCheckTest.php</file>
+      <file>core/PageCopyMigrationTest.php</file>
+      <file>core/PageCopyMigrationPdfPageTest.php</file>
+      <file>core/PlainGalleryMigrationTest.php</file>
+      <file>core/TemplatePageCopyMigrationTest.php</file>
+    </testsuite>
+  </testsuites>
+  <extensions><extension class="MediaWikiTeardownPHPUnitExtension" /></extensions>
+</phpunit>

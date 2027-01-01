@@ -6,6 +6,7 @@ namespace MediaWiki\Extension\Layers\Revision;
 
 use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Validation\ColorValidator;
+use MediaWiki\Extension\Layers\Validation\SlideCanvasOptions;
 use MediaWiki\FileRepo\File\File;
 use MediaWiki\FileRepo\LocalRepo;
 use MediaWiki\Permissions\Authority;
@@ -24,7 +25,7 @@ class NewPageDrawing {
 	 * @param SourceRenditions $renditions
 	 * @param LocalRepo $repo
 	 * @param TitleFactory $titles
-	 * @param array $slide New slide width, height and backgroundColor
+	 * @param array $slide New slide width, height, backgroundColor and optional maximum dimensions
 	 */
 	public function __construct( SourceVersionResolver $sources, SourceRenditions $renditions, LocalRepo $repo,
 		TitleFactory $titles, array $slide
@@ -72,21 +73,27 @@ class NewPageDrawing {
 	 * @param Authority $authority
 	 * @param int|null $sourcePage Native effective page when supplied by the editor entry point
 	 * @param array|null $existingPdfSource Exact source pin shared by an existing PDF layer set
+	 * @param bool $renderPdf Generate the native PDF thumbnail for compatibility callers
 	 * @return array surface, and for an image or PDF page the rendition of the file version it is pinned to
 	 * @throws \DomainException When the embedded file cannot carry a drawing
 	 */
 	public function prepare( int $pageId, int $revisionId, array $candidate, string $name,
-		Authority $authority, ?int $sourcePage = null, ?array $existingPdfSource = null
+		Authority $authority, ?int $sourcePage = null, ?array $existingPdfSource = null, bool $renderPdf = true
 	): array {
 		$id = self::surfaceId( $pageId, $revisionId, $name );
 		$background = [ 'backgroundVisible' => true, 'backgroundOpacity' => 1 ];
 		if ( $candidate['kind'] === 'slide' ) {
+			$canvas = SlideCanvasOptions::fromLiteralOptions( $candidate['options'] ?? [],
+				(int)( $this->slide['maxWidth'] ?? DocumentSchema::MAX_DIMENSION ),
+				(int)( $this->slide['maxHeight'] ?? DocumentSchema::MAX_DIMENSION ) );
 			$color = (string)( $this->slide['backgroundColor'] ?? '' );
-			return [ 'surface' => [ 'id' => $id, 'kind' => 'slide', 'label' => $name, 'canvas' => [
+			$canvas += [
 				'width' => self::dimension( $this->slide['width'] ?? 800 ),
 				'height' => self::dimension( $this->slide['height'] ?? 600 ),
 				'backgroundColor' => ColorValidator::isValidColor( $color ) ? $color : '#ffffff'
-			] + $background, 'layers' => [] ], 'rendition' => null ];
+			];
+			return [ 'surface' => [ 'id' => $id, 'kind' => 'slide', 'label' => $name, 'canvas' =>
+				$canvas + $background, 'layers' => [] ], 'rendition' => null ];
 		}
 		$title = $this->titles->newFromText( $candidate['target'] );
 		$options = [ 'latest' => true, 'ignoreRedirect' => true ];
@@ -132,7 +139,8 @@ class NewPageDrawing {
 			$content = new LayersDocumentContent( json_encode( [ 'schemaVersion' => 1, 'surfaces' => [ $surface ] ],
 				JSON_THROW_ON_ERROR ) );
 			$resolved = $this->sources->resolve( $content, $authority )[$id];
-			return [ 'surface' => $surface, 'rendition' => $this->renditions->forSurface( $resolved, $surface ) ];
+			return [ 'surface' => $surface, 'rendition' => $kind === 'pdf' && !$renderPdf ? null :
+				$this->renditions->forSurface( $resolved, $surface ) ];
 		} catch ( \InvalidArgumentException | \JsonException $e ) {
 			throw new \DomainException( 'layers-source-unavailable', 0, $e );
 		}

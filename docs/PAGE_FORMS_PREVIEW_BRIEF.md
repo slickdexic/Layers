@@ -95,3 +95,9 @@ and zero errors or failures. The focused suites passed 115 PHP unit
 tests and 172 JavaScript tests. The preview regression is in
 `tests/phpunit/ci-native.xml`. This was a targeted browser replay on
 local changes. Repeat on the final commit before release.
+
+## December 30 native Parsoid follow-up
+
+The [native preview qualification](V2_PARSOID_FORM_PREVIEW_QUALIFICATION_2026_12_30.md) records the exact saved-base
+handoff and native preview tests on MediaWiki 1.47.2. The approved
+behavior and optional extension boundaries continue to apply.

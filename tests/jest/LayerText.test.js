@@ -27,8 +27,8 @@ describe( 'Reader text for one painted surface', () => {
 		canvas.getContext = () => ctx;
 	} );
 
-	function paint( entries, links ) {
-		reader.begin( canvas, entries.map( pair => pair[ 0 ] ) );
+	function paint( entries, links, order ) {
+		reader.begin( canvas, entries.map( pair => pair[ 0 ] ), order );
 		for ( const [ layer, text ] of entries ) {
 			reader.select( canvas, layer );
 			reader.run( ctx, text, layer.x, layer.y );
@@ -141,12 +141,39 @@ describe( 'Reader text for one painted surface', () => {
 		expect( host.querySelector( '.layers-reader-text > span' ).style.top ).toBe( '' );
 	} );
 
-	it( 'keeps a linked phrase in context without duplicating whole-layer labels', () => {
+	it( 'preserves a complete explicit text order alongside an independent native link', () => {
+		const start = { ...first, id: 'start', y: 100 };
+		const linked = { ...first, id: 'linked', y: 60 };
+		const end = { ...second, id: 'end', y: 20 };
+		const hidden = { ...first, id: 'hidden', visible: false };
+		const offscreen = { ...first, id: 'offscreen', x: 400 };
+		const anchor = document.createElement( 'a' );
+		anchor.href = '/wiki/Help';
+		anchor.setAttribute( 'aria-label', 'Second step — Help' );
+		host.appendChild( anchor );
+		const entries = [ [ end, 'Third step' ], [ linked, 'Second step' ], [ start, 'First step' ],
+			[ hidden, 'Hidden' ], [ offscreen, 'Offscreen' ] ];
+		const links = [ { layer: linked, anchor } ];
+		const order = [ 'start', 'hidden', 'linked', 'offscreen', 'end' ];
+		paint( entries, links, order );
+		expect( values() ).toEqual( [ 'First step', 'Second step', 'Third step' ] );
+		const group = host.querySelector( '.layers-reader-text' );
+		expect( group.querySelector( 'a, button, [tabindex]' ) ).toBeNull();
+		expect( host.querySelectorAll( 'a' ) ).toHaveLength( 1 );
+		expect( anchor.getAttribute( 'href' ) ).toBe( '/wiki/Help' );
+		expect( anchor.getAttribute( 'aria-label' ) ).toBe( 'Second step — Help' );
+		expect( anchor.hidden ).toBe( false );
+		paint( entries, links, order );
+		expect( host.querySelector( '.layers-reader-text' ) ).toBe( group );
+		expect( host.querySelector( 'a' ) ).toBe( anchor );
+	} );
+
+	it( 'keeps complete text for whole-layer links and linked phrases in context', () => {
 		const layer = { ...first, type: 'textbox' };
 		const anchor = document.createElement( 'a' );
 		anchor.setAttribute( 'aria-label', '12 bar — Help' );
-		paint( [ [ first, '12 bar' ], [ second, '12 bar' ] ], [ { layer: first, anchor } ] );
-		expect( values() ).toEqual( [ '12 bar' ] );
+		paint( [ [ first, '12 bar' ], [ second, 'Next step' ] ], [ { layer: first, anchor } ] );
+		expect( values() ).toEqual( [ '12 bar', 'Next step' ] );
 		for ( const hidden of [ true, false ] ) {
 			anchor.hidden = hidden;
 			reader.begin( canvas, [ layer ] );
@@ -201,6 +228,7 @@ describe( 'Reader text for one painted surface', () => {
 		it( 'hides covered whole text and covered phrases only when no occurrence remains', () => {
 			const box = { ...first, type: 'textbox' };
 			expect( check( first ) ).toBe( true );
+			expect( values() ).toEqual( [] );
 			expect( check( first, null, true ) ).toBe( false );
 			expect( check( box, 'Help' ) ).toBe( true );
 			expect( check( box, 'Help', true ) ).toBe( false );

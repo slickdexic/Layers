@@ -8,12 +8,16 @@ use MediaWiki\Extension\Layers\Revision\PageHistoryAccess;
 use MediaWiki\Extension\Layers\Revision\PageReadService;
 use MediaWiki\Extension\Layers\Revision\PageViewerReadService;
 use MediaWiki\Extension\Layers\Revision\SourceRenditions;
+use MediaWiki\Extension\Layers\Revision\SourceVersionResolver;
+use MediaWiki\FileRepo\File\LocalFile;
+use MediaWiki\FileRepo\File\OldLocalFile;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Revision\RevisionRecord;
 
 require_once __DIR__ . '/RealAssetTestCase.php';
 
 /**
+ * @covers \MediaWiki\Extension\Layers\Revision\PageReadService
  * @covers \MediaWiki\Extension\Layers\Revision\PageViewerReadService
  * @covers \MediaWiki\Extension\Layers\Revision\SourceRenditions
  * @group Database
@@ -39,6 +43,41 @@ class PageViewerReadServiceTest extends RealAssetTestCase {
 			'File:' . $name );
 		return [ $file, $this->makePdfSurface( 'first', 'ABC', 'File:' . $name,
 			$file->getTimestamp(), $file->getSha1() ) ];
+	}
+
+	public function testOptInAddsOriginalAssetRoutesToPrivateInlineAndViewerData(): void {
+		[ , $pdf ] = $this->pdf();
+		$file = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image.png', 'File:Viewer.png' );
+		$image = $this->makeImageSurface( 'image', 'Raster', 'File:Viewer.png',
+			$file->getTimestamp(), $file->getSha1() );
+		[ $owner, $revision, $actor, $imageBinding ] = $this->publishSurfaces( [ $image, $pdf ] );
+		$pdfBinding = 'v1:' . $owner->getArticleID() . ':first';
+		$bindings = [ $imageBinding, $pdfBinding ];
+		$services = $this->getServiceContainer();
+		$inline = new PageReadService( new PageHistoryAccess( $services->getRevisionLookup() ),
+			$this->resolver, new SourceRenditions( $services->getUrlUtils() ) );
+		$ordinary = $inline->readBoundSurfaces( $owner, $revision, $bindings, $actor );
+		$verified = $inline->readBoundSurfaces( $owner, $revision, $bindings, $actor, true );
+		foreach ( [ 'image' => $imageBinding, 'pdf' => $pdfBinding ] as $kind => $binding ) {
+			$expected = $ordinary[$binding]['source'];
+			$this->assertArrayNotHasKey( 'assetUrl', $expected );
+			$source = $verified[$binding]['source'];
+			$this->assertSame( $expected['url'], $source['url'] );
+			$this->assertTrue( $source['exactVersion'] );
+			$this->assertStringEndsWith( '/layers/v0/' . $kind,
+				parse_url( $source['assetUrl'], PHP_URL_PATH ) );
+			parse_str( parse_url( $source['assetUrl'], PHP_URL_QUERY ), $query );
+			$this->assertSame( [ 'owner' => $owner->getPrefixedDBkey(), 'revid' => (string)$revision,
+				'binding' => $binding ], $query );
+			if ( $kind === 'pdf' ) {
+				$this->assertSame( 2, $source['pageCount'] );
+			}
+		}
+		$normalViewer = $this->reader()->read( $owner, $revision, $imageBinding, $actor );
+		$verifiedViewer = $this->reader()->read( $owner, $revision, $imageBinding, $actor, null, true );
+		$this->assertArrayNotHasKey( 'assetUrl', $normalViewer['source'] );
+		$this->assertSame( $verified[$imageBinding]['source']['assetUrl'], $verifiedViewer['source']['assetUrl'] );
+		$this->assertTrue( $verifiedViewer['source']['exactVersion'] );
 	}
 
 	public function testGroupPreservesPayloadNamesAndExactPageWithoutOtherFileAccess(): void {
@@ -75,16 +114,156 @@ class PageViewerReadServiceTest extends RealAssetTestCase {
 		$before = $this->reader()->read( $owner, $revision, $binding, $actor );
 		$this->assertCount( 1, $before['pages'] );
 		$this->assertSame( 2, $before['pageCount'] );
+		$currentPage = $this->reader()->read( $owner, $revision, $binding, $actor, 2 );
+		$this->assertSame( 2, $currentPage['targetPage'] );
+		$this->assertSame( 2, $currentPage['display']['page'] );
+		$this->assertArrayNotHasKey( 'archived', $currentPage['display']['rendition'] );
 		$this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
 			'File:Viewer.pdf', '20260906130000', 'Replace source' );
 		$this->publisher->publish( $owner, $actor, $revision,
 			$this->buildDocument( [] ), 'Remove current layers' );
 		$this->assertSame( $before, $this->reader()->read( $owner, $revision, $binding, $actor ) );
+		$archivePage = $this->reader()->read( $owner, $revision, $binding, $actor, 2 );
+		$this->assertSame( $currentPage['display']['source'], $archivePage['display']['source'] );
+		$this->assertSame( $currentPage['display']['canvas'], $archivePage['display']['canvas'] );
+		$this->assertSame( $currentPage['pages'], $archivePage['pages'] );
+		$this->assertArrayNotHasKey( 'archived', $archivePage['display']['rendition'] );
+		$this->assertStringContainsString( '/archive/', $archivePage['display']['rendition']['url'] );
+		$renditions = $this->createMock( SourceRenditions::class );
+		$renditions->expects( $this->never() )->method( 'forSurface' );
+		$rawPage = $this->reader( $renditions )->read( $owner, $revision, $binding, $actor, 2, true, true );
+		$this->assertSame( $archivePage['display']['source'], $rawPage['display']['source'] );
+		$this->assertSame( $archivePage['display']['canvas'], $rawPage['display']['canvas'] );
+		$this->assertSame( $archivePage['pages'], $rawPage['pages'] );
+		$this->assertArrayNotHasKey( 'rendition', $rawPage['display'] );
+		$this->assertTrue( $rawPage['source']['archived'] );
+		$this->assertTrue( $rawPage['source']['exactVersion'] );
+		$this->assertSame( $rawPage['source']['url'], $rawPage['source']['assetUrl'] );
+		parse_str( parse_url( $rawPage['source']['url'], PHP_URL_QUERY ), $rawQuery );
+		$this->assertSame( [ 'owner' => $owner->getPrefixedDBkey(), 'revid' => (string)$revision,
+			'binding' => $binding, 'archivepreview' => '1' ], $rawQuery );
 		$this->getDb()->newUpdateQueryBuilder()->update( 'revision' )
 			->set( [ 'rev_deleted' => RevisionRecord::DELETED_TEXT ] )->where( [ 'rev_id' => $revision ] )
 			->caller( __METHOD__ )->execute();
 		$this->expectException( \DomainException::class );
 		$this->reader()->read( $owner, $revision, $binding, $actor );
+	}
+
+	public function testInlineRenditionKeepsItsExactArchivedPdfPage(): void {
+		[ , $surface ] = $this->pdf();
+		$surface['source']['page'] = 2;
+		[ $owner, $revision, $actor, $binding ] = $this->publishSurfaces( [ $surface ] );
+		$services = $this->getServiceContainer();
+		$reader = new PageReadService( new PageHistoryAccess( $services->getRevisionLookup() ),
+			$this->resolver, new SourceRenditions( $services->getUrlUtils() ) );
+		$current = $reader->readBoundSurface( $owner, $revision, $binding, $actor );
+		$this->assertArrayNotHasKey( 'archived', $current['source'] );
+		$this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-multipage-replacement.pdf',
+			'File:Viewer.pdf', '20260906130000', 'Replace inline source' );
+		$archive = $reader->readBoundSurface( $owner, $revision, $binding, $actor );
+		$this->assertTrue( $archive['source']['archived'] );
+		$this->assertNotSame( $current['source']['url'], $archive['source']['url'] );
+		$this->assertSame( $current['source']['width'], $archive['source']['width'] );
+		$this->assertSame( $current['source']['height'], $archive['source']['height'] );
+		$this->assertSame( $current['surface']['source'], $archive['surface']['source'] );
+	}
+
+	/** @dataProvider provideChangedArchiveLocation */
+	public function testInlineRenditionRejectsAnUploadThatMovesDuringRendering( string $change ): void {
+		[ , $surface ] = $this->pdf();
+		[ $owner, $revision, $actor, $binding ] = $this->publishSurfaces( [ $surface ] );
+		[ $initial, $after ] = $this->filesAroundRendition( $change, 'first' );
+		$sources = $this->createMock( SourceVersionResolver::class );
+		$sources->expects( $this->exactly( 2 ) )->method( 'resolveIndividually' )->willReturnOnConsecutiveCalls(
+			[ 'first' => $initial ], $after
+		);
+		$renditions = $this->createMock( SourceRenditions::class );
+		$renditions->expects( $this->once() )->method( 'forSurface' )->with( $initial, $surface )
+			->willReturn( [ 'url' => 'https://wiki.test/thumb/original.jpg', 'width' => 64, 'height' => 48 ] );
+		$reader = new PageReadService( new PageHistoryAccess( $this->getServiceContainer()->getRevisionLookup() ),
+			$sources, $renditions );
+		$this->assertSame( [], $reader->readBoundSurfaces( $owner, $revision, [ $binding ], $actor ) );
+	}
+
+	public function testFullSizeViewConfirmsTheExactArchivedImage(): void {
+		$file = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image.png', 'File:Viewer.png' );
+		$surface = $this->makeImageSurface( 'image', 'ABC', 'File:Viewer.png',
+			$file->getTimestamp(), $file->getSha1() );
+		[ $owner, $revision, $actor, $binding ] = $this->publishSurfaces( [ $surface ] );
+		$current = $this->reader()->read( $owner, $revision, $binding, $actor );
+		$this->assertArrayNotHasKey( 'archived', $current['source'] );
+		$this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image-replacement.png',
+			'File:Viewer.png', '20260906130000', 'Replace Viewer image' );
+		$archived = $this->reader()->read( $owner, $revision, $binding, $actor );
+		$this->assertTrue( $archived['source']['archived'] );
+		$this->assertNotSame( $current['source']['url'], $archived['source']['url'] );
+		$this->assertSame( $current['source']['width'], $archived['source']['width'] );
+		$this->assertSame( $current['source']['height'], $archived['source']['height'] );
+		$this->assertSame( $current['pages'], $archived['pages'] );
+	}
+
+	/** @dataProvider provideChangedArchiveLocation */
+	public function testFullSizeViewRefusesAnImageThatMovesDuringRendering( string $change ): void {
+		$file = $this->uploadFixtureFile( __DIR__ . '/../../fixtures/assets/test-image.png', 'File:Viewer.png' );
+		$surface = $this->makeImageSurface( 'image', 'ABC', 'File:Viewer.png',
+			$file->getTimestamp(), $file->getSha1() );
+		[ $owner, $revision, $actor, $binding ] = $this->publishSurfaces( [ $surface ] );
+		[ $initial, $after ] = $this->filesAroundRendition( $change, 'image' );
+		$sources = $this->createMock( SourceVersionResolver::class );
+		$sources->expects( $this->exactly( 2 ) )->method( 'resolve' )->willReturnOnConsecutiveCalls(
+			[ 'image' => $initial ], $after
+		);
+		$renditions = $this->createMock( SourceRenditions::class );
+		$renditions->expects( $this->once() )->method( 'forSurface' )->with( $initial, $surface, true )
+			->willReturn( [ 'url' => 'https://wiki.test/thumb/original.jpg', 'width' => 64, 'height' => 48 ] );
+		$reader = new PageViewerReadService( new PageHistoryAccess( $this->getServiceContainer()->getRevisionLookup() ),
+			$sources, $renditions, '/custom/rest.php/layers/v0/pdf' );
+		$this->expectException( \DomainException::class );
+		$this->expectExceptionMessage( 'layers-revision-unavailable' );
+		$reader->read( $owner, $revision, $binding, $actor );
+	}
+
+	/** @dataProvider provideChangedArchiveLocation */
+	public function testEmptyPdfPageRefusesASourceThatMovesDuringRendering( string $change ): void {
+		[ , $surface ] = $this->pdf();
+		[ $owner, $revision, $actor, $binding ] = $this->publishSurfaces( [ $surface ] );
+		[ $initial, $after ] = $this->filesAroundRendition( $change, 'first' );
+		$initial->method( 'pageCount' )->willReturn( 2 );
+		$initial->method( 'getWidth' )->with( 2 )->willReturn( 64 );
+		$initial->method( 'getHeight' )->with( 2 )->willReturn( 48 );
+		$sources = $this->createMock( SourceVersionResolver::class );
+		$sources->expects( $this->exactly( 2 ) )->method( 'resolve' )->willReturnOnConsecutiveCalls(
+			[ 'first' => $initial ], $after
+		);
+		$expected = [
+			'kind' => 'pdf',
+			'source' => array_replace( $surface['source'], [ 'page' => 2 ] ),
+			'canvas' => [ 'width' => 64, 'height' => 48 ]
+		];
+		$renditions = $this->createMock( SourceRenditions::class );
+		$renditions->expects( $this->once() )->method( 'forSurface' )->with( $initial, $expected )
+			->willReturn( [ 'url' => 'https://wiki.test/thumb/page2-original.jpg', 'width' => 64, 'height' => 48 ] );
+		$reader = new PageViewerReadService( new PageHistoryAccess( $this->getServiceContainer()->getRevisionLookup() ),
+			$sources, $renditions, '/custom/rest.php/layers/v0/pdf' );
+		$this->expectException( \DomainException::class );
+		$this->expectExceptionMessage( 'layers-revision-unavailable' );
+		$reader->read( $owner, $revision, $binding, $actor, 2 );
+	}
+
+	private function filesAroundRendition( string $change, string $id ): array {
+		$initial = $this->createMock( $change === 'to archive' ? LocalFile::class : OldLocalFile::class );
+		$fresh = $this->createMock( $change === 'to current' ? LocalFile::class : OldLocalFile::class );
+		$initial->method( 'getPath' )->willReturn( 'mwstore://example/original' );
+		$initial->method( 'getUrl' )->willReturn( '/media/original' );
+		$fresh->method( 'getPath' )->willReturn(
+			$change === 'path' ? 'mwstore://example/moved' : 'mwstore://example/original' );
+		$fresh->method( 'getUrl' )->willReturn(
+			$change === 'url' ? '/media/moved' : '/media/original' );
+		return [ $initial, $change === 'visibility' ? [] : [ $id => $fresh ] ];
+	}
+
+	public static function provideChangedArchiveLocation(): array {
+		return [ [ 'path' ], [ 'url' ], [ 'to archive' ], [ 'to current' ], [ 'visibility' ] ];
 	}
 
 	public function testSlideNeedsNoFileAndForeignBindingsAreRefused(): void {

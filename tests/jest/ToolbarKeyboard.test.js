@@ -103,6 +103,19 @@ describe( 'ToolbarKeyboard', function () {
 
 			expect( mockToolbar.selectTool ).not.toHaveBeenCalled();
 		} );
+
+		it.each( [
+			{ target: { tagName: 'SELECT' } },
+			{ target: { tagName: 'SPAN', isContentEditable: true } },
+			{ defaultPrevented: true },
+			{ isComposing: true },
+			{ keyCode: 229 },
+			{ getModifierState: name => name === 'AltGraph' },
+			{ altKey: true }
+		] )( 'leaves a keystroke owned by another control or the input method alone (%p)', options => {
+			keyboardHandler.handleKeyboardShortcuts( { key: 'l', target: { tagName: 'BODY' }, ...options } );
+			expect( mockToolbar.selectTool ).not.toHaveBeenCalled();
+		} );
 	} );
 
 	describe( 'tool shortcuts', function () {
@@ -134,7 +147,7 @@ describe( 'ToolbarKeyboard', function () {
 			} );
 		} );
 
-		it( 'should delete selected on Delete key', function () {
+		it( 'leaves selected-layer Delete to EventManager', function () {
 			const event = {
 				target: { tagName: 'BODY' },
 				key: 'delete',
@@ -144,10 +157,10 @@ describe( 'ToolbarKeyboard', function () {
 
 			keyboardHandler.handleKeyboardShortcuts( event );
 
-			expect( mockEditor.deleteSelected ).toHaveBeenCalled();
+			expect( mockEditor.deleteSelected ).not.toHaveBeenCalled();
 		} );
 
-		it( 'should delete selected on Backspace key', function () {
+		it( 'leaves Backspace to EventManager', function () {
 			const event = {
 				target: { tagName: 'BODY' },
 				key: 'backspace',
@@ -157,10 +170,10 @@ describe( 'ToolbarKeyboard', function () {
 
 			keyboardHandler.handleKeyboardShortcuts( event );
 
-			expect( mockEditor.deleteSelected ).toHaveBeenCalled();
+			expect( mockEditor.deleteSelected ).not.toHaveBeenCalled();
 		} );
 
-		it( 'should cancel on Escape key', function () {
+		it( 'leaves Escape to EventManager', function () {
 			const event = {
 				target: { tagName: 'BODY' },
 				key: 'escape',
@@ -170,7 +183,7 @@ describe( 'ToolbarKeyboard', function () {
 
 			keyboardHandler.handleKeyboardShortcuts( event );
 
-			expect( mockEditor.cancel ).toHaveBeenCalled();
+			expect( mockEditor.cancel ).not.toHaveBeenCalled();
 		} );
 	} );
 

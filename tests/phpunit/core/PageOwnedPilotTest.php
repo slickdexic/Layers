@@ -1118,8 +1118,14 @@ class PageOwnedPilotTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$params['maintext'] = 'Newer main text';
 		$next = $this->doApiRequestWithToken( $params, null, $actor )[0]['layerspublish']['revid'];
 		$this->assertGreaterThan( $id, $next );
+		// Historical controls cannot open the editor. Reject the stale revision
+		// before reading its snapshot or preparing source renditions.
+		$stale = $this->createMock( Authority::class );
+		$stale->method( 'getUser' )->willReturn( $actor );
+		$stale->method( 'definitelyCan' )->willReturn( true );
+		$stale->expects( $this->never() )->method( 'authorizeRead' );
 		$this->expectExceptionMessage( 'layers-editor-unavailable' );
-		$pilot->prepareEditor( $title->getPrefixedText(), $id, 'presentation', $actor );
+		$pilot->prepareEditor( $title->getPrefixedText(), $id, 'presentation', $stale );
 	}
 
 	public function testEditorPreparationRejectsInvalidInputsAndForeignRevisionsWithoutMutatingDatabase(): void {

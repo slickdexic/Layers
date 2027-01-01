@@ -82,6 +82,8 @@ class EventManager {
 	 * @param {KeyboardEvent} e - The keydown event
 	 */
 	handleKeyDown( e ) {
+		if ( e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.getModifierState?.( 'AltGraph' ) ||
+			( e.altKey && !e.key.startsWith( 'Arrow' ) ) ) { return; }
 		// An open dialog/menu owns its shortcuts, including Escape and Delete.
 		if ( e.target && e.target.closest &&
 			e.target.closest( 'dialog, [role="dialog"], [role="alertdialog"], [role="menu"]' ) ) { return; }
@@ -126,14 +128,23 @@ class EventManager {
 				e.preventDefault();
 				this.editor.duplicateSelected();
 				break;
-			case e.key === 'Escape':
+			case e.key === 'Escape': {
 				e.preventDefault();
-				if ( this.editor.stateManager && this.editor.stateManager.get( 'currentTool' ) !== 'pointer' ) {
+				const canvasManager = this.editor.canvasManager;
+				if ( canvasManager?.drawingController?.isAngleDimensionInProgress?.() ) {
+					canvasManager.drawingController.cancelAngleDimension();
+					canvasManager.tempLayer = null;
+					canvasManager.renderLayers( this.editor.layers );
 					this.editor.setCurrentTool( 'pointer' );
-				} else {
+				} else if ( this.editor.stateManager && this.editor.stateManager.get( 'currentTool' ) !== 'pointer' ) {
+					this.editor.setCurrentTool( 'pointer' );
+				} else if ( this.editor.config?.pageOwned ) {
 					this.editor.cancel( true );
+				} else {
+					this.editor.cancel();
 				}
 				break;
+			}
 		}
 	}
 
@@ -260,6 +271,11 @@ class EventManager {
 				} else {
 					// Fallback for environments where StateManager lacks updateLayer
 					Object.assign( layer, updates );
+				}
+				if ( selectedLayers.length === 1 ) {
+					// Use the drag path's in-place update. The selected object can still
+					// hold the old coordinates after StateManager replaces the layer.
+					this.editor.layerPanel?.syncPropertiesFromLayer?.( updates );
 				}
 			}
 		} );
@@ -466,14 +482,16 @@ class EventManager {
 	 * @return {boolean} True if the element is an input element
 	 */
 	isInputElement( element ) {
+		if ( !element ) { return false; }
 		const tagName = element.tagName;
 		return tagName === 'INPUT' ||
 			tagName === 'TEXTAREA' ||
 			tagName === 'SELECT' ||
+			element.isContentEditable ||
 			element.contentEditable === 'true' ||
 			element.contentEditable === 'plaintext-only' ||
-			element.getAttribute( 'role' ) === 'textbox' ||
-			!!element.closest( '.oo-ui-textInputWidget' );
+			element.getAttribute?.( 'role' ) === 'textbox' ||
+			!!element.closest?.( '[role="textbox"], .oo-ui-textInputWidget' );
 	}
 
 	/**

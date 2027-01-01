@@ -112,7 +112,7 @@ class SparsePdfPageEntryTest extends RealAssetTestCase {
 		$before = $this->witness();
 		$parsed = $this->getServiceContainer()->getParserFactory()->create()->parse( $f['main'],
 			$f['page']->getTitle(), ParserOptions::newFromAnon(), true, true, $f['revision'] );
-		$html = $parsed->getRawText();
+		$html = $parsed->getContentHolderText();
 		$document = new \DOMDocument();
 		$document->loadHTML( $html, LIBXML_NOERROR | LIBXML_NOWARNING );
 		$images = ( new \DOMXPath( $document ) )->query( '//*[@data-layers-pdf-anchor]' );
@@ -131,6 +131,7 @@ class SparsePdfPageEntryTest extends RealAssetTestCase {
 	}
 
 	public function testViewerUsesArchivedTargetPresentationWithoutInventingStoredMember(): void {
+		$this->setContentLang( 'en' );
 		$f = $this->fixture();
 		$this->replaceWithShorterPdf( $f );
 		$before = $this->witness();
@@ -140,7 +141,8 @@ class SparsePdfPageEntryTest extends RealAssetTestCase {
 		$this->assertSame( 2, $viewer['initialPage'] );
 		$this->assertSame( 1, $viewer['targetPage'] );
 		$this->assertSame( 2, $viewer['pageCount'] );
-		$this->assertEquals( [ [ 'page' => 2, 'surface' => $f['surface'] ] ], $viewer['pages'] );
+		$this->assertEquals( [ [ 'page' => 2, 'surface' => $f['surface'], 'contentDirection' => 'ltr' ] ],
+			$viewer['pages'] );
 		$this->assertSame( JsonSnapshotCodec::encode( array_replace( $f['surface']['source'], [ 'page' => 1 ] ) ),
 			JsonSnapshotCodec::encode( $viewer['display']['source'] ) );
 		$this->assertSame( [ 'width' => 416, 'height' => 208 ], $viewer['display']['canvas'] );

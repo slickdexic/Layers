@@ -8,7 +8,10 @@ use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\Layers\Database\LayersDatabase;
 use MediaWiki\Extension\Layers\Logging\LoggerAwareTrait;
 use MediaWiki\Extension\Layers\Utility\ForeignFileHelper;
+use MediaWiki\Extension\Layers\Utility\LegacyEmbedSelection;
+use MediaWiki\Extension\Layers\Utility\LegacyRowSelection;
 use MediaWiki\Extension\Layers\Utility\SetNameResolver;
+use MediaWiki\FileRepo\File\File;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Title\Title;
 
@@ -36,6 +39,7 @@ class ThumbnailProcessor {
 	 * @var bool
 	 */
 	private bool $pageHasLayers = false;
+	private ?string $lastSavedSetName = null;
 
 	/**
 	 * @param LayersParamExtractor $paramExtractor
@@ -60,6 +64,11 @@ class ThumbnailProcessor {
 		$this->pageHasLayers = false;
 	}
 
+	/** The last native gallery selection's saved name is for internal parser bookkeeping only. */
+	public function lastSavedSetName(): ?string {
+		return $this->lastSavedSetName;
+	}
+
 	/**
 	 * Process ThumbnailBeforeProduceHTML hook.
 	 * Adds layer data attributes to thumbnails for client-side rendering.
@@ -80,6 +89,11 @@ class ThumbnailProcessor {
 	): bool {
 		$file = ( $thumbnail !== null && method_exists( $thumbnail, 'getFile' ) )
 			? $thumbnail->getFile() : null;
+		$this->lastSavedSetName = null;
+		if ( $file instanceof File ) {
+			return $this->processNativeThumbnail( $file, $thumbnail, $attribs, $linkAttribs,
+				$setNameFromQueue, $linkTypeFromQueue );
+		}
 		$fileName = $file ? $file->getName() : 'unknown';
 		$isForeign = $file && ForeignFileHelper::isForeignFile( $file );
 		$this->log( "ThumbnailBeforeProduceHTML for: $fileName (foreign=" . ( $isForeign ? 'yes' : 'no' ) . ")" );
@@ -113,6 +127,38 @@ class ThumbnailProcessor {
 			$this->log( 'Layers explicitly disabled' );
 			return true;
 		}
+		if ( $file && ( $layerData !== null || $layersFlag !== null ) &&
+			!LegacyRowSelection::permitsForeignSource( $file, $page ) ) {
+			return true;
+		}
+		// An explicit ID can be supplied by the parser queue even when the native
+		// transform parameters carry a generic flag. Never trust prefilled layer data
+		// or fall through to a named/current set for that occurrence.
+		$explicit = LegacyRowSelection::isExplicit( $setNameFromQueue ) ? $setNameFromQueue : $layersFlag;
+		if ( !LegacyRowSelection::isExplicit( $explicit ) && isset( $linkAttribs['href'] ) ) {
+			$hrefFlag = $this->paramExtractor->extractFromHref( (string)$linkAttribs['href'] );
+			if ( LegacyRowSelection::isExplicit( $hrefFlag ) ) {
+				$explicit = $hrefFlag;
+			}
+		}
+		if ( LegacyRowSelection::isExplicit( $explicit ) ) {
+			$layersFlag = $explicit;
+			unset( $attribs['data-layer-data'], $attribs['data-layer-setname'], $attribs['data-layer-revision'],
+				$attribs['data-layer-autocreate'], $attribs['data-layer-setid'] );
+			$id = LegacyRowSelection::id( $explicit );
+			if ( $file && $id !== null ) {
+				// The parse can be shared across readers. Only the wikitext's public
+				// selection is emitted; the exact row and bytes require admission.
+				$this->injectThumbnailLayerData( $attribs, null, $explicit, $thumbnail, $page );
+				$attribs['data-layer-setid'] = (string)$id;
+				$attribs['data-layers-large'] = '1';
+				$this->pageHasLayers = true;
+				if ( $linkTypeFromQueue !== null ) {
+					$this->applyLayersLink( $linkAttribs, $attribs, $file, $linkTypeFromQueue, $explicit );
+				}
+			}
+			return true;
+		}
 
 		// Try to fetch from DB if no data yet
 		if ( $layerData === null && $thumbnail !== null && method_exists( $thumbnail, 'getFile' ) ) {
@@ -136,6 +182,100 @@ class ThumbnailProcessor {
 		}
 
 		return true;
+	}
+
+	/**
+	 * The native MediaWiki rendering path never serializes saved layer payload into shared HTML.
+	 *
+	 * @param File $file Native file for the rendition
+	 * @param mixed $thumbnail Native thumbnail object
+	 * @param array &$attribs Image attributes
+	 * @param array &$linkAttribs Link attributes
+	 * @param string|null $selection Requested layer set selection
+	 * @param string|null $linkType Deep-link mode
+	 * @return bool Whether native thumbnail processing may continue
+	 */
+	private function processNativeThumbnail( File $file, $thumbnail, array &$attribs, array &$linkAttribs,
+		?string $selection, ?string $linkType
+	): bool {
+		$params = method_exists( $thumbnail, 'getParams' ) ? $thumbnail->getParams() : [];
+		$flag = $params['layerset'] ?? $params['layers'] ?? $params['layer'] ?? null;
+		$hrefFlag = isset( $linkAttribs['href'] ) ?
+			$this->paramExtractor->extractFromHref( $linkAttribs['href'] ) : null;
+		if ( $flag === false || SetNameResolver::isHideIntent( $selection ) ||
+			( is_string( $flag ) && SetNameResolver::isHideIntent( $flag ) ) ||
+			SetNameResolver::isHideIntent( $hrefFlag ) ) {
+			return true;
+		}
+		$selection ??= $flag === true ? 'on' : ( is_string( $flag ) ? $flag : $hrefFlag );
+		if ( LegacyRowSelection::isExplicit( $flag ) ) {
+			$selection = $flag;
+		} elseif ( LegacyRowSelection::isExplicit( $hrefFlag ) ) {
+			$selection = $hrefFlag;
+		}
+		if ( $selection === null && $this->isEditLayersAction() ) {
+			$selection = 'on';
+		}
+		$this->decorateNative( $file, self::sourcePage( $thumbnail ), $attribs, $linkAttribs, $selection, $linkType );
+		return true;
+	}
+
+	/**
+	 * Emit the public selector and exact source witness for a proved native rendition.
+	 *
+	 * @param File $file Verified file rendered by MediaWiki
+	 * @param int $page Effective page of this rendition
+	 * @param array &$attribs Image attributes
+	 * @param array &$linkAttribs Link attributes
+	 * @param string|null $selection Authored selector
+	 * @param string|null $linkType Authored link mode
+	 * @param Title|null $returnTitle Rendering page identity, if supplied by the caller
+	 * @param bool $lookupSavedSet Whether the caller also needs a saved set for index bookkeeping
+	 */
+	public function decorateNative(
+		File $file,
+		int $page,
+		array &$attribs,
+		array &$linkAttribs,
+		?string $selection,
+		?string $linkType,
+		?Title $returnTitle = null,
+		bool $lookupSavedSet = true
+	): void {
+		$this->lastSavedSetName = null;
+		unset( $attribs['data-layer-data'], $attribs['data-layer-setname'], $attribs['data-layer-revision'],
+			$attribs['data-layer-autocreate'], $attribs['data-layer-setid'], $attribs['data-layers-large'] );
+		$attribs['data-layers-instance'] = 'layers-' . substr( md5( uniqid( (string)mt_rand(), true ) ), 0, 8 );
+		if ( $page > 1 ) {
+			$attribs['data-page'] = (string)$page;
+		}
+		if ( LegacyRowSelection::isExplicit( $selection ) ) {
+			$id = LegacyRowSelection::id( $selection );
+			if ( $id !== null ) {
+				$attribs['class'] = trim( ( $attribs['class'] ?? '' ) . ' layers-thumbnail' );
+				$attribs['data-layers-intent'] = $selection;
+				$attribs['data-file-name'] = $file->getName();
+				$attribs['data-layer-setid'] = (string)$id;
+				$attribs['data-layers-large'] = '1';
+				$this->pageHasLayers = true;
+				if ( $linkType !== null ) {
+					$this->applyLayersLink( $linkAttribs, $attribs, $file, $linkType, $selection, $returnTitle );
+				}
+			}
+			return;
+		}
+		$deferred = LegacyEmbedSelection::build( $file, $selection, $page,
+			$lookupSavedSet && $selection !== null ? $this->getLayersDatabase() : null );
+		if ( $deferred === null ) {
+			return;
+		}
+		$attribs['class'] = trim( ( $attribs['class'] ?? '' ) . ' layers-thumbnail' );
+		$attribs = array_replace( $attribs, $deferred['attributes'] );
+		$this->lastSavedSetName = $deferred['setName'];
+		$this->pageHasLayers = true;
+		if ( $linkType !== null ) {
+			$this->applyLayersLink( $linkAttribs, $attribs, $file, $linkType, $selection, $returnTitle );
+		}
 	}
 
 	/**
@@ -231,7 +371,9 @@ class ThumbnailProcessor {
 		}
 
 		// Get layers flag
-		if ( array_key_exists( 'layers', $params ) ) {
+		if ( LegacyRowSelection::isExplicit( $params['layerset'] ?? null ) ) {
+			$layersFlag = $params['layerset'];
+		} elseif ( array_key_exists( 'layers', $params ) ) {
 			$layersFlag = $params['layers'];
 		} elseif ( array_key_exists( 'layer', $params ) ) {
 			$layersFlag = $params['layer'];
@@ -325,6 +467,9 @@ class ThumbnailProcessor {
 	 */
 	private function fetchLayersFromDatabase( $file, ?string $layersFlag, int $page = 1 ): ?array {
 		try {
+			if ( !LegacyRowSelection::permitsForeignSource( $file, $page ) ) {
+				return null;
+			}
 			$db = $this->getLayersDatabase();
 			if ( !$db ) {
 				throw new \Exception( 'LayersDatabase service unavailable' );
@@ -342,9 +487,16 @@ class ThumbnailProcessor {
 				$page
 			) );
 
-			$layerSet = $isDefaultSet
-				? $db->getLatestLayerSet( $filename, $sha1, null, $page )
-				: $db->getLayerSetByName( $filename, $sha1, $layersFlag, $page );
+			$explicit = LegacyRowSelection::isExplicit( $layersFlag );
+			if ( $explicit ) {
+				$layerSet = LegacyRowSelection::forRenderedFile( $db, $file, $layersFlag, $page );
+				if ( $layerSet && is_array( $layerSet['data'] ) && array_is_list( $layerSet['data'] ) ) {
+					$layerSet['data'] = [ 'layers' => $layerSet['data'] ];
+				}
+			} else {
+				$layerSet = $isDefaultSet ? $db->getLatestLayerSet( $filename, $sha1, null, $page ) :
+					$db->getLayerSetByName( $filename, $sha1, $layersFlag, $page );
+			}
 
 			$this->log( 'fetchLayersFromDatabase: layerSet returned = ' . ( $layerSet ? 'yes' : 'no' ) );
 
@@ -358,7 +510,7 @@ class ThumbnailProcessor {
 					'backgroundVisible' => $data['backgroundVisible'] ?? true,
 					'backgroundOpacity' => $data['backgroundOpacity'] ?? 1.0,
 					// Include revision and set name for client-side freshness checking (FR-10)
-					'revision' => $layerSet['revision'] ?? null,
+					'revision' => $explicit ? null : ( $layerSet['revision'] ?? null ),
 					'setName' => $layerSet['name'] ?? $layerSet['setName'] ?? ''
 				];
 			} else {
@@ -405,6 +557,9 @@ class ThumbnailProcessor {
 
 		if ( $layerData !== null ) {
 			$this->pageHasLayers = true;
+			if ( LegacyRowSelection::isExplicit( $layersFlag ) ) {
+				$attribs['data-layer-setid'] = (string)LegacyRowSelection::id( $layersFlag );
+			}
 
 			// Normalize layer data format - handle both old (raw array) and new (object) formats
 			if ( isset( $layerData['layers'] ) && is_array( $layerData['layers'] ) ) {
@@ -598,13 +753,15 @@ class ThumbnailProcessor {
 	 * @param mixed $file The File object
 	 * @param string $linkType 'editor', 'editor-newtab', 'editor-return', 'editor-modal', 'viewer', or 'lightbox'
 	 * @param string|null $setName Optional layer set name
+	 * @param Title|null $returnTitle Rendering page identity
 	 */
 	private function applyLayersLink(
 		array &$linkAttribs,
 		array &$attribs,
 		$file,
 		string $linkType,
-		?string $setName
+		?string $setName,
+		?Title $returnTitle = null
 	): void {
 		$filename = $file->getName();
 		$title = $file->getTitle();
@@ -636,18 +793,30 @@ class ThumbnailProcessor {
 				'action' => 'editlayers',
 				'setname' => $setName ?? ''
 			];
+			if ( isset( $attribs['data-layers-deferred'] ) ) {
+				$selector = LegacyEmbedSelection::parse( $setName );
+				$urlParams['setname'] = $selector['name'] ?? '';
+				$urlParams['sourcewitness'] = $attribs['data-layers-source'];
+				$urlParams['page'] = $attribs['data-page'] ?? 1;
+				if ( $selector['name'] !== null ) {
+					$urlParams['autocreate'] = '1';
+				}
+			}
 
 			// Add autocreate flag when linking to a specific named set
 			// This allows auto-creation of the set if it doesn't exist. Generic
 			// intents such as 'on' name no set, so there is nothing to create.
-			if ( SetNameResolver::isSpecificName( $setName ) ) {
+			if ( isset( $attribs['data-layer-setid'] ) ) {
+				$urlParams['layersetid'] = $attribs['data-layer-setid'];
+				$urlParams['setname'] = $attribs['data-layer-setname'] ?? '';
+				$urlParams['page'] = $attribs['data-page'] ?? 1;
+			} elseif ( !isset( $attribs['data-layers-deferred'] ) && SetNameResolver::isSpecificName( $setName ) ) {
 				$urlParams['autocreate'] = '1';
 			}
 
 			// Add returnto parameter for ALL editor links from article pages
 			// This ensures closing the editor returns to the originating page
-			$context = \RequestContext::getMain();
-			$currentTitle = $context->getTitle();
+			$currentTitle = $returnTitle ?? RequestContext::getMain()->getTitle();
 			if ( $currentTitle && !$currentTitle->equals( $title ) ) {
 				$urlParams['returnto'] = $currentTitle->getPrefixedDBkey();
 			}
@@ -664,7 +833,7 @@ class ThumbnailProcessor {
 				$linkAttribs['href'] = '#';
 				$linkAttribs['data-layers-modal'] = '1';
 				$linkAttribs['data-layers-filename'] = $filename;
-				$linkAttribs['data-layers-setname'] = $setName ?? '';
+				$linkAttribs['data-layers-setname'] = $urlParams['setname'];
 				$linkAttribs['data-layers-editor-url'] = $editorUrl;
 				$linkAttribs['data-layers-link'] = 'editor-modal';
 				$linkAttribs['title'] = wfMessage( 'layers-link-editor-modal-title' )->text();
@@ -691,12 +860,19 @@ class ThumbnailProcessor {
 		} elseif ( $this->paramExtractor->isViewerLink( $linkType ) ) {
 			// For viewer/lightbox, set up client-side handler
 			$viewerUrl = $title->getLocalURL( [
-				'layers' => $setName ?? 'on'
-			] );
+				'layers' => isset( $attribs['data-layers-deferred'] ) ?
+					$attribs['data-layers-intent'] : ( $setName ?? 'on' )
+			] + ( isset( $attribs['data-layers-deferred'] ) ? [
+				'sourcewitness' => $attribs['data-layers-source'], 'page' => $attribs['data-page'] ?? 1
+			] : [] ) );
 
 			$linkAttribs['href'] = $viewerUrl;
 			$linkAttribs['data-layers-link'] = 'viewer';
-			$linkAttribs['data-layers-setname'] = $setName ?? '';
+			$linkAttribs['data-layers-setname'] = $attribs['data-layer-setname'] ?? $setName ?? '';
+			if ( isset( $attribs['data-layer-setid'] ) ) {
+				$linkAttribs['data-layer-setid'] = $attribs['data-layer-setid'];
+				$linkAttribs['data-page'] = $attribs['data-page'] ?? 1;
+			}
 			$linkAttribs['title'] = wfMessage( 'layers-link-viewer-title' )->text();
 			$linkAttribs['class'] = trim( ( $linkAttribs['class'] ?? '' ) . ' layers-lightbox-trigger' );
 			$attribs['data-layers-link'] = 'viewer';

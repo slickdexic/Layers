@@ -105,6 +105,7 @@
 		update() {
 			const box = this.lightbox;
 			const visible = ( box.zoom || 1 ) > 1;
+			const active = document.activeElement;
 			if ( !visible && this.strip.contains( document.activeElement ) ) {
 				box.zoomIndicator.focus();
 			}
@@ -116,6 +117,14 @@
 			this.buttons.right.disabled = !bounds || !bounds.overflowX || x <= bounds.x[ 0 ] + 0.5;
 			this.buttons.up.disabled = !bounds || !bounds.overflowY || y >= bounds.y[ 1 ] - 0.5;
 			this.buttons.down.disabled = !bounds || !bounds.overflowY || y <= bounds.y[ 0 ] + 0.5;
+			if ( visible && this.strip.contains( active ) && active.disabled ) {
+				const opposite = { left: 'right', right: 'left', up: 'down', down: 'up' };
+				const direction = Object.keys( this.buttons ).find( key => this.buttons[ key ] === active );
+				const preferred = this.buttons[ opposite[ direction ] ];
+				const next = preferred && !preferred.disabled ? preferred :
+					( Object.values( this.buttons ).find( button => !button.disabled ) || box.zoomIndicator );
+				next.focus();
+			}
 		}
 
 		pan( direction ) {

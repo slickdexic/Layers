@@ -26,6 +26,12 @@ describe( 'PresetDropdown', () => {
 			setDefaultPreset: jest.fn(),
 			deletePreset: jest.fn()
 		};
+		mockPresetManager.setDefaultPreset.mockImplementation( () => {
+			mockPresetManager.subscribe.mock.calls[ 0 ][ 0 ]( 'default-changed' );
+		} );
+		mockPresetManager.deletePreset.mockImplementation( () => {
+			mockPresetManager.subscribe.mock.calls[ 0 ][ 0 ]( 'preset-deleted' );
+		} );
 		mockOnSelect = jest.fn();
 		mockOnSave = jest.fn();
 		mockGetMessage = jest.fn( ( key ) => key );
@@ -136,7 +142,8 @@ describe( 'PresetDropdown', () => {
 		} );
 
 		it( 'should set button ARIA attributes', () => {
-			expect( dropdown.elements.button.getAttribute( 'aria-haspopup' ) ).toBe( 'listbox' );
+			expect( dropdown.elements.button.getAttribute( 'aria-controls' ) ).toBe( dropdown.elements.dropdown.id );
+			expect( dropdown.elements.button.hasAttribute( 'aria-haspopup' ) ).toBe( false );
 			expect( dropdown.elements.button.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
 		} );
 
@@ -146,7 +153,8 @@ describe( 'PresetDropdown', () => {
 		} );
 
 		it( 'should set dropdown role', () => {
-			expect( dropdown.elements.dropdown.getAttribute( 'role' ) ).toBe( 'listbox' );
+			expect( dropdown.elements.dropdown.getAttribute( 'role' ) ).toBe( 'region' );
+			expect( dropdown.elements.dropdown.getAttribute( 'aria-label' ) ).toBe( 'layers-presets' );
 		} );
 
 		it( 'should hide dropdown by default', () => {
@@ -513,8 +521,8 @@ describe( 'PresetDropdown', () => {
 			window.prompt = originalPrompt;
 		} );
 
-		it( 'should close dropdown', () => {
-			window.prompt = jest.fn( () => null );
+		it( 'should close dropdown when a name is provided', () => {
+			window.prompt = jest.fn( () => 'Style' );
 			dropdown.handleSaveClick();
 			expect( dropdown.isOpen ).toBe( false );
 		} );
@@ -523,6 +531,7 @@ describe( 'PresetDropdown', () => {
 			window.prompt = jest.fn( () => null );
 			dropdown.handleSaveClick();
 			expect( mockOnSave ).not.toHaveBeenCalled();
+			expect( dropdown.isOpen ).toBe( true );
 		} );
 
 		it( 'should not save when name is empty', () => {
@@ -760,18 +769,18 @@ describe( 'PresetDropdown', () => {
 		} );
 
 		it( 'should close on Escape key', () => {
-			dropdown.handleKeyDown( { key: 'Escape' } );
+			dropdown.handleKeyDown( new KeyboardEvent( 'keydown', { key: 'Escape', cancelable: true } ) );
 			expect( dropdown.isOpen ).toBe( false );
 		} );
 
 		it( 'should focus button after closing', () => {
 			const focusSpy = jest.spyOn( dropdown.elements.button, 'focus' );
-			dropdown.handleKeyDown( { key: 'Escape' } );
+			dropdown.handleKeyDown( new KeyboardEvent( 'keydown', { key: 'Escape', cancelable: true } ) );
 			expect( focusSpy ).toHaveBeenCalled();
 		} );
 
 		it( 'should not close on other keys', () => {
-			dropdown.handleKeyDown( { key: 'Enter' } );
+			dropdown.handleKeyDown( new KeyboardEvent( 'keydown', { key: 'Enter', cancelable: true } ) );
 			expect( dropdown.isOpen ).toBe( true );
 		} );
 	} );
@@ -795,6 +804,145 @@ describe( 'PresetDropdown', () => {
 			const spy = jest.spyOn( dropdown, 'renderMenu' );
 			dropdown.handlePresetChange();
 			expect( spy ).not.toHaveBeenCalled();
+		} );
+	} );
+
+	describe( 'keyboard disclosure and management focus', () => {
+		let presets;
+		let outside;
+		let globalCommand;
+		let notify;
+		const key = ( name, target = document.activeElement, options = {} ) => {
+			const event = new KeyboardEvent( 'keydown', { key: name, bubbles: true, cancelable: true, ...options } );
+			target.dispatchEvent( event );
+			return event;
+		};
+		const choice = ( id, action = 'apply' ) => dropdown.elements.dropdown.querySelector(
+			'[data-preset-id="' + id + '"] [data-preset-action="' + action + '"]' );
+
+		beforeEach( () => {
+			presets = [
+				{ id: 'built', name: 'Built-in', style: {}, builtIn: true },
+				{ id: 'custom', name: 'Custom', style: {} },
+				{ id: 'last', name: 'Last', style: {} }
+			];
+			mockPresetManager.getPresetsForTool.mockImplementation( () => presets );
+			dropdown = new PresetDropdown( {
+				presetManager: mockPresetManager,
+				container: document.body,
+				onSelect: mockOnSelect,
+				onSave: mockOnSave
+			} );
+			notify = mockPresetManager.subscribe.mock.calls[ 0 ][ 0 ];
+			outside = document.createElement( 'button' );
+			document.body.appendChild( outside );
+			dropdown.setTool( 'rectangle' );
+			globalCommand = jest.fn();
+			document.addEventListener( 'keydown', globalCommand );
+			dropdown.elements.button.focus();
+		} );
+
+		afterEach( () => {
+			document.removeEventListener( 'keydown', globalCommand );
+			outside.remove();
+		} );
+
+		it( 'opens on Down and follows displayed Apply order without leaking editor commands', () => {
+			expect( key( 'ArrowDown' ).defaultPrevented ).toBe( true );
+			expect( document.activeElement ).toBe( choice( 'built' ) );
+			key( 'ArrowDown' );
+			expect( document.activeElement ).toBe( choice( 'custom' ) );
+			key( 'End' );
+			expect( document.activeElement ).toBe( choice( 'last' ) );
+			key( 'ArrowUp' );
+			expect( document.activeElement ).toBe( choice( 'custom' ) );
+			key( 'Home' );
+			expect( document.activeElement ).toBe( choice( 'built' ) );
+			[ 'Delete', 'Backspace', 'v', 'Enter', ' ' ].forEach( ( name ) => expect( key( name ).defaultPrevented ).toBe( false ) );
+			key( 's', document.activeElement, { ctrlKey: true } );
+			key( 'Escape' );
+			expect( dropdown.isOpen ).toBe( false );
+			expect( document.activeElement ).toBe( dropdown.elements.button );
+			expect( globalCommand ).not.toHaveBeenCalled();
+			key( 'Escape' );
+			expect( globalCommand ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'keeps native controls independent, naturally leaves on Tab, and applies once', () => {
+			dropdown.elements.button.click();
+			expect( dropdown.elements.dropdown.querySelectorAll( '[role="listitem"]' ) ).toHaveLength( 3 );
+			expect( choice( 'custom', 'delete' ).getAttribute( 'aria-label' ) ).toBe( 'layers-presets-delete - Custom' );
+			expect( key( 'Tab' ).defaultPrevented ).toBe( false );
+			choice( 'custom', 'default' ).focus();
+			choice( 'custom', 'delete' ).focus();
+			outside.focus();
+			expect( dropdown.isOpen ).toBe( false );
+			expect( document.activeElement ).toBe( outside );
+			dropdown.elements.button.click();
+			choice( 'custom' ).click();
+			expect( mockOnSelect ).toHaveBeenCalledTimes( 1 );
+			expect( mockOnSelect ).toHaveBeenCalledWith( presets[ 1 ].style, presets[ 1 ] );
+			expect( document.activeElement ).toBe( dropdown.elements.button );
+		} );
+
+		it( 'restores surviving Default and Delete controls and a neighboring Apply after deletion', async () => {
+			mockPresetManager.setDefaultPreset.mockImplementation( () => {
+				mockPresetManager.getDefaultPreset.mockReturnValue( presets[ 1 ] );
+				notify( 'save' );
+				notify( 'default-changed' );
+			} );
+			mockPresetManager.deletePreset.mockImplementation( () => {
+				presets = presets.filter( ( preset ) => preset.id !== 'custom' );
+				notify( 'save' );
+				notify( 'preset-deleted' );
+			} );
+			dropdown.open();
+			choice( 'custom', 'default' ).click();
+			expect( document.activeElement ).toBe( choice( 'custom' ) );
+			expect( choice( 'custom' ).getAttribute( 'aria-label' ) ).toBe( 'Custom - layers-presets-default' );
+			choice( 'custom', 'delete' ).focus();
+			dropdown.dialogManager = { showConfirmDialog: jest.fn( async () => { outside.focus(); return false; } ) };
+			await dropdown.handleDelete( 'custom', 'Custom' );
+			expect( dropdown.isOpen ).toBe( true );
+			expect( document.activeElement ).toBe( choice( 'custom', 'delete' ) );
+			dropdown.dialogManager.showConfirmDialog.mockResolvedValue( true );
+			await dropdown.handleDelete( 'custom', 'Custom' );
+			expect( document.activeElement ).toBe( choice( 'last' ) );
+			expect( mockPresetManager.deletePreset ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'focuses Save when empty and restores it after prompt Cancel', async () => {
+			presets = [];
+			dropdown.open();
+			const save = () => dropdown.elements.dropdown.querySelector( '.layers-preset-action' );
+			expect( document.activeElement ).toBe( save() );
+			dropdown.dialogManager = { showPromptDialogAsync: jest.fn( async () => { outside.focus(); return null; } ) };
+			await dropdown.handleSaveClick();
+			expect( dropdown.isOpen ).toBe( true );
+			expect( document.activeElement ).toBe( save() );
+			expect( mockOnSave ).not.toHaveBeenCalled();
+		} );
+
+		it( 'fits a fixed popup above a low RTL trigger and ignores its own scroll', () => {
+			const menu = dropdown.elements.dropdown;
+			menu.style.direction = 'rtl';
+			jest.spyOn( dropdown.elements.button, 'getBoundingClientRect' ).mockReturnValue( {
+				top: window.innerHeight - 40, bottom: window.innerHeight - 10,
+				left: window.innerWidth - 90, right: window.innerWidth - 10
+			} );
+			Object.defineProperties( menu, {
+				offsetWidth: { value: 260 }, offsetHeight: { value: 380 }, scrollHeight: { value: 500 }
+			} );
+			dropdown.open();
+			expect( menu.style.maxHeight ).toBe( '400px' );
+			expect( menu.style.left ).toBe( window.innerWidth - 270 + 'px' );
+			expect( menu.style.top ).toBe( window.innerHeight - 422 + 'px' );
+			const measure = jest.spyOn( menu, 'getBoundingClientRect' );
+			menu.dispatchEvent( new Event( 'scroll' ) );
+			expect( measure ).not.toHaveBeenCalled();
+			dropdown.close();
+			window.dispatchEvent( new Event( 'resize' ) );
+			expect( measure ).not.toHaveBeenCalled();
 		} );
 	} );
 

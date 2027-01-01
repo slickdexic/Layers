@@ -149,6 +149,23 @@ class ThumbnailProcessorTest extends TestCase {
 		$this->assertFalse( $this->processor->pageHasLayers() );
 	}
 
+	/** @covers ::processThumbnail */
+	public function testExplicitIdCannotReuseUnverifiedInlineData(): void {
+		$file = $this->createMockFile( 'Test.jpg' );
+		$thumbnail = $this->createMockThumbnail( $file, [ 'layers' => 'on',
+			'layerData' => [ 'layers' => [ [ 'type' => 'text', 'text' => 'prior source data' ] ] ] ] );
+		$attribs = [ 'alt' => 'Ordinary file' ];
+		$linkAttribs = [];
+		$this->assertTrue( $this->processor->processThumbnail( $thumbnail, $attribs, $linkAttribs, 'id:123' ) );
+		$this->assertSame( 'Ordinary file', $attribs['alt'] );
+		$this->assertSame( '123', $attribs['data-layer-setid'] );
+		$this->assertSame( 'id:123', $attribs['data-layers-intent'] );
+		$this->assertArrayNotHasKey( 'data-layer-data', $attribs );
+		$this->assertArrayNotHasKey( 'data-layer-setname', $attribs );
+		$this->assertSame( [], $linkAttribs );
+		$this->assertTrue( $this->processor->pageHasLayers() );
+	}
+
 	/**
 	 * @covers ::processThumbnail
 	 */

@@ -62,7 +62,7 @@ class NativeExpandedFileOptionsTest extends RealAssetTestCase {
 			$captures[] = [ 'expanded' => $text, 'files' => $files ];
 		}, true );
 		$parser = $this->getServiceContainer()->getParserFactory()->create();
-		$native = $parser->parse( $source, $page->getTitle(), ParserOptions::newFromAnon() )->getRawText();
+		$native = $parser->parse( $source, $page->getTitle(), ParserOptions::newFromAnon() )->getContentHolderText();
 		$first = $captures[0];
 		$this->retain( [ 'source' => $source, 'native' => $native, 'expanded' => $first['expanded'],
 			'files' => array_map( static function ( array $item ): array {
@@ -88,7 +88,8 @@ class NativeExpandedFileOptionsTest extends RealAssetTestCase {
 				$reconstructed = substr_replace( $reconstructed, '[[' . $occurrence['head'] . '|' .
 					implode( '|', $occurrence['options'] ) . ']]', $occurrence['start'], $occurrence['length'] );
 			}
-			$again = $parser->parse( $reconstructed, $page->getTitle(), ParserOptions::newFromAnon() )->getRawText();
+			$again = $parser->parse( $reconstructed, $page->getTitle(), ParserOptions::newFromAnon() )
+				->getContentHolderText();
 			$this->retain( [ 'reconstructed' => $reconstructed, 'differential' => $again ] );
 			$this->assertSame( $source, $reconstructed );
 			$this->assertSame( 2, preg_match_all( '/ data-layers-instance="[^"]*"/', $native ) );
@@ -146,10 +147,10 @@ class NativeExpandedFileOptionsTest extends RealAssetTestCase {
 		}, true );
 		$parser = $this->getServiceContainer()->getParserFactory()->create();
 		$core = $parser->parse( str_replace( '|layerset=on]]', ']]', $source ), $page->getTitle(),
-			ParserOptions::newFromAnon() )->getRawText();
+			ParserOptions::newFromAnon() )->getContentHolderText();
 		$captures = [];
 		$stripOptions = true;
-		$actual = $parser->parse( $source, $page->getTitle(), ParserOptions::newFromAnon() )->getRawText();
+		$actual = $parser->parse( $source, $page->getTitle(), ParserOptions::newFromAnon() )->getContentHolderText();
 		$first = $captures[0];
 		$this->retain( [ 'source' => $source, 'native' => $core, 'differential' => $actual,
 			'expanded' => $first['expanded'], 'files' => array_map( static function ( array $item ): array {

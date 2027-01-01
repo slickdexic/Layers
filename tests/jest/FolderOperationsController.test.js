@@ -660,6 +660,55 @@ describe( 'FolderOperationsController', () => {
 			const dialog = document.querySelector( '.layers-modal-dialog' );
 			expect( dialog.getAttribute( 'role' ) ).toBe( 'alertdialog' );
 			expect( dialog.getAttribute( 'aria-modal' ) ).toBe( 'true' );
+			expect( dialog.getAttribute( 'aria-label' ) ).toBe( 'Delete Folder' );
+			const description = document.getElementById( dialog.getAttribute( 'aria-describedby' ) );
+			expect( description ).toBe( dialog.querySelector( 'p' ) );
+			expect( description.textContent ).toBe( 'This folder contains 2 layer(s). What would you like to do?' );
+		} );
+
+		it.each( [ 0, 1, 2 ] )( 'cancels safely from option %i and restores the opener', async ( index ) => {
+			const Boundary = require( '../../resources/ext.layers.editor/ui/EditorFocusBoundary.js' );
+			const editorRoot = document.createElement( 'main' );
+			editorRoot.className = 'layers-editor';
+			const opener = document.createElement( 'button' );
+			editorRoot.appendChild( opener );
+			document.body.appendChild( editorRoot );
+			jest.spyOn( HTMLElement.prototype, 'getClientRects' ).mockReturnValue( [ {} ] );
+			const boundary = new Boundary( editorRoot );
+			const globalKey = jest.fn();
+			document.addEventListener( 'keydown', globalKey );
+			try {
+				opener.focus();
+				controller.deleteLayer( 'folder1', jest.fn() );
+				const buttons = document.querySelectorAll( '.layers-modal-dialog button' );
+				expect( document.activeElement ).toBe( buttons[ 2 ] );
+				buttons[ index ].focus();
+				const escape = new KeyboardEvent( 'keydown', { key: 'Escape', bubbles: true, cancelable: true } );
+				buttons[ index ].dispatchEvent( escape );
+				await Promise.resolve();
+				expect( escape.defaultPrevented ).toBe( true );
+				expect( globalKey ).not.toHaveBeenCalled();
+				expect( document.querySelector( '.layers-modal-dialog, .layers-modal-overlay' ) ).toBeNull();
+				expect( document.activeElement ).toBe( opener );
+				expect( mockEditor.removeLayer ).not.toHaveBeenCalled();
+				expect( mockEditor.stateManager.set ).not.toHaveBeenCalled();
+				expect( mockEditor.historyManager.startBatch ).not.toHaveBeenCalled();
+				expect( mockEditor.saveState ).not.toHaveBeenCalled();
+			} finally {
+				document.removeEventListener( 'keydown', globalKey );
+				boundary.destroy();
+			}
+		} );
+
+		it.each( [ { isComposing: true }, { keyCode: 229 } ] )( 'does not cancel during IME composition', options => {
+			controller.deleteLayer( 'folder1', jest.fn() );
+			const dialog = document.querySelector( '.layers-modal-dialog' );
+			const escape = new KeyboardEvent( 'keydown', { key: 'Escape', bubbles: true, cancelable: true, ...options } );
+			dialog.querySelector( '.layers-btn-danger' ).dispatchEvent( escape );
+			expect( escape.defaultPrevented ).toBe( false );
+			expect( document.querySelector( '.layers-modal-dialog' ) ).toBe( dialog );
+			expect( mockEditor.removeLayer ).not.toHaveBeenCalled();
+			dialog.querySelector( '.layers-btn:not(.layers-btn-secondary):not(.layers-btn-danger)' ).click();
 		} );
 
 		it( 'should call deleteFolderKeepChildren when "Keep Layers" button clicked', () => {

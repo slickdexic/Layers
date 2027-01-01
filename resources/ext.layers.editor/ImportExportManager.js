@@ -9,6 +9,7 @@
  */
 ( function () {
 	'use strict';
+	const destinationChanged = 'layers-import-destination-changed';
 
 	/**
 	 * ImportExportManager class
@@ -84,6 +85,15 @@
 			return window.confirm( options.message );
 		}
 
+		captureTarget() {
+			let current;
+			try { current = window.Layers.SelectionJson.target( this.editor, true ).current; } catch ( error ) { /* Refuse if no destination is ready. */ }
+			return ( checkContent = true ) => {
+				try { if ( current ) { current( checkContent ); return; } } catch ( error ) { /* The captured destination changed. */ }
+				throw new Error( destinationChanged );
+			};
+		}
+
 		/**
 		 * Import layers from a JSON file
 		 *
@@ -100,56 +110,57 @@
 				throw new Error( 'No file provided' );
 			}
 
-			// Confirm overwrite if there are unsaved changes
-			if ( confirmOverwrite && this.editor && this.editor.isDirty ) {
-				const msg = this.msg( 'layers-import-unsaved-confirm', 'You have unsaved changes. Import anyway?' );
-				const confirmed = await this.showConfirmDialog( {
-					message: msg,
-					title: this.msg( 'layers-unsaved-changes-title', 'Unsaved Changes' ),
-					confirmText: this.msg( 'layers-import-anyway', 'Import Anyway' ),
-					isDanger: true
-				} );
-				if ( !confirmed ) {
-					throw new Error( 'Import cancelled by user' );
+			const current = options.current || this.captureTarget();
+			const selection = window.Layers.SelectionJson;
+			let replacing = false;
+			try {
+				current();
+				if ( confirmOverwrite && this.editor && this.editor.isDirty ) {
+					const confirmed = await this.showConfirmDialog( {
+						message: this.msg( 'layers-import-unsaved-confirm', 'You have unsaved changes. Import anyway?' ),
+						title: this.msg( 'layers-unsaved-changes-title', 'Unsaved Changes' ),
+						confirmText: this.msg( 'layers-import-anyway', 'Import Anyway' ),
+						isDanger: true
+					} );
+					if ( !confirmed ) { throw new Error( 'Import cancelled by user' ); }
 				}
+				current();
+				// The ordinary Export includes indentation. Bound raw input, then check the compact layer payload.
+				window.Layers.SelectionTransfer.check( file.size <= 2 * ( mw.config.get( 'wgLayersMaxBytes' ) || 2097152 ) );
+				const text = await new Promise( ( resolve, reject ) => {
+					const reader = new FileReader();
+					reader.onload = () => resolve( String( reader.result || '' ) );
+					reader.onerror = reader.onabort = () => reject( new Error( 'File read error' ) );
+					reader.readAsText( file );
+				} );
+				current();
+				const layers = selection.parse( this.editor, text, true );
+				const images = await selection.loadImages( layers, current, true );
+				if ( images ) { await images.verify( null, layers ); }
+				current();
+				replacing = true;
+				this.applyImportedLayers( layers );
+				if ( images ) {
+					for ( const { wikiImage } of layers ) { if ( wikiImage ) { images.prime( wikiImage, images.get( wikiImage ) ); } }
+					this.editor.canvasManager?.redraw?.();
+				}
+				this.notify( this.msg( 'layers-import-success', 'Import complete' ), 'success' );
+				return layers;
+			} catch ( error ) {
+				let failure = error;
+				if ( error.message !== 'Import cancelled by user' && !this.editor?.isDestroyed && !this.editor?._closeCompleted ) {
+					if ( !replacing ) { try { current(); } catch ( changed ) { failure = changed; } }
+					const message = failure.message === destinationChanged ? this.msg( destinationChanged,
+						'Import cancelled because the destination changed. Select the intended layer set or PDF page and try Import again.' ) :
+						this.msg( 'layers-import-error', 'Import failed' );
+					window.Layers.SelectionTransfer.reportError( message );
+				}
+				throw failure;
 			}
-
-			return new Promise( ( resolve, reject ) => {
-				const reader = new FileReader();
-
-				reader.onload = () => {
-					try {
-						const text = String( reader.result || '' );
-						const layers = this.parseLayersJSON( text );
-						this.applyImportedLayers( layers );
-						this.notify(
-							this.msg( 'layers-import-success', 'Import complete' ),
-							'success'
-						);
-						resolve( layers );
-					} catch ( err ) {
-						this.notify(
-							this.msg( 'layers-import-error', 'Import failed' ),
-							'error'
-						);
-						reject( err );
-					}
-				};
-
-				reader.onerror = () => {
-					this.notify(
-						this.msg( 'layers-import-error', 'Import failed' ),
-						'error'
-					);
-					reject( new Error( 'File read error' ) );
-				};
-
-				reader.readAsText( file );
-			} );
 		}
 
 		/**
-		 * Parse layers from JSON text
+		 * Parse historical shared-set drafts without changing their recovery flow.
 		 *
 		 * @param {string} text JSON text to parse
 		 * @return {Array} Array of layer objects
@@ -236,18 +247,36 @@
 			if ( !editor ) {
 				return;
 			}
-
-			// Apply layers via StateManager or directly
-			if ( editor.stateManager ) {
-				editor.stateManager.set( 'layers', layers );
-			} else {
-				editor.layers = layers;
+			// Finish controls belonging to the old layer set before any reused IDs become active.
+			editor.layerPanel?.settleGradientControls?.( true, true );
+			// Settle an existing debounced property edit before recording Import.
+			if ( editor._updateLayerSaveTimer ) {
+				clearTimeout( editor._updateLayerSaveTimer );
+				editor._updateLayerSaveTimer = null;
+				editor.saveState( 'Update layer' );
 			}
-
-			// Record the imported layers so Redo restores the entire set.
-			if ( typeof editor.saveState === 'function' ) {
-				editor.saveState( 'import' );
+			const store = editor.stateManager, previous = store?.get( 'layers' ) || editor.layers;
+			const selection = editor.canvasManager?.getSelectedLayerIds?.().slice();
+			const history = editor.historyManager;
+			// Entries are immutable snapshots. Keep their references so a failed
+			// record can retain the exact Undo/Redo branch without copying image bytes.
+			const timeline = Array.isArray( history?.history ) ? { history: history.history.slice(),
+				historyIndex: history.historyIndex, lastSaveHistoryIndex: history.lastSaveHistoryIndex } : null;
+			const set = next => { if ( store ) { store.set( 'layers', next ); } else { editor.layers = next; } };
+			try {
+				set( layers );
+				editor.saveState?.( 'import' );
+			} catch ( error ) {
+				set( previous );
+				if ( timeline && ( history.historyIndex !== timeline.historyIndex || history.lastSaveHistoryIndex !== timeline.lastSaveHistoryIndex ||
+					history.history.length !== timeline.history.length || history.history.some( ( entry, index ) => entry !== timeline.history[ index ] ) ) ) {
+					Object.assign( history, timeline );
+				}
+				if ( selection ) { editor.canvasManager.setSelectedLayerIds( selection ); }
+				editor.layerPanel?.updatePropertiesPanel?.( selection?.[ selection.length - 1 ] || null );
+				throw error;
 			}
+			editor.canvasManager?.deselectAll?.();
 
 			// Re-render
 			if ( editor.canvasManager && typeof editor.canvasManager.renderLayers === 'function' ) {
@@ -386,7 +415,9 @@
 			input.accept = '.json,application/json';
 			input.style.display = 'none';
 
+			let current;
 			button.addEventListener( 'click', () => {
+				current = this.captureTarget();
 				input.click();
 			} );
 
@@ -396,7 +427,9 @@
 					return;
 				}
 
-				this.importFromFile( file )
+				const guard = current;
+				current = null;
+				this.importFromFile( file, { current: guard } )
 					.then( ( layers ) => {
 						if ( options.onSuccess ) {
 							options.onSuccess( layers );

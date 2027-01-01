@@ -1,6 +1,7 @@
 /**
  * Jest tests for DraftManager.js
- * Tests auto-save and draft recovery functionality
+ * Tests the historical v1/v2 recovery path retained for slide editor drafts.
+ * Source-bound legacy file recovery has its own regression suite.
  */
 'use strict';
 
@@ -63,7 +64,7 @@ describe( 'DraftManager', function () {
 		mockLocalStorage = {};
 		global.localStorage = {
 			getItem: jest.fn( function ( key ) {
-				return mockLocalStorage[ key ] || null;
+				return Object.hasOwn( mockLocalStorage, key ) ? mockLocalStorage[ key ] : null;
 			} ),
 			setItem: jest.fn( function ( key, value ) {
 				mockLocalStorage[ key ] = value;
@@ -75,6 +76,7 @@ describe( 'DraftManager', function () {
 
 		// Create mock editor
 		mockEditor = {
+			config: { isSlide: true },
 			filename: 'Test_Image.jpg',
 			stateManager: {
 				get: jest.fn( function ( key ) {
@@ -256,12 +258,11 @@ describe( 'DraftManager', function () {
 			mockLocalStorage['other-tab-draft'] = 'other writer bytes';
 			const quota = new Error( 'full' ); quota.name = 'QuotaExceededError';
 			global.localStorage.setItem.mockImplementation( () => { throw quota; } );
-			const sweep = jest.spyOn( draftManager, 'sweepExpiredDrafts' );
 			expect( draftManager.saveDraft() ).toBe( false );
 			expect( draftManager.lastWriteFailed ).toBe( true );
 			expect( mockLocalStorage[ key ] ).toBe( before );
 			expect( mockLocalStorage['other-tab-draft'] ).toBe( 'other writer bytes' );
-			expect( sweep ).not.toHaveBeenCalled();
+			expect( global.localStorage.removeItem ).not.toHaveBeenCalled();
 		} );
 	} );
 
@@ -284,7 +285,7 @@ describe( 'DraftManager', function () {
 			expect( loaded.layers ).toHaveLength( 1 );
 		} );
 
-		it( 'should return null for expired draft', function () {
+		it( 'should offer a readable older draft', function () {
 			const oldDraft = {
 				version: 1,
 				timestamp: Date.now() - ( 25 * 60 * 60 * 1000 ), // 25 hours ago
@@ -292,7 +293,7 @@ describe( 'DraftManager', function () {
 			};
 			mockLocalStorage[ draftManager.getStorageKey() ] = JSON.stringify( oldDraft );
 
-			expect( draftManager.loadDraft() ).toBeNull();
+			expect( draftManager.loadDraft() ).toEqual( oldDraft );
 		} );
 
 		it( 'should return null for invalid JSON', function () {
@@ -430,24 +431,31 @@ describe( 'DraftManager', function () {
 	} );
 
 	describe( 'onSaveSuccess', function () {
-		it( 'should clear draft on successful save', function () {
-			const draft = {
-				version: 1,
-				timestamp: Date.now(),
-				layers: [ { id: 'layer1' } ]
-			};
-			mockLocalStorage[ draftManager.getStorageKey() ] = JSON.stringify( draft );
-
-			draftManager.onSaveSuccess();
-
-			expect( global.localStorage.removeItem ).toHaveBeenCalled();
+		it( 'clears the exact backup this editor saved', function () {
+			expect( draftManager.saveDraft() ).toBe( true );
+			draftManager.onSaveSuccess( undefined, draftManager.captureOwnedDraft() );
+			expect( draftManager.captureDraft() ).toBeNull();
 		} );
 
-		it( 'should forward options to clearDraft', function () {
-			jest.spyOn( draftManager, 'clearDraft' );
-			const opts = { page: 3, maxTimestamp: 12345 };
-			draftManager.onSaveSuccess( opts );
-			expect( draftManager.clearDraft ).toHaveBeenCalledWith( opts );
+		it( 'preserves unreviewed and malformed backups through Save and newer edits', function () {
+			const key = draftManager.getStorageKey();
+			mockLocalStorage[ key ] = 'preserve these malformed bytes';
+			expect( draftManager.saveDraft() ).toBe( false );
+			draftManager.onSaveSuccess();
+			draftManager.clearOwnedDraft();
+			expect( mockLocalStorage[ key ] ).toBe( 'preserve these malformed bytes' );
+			expect( draftManager.loadDraft() ).toBeNull();
+			expect( mw.notify ).toHaveBeenCalledWith( expect.any( String ), { type: 'warn', autoHide: false } );
+		} );
+
+		it( 'retains a replacement from another tab during a pending Save', function () {
+			expect( draftManager.saveDraft() ).toBe( true );
+			const owned = draftManager.captureOwnedDraft();
+			const key = draftManager.getStorageKey();
+			mockLocalStorage[ key ] = JSON.stringify( { layers: [ { id: 'another-tab' } ] } );
+			draftManager.onSaveSuccess( undefined, owned );
+			expect( draftManager.saveDraft() ).toBe( false );
+			expect( JSON.parse( mockLocalStorage[ key ] ).layers[ 0 ].id ).toBe( 'another-tab' );
 		} );
 	} );
 
@@ -590,7 +598,7 @@ describe( 'DraftManager', function () {
 			expect( mockLocalStorage[ targetKey ] ).toBeUndefined();
 		} );
 
-		it( 'should safely delete corrupted non-JSON drafts when maxTimestamp is provided', function () {
+		it( 'preserves malformed storage when timestamps cannot be verified', function () {
 			const targetKey = draftManager.getStorageKey( 3 );
 			mockLocalStorage[ targetKey ] = 'corrupted-non-json';
 
@@ -598,7 +606,7 @@ describe( 'DraftManager', function () {
 				draftManager.clearDraft( { page: 3, maxTimestamp: 5000 } );
 			} ).not.toThrow();
 
-			expect( mockLocalStorage[ targetKey ] ).toBeUndefined();
+			expect( mockLocalStorage[ targetKey ] ).toBe( 'corrupted-non-json' );
 		} );
 	} );
 
@@ -821,7 +829,31 @@ describe( 'DraftManager', function () {
 				expect( await draftManager.checkAndRecoverDraft() ).toBe( false );
 				expect( mockLocalStorage[ key ] ).toBe( raw );
 				expect( mockEditor.stateManager.update ).not.toHaveBeenCalled();
+				expect( draftManager.saveDraft() ).toBe( false );
+				expect( mockLocalStorage[ key ] ).toBe( raw );
 			} finally { delete global.OO.ui.getWindowManager; }
+		} );
+
+		it( 'offers an older exact backup with its recorded date and allows reviewed replacement', async function () {
+			const key = draftManager.getStorageKey();
+			const timestamp = Date.now() - ( 365 * 24 * 60 * 60 * 1000 );
+			const raw = JSON.stringify( { version: 2, timestamp, layers: [ { id: 'older' } ], setName: 'default' } );
+			mockLocalStorage[ key ] = raw;
+			const dialog = jest.spyOn( draftManager, 'showRecoveryDialog' ).mockResolvedValue( true );
+			expect( await draftManager.checkAndRecoverDraft() ).toBe( true );
+			expect( dialog ).toHaveBeenCalledWith( { layerCount: 1, timestamp } );
+			expect( mockLocalStorage[ key ] ).toBe( raw );
+			expect( draftManager.saveDraft() ).toBe( true );
+			expect( mockLocalStorage[ key ] ).not.toBe( raw );
+		} );
+
+		it( 'retains and warns about even an empty malformed backup', async function () {
+			const key = draftManager.getStorageKey();
+			mockLocalStorage[ key ] = '';
+			expect( await draftManager.checkAndRecoverDraft() ).toBe( false );
+			expect( mw.notify ).toHaveBeenCalledWith( 'layers-draft-unreadable', { type: 'warn', autoHide: false } );
+			expect( draftManager.saveDraft() ).toBe( false );
+			expect( mockLocalStorage[ key ] ).toBe( '' );
 		} );
 
 		it( 'uses Escape to dismiss recovery without triggering the editor shortcut', async function () {
@@ -1418,8 +1450,8 @@ describe( 'DraftManager', function () {
 		} );
 	} );
 
-	describe( 'Branch coverage: loadDraft expiry', function () {
-		it( 'should return null for expired draft', function () {
+	describe( 'Branch coverage: older drafts', function () {
+		it( 'should offer a readable older draft', function () {
 			const dm = new DraftManager( mockEditor );
 			dm.initialize();
 
@@ -1427,7 +1459,7 @@ describe( 'DraftManager', function () {
 			const oldDraft = {
 				version: 1,
 				timestamp: Date.now() - ( 25 * 60 * 60 * 1000 ),
-				filename: 'Test.jpg',
+				filename: dm.filename,
 				setName: 'default',
 				layers: [ { id: '1', type: 'rectangle' } ],
 				backgroundVisible: true,
@@ -1436,7 +1468,7 @@ describe( 'DraftManager', function () {
 			mockLocalStorage[ dm.getStorageKey() ] = JSON.stringify( oldDraft );
 
 			const result = dm.loadDraft();
-			expect( result ).toBe( null );
+			expect( result ).toEqual( oldDraft );
 			dm.destroy();
 		} );
 	} );
@@ -1669,12 +1701,8 @@ describe( 'DraftManager', function () {
 
 	describe( 'clearDraft - storage unavailable', function () {
 		it( 'should return early when storage is unavailable', function () {
-			jest.spyOn( draftManager, 'isStorageAvailable' ).mockReturnValue( false );
-			
-			draftManager.clearDraft();
-			
-			// removeItem should not be called
-			expect( global.localStorage.removeItem ).not.toHaveBeenCalled();
+			global.localStorage.removeItem.mockImplementation( () => { throw new Error( 'Storage denied' ); } );
+			expect( () => draftManager.clearDraft() ).not.toThrow();
 		} );
 	} );
 
@@ -2094,79 +2122,20 @@ describe( 'DraftManager', function () {
 		} );
 	} );
 
-	describe( 'sweepExpiredDrafts', function () {
-		/**
-		 * The shared mock lacks length/key(), which real localStorage has.
-		 *
-		 * @param {Object} store Backing object for the fake storage
-		 */
-		function makeEnumerableStorage( store ) {
-			global.localStorage = {
-				get length() {
-					return Object.keys( store ).length;
-				},
-				key: jest.fn( function ( i ) {
-					return Object.keys( store )[ i ] || null;
-				} ),
-				getItem: jest.fn( function ( k ) {
-					return store[ k ] || null;
-				} ),
-				setItem: jest.fn( function ( k, v ) {
-					store[ k ] = v;
-				} ),
-				removeItem: jest.fn( function ( k ) {
-					delete store[ k ];
-				} )
-			};
-		}
-
-		it( 'should remove drafts past the expiry and keep fresh ones', function () {
-			const dm = new DraftManager( mockEditor );
+	describe( 'startup preserves all stored drafts', function () {
+		it( 'leaves old, malformed, foreign and unrelated records intact', function () {
 			const store = {
-				[DraftManager.encodeKey( dm.wikiScope, dm.userScope, 'Old_jpg_aaaa', '', 1 )]: JSON.stringify( {
-					timestamp: Date.now() - ( 48 * 60 * 60 * 1000 )
-				} ),
-				[DraftManager.encodeKey( dm.wikiScope, dm.userScope, 'Fresh_jpg_bbbb', '', 1 )]: JSON.stringify( { timestamp: Date.now() } ),
+				[DraftManager.encodeKey( draftManager.wikiScope, draftManager.userScope, 'Old.jpg', '', 1 )]: JSON.stringify( { timestamp: 1, layers: [] } ),
+				[DraftManager.encodeKey( draftManager.wikiScope, draftManager.userScope, 'Corrupt.jpg', '', 1 )]: 'not json',
+				[DraftManager.encodeKey( 'other wiki', 'other user', 'Old.jpg', '', 1 )]: 'other writer bytes',
 				'unrelated-key': 'keep me'
 			};
-			makeEnumerableStorage( store );
-
-			expect( dm.sweepExpiredDrafts() ).toBe( 1 );
-			expect( store[ DraftManager.encodeKey( dm.wikiScope, dm.userScope, 'Old_jpg_aaaa', '', 1 ) ] ).toBeUndefined();
-			expect( store[ DraftManager.encodeKey( dm.wikiScope, dm.userScope, 'Fresh_jpg_bbbb', '', 1 ) ] ).toBeDefined();
-			expect( store[ 'unrelated-key' ] ).toBe( 'keep me' );
-			dm.destroy();
-		} );
-
-		it( 'should drop unparseable drafts', function () {
+			Object.assign( mockLocalStorage, store );
+			Object.defineProperty( global.localStorage, 'length', { get: () => Object.keys( mockLocalStorage ).length } );
+			global.localStorage.key = jest.fn( ( index ) => Object.keys( mockLocalStorage )[ index ] );
 			const dm = new DraftManager( mockEditor );
-			const store = { [DraftManager.encodeKey( dm.wikiScope, dm.userScope, 'Broken_jpg_cccc', '', 1 )]: 'not json' };
-			makeEnumerableStorage( store );
-
-			dm.sweepExpiredDrafts();
-
-			expect( store[ DraftManager.encodeKey( dm.wikiScope, dm.userScope, 'Broken_jpg_cccc', '', 1 ) ] ).toBeUndefined();
-			dm.destroy();
-		} );
-
-		it( 'should also drop the oldest survivors when aggressive', function () {
-			const dm = new DraftManager( mockEditor );
-			const now = Date.now();
-			const store = {
-				[DraftManager.encodeKey( dm.wikiScope, dm.userScope, 'A_jpg_1111', '', 1 )]: JSON.stringify( { timestamp: now - 1000 } ),
-				[DraftManager.encodeKey( dm.wikiScope, dm.userScope, 'B_jpg_2222', '', 1 )]: JSON.stringify( { timestamp: now - 500 } )
-			};
-			makeEnumerableStorage( store );
-
-			expect( dm.sweepExpiredDrafts( true ) ).toBe( 1 );
-			expect( store[ DraftManager.encodeKey( dm.wikiScope, dm.userScope, 'A_jpg_1111', '', 1 ) ] ).toBeUndefined();
-			expect( store[ DraftManager.encodeKey( dm.wikiScope, dm.userScope, 'B_jpg_2222', '', 1 ) ] ).toBeDefined();
-			dm.destroy();
-		} );
-
-		it( 'should be a no-op when storage cannot be enumerated', function () {
-			const dm = new DraftManager( mockEditor );
-			expect( dm.sweepExpiredDrafts() ).toBe( 0 );
+			expect( mockLocalStorage ).toEqual( store );
+			expect( global.localStorage.removeItem ).not.toHaveBeenCalled();
 			dm.destroy();
 		} );
 	} );
@@ -2187,11 +2156,10 @@ describe( 'DraftManager', function () {
 					throw quotaError;
 				}
 			} );
-			jest.spyOn( dm, 'sweepExpiredDrafts' ).mockReturnValue( 3 );
 
 			expect( dm.saveDraft() ).toBe( false );
 			expect( dm.lastWriteFailed ).toBe( true );
-			expect( dm.sweepExpiredDrafts ).not.toHaveBeenCalled();
+			expect( global.localStorage.removeItem ).not.toHaveBeenCalled();
 			dm.destroy();
 		} );
 
@@ -2206,7 +2174,6 @@ describe( 'DraftManager', function () {
 			global.localStorage.setItem = jest.fn( function () {
 				throw quotaError;
 			} );
-			jest.spyOn( dm, 'sweepExpiredDrafts' ).mockReturnValue( 0 );
 
 			expect( dm.saveDraft() ).toBe( false );
 			dm.destroy();
@@ -2221,10 +2188,9 @@ describe( 'DraftManager', function () {
 			global.localStorage.setItem = jest.fn( function () {
 				throw new Error( 'something else' );
 			} );
-			jest.spyOn( dm, 'sweepExpiredDrafts' ).mockReturnValue( 5 );
 
 			expect( dm.saveDraft() ).toBe( false );
-			expect( dm.sweepExpiredDrafts ).not.toHaveBeenCalled();
+			expect( global.localStorage.removeItem ).not.toHaveBeenCalled();
 			dm.destroy();
 		} );
 
@@ -2333,7 +2299,7 @@ describe( 'DraftManager', function () {
 				dmB.destroy();
 			} );
 
-			it( 'sweepExpiredDrafts does not sweep other users\' or other wikis\' drafts', function () {
+			it( 'startup preserves drafts across users and wikis', function () {
 				const currentEditor = { ...mockEditor, userScope: 'u1', wikiScope: 'wiki1' };
 				const dm = new DraftManager( currentEditor );
 
@@ -2361,10 +2327,8 @@ describe( 'DraftManager', function () {
 					configurable: true
 				} );
 
-				const removed = dm.sweepExpiredDrafts();
-
-				expect( removed ).toBe( 1 );
-				expect( mockLocalStorage[ myExpiredKey ] ).toBeUndefined();
+				dm.initialize();
+				expect( mockLocalStorage[ myExpiredKey ] ).toBeDefined();
 				expect( mockLocalStorage[ otherUserExpiredKey ] ).toBeDefined();
 				expect( mockLocalStorage[ otherWikiExpiredKey ] ).toBeDefined();
 				expect( mockLocalStorage[ otherUserLegacyKey ] ).toBeDefined();
@@ -2385,7 +2349,7 @@ describe( 'DraftManager', function () {
 				expect( dm.loadDraft() ).toBeNull();
 				expect( dm.getAmbiguousLegacyRecord().key ).toBe( key );
 				dm.clearDraft();
-				dm.sweepExpiredDrafts( true );
+				dm.initialize();
 				expect( mockLocalStorage[ key ] ).toBe( stored );
 				expect( dm.captureDraft() ).toBeNull();
 				dm.destroy();
@@ -2538,7 +2502,7 @@ describe( 'DraftManager', function () {
 				dm.destroy();
 			} );
 
-			it( 'removes expired matching legacy draft', function () {
+			it( 'offers older matching legacy draft after safe migration', function () {
 				const dm = new DraftManager( mockEditor );
 				const legacyKey = dm.getLegacyStorageKey();
 
@@ -2555,7 +2519,8 @@ describe( 'DraftManager', function () {
 				mockLocalStorage[ legacyKey ] = JSON.stringify( expiredLegacyDraft );
 
 				const loaded = dm.loadDraft();
-				expect( loaded ).toBeNull();
+				expect( loaded.layers ).toEqual( expiredLegacyDraft.layers );
+				expect( mockLocalStorage[ dm.getStorageKey() ] ).toBeDefined();
 				expect( mockLocalStorage[ legacyKey ] ).toBeUndefined();
 
 				dm.destroy();

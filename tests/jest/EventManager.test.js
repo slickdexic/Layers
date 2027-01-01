@@ -335,12 +335,41 @@ describe( 'EventManager', () => {
 		} );
 
 		it( 'should handle Escape key', () => {
+			mockEditor.config = { pageOwned: true };
 			const event = createKeyEvent( 'Escape' );
 
 			eventManager.handleKeyDown( event );
 
 			expect( event.preventDefault ).toHaveBeenCalled();
 			expect( mockEditor.cancel ).toHaveBeenCalledWith( true );
+		} );
+
+		it.each( [ { defaultPrevented: true }, { isComposing: true }, { keyCode: 229 } ] )(
+			'leaves consumed or composing events alone (%p)', options => {
+				for ( const key of [ 'Delete', 'Backspace', 'Escape' ] ) {
+					eventManager.handleKeyDown( { ...createKeyEvent( key ), ...options } );
+				}
+				expect( mockEditor.deleteSelected ).not.toHaveBeenCalled();
+				expect( mockEditor.cancel ).not.toHaveBeenCalled();
+			} );
+
+		it( 'does not act on a key from inside an editable descendant', () => {
+			const child = document.createElement( 'span' );
+			Object.defineProperty( child, 'isContentEditable', { value: true } );
+			eventManager.handleKeyDown( createKeyEvent( 'Backspace', { target: child } ) );
+			expect( mockEditor.deleteSelected ).not.toHaveBeenCalled();
+		} );
+
+		it( 'leaves AltGraph and Alt-modified non-arrow commands alone', () => {
+			for ( const [ key, options ] of [ [ 's', { ctrlKey: true } ], [ 'z', { ctrlKey: true } ],
+				[ 'd', { ctrlKey: true } ], [ 'Delete', {} ], [ 'Backspace', {} ] ] ) {
+				eventManager.handleKeyDown( createKeyEvent( key, { ...options, altKey: true } ) );
+				eventManager.handleKeyDown( { ...createKeyEvent( key, options ), getModifierState: name => name === 'AltGraph' } );
+			}
+			expect( mockEditor.save ).not.toHaveBeenCalled();
+			expect( mockEditor.undo ).not.toHaveBeenCalled();
+			expect( mockEditor.duplicateSelected ).not.toHaveBeenCalled();
+			expect( mockEditor.deleteSelected ).not.toHaveBeenCalled();
 		} );
 
 		it( 'should handle metaKey (Mac Cmd) for shortcuts', () => {
@@ -566,6 +595,35 @@ describe( 'EventManager', () => {
 			mockEditor.historyManager = {
 				saveState: jest.fn()
 			};
+		} );
+
+		it.each( [ 'text', 'rectangle', 'line', 'arrow', 'dimension' ] )(
+			'refreshes only the moved %s coordinates without rebuilding Properties', type => {
+				const endpoints = [ 'line', 'arrow', 'dimension' ].includes( type );
+				const layer = { id: 'one', type, width: 15, rotation: 25,
+					...( endpoints ? { x1: 10, y1: 20, x2: 110, y2: 120 } : { x: 10, y: 20 } ) };
+				mockSelectionManager.getSelectedLayers.mockReturnValue( [ layer ] );
+				mockEditor.stateManager.updateLayer = jest.fn();
+				mockEditor.layerPanel = { syncPropertiesFromLayer: jest.fn(), updatePropertiesPanel: jest.fn() };
+
+				eventManager.nudgeSelectedLayers( 10, -1 );
+
+				const moved = endpoints ? { x1: 20, y1: 19, x2: 120, y2: 119 } : { x: 20, y: 19 };
+				expect( mockEditor.stateManager.updateLayer ).toHaveBeenCalledWith( 'one', moved );
+				expect( mockEditor.layerPanel.syncPropertiesFromLayer ).toHaveBeenCalledWith( moved );
+				expect( mockEditor.layerPanel.updatePropertiesPanel ).not.toHaveBeenCalled();
+				expect( mockEditor.historyManager.saveState ).toHaveBeenCalledTimes( 1 );
+			}
+		);
+
+		it( 'does not copy a locked, missing or multiple selection into single-layer controls', () => {
+			mockEditor.layerPanel = { syncPropertiesFromLayer: jest.fn() };
+			eventManager.nudgeSelectedLayers( 1, 0 );
+			mockSelectionManager.getSelectedLayers.mockReturnValueOnce( [] )
+				.mockReturnValueOnce( [ { id: 'fixed', locked: true } ] );
+			eventManager.nudgeSelectedLayers( 1, 0 );
+			eventManager.nudgeSelectedLayers( 1, 0 );
+			expect( mockEditor.layerPanel.syncPropertiesFromLayer ).not.toHaveBeenCalled();
 		} );
 
 		it( 'should nudge multiple layers', () => {

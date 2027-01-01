@@ -58,6 +58,19 @@ trait LegacyMigrationFixtures {
 		return $file;
 	}
 
+	/** Re-upload the fixture's original bytes after a different version. */
+	private function repeatOriginalUpload( string $name ): LocalFile {
+		// Core's archive filenames use its current clock, so successive replacements
+		// need distinct instants as well as their explicit upload timestamps.
+		$previous = \Wikimedia\Timestamp\ConvertibleTimestamp::setFakeTime( wfTimestampNow(), 2 );
+		try {
+			$this->upload( $name, 'test-image-replacement.png', '20260907120000' );
+			return $this->upload( $name, 'test-image.png', '20260908120000' );
+		} finally {
+			\Wikimedia\Timestamp\ConvertibleTimestamp::setFakeTime( $previous ?? false );
+		}
+	}
+
 	/**
 	 * A file's legacy row with no ownerId and no background settings.
 	 * @param LocalFile $file

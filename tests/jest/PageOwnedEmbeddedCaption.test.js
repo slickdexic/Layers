@@ -4,6 +4,7 @@ require( '../../resources/ext.layers.editor/PageOwnedSnapshotAdapter.js' );
 require( '../../resources/ext.layers.shared/DrawingFields.js' );
 require( '../../resources/ext.layers/viewer/PageOwnedRevisionView.js' );
 require( '../../resources/ext.layers/viewer/ViewerOverlay.js' );
+require( '../../resources/ext.layers/viewer/PageOwnedViewerIntent.js' );
 require( '../../resources/ext.layers/viewer/PageOwnedViewerAdapter.js' );
 const mount = require( '../../resources/ext.layers/viewer/PageOwnedRevisionBootstrap.js' );
 const fixture = require( '../fixtures/revisions/slide-document-v1.json' );

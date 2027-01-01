@@ -11,8 +11,28 @@
 			}
 			this.targetPage = options.targetPage;
 			this.fields = JSON.parse( JSON.stringify( options.fields || {} ) );
+			this.requireExactImage = options.requireExactImage === true;
+			this.requireArchivedPdf = options.requireArchivedPdf === true;
 			this.pdfRenderer = options.pdfRenderer || null;
 			this.disposed = false;
+		}
+
+		static exactAssetUrl( source ) {
+			if ( typeof source?.assetUrl !== 'string' || !source.assetUrl.trim() || source.exactVersion !== true ) {
+				return null;
+			}
+			try {
+				const url = new URL( source.assetUrl, window.location.href );
+				return url.origin === window.location.origin && !url.username && !url.password &&
+					[ 'http:', 'https:' ].includes( url.protocol ) ? url.href : null;
+			} catch ( error ) {
+				return null;
+			}
+		}
+
+		static archivedPdfUrl( source ) {
+			const url = source?.archived === true && this.exactAssetUrl( source );
+			return url && new URL( url ).searchParams.getAll( 'archivepreview' ).join( ' ' ) === '1' ? url : null;
 		}
 
 		unavailable() {
@@ -27,6 +47,12 @@
 			};
 			if ( this.targetPage !== undefined ) {
 				parameters.viewpage = this.targetPage;
+			}
+			if ( this.requireExactImage || this.requireArchivedPdf ) {
+				parameters.exactsource = true;
+			}
+			if ( this.requireArchivedPdf ) {
+				parameters.archivepreview = true;
 			}
 			return Promise.resolve().then( () => this.api.get( parameters ) ).then( ( response ) => {
 				if ( this.disposed ) {
@@ -47,6 +73,10 @@
 				viewer.initialPage > viewer.pageCount || !Array.isArray( viewer.pages ) || !viewer.pages.length ) {
 				throw this.unavailable();
 			}
+			if ( this.requireArchivedPdf && ( anchor.kind !== 'pdf' ||
+				!PageOwnedViewerAdapter.archivedPdfUrl( viewer.source ) || viewer.source.url !== viewer.source.assetUrl ) ) {
+				throw this.unavailable();
+			}
 			if ( anchor.kind === 'pdf' ) {
 				if ( !viewer.source || viewer.source.exactVersion !== true ||
 					typeof viewer.source.url !== 'string' || !/^\/(?!\/)/.test( viewer.source.url ) ||
@@ -56,7 +86,9 @@
 			} else if ( viewer.pageCount !== 1 || viewer.pages.length !== 1 ||
 				( anchor.kind === 'slide' ? viewer.source !== null :
 					!viewer.source || typeof viewer.source.url !== 'string' ||
-					!( viewer.source.width > 0 && viewer.source.height > 0 ) ) ) {
+					!( viewer.source.width > 0 && viewer.source.height > 0 ) ||
+					( bundle.source?.archived === true && viewer.source.archived !== true ) ||
+					( this.requireExactImage && !PageOwnedViewerAdapter.exactAssetUrl( viewer.source ) ) ) ) {
 				throw this.unavailable();
 			}
 			let previous = 0;
@@ -110,8 +142,13 @@
 					!display.canvas || !Number.isFinite( display.canvas.width ) ||
 					!Number.isFinite( display.canvas.height ) || !( display.canvas.width > 0 && display.canvas.height > 0 ) ||
 					!display.source || display.source.page !== targetPage ||
-					[ 'repository', 'fileTitle', 'timestamp', 'sha1' ].some( ( key ) => display.source[ key ] !== pin[ key ] ) ||
-					!display.rendition || typeof display.rendition.url !== 'string' ||
+					[ 'repository', 'fileTitle', 'timestamp', 'sha1' ].some( ( key ) => display.source[ key ] !== pin[ key ] ) ) {
+					throw this.unavailable();
+				}
+				if ( this.requireArchivedPdf ) {
+					return Object.assign( {}, viewer, { initialPage: targetPage } );
+				}
+				if ( !display.rendition || typeof display.rendition.url !== 'string' ||
 					( !/^https?:\/\//i.test( display.rendition.url ) && !/^\/(?!\/)/.test( display.rendition.url ) ) ||
 					!Number.isFinite( display.rendition.width ) || !Number.isFinite( display.rendition.height ) ||
 					!( display.rendition.width > 0 && display.rendition.height > 0 ) ) {
@@ -129,8 +166,9 @@
 			return Object.assign( {}, viewer, { initialPage: targetPage } );
 		}
 
-		async loadPage( viewer, page, targetWidth = 1600 ) {
-			if ( this.disposed || !Number.isInteger( page ) || page < 1 || page > viewer.pageCount ) {
+		async loadPage( viewer, page, targetWidth = 1600, signal ) {
+			const current = () => !this.disposed && !signal?.aborted;
+			if ( !current() || !Number.isInteger( page ) || page < 1 || page > viewer.pageCount ) {
 				throw this.unavailable();
 			}
 			const entry = viewer.pages.find( ( member ) => member.page === page );
@@ -147,7 +185,7 @@
 				}
 				const result = await this.pdfRenderer.renderPage( viewer.source.url, page,
 					{ exactVersion: true, targetWidth, expectedPageCount: viewer.pageCount,
-						isCurrent: () => !this.disposed } );
+						isCurrent: current, ...( signal ? { signal } : {} ) } );
 				if ( !result || result.pageCount !== viewer.pageCount ||
 					!( result.width > 0 && result.height > 0 ) ||
 					typeof result.dataUrl !== 'string' || !result.dataUrl.startsWith( 'data:image/png;base64,' ) ) {
@@ -156,7 +194,8 @@
 				imageUrl = result.dataUrl;
 				dimensions = { width: result.width, height: result.height };
 			} else if ( viewer.kind === 'image' ) {
-				imageUrl = viewer.source.url;
+				imageUrl = this.requireExactImage ? PageOwnedViewerAdapter.exactAssetUrl( viewer.source ) : viewer.source.url;
+				if ( !imageUrl ) { throw this.unavailable(); }
 				dimensions = viewer.source;
 			} else {
 				const canvas = document.createElement( 'canvas' );
@@ -173,7 +212,7 @@
 				}
 				dimensions = surface.canvas;
 			}
-			if ( this.disposed ) {
+			if ( !current() ) {
 				throw this.unavailable();
 			}
 			const canvas = surface ? surface.canvas : dimensions;
@@ -182,7 +221,7 @@
 			const images = window.Layers.WikiImages, failures = {};
 			const incomplete = images?.has( layers ) &&
 				!await images.prepare( viewer, { id: surface.id, layers }, undefined, false, failures );
-			if ( this.disposed ) { throw this.unavailable(); }
+			if ( !current() ) { throw this.unavailable(); }
 			return { imageUrl, ...( incomplete ? { incomplete: true, failures } : {} ), layerData: Object.assign( {}, canvas, {
 				baseWidth: canvas.width, baseHeight: canvas.height, layers,
 				...( surface?.readingOrder ? { readingOrder: surface.readingOrder.slice() } : {} )
