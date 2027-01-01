@@ -1,5 +1,9 @@
 # Layers 2.0 engineering handoff
 
+## Third hosted qualification · Pending Save and layer actions
+
+**SEC-1/2/6/7, DATA-1/3, HIST-6, UI-4/10, OPS-1–4.** Third hosted native, CI, lint and smoke passed, as did 21 editor cases with one flaky retry and three of four independently executed accessibility cases. Exact traces identify the remaining test expectation differences for pending Save, pagehide draft timestamp refresh and global Layer Actions. The reviewed test-only corrections retain the actual native Save/Close, exact content/history, keyboard, touch, no-write and data-preservation checks. See `docs/V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md` for actual run links and the pending fourth hosted replay.
+
 ## Second hosted qualification · Recovery tests
 
 **SEC-1/2/6/7, DATA-1/3, HIST-6, UI-4/10, OPS-1–4.** The second exact hosted integration passed all three native core lanes, the default native 1.47 suite, CI, lint and the smoke cases. Four existing-draft editor tests used obsolete recovery labels and timed out after the actual current recovery dialog appeared. Their exact traces establish the selector mismatch. The revised editor and independent accessibility tests use the current approved actions and verify earlier-draft and cancellation preservation. The runtime is byte-identical to the prior qualified build. See `docs/V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md` for actual run links and the next hosted browser gate.

@@ -1,5 +1,9 @@
 # Layers 2.0 release evidence matrix
 
+## Third hosted qualification · Pending Save and layer actions
+
+The [hosted compatibility follow-up](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records the successful native, CI, lint and smoke jobs, the materially improved browser run, exact remaining test expectation diagnoses and the next replay requirement.
+
 ## Second hosted qualification · Recovery tests
 
 The [hosted compatibility follow-up](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records the second exact native, CI, lint and browser run. The reviewed test-only selector correction and independent accessibility workflow require a complete exact hosted replay.

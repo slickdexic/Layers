@@ -1,5 +1,9 @@
 # Native page-history regression tests
 
+## Pending Save and contextual layer action browser qualification
+
+The [hosted compatibility follow-up](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) documents the actual disabled Save during a held response, duplicate pointer and keyboard attempts, exact post-reload draft backup comparisons with the one allowed departing-writer timestamp, and global editor action availability alongside selection-dependent movement. Preserve these outcome assertions when maintaining browser tests.
+
 ## Existing-draft browser qualification
 
 The [hosted compatibility follow-up](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records the actual current recovery dialog, native reload evidence, approved Recover changes, Discard changes, Keep draft, Discard draft and Cancel actions, and the independent accessibility job condition. Use the exact existing-draft or creation context and assert actual dialog visibility before an action. Keep the existing Save and storage assertions.

@@ -64,9 +64,25 @@ test.describe( 'Layer actions', () => {
 			const unsaved = page.getByRole( 'alertdialog', { name: 'Unsaved Changes', exact: true } );
 			const moveUp = menu.getByRole( 'menuitem', { name: 'Move up', exact: true } );
 			const moveDown = menu.getByRole( 'menuitem', { name: 'Move down', exact: true } );
+			const readingOrder = menu.getByRole( 'menuitem', { name: 'Reading order…', exact: true } );
+			const exportSelection = menu.getByRole( 'menuitem', { name: 'Export selection', exact: true } );
+			const importLayers = menu.getByRole( 'menuitem', { name: 'Import as new layers', exact: true } );
+			const selectedIds = () => page.evaluate( () => window.layersEditorInstance.getSelectedLayerIds() );
 			await expect( addFolder.locator( 'xpath=following-sibling::*[1]' ) ).toHaveAccessibleName( 'Layer actions' );
 			await expect( actions ).toHaveAttribute( 'aria-haspopup', 'menu' );
-			await expect( actions ).toBeDisabled();
+			await expect.poll( selectedIds ).toEqual( [] );
+			await expect( actions ).toBeEnabled();
+			await actions.click();
+			await expect( menu ).toBeVisible();
+			await expect( moveUp ).toBeDisabled();
+			await expect( moveDown ).toBeDisabled();
+			await expect( readingOrder ).toBeEnabled();
+			await expect( readingOrder ).toBeFocused();
+			await expect( exportSelection ).toBeDisabled();
+			await expect( importLayers ).toBeEnabled();
+			await page.keyboard.press( 'Escape' );
+			await expect( actions ).toBeFocused();
+			await expect( menu ).toBeHidden();
 
 			const originals = await page.evaluate( () => window.layersEditorInstance.layers.filter( layer => !layer.parentGroup ) );
 			const seed = originals.find( layer => layer.type !== 'group' && !layer.locked );
@@ -82,6 +98,8 @@ test.describe( 'Layer actions', () => {
 			expect( originals.map( layer => layer.id ) ).not.toContain( selected );
 			const movedOrder = [ next, selected, ...rest ];
 			const grab = row( selected ).locator( '.layer-grab-area' );
+			await expect.poll( selectedIds ).toEqual( [ selected ] );
+			await expect( grab ).toHaveAttribute( 'aria-pressed', 'true' );
 			const announcement = page.locator( '.layers-panel .layers-sr-only[aria-live]' );
 			const expectMove = async ( order, message ) => {
 				await expect.poll( readOrder ).toEqual( order );
@@ -134,8 +152,20 @@ test.describe( 'Layer actions', () => {
 			await expect( unsaved ).toHaveCount( 0 );
 			await lock.click();
 			await row( next ).locator( '.layer-grab-area' ).click( { modifiers: [ 'Control' ] } );
-			await expect( actions ).toBeDisabled();
+			await expect.poll( async () => ( await selectedIds() ).slice().sort() ).toEqual( [ selected, next ].sort() );
+			await expect( actions ).toBeEnabled();
+			await actions.click();
+			await expect( moveUp ).toBeDisabled();
+			await expect( moveDown ).toBeDisabled();
+			await expect( readingOrder ).toBeEnabled();
+			await expect( exportSelection ).toBeEnabled();
+			await expect( importLayers ).toBeEnabled();
+			await page.keyboard.press( 'Escape' );
+			await expect( actions ).toBeFocused();
+			await expect( menu ).toBeHidden();
+			await expect( unsaved ).toHaveCount( 0 );
 			await grab.click();
+			await expect.poll( selectedIds ).toEqual( [ selected ] );
 			await expect( actions ).toBeEnabled();
 
 			await page.setViewportSize( { width: 320, height: 256 } );
