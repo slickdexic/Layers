@@ -6,6 +6,7 @@ const { test, expect } = require( '@playwright/test' );
 const fs = require( 'fs' );
 const path = require( 'path' );
 const { readOwner } = require( './history-fixture' );
+const { hostedMode, hostedIdentity, verifyRights, mediaWitness } = require( './hosted-provider-site' );
 
 const active = new WeakMap();
 const marker = 'Dedicated automated Layers history acceptance page.';
@@ -31,6 +32,8 @@ async function reportFixture( context, kind ) {
 		config.base = new URL( config.base ).origin;
 	}
 	const { base, username, password, batch } = config;
+	const hosted = hostedMode();
+	const identity = hosted ? await hostedIdentity( context.request, base, kind ) : null;
 	const api = async ( data, post = false ) => {
 		const params = { ...data, format: 'json', formatversion: '2' };
 		const response = post ?
@@ -54,6 +57,12 @@ async function reportFixture( context, kind ) {
 	const login = await api( { action: 'login', lgname: username, lgpassword: password,
 		lgtoken: token.query.tokens.logintoken }, true );
 	expect( login.login.result ).toBe( 'Success' );
+	if ( hosted ) {
+		const user = ( await api( { action: 'query', meta: 'userinfo', uiprop: 'rights|groups' } ) ).query.userinfo;
+		expect( user.name ).toBe( username );
+		verifyRights( user, [ 'read', 'edit', 'createpage', 'editlayers',
+			...( kind === 'cargo' ? [ 'recreatecargodata', 'runcargoqueries' ] : [] ) ], [ 'layers-admin', 'deleterevision', 'noratelimit' ] );
+	}
 	const csrfToken = ( await api( { action: 'query', meta: 'tokens' } ) ).query.tokens.csrftoken;
 	const owner = 'Layers_browser_acceptance' + ( isolated ? '_' + kind + '_' + batch + '_owner' : '' );
 	const isolationPageTitle = isolated ? owner.replace( /_owner$/, '_isolation' ) : owner + '_isolation';
@@ -93,7 +102,9 @@ async function reportFixture( context, kind ) {
 			id: 'presentation', kind: 'slide', label: 'Welcome Slide', readingOrder: [ 'title' ],
 			layers: [ { id: 'title', type: 'text', text: 'Visual ideas — 世界', x: 99, y: 60, visible: true } ]
 		} );
-		active.set( context, { api, records, kind } );
+		const media = hosted && kind === 'search' ? await Promise.all( [ 'Layers migration fixture B.pdf', 'B010.jpg', 'B020.jpg' ]
+			.map( filename => mediaWitness( api, base, filename ) ) ) : [];
+		active.set( context, { api, records, kind, identity, base, media } );
 	}
 	// A revision from a later read alone is not a safe cleanup base.
 	const confirm = async ( revid, title = owner ) => {
@@ -116,7 +127,11 @@ async function verifyReportFixture( { context }, testInfo ) {
 		return;
 	}
 	active.delete( context );
-	const { api, records, kind } = state;
+	const { api, records, kind, identity, base, media } = state;
+	if ( identity ) {
+		expect( await hostedIdentity( context.request, base, kind ) ).toEqual( identity );
+		for ( const file of media ) { expect( await mediaWitness( api, base, file.filename ) ).toEqual( file ); }
+	}
 	for ( const [ title, { pageId, original, revisions } ] of Object.entries( records ) ) {
 		const final = await readOwner( api, title );
 		expect( final.pageid ).toBe( pageId );

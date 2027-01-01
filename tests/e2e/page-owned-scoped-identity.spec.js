@@ -4,6 +4,7 @@ const { test, expect } = require( '@playwright/test' );
 const fs = require( 'fs' );
 const path = require( 'path' );
 const { scopedRestorePlan } = require( './helpers/scoped-identity-receipt.js' );
+const { hostedMode, hostedReceipt, authenticatedActor, ownerWitness, mediaWitness } = require( './helpers/hosted-reader-site' );
 
 test.describe.configure( { mode: 'serial' } );
 
@@ -26,6 +27,9 @@ function verifiedOwnCleanup( owner, config ) {
 
 async function acceptanceSession( context ) {
 	const disposable = process.env.LAYERS_E2E_DISPOSABLE === '1';
+	if ( hostedMode() ) {
+		expect( disposable && process.env.LAYERS_SCOPED_SERVER ).toBeTruthy();
+	}
 	test.skip( disposable && !process.env.LAYERS_SCOPED_SERVER, 'Requires a separately provisioned scoped identity fixture' );
 	const isolated = disposable && process.env.LAYERS_SCOPED_SERVER;
 	let config;
@@ -51,16 +55,26 @@ async function acceptanceSession( context ) {
 	}
 	expect( url.search + url.hash + url.username + url.password ).toBe( '' );
 	const base = isolated ? url.origin + url.pathname : url.origin;
+	const fixture = hostedMode() ? await hostedReceipt( 'scoped', base, process.env.LAYERS_SCOPED_SEED ) : null;
 	const api = async ( data, post = false ) => {
 		const params = { ...data, format: 'json', formatversion: '2' };
-		const response = post ? await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
+		const response = post ? await context.request.post( base + '/api.php', { form: params, maxRedirects: 0 } ) :
+			await context.request.get( base + '/api.php', { params, maxRedirects: 0 } );
 		return response.json();
 	};
 	const loginToken = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens.logintoken;
 	const login = await api( { action: 'login', lgname: config.username, lgpassword: config.password,
 		lgtoken: loginToken }, true );
 	expect( login.login.result ).toBe( 'Success' );
+	if ( fixture ) {
+		expect( await authenticatedActor( api, fixture.actor.name, fixture.actor.id ) ).toEqual( fixture.actor );
+		for ( const owner of fixture.owners ) {
+			expect( await ownerWitness( api, owner.title ) ).toEqual( owner );
+		}
+		for ( const media of fixture.media ) {
+			expect( await mediaWitness( api, base, media.filename ) ).toEqual( media );
+		}
+	}
 	return { api, base, config };
 }
 

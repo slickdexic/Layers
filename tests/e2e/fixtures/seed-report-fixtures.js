@@ -5,6 +5,7 @@
 const assert = require( 'node:assert/strict' );
 const fs = require( 'fs' );
 const { request } = require( 'playwright' );
+const { hostedMode, hostedIdentity, verifyRights } = require( '../helpers/hosted-provider-site' );
 
 async function seed() {
 	const env = process.env;
@@ -31,6 +32,7 @@ async function seed() {
 		return result;
 	};
 	try {
+		if ( hostedMode() ) { await hostedIdentity( client, base, kind ); }
 		const site = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'general|extensions' } ) ).query;
 		assert.equal( site.general.scriptpath, new URL( base ).pathname );
 		assert.equal( site.general.layerspagehistorymigrated, true );
@@ -39,6 +41,11 @@ async function seed() {
 		const login = await api( { action: 'login', lgname: env.LAYERS_SEED_USERNAME,
 			lgpassword: env.LAYERS_SEED_PASSWORD, lgtoken: ( await token( 'login' ) ).query.tokens.logintoken }, true );
 		assert.equal( login.login.result, 'Success' );
+		if ( hostedMode() ) {
+			const user = ( await api( { action: 'query', meta: 'userinfo', uiprop: 'rights|groups' } ) ).query.userinfo;
+			assert.equal( user.name, env.LAYERS_SEED_USERNAME );
+			verifyRights( user, [ 'read', 'edit', 'createpage', 'editlayers' ], [ 'noratelimit', 'layers-admin', 'deleterevision' ] );
+		}
 		const csrf = ( await token( 'csrf' ) ).query.tokens.csrftoken;
 		const keys = kind === 'cargo' ? [ 'owner', 'isolation' ] : [ 'owner' ];
 		const titleFor = key => 'Layers_browser_acceptance_' + kind + '_' + batch + '_' + key;

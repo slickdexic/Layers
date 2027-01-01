@@ -4,8 +4,11 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { setup, base } = require( './helpers/page-owned-fields' );
+const { setup, base, verifyFieldFixture } = require( './helpers/page-owned-fields' );
 const { generateMultipagePdf } = require( './fixtures/seed-migration-fixtures' );
+const { hostedMode, hostedIdentity, verifyRights } = require( './helpers/hosted-provider-site' );
+
+test.afterEach( verifyFieldFixture );
 
 test.skip( !base || process.env.LAYERS_E2E_DISPOSABLE !== '1' ||
 	!process.env.LAYERS_TEST_ARCHIVE_USER || !process.env.LAYERS_TEST_ARCHIVE_PASSWORD,
@@ -13,6 +16,7 @@ test.skip( !base || process.env.LAYERS_E2E_DISPOSABLE !== '1' ||
 test.use( { viewport: { width: 1540, height: 1024 } } );
 
 async function archiveOperator( context ) {
+	if ( hostedMode() ) { await hostedIdentity( context.request, base, 'archive' ); }
 	const request = async ( args, post = false ) => {
 		const params = { format: 'json', formatversion: 2, ...args };
 		const response = post ?
@@ -28,6 +32,11 @@ async function archiveOperator( context ) {
 	expect( signed.login.result ).toBe( 'Success' );
 	const info = ( await request( { action: 'query', meta: 'userinfo|tokens', uiprop: 'rights' } ) ).query;
 	expect( info.userinfo.rights ).toEqual( expect.arrayContaining( [ 'deleterevision', 'reupload' ] ) );
+	if ( hostedMode() ) {
+		expect( info.userinfo.name ).toBe( process.env.LAYERS_TEST_ARCHIVE_USER );
+		expect( info.userinfo.name ).not.toBe( process.env.LAYERS_FIELD_TEST_USER );
+		verifyRights( info.userinfo, [ 'read', 'upload', 'deleterevision', 'reupload' ], [ 'editlayers', 'layers-admin', 'noratelimit' ] );
+	}
 	return { request, token: info.tokens.csrftoken };
 }
 

@@ -131,8 +131,14 @@ if ( require.main === module ) {
 	// This console is private until sanitized, including GitHub annotations.
 	const consoleText = fs.readFileSync( process.argv[ 2 ], 'utf8' );
 	process.stdout.write( redact( consoleText ) );
-	// Playwright copies attachments. Sanitize both the attached copy and the
-	// original diagnostic in the separately uploaded test result tree.
-	redactResultFiles( process.env.LAYERS_HOSTED_RESULTS_DIR );
-	redactResultFiles( path.join( process.env.PLAYWRIGHT_HTML_OUTPUT_DIR, 'data' ) );
+	// Playwright catches reporter callback errors and continues writing reports.
+	// Never publish a report after any reporter may have skipped sanitization.
+	if ( /^Error in reporter(?:\s|$)/m.test( stripVTControlCharacters( consoleText ) ) ) {
+		process.stderr.write( 'Hosted reporter callback failed; refusing public artifacts\n' );
+		process.exitCode = 1;
+	} else {
+		// Playwright copies attachments. Sanitize the attached copy and original.
+		redactResultFiles( process.env.LAYERS_HOSTED_RESULTS_DIR );
+		redactResultFiles( path.join( process.env.PLAYWRIGHT_HTML_OUTPUT_DIR, 'data' ) );
+	}
 }

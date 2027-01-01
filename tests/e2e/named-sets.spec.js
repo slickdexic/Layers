@@ -25,6 +25,7 @@ const { test, expect } = require( '@playwright/test' );
 const { LayersEditorPage } = require( './fixtures' );
 const { recordInterruptedRun, executeCleanupWithApi } = require( './cleanupHelper' );
 const { isWikiMigrated } = require( './helpers/migration' );
+const { hostedMode, hostedReceipt, authenticatedActor, namedWitness, mediaWitness } = require( './helpers/hosted-reader-site' );
 
 // Unique per-run prefix to guarantee isolation across runs
 const RUN_ID = Date.now().toString( 36 ) + '_' + Math.random().toString( 36 ).slice( 2, 6 );
@@ -61,8 +62,14 @@ const legacy = process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.LAYERS_L
 	password: process.env.LAYERS_LEGACY_PASSWORD
 } : null;
 let legacyVerified = false;
+let hostedFixture;
 
 async function migrated( page ) {
+	if ( hostedMode() ) {
+		expect( legacy, 'Hosted named writes require the independent fixture' ).toBeTruthy();
+		expect( process.env.TEST_FILE ).toBe( 'Test_image.png' );
+		hostedFixture ||= await hostedReceipt( 'named', legacy.base, process.env.LAYERS_LEGACY_SEED );
+	}
 	if ( !legacy ) {
 		return isWikiMigrated( { page } );
 	}
@@ -105,6 +112,12 @@ test.describe( 'Named Layer Sets (J21)', () => {
 			const ep = new LayersEditorPage( page, legacy );
 			await ep.login();
 			await ep.openLegacyEditor( process.env.TEST_FILE );
+			if ( hostedFixture ) {
+				const api = params => page.evaluate( request => new mw.Api().get( request ), params );
+				expect( await authenticatedActor( api, hostedFixture.actor.name, hostedFixture.actor.id ) ).toEqual( hostedFixture.actor );
+				expect( await mediaWitness( api, legacy.base, 'Test_image.png' ) ).toEqual( hostedFixture.media[ 0 ] );
+				expect( await namedWitness( api ) ).toEqual( hostedFixture.named );
+			}
 			initialSetNames = await page.evaluate( async ( filename ) => {
 				const result = await new mw.Api().get( { action: 'layersinfo', filename } );
 				return result.layersinfo.named_sets.map( ( entry ) => entry.name );
@@ -557,6 +570,7 @@ test.describe( 'Named Layer Sets (J21)', () => {
 			const originalName = `${ RUN_PREFIX }_orig_ren`;
 			const newName = `${ RUN_PREFIX }_new_ren`;
 			createdSetNames.add( originalName );
+			createdSetNames.add( newName );
 
 			await editorPage.openLegacyEditor( testFile );
 
@@ -599,7 +613,6 @@ test.describe( 'Named Layer Sets (J21)', () => {
 
 			// Track the new name and remove the old name from cleanup registry
 			createdSetNames.delete( originalName );
-			createdSetNames.add( newName );
 
 			// Verify rename was applied in current selector
 			await expect( selector ).toHaveValue( newName );

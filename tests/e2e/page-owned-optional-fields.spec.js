@@ -3,7 +3,10 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { setup, base } = require( './helpers/page-owned-fields' );
+const { setup, base, verifyFieldFixture } = require( './helpers/page-owned-fields' );
+const { hostedMode, hostedIdentity } = require( './helpers/hosted-provider-site' );
+
+test.afterEach( verifyFieldFixture );
 
 test.skip( !base || process.env.LAYERS_E2E_DISPOSABLE !== '1', 'Requires an isolated M4 field fixture' );
 test.use( { viewport: { width: 1540, height: 1024 } } );
@@ -206,6 +209,7 @@ test( 'Page Forms reorders live image and PDF fields without publishing draft va
 	const seed = owner.split( ' ' )[ 0 ];
 	const list = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'extensions' } ) ).query.extensions;
 	expect( list.some( e => e.name === 'Cargo' ) ).toBe( cargo );
+	expect( list.some( e => e.name === 'PageForms' || e.name === 'Page Forms' ) ).toBe( true );
 	const checkRows = async ( left, right ) => {
 		if ( cargo ) {
 			const rows = ( await api( { action: 'cargoquery', tables: 'M44Sop', fields: 'Photo,layerset,Reading',
@@ -362,6 +366,10 @@ test( 'retained gallery owner after Cargo removal keeps only native fields and u
 	test.skip( !revision, 'Requires the retained synthetic SOP from the gallery case' );
 	expect( base ).toMatch( /^http:\/\/localhost:8080\/layers_m44_[a-z0-9_]+$/ );
 	expect( revision ).toMatch( /^[1-9][0-9]*$/ );
+	if ( hostedMode() ) {
+		await hostedIdentity( page.request, base, process.env.LAYERS_FIELD_TEST_LANE );
+		expect( process.env.LAYERS_FIELD_TEST_LANE ).toBe( 'both' );
+	}
 	const response = await page.request.get( base + '/api.php', {
 		params: { action: 'query', format: 'json', formatversion: 2, meta: 'siteinfo', siprop: 'extensions',
 			revids: revision, prop: 'revisions|info', rvprop: 'ids' }, maxRedirects: 0

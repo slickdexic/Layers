@@ -1,5 +1,9 @@
 # Known limits and release acceptance
 
+## Full selected inventory preparation · January 1, 2027 UTC
+
+**OPS-3/4, UI-3/4/7/8/10, DATA-1–3, HIST-1–8, FEAT-9, CARGO-4, TYPES-2/4.** Exact second local integration `095ae3f0` is verified on 8080 with identical runtime and preserved data. Public `f752c564` ran the actual 22-case hosted offline suite successfully, with downloaded JSON independently reconciled. Online setup reached native synthetic source import but stopped at an invalid image-info probe; the exact readback replacement and the remaining 34 reader/provider cases are prepared. All 252 discovered cases are covered by the planned selected inventory, pending actual clean hosted execution and full reconciliation. See `docs/V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md`.
+
 ## Installed graph integrity and hosted validation · January 1, 2027 UTC
 
 **UI-3/4/7/10, DATA-1/3, FEAT-4/6, OPS-3/4.** The owner-approved graph deletion repair passed the complete source gate, installed 8080 replay (15 cases, exact confirmation/graph/history) and independent preserved-data/runtime verification at `9c819b46`. The reviewed equivalent public `abb1fd72` reached GitHub, but the expanded E2E workflow had a configuration validation error before any browser ran. CI and PHP lint also exposed two test-harness defects. The narrowly scoped workflow, login guard and native identity-helper corrections are recorded in `docs/V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md`. The complete stable hosted browser gate remains open.

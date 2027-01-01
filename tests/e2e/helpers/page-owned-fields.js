@@ -6,6 +6,9 @@ const { test, expect } = require( '@playwright/test' );
 const { randomBytes } = require( 'crypto' );
 const { makePng, generateMultipagePdf } = require( '../fixtures/seed-migration-fixtures' );
 const { openMediaCreation } = require( './creation-overlay' );
+const { hostedMode, hostedIdentity, verifyRights, mediaWitness, ownerWitness, hash } = require( './hosted-provider-site' );
+const activeHosted = new WeakMap();
+const nextFieldCase = new Map();
 
 const base = process.env.LAYERS_FIELD_TEST_SERVER;
 async function setup( page, { slide = false, equal = false, history = false, secondPdf = false, cargo = false } = {} ) {
@@ -13,6 +16,18 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 	page.setDefaultTimeout( 20000 );
 	expect( process.env.LAYERS_E2E_DISPOSABLE ).toBe( '1' );
 	expect( base ).toMatch( /^http:\/\/localhost:8080\/layers_m44_[a-z0-9_]+$/ );
+	const hosted = hostedMode();
+	const lane = process.env.LAYERS_FIELD_TEST_LANE;
+	const identity = hosted ? await hostedIdentity( page.request, base, lane ) : null;
+	if ( hosted && lane !== 'rate' ) {
+		// The real one-minute render allowance is per-user and per-address.
+		// Do not let a preceding independent synthetic case consume this case's allowance.
+		const waiting = Math.max( 0, ( nextFieldCase.get( base ) || 0 ) - Date.now() );
+		if ( waiting ) {
+			test.setTimeout( 120000 + waiting );
+			await page.waitForTimeout( waiting );
+		}
+	}
 	const api = async ( args, post = false ) => {
 		const params = { ...args, format: 'json', formatversion: '2' };
 		const response = post ?
@@ -29,6 +44,11 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 	const signedIn = await api( { action: 'login', lgtoken: login.query.tokens.logintoken,
 		lgname: process.env.LAYERS_FIELD_TEST_USER, lgpassword: process.env.LAYERS_FIELD_TEST_PASSWORD }, true );
 	expect( signedIn.login.result ).toBe( 'Success' );
+	if ( hosted ) {
+		const user = ( await api( { action: 'query', meta: 'userinfo', uiprop: 'rights|groups' } ) ).query.userinfo;
+		expect( user.name ).toBe( process.env.LAYERS_FIELD_TEST_USER );
+		verifyRights( user, [ 'read', 'edit', 'createpage', 'upload', 'editlayers' ], [ 'noratelimit', 'layers-admin', 'deleterevision' ] );
+	}
 	const token = ( await api( { action: 'query', meta: 'tokens' } ) ).query.tokens.csrftoken;
 	const seed = 'LayersM44' + randomBytes( 6 ).toString( 'hex' );
 	const owner = seed + ' SOP';
@@ -36,13 +56,24 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 	const pdf = seed + 'Guide.pdf';
 	const otherImg = seed + 'Outlet.png';
 	const row = seed + ' step';
+	const media = [];
 	const upload = async ( filename, mimeType, buffer ) => {
+		if ( hosted ) {
+			expect( ( await api( { action: 'query', titles: 'File:' + filename } ) ).query.pages[ 0 ].missing ).toBe( true );
+		}
 		const response = await page.request.post( base + '/api.php', {
 			multipart: { action: 'upload', format: 'json', filename, token, file: { name: filename, mimeType, buffer } },
 			maxRedirects: 0
 		} );
 		const result = await response.json();
 		expect( result.upload?.result, JSON.stringify( result.upload?.warnings || result.error ) ).toBe( 'Success' );
+		if ( hosted ) {
+			const witness = await mediaWitness( api, base, filename );
+			expect( witness.versions ).toHaveLength( 1 );
+			expect( witness.versions[ 0 ].sha256 ).toBe( hash( buffer ) );
+			expect( witness.versions[ 0 ].info.mime ).toBe( mimeType );
+			media.push( witness );
+		}
 	};
 	// Generate unique upload bytes on retries without suppressing MediaWiki warnings.
 	const rgb = Array.from( randomBytes( 3 ), ( n ) => 160 + ( n % 96 ) );
@@ -73,6 +104,14 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 	const initial = ( await create( owner, source ) ).edit;
 	const pageId = initial.pageid;
 	let revid = initial.newrevid;
+	if ( hosted ) {
+		const original = await ownerWitness( api, owner );
+		expect( original.pageId ).toBe( pageId );
+		expect( original.revisions ).toHaveLength( 1 );
+		expect( original.latest.revid ).toBe( revid );
+		expect( original.latest.slots.main.content ).toBe( source );
+		activeHosted.set( page, { api, identity, lane, original, media, owner, pdf } );
+	}
 	const article = base + '/index.php?title=' + encodeURIComponent( owner );
 	const button = ( name ) => page.getByRole( 'button', { name, exact: true } ).first();
 	const picker = page.locator( '.layers-field-picker' );
@@ -153,4 +192,38 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 		button, picker, search, errors, open, place, publish, turn };
 }
 
-module.exports = { setup, base };
+// Every successful synthetic field case has an independent server readback. Do
+// not run cleanup against an unconfirmed result or obscure a primary failure.
+async function verifyFieldFixture( { page }, testInfo ) {
+	const record = activeHosted.get( page );
+	if ( !record ) { return; }
+	activeHosted.delete( page );
+	if ( testInfo.status !== 'passed' ) { return; }
+	const { api, identity, lane, original, media, owner, pdf } = record;
+	expect( await hostedIdentity( page.request, base, lane ) ).toEqual( identity );
+	const final = await ownerWitness( api, owner );
+	expect( final.pageId ).toBe( original.pageId );
+	expect( final.revisions[ final.revisions.length - 1 ] ).toEqual( original.revisions[ 0 ] );
+	expect( final.revisions.every( revision => revision.user === process.env.LAYERS_FIELD_TEST_USER ) ).toBe( true );
+	const saved = ( await api( { action: 'layersread', owner, revid: final.latest.revid } ) ).layersread;
+	expect( saved.snapshot ).toEqual( JSON.parse( final.latest.slots.layers.content ) );
+	const finalMedia = [];
+	for ( const originalFile of media ) {
+		const current = await mediaWitness( api, base, originalFile.filename );
+		expect( current.pageId ).toBe( originalFile.pageId );
+		if ( lane === 'archive' && originalFile.filename === pdf ) {
+			expect( current.versions ).toHaveLength( 2 );
+			expect( current.versions[ 1 ].sha256 ).toBe( originalFile.versions[ 0 ].sha256 );
+			expect( current.versions[ 1 ].info.timestamp ).toBe( originalFile.versions[ 0 ].info.timestamp );
+			expect( current.versions[ 0 ].sha256 ).not.toBe( current.versions[ 1 ].sha256 );
+		} else { expect( current ).toEqual( originalFile ); }
+		finalMedia.push( current );
+	}
+	nextFieldCase.set( base, Date.now() + 61000 );
+	await testInfo.attach( 'hosted-field-readback', { contentType: 'application/json', body: JSON.stringify( {
+		identity, owner, pageId: final.pageId, initialRevision: original.latest.revid, finalRevision: final.latest.revid,
+		revisionChain: final.revisions, media: finalMedia, exactNativeSlots: true
+	} ) } );
+}
+
+module.exports = { setup, base, verifyFieldFixture };

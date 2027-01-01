@@ -22,13 +22,17 @@ const { test, expect } = require( '@playwright/test' );
 const fs = require( 'fs' );
 const path = require( 'path' );
 const { randomBytes } = require( 'crypto' );
+const { hostedMode, hostedReceipt, authenticatedActor, ownerWitness, mediaWitness } = require( './helpers/hosted-reader-site' );
 
 test.describe.configure( { mode: 'serial' } );
 
-test( 'UI-3 automated accessibility checks on Layers screens with axe-core in light and dark mode', async ( { page, context } ) => {
+test( 'UI-3 automated accessibility checks on Layers screens with axe-core in light and dark mode', async ( { page, context }, testInfo ) => {
 	test.setTimeout( 300000 ); // 5 minutes
 
 	const isolated = process.env.LAYERS_E2E_DISPOSABLE === '1';
+	if ( hostedMode() ) {
+		expect( isolated && process.env.LAYERS_A11Y_SERVER ).toBeTruthy();
+	}
 	let config;
 	if ( isolated ) {
 		test.skip( !process.env.LAYERS_A11Y_SERVER, 'Requires a dedicated accessibility fixture' );
@@ -57,12 +61,14 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 	const base = isolated ? url.origin + url.pathname : url.origin;
 
 	const owner = 'Layers_browser_acceptance';
+	const fixture = hostedMode() ? await hostedReceipt( process.env.LAYERS_A11Y_HOSTED_LANE,
+		base, process.env.LAYERS_A11Y_SEED ) : null;
 
 	const api = async ( data, post = false ) => {
 		const params = { ...data, format: 'json', formatversion: '2' };
 		const response = post ?
-			await context.request.post( base + '/api.php', { form: params } ) :
-			await context.request.get( base + '/api.php', { params } );
+			await context.request.post( base + '/api.php', { form: params, maxRedirects: 0 } ) :
+			await context.request.get( base + '/api.php', { params, maxRedirects: 0 } );
 		return response.json();
 	};
 
@@ -80,6 +86,10 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 		lgtoken: loginToken
 	}, true );
 	expect( login.login.result ).toBe( 'Success' );
+	if ( fixture ) {
+		expect( await authenticatedActor( api, fixture.actor.name, fixture.actor.id ) ).toEqual( fixture.actor );
+		expect( await ownerWitness( api, owner ) ).toEqual( fixture.owners[ 0 ] );
+	}
 	const csrfToken = ( await api( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
 
 	await page.setViewportSize( { width: 1920, height: 1080 } );
@@ -128,6 +138,10 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 	} ) ).query.allimages;
 	test.skip( !files.length, 'Requires at least one JPEG or PNG file on wiki' );
 	const file = files[ 0 ];
+	if ( fixture ) {
+		expect( file.name ).toBe( 'Reader_A11y.png' );
+		expect( await mediaWitness( api, base, 'Reader_A11y.png' ) ).toEqual( fixture.media[ 0 ] );
+	}
 
 	let lastOwnedRevision = initialRevId;
 	let needsRestore = false;
@@ -522,6 +536,8 @@ test( 'UI-3 automated accessibility checks on Layers screens with axe-core in li
 			expect( restored.slots ).toEqual( initialRev.slots );
 		}
 		expect( allAuditReports ).toHaveLength( migrated ? 12 : 14 );
+		await testInfo.attach( 'reader-axe-audit', { contentType: 'application/json',
+			body: JSON.stringify( { migrated, reports: allAuditReports } ) } );
 
 		// A screen whose elements were not found was not audited; that is a failure, not a pass.
 		expect( allAuditReports.filter( ( r ) => r.warning ).map( ( r ) => `${ r.screen } (${ r.mode })` ) ).toEqual( [] );

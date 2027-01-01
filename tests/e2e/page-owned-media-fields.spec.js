@@ -3,7 +3,9 @@
 'use strict';
 
 const { test, expect } = require( '@playwright/test' );
-const { setup, base } = require( './helpers/page-owned-fields' );
+const { setup, base, verifyFieldFixture } = require( './helpers/page-owned-fields' );
+
+test.afterEach( verifyFieldFixture );
 
 test.skip( !base || process.env.LAYERS_E2E_DISPOSABLE !== '1', 'Requires an isolated M4 field fixture' );
 test.use( { hasTouch: true, viewport: { width: 1540, height: 1024 } } );

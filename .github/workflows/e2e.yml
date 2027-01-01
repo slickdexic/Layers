@@ -57,6 +57,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Independent native fields, provider transitions, Archive and report lanes.
+          - lane: provider
+            core: '1.44.3'
+            series: '1.44'
+            parser: legacy
+            php: '8.2'
+            pdf_ref: '8e2b408aed481f189e266e21abf4e5c24d2ca3f0'
+            archive_sha256: '581cc1f7ed9f8e302e38eacea74cc63ff9f2ed5d8412f3920e7d7118351832ff'
+            cargo_ref: '3dc65263537bfaf2ee24f3147926876daf25b86e'
+            cargo_version: '3.8.5'
+          - lane: provider
+            core: '1.47.2'
+            series: '1.47'
+            parser: parsoid
+            php: '8.3'
+            pdf_ref: '89f19b7cbc35b1d17e422cfbeceb5208bdc94da4'
+            archive_sha256: '9fd4405e6bd85611dbf77c54863d5fe1c41980258a436ed1770b04c862ff8a87'
+            cargo_ref: '94f4b028c847bf500c98444a831e61a53fc6a342'
+            cargo_version: '3.9.8'
+
           # Independent FreeBSD ports digest for the official 1.44 archive:
           # https://github.com/freebsd/freebsd-ports/blob/d9f4c33dff0731922e0feb8c4d0dba02349ac7e8/www/mediawiki144/distinfo
           - core: '1.44.3'
@@ -77,6 +97,14 @@ jobs:
             # Exact official REL1_47 commit resolved from Wikimedia's GitHub mirror.
             pdf_ref: '89f19b7cbc35b1d17e422cfbeceb5208bdc94da4'
             archive_sha256: '9fd4405e6bd85611dbf77c54863d5fe1c41980258a436ed1770b04c862ff8a87'
+          # Independent pre/post accessibility, named-set and scoped PDF journeys.
+          - core: '1.44.3'
+            series: '1.44'
+            parser: legacy
+            php: '8.2'
+            lane: reader-qualification
+            pdf_ref: '8e2b408aed481f189e266e21abf4e5c24d2ca3f0'
+            archive_sha256: '581cc1f7ed9f8e302e38eacea74cc63ff9f2ed5d8412f3920e7d7118351832ff'
           # Independent history, role, adoption and Copy selection. Reuse the
           # verified compatibility setup on its own disposable runner.
           - core: '1.44.3'
@@ -284,29 +312,10 @@ jobs:
           cd "$HOME/mediawiki"
           php extensions/Layers/maintenance/migrateLayersToPageHistory.php --commit
 
-      - name: Upload test image via API (fallback)
+      - name: Verify exact native synthetic image import
         run: |
-          set -euo pipefail
-          cd "$HOME/mediawiki"
-          if curl --fail --silent 'http://localhost:8080/api.php?action=query&titles=File:Test_image.png&prop=imageinfo&format=json&formatversion=2' | \
-              php -r '$d=json_decode(file_get_contents("php://stdin"),true); exit(empty($d["query"]["pages"][0]["imageinfo"][0]["sha1"])?1:0);'; then
-            echo '✓ Synthetic image already available'
-            exit 0
-          fi
-          umask 077
-          cookies="$RUNNER_TEMP/layers-e2e-cookies"
-          token=$(curl --fail --silent -c "$cookies" -b "$cookies" 'http://localhost:8080/api.php?action=query&meta=tokens&type=login&format=json' | \
-            php -r 'echo json_decode(file_get_contents("php://stdin"))->query->tokens->logintoken;')
-          curl --fail --silent -c "$cookies" -b "$cookies" -X POST 'http://localhost:8080/api.php' \
-            --data-urlencode action=login --data-urlencode lgname=Admin --data-urlencode "lgpassword=$MW_PASSWORD" \
-            --data-urlencode "lgtoken=$token" --data-urlencode format=json | \
-            php -r '$d=json_decode(file_get_contents("php://stdin"),true); exit(($d["login"]["result"]??null)==="Success"?0:1);'
-          csrf=$(curl --fail --silent -c "$cookies" -b "$cookies" 'http://localhost:8080/api.php?action=query&meta=tokens&format=json' | \
-            php -r 'echo json_decode(file_get_contents("php://stdin"))->query->tokens->csrftoken;')
-          curl --fail --silent -c "$cookies" -b "$cookies" -X POST 'http://localhost:8080/api.php' \
-            -F action=upload -F filename=Test_image.png -F 'comment=Test image for E2E tests' \
-            -F file=@test_image.png -F "token=$csrf" -F format=json | \
-            php -r '$d=json_decode(file_get_contents("php://stdin"),true); exit(($d["upload"]["result"]??null)==="Success"?0:1);'
+          node --test scripts/tests/verify-hosted-import.test.js
+          node tests/e2e/helpers/verify-hosted-import.js
 
       - name: Verify test environment
         run: |
@@ -325,6 +334,125 @@ jobs:
       - name: Install Playwright browsers
         id: install_editor_browser
         run: npx playwright install chromium --with-deps
+
+      # Run after the shared official-core/Layers install, native migration, loopback
+      # server and Playwright Chromium setup. Do not depend on ordinary editor fixture seeding.
+      - name: Checkout exact official Cargo provider
+        if: matrix.lane == 'provider'
+        uses: actions/checkout@v4
+        with:
+          repository: wikimedia/mediawiki-extensions-Cargo
+          ref: ${{ matrix.cargo_ref }}
+          path: hosted-cargo
+          persist-credentials: false
+      - name: Checkout exact official Page Forms provider
+        if: matrix.lane == 'provider'
+        uses: actions/checkout@v4
+        with:
+          repository: wikimedia/mediawiki-extensions-PageForms
+          ref: '3382a282e725c71b7011dbb7803dc926908a1559'
+          path: hosted-pageforms
+          persist-credentials: false
+      - name: Install only pinned optional provider packages for disposable lanes
+        if: matrix.lane == 'provider'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C hosted-cargo rev-parse HEAD)" = '${{ matrix.cargo_ref }}'
+          test "$(git -C hosted-pageforms rev-parse HEAD)" = '3382a282e725c71b7011dbb7803dc926908a1559'
+          for provider in Cargo PageForms; do
+            tree=hosted-${provider,,}
+            dest="$HOME/mediawiki/extensions/$provider"
+            mkdir "$dest"
+            git -C "$tree" archive --format=tar --output="$RUNNER_TEMP/layers-$provider.tar" HEAD
+            tar -xf "$RUNNER_TEMP/layers-$provider.tar" -C "$dest"
+            cmp "$tree/extension.json" "$dest/extension.json"
+            printf '%s %s %s\n' "$provider" "$(git -C "$tree" rev-parse HEAD)" "$(sha256sum "$RUNNER_TEMP/layers-$provider.tar" | cut -d' ' -f1)"
+          done > "$RUNNER_TEMP/layers-provider-packages.txt"
+          printf 'LAYERS_PROVIDER_CARGO_VERSION=%s\n' '${{ matrix.cargo_version }}' >> "$GITHUB_ENV"
+      - name: Provision isolated native field, archive, optional-provider and report fixtures
+        id: provider_seed
+        if: matrix.lane == 'provider'
+        env:
+          LAYERS_PROVIDER_HOSTED: '1'
+        run: node tests/e2e/fixtures/provision-hosted-provider-sites.js
+      - name: Native media fields (ten cases with independent rate windows)
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-provider-phase.sh native
+      - name: Real missing-PDF limit and same-tab retry
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-provider-phase.sh rate
+      - name: Independent archived-PDF visibility and Print
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-provider-phase.sh archive
+      - name: Cargo-only optional fields
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-provider-phase.sh cargoonly
+      - name: Cargo and Page Forms present (retain the real gallery owner)
+        id: provider_both
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-provider-phase.sh both
+      - name: Disable Cargo on the exact retained synthetic site
+        id: provider_remove_cargo
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_both.outcome == 'success' }}
+        run: node tests/e2e/fixtures/transition-hosted-provider-site.js forms-only
+      - name: Page Forms alone and retained owner after Cargo removal
+        id: provider_forms_only
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_remove_cargo.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-provider-phase.sh forms-only
+      - name: Disable Page Forms after verified Cargo removal
+        id: provider_remove_forms
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_forms_only.outcome == 'success' }}
+        run: node tests/e2e/fixtures/transition-hosted-provider-site.js neither
+      - name: Retained owner with neither optional provider loaded
+        id: provider_neither
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_remove_forms.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-provider-phase.sh neither
+      - name: Restore both providers without changing the retained owner or uploads
+        id: provider_restore
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_neither.outcome == 'success' }}
+        run: |
+          node tests/e2e/fixtures/transition-hosted-provider-site.js restore
+      - name: First, repeat and fresh native reader paints after provider return
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_restore.outcome == 'success' }}
+        run: node tests/e2e/fixtures/verify-restored-provider.js
+      - name: Independent real Cargo reporting table lifecycle
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-provider-phase.sh cargo-report
+      - name: Independent native search, PDF and gallery fixture
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-provider-phase.sh search
+      - name: Verify complementary actual case outcomes and native data readback
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-provider-browser-phases.py playwright-json/provider-{native,rate,archive,both,cargoonly,forms-only,neither,cargo-report,search}.json
+          node tests/e2e/fixtures/verify-hosted-provider-sites.js
+      - name: Upload synthetic provider package and native fixture witnesses
+        if: ${{ always() && matrix.lane == 'provider' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-provider-witnesses-${{ matrix.core }}
+          path: |
+            ${{ runner.temp }}/layers-provider-packages.txt
+            ${{ runner.temp }}/layers-e2e-runtime.txt
+            ${{ runner.temp }}/layers-hosted-provider-fixtures.json
+            ${{ runner.temp }}/layers-provider-retained.json
+            ${{ runner.temp }}/layers-provider-restored-readback.json
+            ${{ runner.temp }}/layers-hosted-provider-readback.json
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Upload sanitized actual provider browser results
+        if: ${{ always() && matrix.lane == 'provider' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-provider-results-${{ matrix.core }}
+          path: |
+            playwright-json/provider-*.json
+            playwright-provider-*-report/
+            test-results-provider-*/
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Provision separate hosted history and Copy fixtures
         id: seed_history_copy_fixtures
@@ -395,6 +523,93 @@ jobs:
             playwright-json/history-copy.json
             playwright-history-copy-report/
             test-results-history-copy/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # Native reader qualification uses independent synthetic script paths on
+      # this hosted runner. Each seed and selected phase is separately guarded.
+      - name: Verify hosted reader fixture guards
+        id: reader_guard
+        if: ${{ matrix.lane == 'reader-qualification' && steps.install_editor_browser.outcome == 'success' }}
+        run: node --test scripts/tests/hosted-reader-fixtures.test.js
+
+      - name: Provision independent hosted legacy named sets fixture
+        id: seed_reader_named_sets
+        if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.reader_guard.outcome == 'success' }}
+        env:
+          LAYERS_E2E_READER_HOSTED: '1'
+        run: node tests/e2e/fixtures/provision-hosted-reader-sites.js named
+
+      - name: Provision independent hosted pre-migration reader axe fixture
+        id: seed_reader_a11y_pre
+        if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.reader_guard.outcome == 'success' }}
+        env:
+          LAYERS_E2E_READER_HOSTED: '1'
+        run: node tests/e2e/fixtures/provision-hosted-reader-sites.js a11y-pre
+
+      - name: Provision independent hosted migrated reader axe fixture
+        id: seed_reader_a11y_post
+        if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.reader_guard.outcome == 'success' }}
+        env:
+          LAYERS_E2E_READER_HOSTED: '1'
+        run: node tests/e2e/fixtures/provision-hosted-reader-sites.js a11y-post
+
+      - name: Provision independent hosted scoped PDF and identity fixture
+        id: seed_reader_scoped
+        if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.reader_guard.outcome == 'success' }}
+        env:
+          LAYERS_E2E_READER_HOSTED: '1'
+        run: node tests/e2e/fixtures/provision-hosted-reader-sites.js scoped
+
+      - name: Run and verify hosted legacy named sets selected phase
+        if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.seed_reader_named_sets.outcome == 'success' }}
+        env:
+          LAYERS_E2E_READER_HOSTED: '1'
+        run: bash tests/e2e/helpers/run-hosted-reader-phase.sh named
+
+      - name: Run and verify hosted pre-migration reader axe selected phase
+        if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.seed_reader_a11y_pre.outcome == 'success' }}
+        env:
+          LAYERS_E2E_READER_HOSTED: '1'
+        run: bash tests/e2e/helpers/run-hosted-reader-phase.sh a11y-pre
+
+      - name: Run and verify hosted migrated reader axe selected phase
+        if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.seed_reader_a11y_post.outcome == 'success' }}
+        env:
+          LAYERS_E2E_READER_HOSTED: '1'
+        run: bash tests/e2e/helpers/run-hosted-reader-phase.sh a11y-post
+
+      - name: Run and verify hosted scoped PDF and identity selected phase
+        if: ${{ !cancelled() && matrix.lane == 'reader-qualification' && steps.seed_reader_scoped.outcome == 'success' }}
+        env:
+          LAYERS_E2E_READER_HOSTED: '1'
+        run: bash tests/e2e/helpers/run-hosted-reader-phase.sh scoped
+
+      - name: Upload public reader fixture receipts and sanitized browser results
+        if: ${{ !cancelled() && matrix.lane == 'reader-qualification' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-reader-qualification-results-${{ matrix.core }}
+          path: |
+            ${{ runner.temp }}/layers-e2e-runtime.txt
+            ${{ runner.temp }}/layers_e2e_legacy_*-reader-seed.json
+            ${{ runner.temp }}/layers_e2e_legacy_*-reader-readback.json
+            ${{ runner.temp }}/layers_e2e_a11y_*-reader-seed.json
+            ${{ runner.temp }}/layers_e2e_a11y_*-reader-readback.json
+            ${{ runner.temp }}/layers_m4_scoped_*-reader-seed.json
+            ${{ runner.temp }}/layers_m4_scoped_*-reader-readback.json
+            playwright-json/named.json
+            playwright-named-report/
+            test-results-named/
+            playwright-json/a11y-pre.json
+            playwright-a11y-pre-report/
+            test-results-a11y-pre/
+            playwright-json/a11y-post.json
+            playwright-a11y-post-report/
+            test-results-a11y-post/
+            playwright-json/scoped.json
+            playwright-scoped-report/
+            test-results-scoped/
           retention-days: 7
           if-no-files-found: ignore
 
