@@ -10,8 +10,8 @@
 |type4           = page action
 |type5           = api
 |author          = [[User:Pvodrazka|Paul Vodrazka]]
-|version         = 2.0.0-alpha.1
-|update          = 2026-12-23
+|version         = 2.0.0-beta.1
+|update          = 2027-01-01
 |download        = [https://github.com/slickdexic/Layers/releases Layers releases]
 
 |readme          = [https://github.com/slickdexic/Layers/blob/main/README.md README]
@@ -55,7 +55,7 @@
 
 
 == Current candidate and release status ==
-The [https://github.com/slickdexic/Layers/releases/tag/v2.0.0-alpha.1 Layers 2.0 alpha] is for fresh, private test wikis only. Follow the [https://github.com/slickdexic/Layers/blob/v2.0.0-alpha.1/docs/TEST_DIAGRAM_LINKS.md diagram test guide]. Keep existing wikis on their current version.
+The [https://github.com/slickdexic/Layers/releases/tag/v2.0.0-beta.1 Layers 2.0 Beta1] is a prerelease for fresh private test wikis and backed-up, rehearsed staging upgrades. Follow the [https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/RELEASE_NOTES_2_0_BETA1.md Beta1 release notes and staging guide]. MediaWiki 1.44 or newer is required; prefer maintained 1.46 or 1.47 releases. Existing Layers shared report publishers stay on their current version. Stable 2.0 acceptance remains separate.
 
 The candidate stores layer sets in the '''owning page's native revision history''' after migration completion. A layer set belongs to one page and one file or slide. Equal names on different owners or files are independent. A PDF has one visible set name across all its pages; the page number selects an internal member, not a different set name.
 

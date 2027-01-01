@@ -1,8 +1,18 @@
 # Release guide
 
-## Proposed 2.0 beta milestone
+## Owner-authorized 2.0 Beta1
 
-The [native expansion and beta readiness qualification](V2_BETA_READINESS_AND_SECURITY_2026_12_31.md) recommends a first beta with SemVer manifest `2.0.0-beta.1` after exact local and hosted security, native and browser checks, package verification, and owner authorization. Scope the beta to backed-up test and staging installations, give testers the qualified migration routes and unresolved native expansion limits, and retain stable release acceptance as a separate gate. Review the newly reachable public Git objects and documentation before any hosted push. If a sanitized public snapshot is approved, qualify its exact public commit/package digest and its source/test equivalence to the reviewed local integration.
+The owner approved the first beta with SemVer manifest `2.0.0-beta.1`,
+tag `v2.0.0-beta.1` and January 1, 2027 UTC release date. Scope the beta to
+fresh private test wikis and backed-up, rehearsed staging upgrades. The
+[Beta1 notes](RELEASE_NOTES_2_0_BETA1.md) cover migration and known limits.
+
+The [final hosted qualification](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md)
+confirms all four workflows and 46 browser cases passed on `66ac3701`.
+Verify the exact versioned candidate, its reviewed public snapshot, all hosted
+checks and the independently exported package and checksum before tagging
+and publishing the authorized prerelease. Retain the prior exact evidence.
+Stable acceptance and remaining qualification are separate.
 
 ## 2.0 preparation
 

@@ -1,5 +1,9 @@
 # Layers 2.0 release evidence matrix
 
+## Final exact hosted qualification passed
+
+The [hosted compatibility report](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records the complete exact public SHA, four successful hosted workflows, the independently verified package and native and browser totals. This closes hosted qualification for the reviewed pre-beta integration. Beta packaging and publication remain separately authorized release actions.
+
 ## Third hosted qualification · Pending Save and layer actions
 
 The [hosted compatibility follow-up](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records the successful native, CI, lint and smoke jobs, the materially improved browser run, exact remaining test expectation diagnoses and the next replay requirement.

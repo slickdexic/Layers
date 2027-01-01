@@ -2,6 +2,10 @@
 
 **December 31, 2026. SEC-1–7, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, CARGO-4, PERF-6, OPS-1–4.** The owner approved exact historical and submitted Template rendering, verified template-generated gallery helpers and safe handling of ambiguous row selections. The [behaviour brief](V2_NATIVE_CONTEXT_BEHAVIOUR_BRIEF_2026_12_31.md) records the approved reader/editor experience.
 
+## Hosted qualification completed
+
+The [final hosted compatibility and browser report](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records all four successful workflows and 46 clean browser cases on the fourth exact reviewed public snapshot. The security and local installation gates remain recorded below. The next proposed milestone is Beta1 after the owner decision and versioned-package verification.
+
 ## Subsequent hosted qualification
 
 The owner approved the sanitized equivalent public integration. The [hosted compatibility qualification](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records the first hosted run, including the actual compatibility findings and verified local repairs, and the next hosted qualification gate.

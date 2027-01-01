@@ -34,18 +34,18 @@ for the redundant module repair and measured server response bottleneck.
 records the [approved viewport and article print behavior](LEGACY_READER_VIEWPORT_BEHAVIOUR_BRIEF.md),
 the server performance investigation and the 1.44 compatibility installation.
 
-**M4 trial · owner review pending.** This candidate adds data-bound text
-and earlier shared history to the page-owned workflow. Layers works without
-Cargo or Page Forms. Read the [upgrade hold](SHARED_REPORT_UPGRADE.md)
-before changing an installation that uses shared Layers reports.
-The [1.8 checklist](MILESTONE_1_RELEASE_CHECKLIST.md) and
+**Layers 2.0 Beta1 · staging prerelease.** Read the [Beta1 release notes](RELEASE_NOTES_2_0_BETA1.md)
+for the qualified native changes, staging upgrade paths and remaining limits.
+Layers works without Cargo or Page Forms. Read the [shared report hold](SHARED_REPORT_UPGRADE.md)
+before changing an installation that uses shared Layers reports. The
+[1.8 checklist](MILESTONE_1_RELEASE_CHECKLIST.md) and
 [documentation audit](DOCUMENTATION_1_8_AUDIT.md) cover earlier builds.
 
 ## Find the right guide
 
 | Audience/task | Start here |
 | --- | --- |
-| Understand current behavior and limitations | [Release checklist](MILESTONE_1_RELEASE_CHECKLIST.md) · [Current status](CURRENT_STATUS.md) · [Known limits](KNOWN_ISSUES.md) |
+| Understand current behavior and limitations | [Beta1 release notes](RELEASE_NOTES_2_0_BETA1.md) · [Current status](CURRENT_STATUS.md) · [Known limits](KNOWN_ISSUES.md) |
 | Install, configure and upgrade | [Installation](../wiki/Installation.md) · [Upgrade and recovery](UPGRADING.md) · [Configuration](../wiki/Configuration-Reference.md) · [Permissions](../wiki/Permissions.md) |
 | Create diagrams, presentations and annotations | [Quick start](../wiki/Quick-Start-Guide.md) · [Slides](../wiki/Slide-Mode.md) · [Tools](../wiki/Drawing-Tools.md) |
 | Embed content and choose sets | [Wikitext](../wiki/Wikitext-Syntax.md) · [Named sets](../wiki/Named-Layer-Sets.md) |

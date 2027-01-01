@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## [2.0.0-beta.1] - 2027-01-01
+
+First public Layers 2.0 beta for fresh private test wikis and backed-up,
+rehearsed staging upgrades. See the [Beta1 release notes](https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/RELEASE_NOTES_2_0_BETA1.md)
+for supported scope, qualification, migration, recovery and known limits.
+
+### Security, recovery and editor reliability
+
+- Bind legacy and native historical reads, writes and exports to exact authorized media sources. Reauthorize retained exports and regenerate unverifiable cache entries. Preserve source-bound recovery drafts and refuse ambiguous sources safely.
+- Improve keyboard focus, independent reader link controls and authored reading order, layer action menus, viewer sizing, recovery dialogs and theme contrast. Qualify editor history and exact Save/reopen, including polygon point Undo/Redo.
+- Defer offscreen reader work and load the full-size viewer on demand. Improve bounded media handling and decoded-image resource limits, with documented print and environment-specific performance limits.
+
 ### Native media and supported upgrades
 
 - Restore older-core Save parent identity, enforce Shared History and Slides read restrictions and use the native updater performer identity. Generate the required hosted PHPUnit configuration for newer cores.

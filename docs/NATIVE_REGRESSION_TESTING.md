@@ -1,5 +1,9 @@
 # Native page-history regression tests
 
+## Final hosted native and browser results
+
+The [hosted compatibility report](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records all 125 required Cargo-free tests per legacy core and all 38 on 1.47 default native Parsoid, zero native failures or errors, and all 46 hosted browser cases passing. The hosted SQLite optional-free matrix complements the maintained installed optional-provider and MySQL tests.
+
 ## Pending Save and contextual layer action browser qualification
 
 The [hosted compatibility follow-up](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) documents the actual disabled Save during a held response, duplicate pointer and keyboard attempts, exact post-reload draft backup comparisons with the one allowed departing-writer timestamp, and global editor action availability alongside selection-dependent movement. Preserve these outcome assertions when maintaining browser tests.

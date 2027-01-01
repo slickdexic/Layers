@@ -162,3 +162,46 @@ The gradient draft test captures the existing current writer's exact storage key
 The layer-actions test now verifies global Reading order and Import actions with no selection, disabled movement and Export in that context, and enabled multi-selection Export with movement still disabled. It retains the original single-selection top/bottom, lock, move, keyboard, touch, focus, live announcement and unchanged saved-revision assertions. Actual isolated Chromium using the shipped menu, model, dialog, Selection JSON, CSS and English messages passed the no-selection, multi-selection, locked selection, move, announcement, keyboard and compact touch controls with zero network requests and live owner writes.
 
 Node syntax and ESLint passed for both changed browser specifications. Playwright discovery lists the same 28 editor and accessibility tests. Focused unchanged runtime Jest runs passed 351 cases across four suites and 200 cases across five suites (overlapping suites counted separately). The exact hosted trace records were independently replayed to verify the timestamp-only comparisons. The runtime and dependencies remain byte-identical to the prior successful native/CI/lint candidate. The next exact hosted replay is necessary for the real browser release gate.
+
+## Final exact hosted qualification passed
+
+All four GitHub Actions workflows completed successfully on the exact public integration commit `66ac3701d6b209e74f6e1cfcefbae59e8695c9b6`, tree `f000290e1ea82b85db99763fea2d7ce63e8b1e13`, on `codex/v2-cargo-optional`. This is the owner-approved sanitized equivalent of locally qualified integration `742413f3c1521c28cc475d15df8e3ee7f4fd2d09`, tree `7b8e447626a70c3a3844183498ef5001c0ed6e7f`. The independent 8080 runtime/data witness passed before the ordinary fast-forward from public `adb585c8c90ef5330b63df4b1deea837c579961b`.
+
+Each independently verified package contains 3,284 files. The private local package SHA-256 is `94a86aa450ba802a2581b06bcd091714295423a492a75060335fac3ae84d0394`. The public package SHA-256 is `68ccf6128b960f961933c93d49714a443b2bdb47ebb49f701ea285501e768c64`, which matched the exact hosted CI receipt. All runtime, resource, test and workflow files matched the reviewed private candidate. Sixteen documentation paths generalize previously identified machine-local environment details. The incremental public graph contains one commit, five trees and eight newly reachable blobs from the exact nine reviewed changed paths. The private branch and its history remain intact.
+
+## Terminal hosted workflows
+
+| Workflow | Outcome | Evidence |
+| --- | --- | --- |
+| [CI](https://github.com/slickdexic/Layers/actions/runs/53076483880) | Passed | 20,661 JavaScript tests, 385 suites, 93.75% statement coverage, 1,813 standalone PHP tests and 4,638 assertions, 26 release-tooling tests, 321 maintained/policy and 53 historical documents, verified exact release package, asset and dependency gates. |
+| [Lint and Style Checks](https://github.com/slickdexic/Layers/actions/runs/53076483581) | Passed | PHP and JavaScript lint/source checks passed. JavaScript repeated 20,661 tests across 385 suites. |
+| [Native MediaWiki tests](https://github.com/slickdexic/Layers/actions/runs/53076483557) | Passed | Zero native errors or failures across the 1.44, 1.46 and 1.47 compatibility matrix, including current native-default Parsoid. Every required Cargo-free case executed. |
+| [E2E Tests](https://github.com/slickdexic/Layers/actions/runs/53076483563) | Passed | All 46 browser cases completed without failures, flaky results or skips. The exact disposable native fixture, editor and independent accessibility journeys passed. |
+
+### Native compatibility qualification
+
+| Core/parser | Tests | Assertions | Skips | Required Cargo-free cases confirmed |
+| --- | ---: | ---: | ---: | ---: |
+| [1.44 legacy](https://github.com/slickdexic/Layers/actions/runs/53076483557/job/164355947727) | 894 | 12,869 | 28 | 125 |
+| [1.46 legacy](https://github.com/slickdexic/Layers/actions/runs/53076483557/job/164355947984) | 894 | 12,936 | 29 | 125 |
+| [1.47 legacy](https://github.com/slickdexic/Layers/actions/runs/53076483557/job/164355947966) | 894 | 12,996 | 27 | 125 |
+| 1.47 default native Parsoid, same job | 243 | 7,813 | 6 | 38 |
+
+The hosted suites have explicit version, optional-extension, SQL backend and image-tool prerequisites. Aggregate skips reflect the hosted configuration. Hosted logs provide totals and independently verified the mandatory Cargo-free JUnit guard, with 125 required cases on each legacy lane and 38 on the default-native lane. The exact hosted logs do not retain each skip reason, and separately maintained installed lanes provide optional-provider coverage.
+
+### Browser qualification
+
+- [Smoke job](https://github.com/slickdexic/Layers/actions/runs/53076483563/job/164355947625) passed all 18 cases in 5.0 seconds.
+- [Editor job](https://github.com/slickdexic/Layers/actions/runs/53076483563/job/164355947298) passed all 24 cases in 2.0 minutes. It includes real opening, shapes, selection, history, exact Save/reopen, draft recovery, timestamp-aware exact record preservation and the deliberately held Save/Close race. The pending-disabled Save and duplicate publication checks passed.
+- The independent accessibility step in the same job passed all four cases in 33.2 seconds, including native draft recovery/discard, click/keyboard/touch layer reordering, selection-dependent movement controls, focus and both theme journeys. No saved revision changed during the read-only reordering checks.
+- Published result artifacts are `playwright-smoke-results` ID `18376241436`, `playwright-editor-results` ID `18376596552`, and `playwright-accessibility-results` ID `18376491025`. They use the hosted synthetic wiki only.
+
+### Security and packaging gates
+
+The shipped production npm audit reported zero advisories. The development dependency audit reported eight moderate advisories and passed the high/critical severity gate. Composer reported no security advisories. Both PHP and JavaScript checks passed, alongside the exact package receipt, all 273 ResourceLoader file references, 106 fonts, 1,385 symbols and 2,817 emoji checks. The package's sanitized documentation and all other exact reviewed content passed independent export and version checks.
+
+The exact hosted qualification gate is green. The tested public commit is retained for release evidence. This result supports proceeding to the owner's Beta1 release decision, together with the previously recorded local security, compatibility, migration, performance and physical-device limitations. Beta naming, version changes, tag creation and release publication require their separate authorization. No Beta tag or release was created.
+
+The structured protected receipt is `tmp/v2-release-qualification-ci-archive/public-66ac3701/hosted-results.json`.
+
+This terminal results record is a documentation-only local follow-up after clean hosted CI. The tested public commit remains the exact qualified public snapshot. Runtime and tests are identical in the local follow-up. A versioned beta candidate will require the normal version/package verification for that release and the separate owner decision. The stable gate retains the physical-device and assistive-technology qualification scope, representative performance and owner journeys, and documented safe native presentation for unresolved template contexts. The wider controls and layout review remains post-2.0 at the owner’s direction.

@@ -1,5 +1,13 @@
 # Current release status
 
+## Beta1 release preparation · January 1, 2027 UTC
+
+**OPS-1–4, SEC-1–7, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, CARGO-4, PERF-6.** The owner authorized the first beta, manifest `2.0.0-beta.1`, tag `v2.0.0-beta.1`, for fresh private test wikis and backed-up, rehearsed staging upgrades. The preceding exact public candidate `66ac3701` passed all four hosted workflows and all 46 browser cases. The beta uses the same reviewed behavior and requires exact versioned-source hosted and package verification before publication. See the [Beta1 release notes](https://github.com/slickdexic/Layers/blob/main/docs/RELEASE_NOTES_2_0_BETA1.md) for the tested upgrade routes and remaining limits. Stable acceptance is separate.
+
+## Hosted qualification passed · Beta1 decision (earlier checkpoint)
+
+**SEC-1–7, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, CARGO-4, PERF-6, OPS-1–4.** Fourth exact hosted public candidate `66ac3701` passed all four workflows and all 46 browser cases with no failures, flaky results or skipped browser cases. Native compatibility and default-Parsoid report guards, CI, lint, production dependency and high/critical checks, exact package and actual local installation all passed. The documented local native and security, earlier-release migration and supported core qualification remain in effect. The proposed next public milestone is `2.0.0-beta.1` for backed-up test/staging installations after the separate owner decision and version/package verification. The runtime-identical local evidence follow-up retains the exact hosted commit and its results. Stable acceptance and known limitations remain as recorded in `docs/V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md`.
+
 ## Third hosted qualification · Pending Save and layer actions
 
 **SEC-1/2/6/7, DATA-1/3, HIST-6, UI-4/10, OPS-1–4.** Third hosted native, CI, lint and smoke passed, as did 21 editor cases with one flaky retry and three of four independently executed accessibility cases. Exact traces identify the remaining test expectation differences for pending Save, pagehide draft timestamp refresh and global Layer Actions. The reviewed test-only corrections retain the actual native Save/Close, exact content/history, keyboard, touch, no-write and data-preservation checks. See `docs/V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md` for actual run links and the pending fourth hosted replay.

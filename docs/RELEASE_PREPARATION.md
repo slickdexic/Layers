@@ -1,4 +1,16 @@
-# Layers 1.8 / Milestone 1 release preparation
+# Layers release preparation
+
+## Layers 2.0 Beta1 · January 1, 2027 UTC
+
+The owner approved the first beta, manifest `2.0.0-beta.1`, tag
+`v2.0.0-beta.1`, for fresh private test wikis and backed-up, rehearsed staging
+upgrades. Follow the [release guide](RELEASE_GUIDE.md), [Beta1 release notes](RELEASE_NOTES_2_0_BETA1.md)
+and [final hosted qualification](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md).
+Verify the exact public versioned snapshot, all four hosted workflows and
+the extension-only archive and checksum before publishing the prerelease.
+Stable acceptance remains separate.
+
+## Layers 1.8 / Milestone 1 historical preparation
 
 The [RC2 release notes](RELEASE_NOTES_1_8.md) describe the second public
 testing candidate. The [acceptance ledger](RELEASE_1_8_ACCEPTANCE.md) tracks

@@ -1,17 +1,17 @@
 # Layers for MediaWiki
 
-## Layers 2.0 alpha
+## Layers 2.0 Beta1
 
-> **Version:** 2.0.0-alpha.1 (December 23, 2026)
+> **Version:** 2.0.0-beta.1 (January 1, 2027)
 
-**For new, private test wikis only.** Use synthetic content on MediaWiki
-1.44 or newer. Keep existing wikis on their current version, especially
-[shared report publishers](docs/SHARED_REPORT_UPGRADE.md). This alpha
-does not publish Layers reports to Cargo or withdraw older results.
+**For fresh private test wikis and backed-up, rehearsed staging upgrades.**
+Use MediaWiki 1.44 or newer, preferably a maintained 1.46 or 1.47 release.
+Existing [shared report publishers](docs/SHARED_REPORT_UPGRADE.md) stay on
+their current version. Layers report publication through `#layers_cargo_store`
+remains on hold. Stable 2.0 acceptance is separate.
 
-[Download the alpha and checksum](https://github.com/slickdexic/Layers/releases/tag/v2.0.0-alpha.1)
-and follow the [fresh wiki guide](docs/TEST_DIAGRAM_LINKS.md). It covers
-installation, migration on an empty wiki and clickable diagram regions.
+[Download Beta1 and checksum](https://github.com/slickdexic/Layers/releases/tag/v2.0.0-beta.1)
+and follow the [Beta1 release notes and staging instructions](docs/RELEASE_NOTES_2_0_BETA1.md).
 The [M4 notes](docs/RELEASE_NOTES_2_0_TRIAL.md) describe an earlier build.
 
 Use [Insert Field](docs/WIKITEXT_USAGE.md#insert-a-page-field-in-text-v20-candidate)
@@ -41,7 +41,7 @@ cleanup; an edit-only freeze is insufficient. Use the
 
 Add layers to **images and PDF pages**, or build **standalone slides** without a background file. A layer set belongs to its wiki page and file or slide. Saving creates a native revision of the owning page; uploaded originals remain separate.
 
-> **Testing 2.0?** Follow the [fresh wiki setup](docs/TEST_DIAGRAM_LINKS.md#administrator-setup) through migration and search indexing before opening the editor.
+> **Testing 2.0?** Follow the [Beta1 staging instructions](docs/RELEASE_NOTES_2_0_BETA1.md#install-or-rehearse-an-upgrade) through migration and search indexing before opening the editor.
 
 Layers 1.8 includes draft recovery, complete-PDF history restoration and accessibility improvements for the editor. It requires MediaWiki 1.44 or newer and the PHP and database versions required by that MediaWiki release. See the [1.8 release notes](docs/RELEASE_NOTES_1_8.md) and [GitHub Releases](https://github.com/slickdexic/Layers/releases).
 
@@ -51,9 +51,9 @@ Layers 1.8 includes draft recovery, complete-PDF history restoration and accessi
 
 | Task | Documentation |
 | --- | --- |
-| Test this alpha | [Fresh wiki setup and diagram test](docs/TEST_DIAGRAM_LINKS.md) |
+| Test Beta1 | [Release notes, fresh setup and rehearsed staging upgrade](docs/RELEASE_NOTES_2_0_BETA1.md) |
 | Make your first layer set or slide | [Quick start](wiki/Quick-Start-Guide.md) |
-| Review candidate readiness | [Release checklist](docs/MILESTONE_1_RELEASE_CHECKLIST.md) · [Release preparation](docs/RELEASE_PREPARATION.md) |
+| Review candidate readiness | [Release guide](docs/RELEASE_GUIDE.md) · [Current status](docs/CURRENT_STATUS.md) |
 | Embed content | [Wikitext syntax](wiki/Wikitext-Syntax.md) |
 | Configure limits and permissions | [Configuration](wiki/Configuration-Reference.md) · [Permissions](wiki/Permissions.md) |
 | Resolve a problem | [Troubleshooting](wiki/Troubleshooting.md) · [Known issues](docs/KNOWN_ISSUES.md) |
@@ -90,12 +90,13 @@ See [Drawing tools](wiki/Drawing-Tools.md), [Keyboard shortcuts](wiki/Keyboard-S
 
 PDF page turns preserve pending work. The page-owned Save publishes the complete owner snapshot in one native page revision, including the PDF's members. A refusal keeps work unsaved; review recovery or conflict choices before continuing. Browser/device qualification and owner acceptance are tracked separately in the release checklist.
 
-## Installing this alpha
+## Installing Beta1
 
-Use the [alpha installation guide](docs/TEST_DIAGRAM_LINKS.md) for a new
-test wiki. The release includes runtime assets. No Node.js or Composer
-development setup is required. Complete page history setup, including
-the empty migration, before testing the editor.
+Use the [Beta1 installation guide](docs/RELEASE_NOTES_2_0_BETA1.md#install-or-rehearse-an-upgrade)
+for a fresh test wiki or rehearsed staging upgrade. The release includes
+runtime assets. Complete the applicable page-history migration and search
+cleanup before testing the editor. Node.js or Composer development setup is
+unnecessary for normal installation.
 
 `REL1_43` is the separate branch for MediaWiki 1.43; consult its own changelog and verify security backports. `REL1_39` is unmaintained. Do not treat a branch name as evidence of parity with `main`.
 

@@ -2,31 +2,27 @@
 
 **Layers is a MediaWiki extension, not a Docker-based application. Docker is only used for our development/test environment. Layers features must not require or provide Docker workers, host supervisors, PowerShell or .NET backends.**
 
-## Layers 2.0.0-alpha.1
+## Layers 2.0.0-beta.1
 
-Use a fresh, private test wiki with MediaWiki 1.44 or newer.
-[Download the prerelease and SHA256SUMS](https://github.com/slickdexic/Layers/releases/tag/v2.0.0-alpha.1)
-and follow the [fresh wiki setup and diagram test](https://github.com/slickdexic/Layers/blob/v2.0.0-alpha.1/docs/TEST_DIAGRAM_LINKS.md).
-Confirm manifest **2.0.0-alpha.1** in Special:Version. Cargo and Page Forms are optional.
+Use a fresh private test wiki or backed-up, rehearsed staging upgrade.
+[Download the prerelease and SHA256SUMS](https://github.com/slickdexic/Layers/releases/tag/v2.0.0-beta.1)
+and follow the [Beta1 staging guide](https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/RELEASE_NOTES_2_0_BETA1.md).
+Confirm manifest **2.0.0-beta.1** in Special:Version. Cargo and Page Forms are optional.
 
-Keep existing installations on their current version. The
-[shared report hold](https://github.com/slickdexic/Layers/blob/v2.0.0-alpha.1/docs/SHARED_REPORT_UPGRADE.md)
-applies to wikis that published through `#layers_cargo_store`.
-Ordinary SOP tables using `#cargo_store` are separate.
+The [shared report hold](https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/SHARED_REPORT_UPGRADE.md)
+applies to wikis that published through `#layers_cargo_store`. Keep those
+installations on their current version. Ordinary SOP tables using `#cargo_store`
+are separate. Stable 2.0 acceptance remains open.
 
-## Historical v1.8 instructions
-
-The checkout commands and published archive below target the earlier
-`v1.8` release. Obtain that archive and `SHA256SUMS`
-from [the v1.8 release](https://github.com/slickdexic/Layers/releases/tag/v1.8).
-Verify the checksum and follow the [migration and search cleanup guide](https://github.com/slickdexic/Layers/blob/v1.8/docs/UPGRADING.md)
-before reopening readers.
+For existing production installations, continue using the current stable
+release. See the [v1.8 release files and checksum](https://github.com/slickdexic/Layers/releases/tag/v1.8)
+and its [upgrade guide](https://github.com/slickdexic/Layers/blob/v1.8/docs/UPGRADING.md).
 
 ## Requirements and branches
 
 | Wiki | Layers branch | Manifest version | Notes |
 | --- | --- | --- | --- |
-| 1.44+ | `v1.8` release tag | 1.8.0 | Verify the exact package and the manifest in `Special:Version` |
+| 1.44+ (prefer maintained 1.46/1.47) | `v2.0.0-beta.1` prerelease tag | 2.0.0-beta.1 | Test/staging only; verify exact package and manifest in `Special:Version` |
 | MediaWiki 1.43 | `REL1_43` | Check branch manifest | Separate branch; verify required fixes in its changelog |
 | MediaWiki 1.39–1.42 | `REL1_39` | Check branch manifest | Unmaintained; upgrade core rather than choosing it for a new deployment |
 
@@ -40,7 +36,7 @@ From the MediaWiki `extensions` directory:
 
 ```sh
 git clone https://github.com/slickdexic/Layers.git
-git -C Layers checkout --detach v1.8
+git -C Layers checkout --detach v2.0.0-beta.1
 ```
 
 For an archive installation, verify its SHA-256 checksum before extracting it.
@@ -64,7 +60,7 @@ This creates/migrates **`layer_sets`**. Use the updater rather than executing an
 ## Complete page-history setup
 
 The updater creates database structures; it does not complete the legacy-to-page
-migration. Follow the [upgrade guide](https://github.com/slickdexic/Layers/blob/v1.8/docs/UPGRADING.md) to refresh discovery,
+migration. Follow the [upgrade guide](https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/UPGRADING.md) to refresh discovery,
 review the dry run and apply the unscoped migration. A fresh wiki with no legacy
 sets also needs the empty migration to record completion. Verify
 `layerspagehistorymigrated: true` through siteinfo before testing page-owned embeds.
@@ -81,20 +77,21 @@ An editor opening alone does not verify publication, revision history or permiss
 
 ## Upgrade
 
-The fully rehearsed Layers starting release is **1.5.95** on MediaWiki 1.44.6
-with MySQL. This is a tested starting point, not an enforced technical minimum.
-Rehearse an older installation's actual data before choosing its upgrade route;
-see the [upgrade coverage](https://github.com/slickdexic/Layers/blob/v1.8/docs/UPGRADE_PATH_ACCEPTANCE.md).
+The Beta1 staging qualification includes released Layers **1.5.0** image history,
+**1.5.95** image/PDF/slide history and already migrated **1.8.5** on MediaWiki
+1.46.6 and 1.47.2 with MySQL. Rehearse the installation's actual data before
+choosing its route. See the [upgrade guide](https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/UPGRADING.md)
+and [Beta1 release notes](https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/RELEASE_NOTES_2_0_BETA1.md).
 
 Back up the database, uploads and configuration. Record the current branch/commit
 and review the target's changelog. From a clean Layers checkout:
 
 ```sh
 git fetch --tags origin
-git checkout --detach v1.8
+git checkout --detach v2.0.0-beta.1
 ```
 
-Run the MediaWiki updater again, then repeat the save/view checks. To move shared layer sets and slides into page history, follow the [upgrade guide](https://github.com/slickdexic/Layers/blob/v1.8/docs/UPGRADING.md): refresh links, dry-run the migration, commit it, and undo it if needed. Avoid forcing a pull over local modifications. If the schema has changed, rolling code back alone may not be sufficient; restore from a compatible backup when necessary.
+Run the MediaWiki updater again, then repeat the save/view checks. To move shared layer sets and slides into page history, follow the [upgrade guide](https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/UPGRADING.md): refresh links, dry-run the migration, commit it, and undo it if needed. Avoid forcing a pull over local modifications. If the schema has changed, rolling code back alone may not be sufficient; restore from a compatible backup when necessary.
 
 The post-1.5.95 fixes bind server export cache files to their source title and preserve creator identity. Regenerate old cached exports. Legacy sets with missing historical creator evidence require `layers-admin` for delete/rename. No schema migration was introduced by those particular fixes.
 

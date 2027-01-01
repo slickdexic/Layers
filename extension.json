@@ -8,7 +8,7 @@
 	"descriptionmsg": "layers-desc",
 	"license-name": "GPL-2.0-or-later",
 	"type": "other",
-	"version": "2.0.0-alpha.1",
+	"version": "2.0.0-beta.1",
 	"requires": {
 		"MediaWiki": ">= 1.44.0"
 	},
