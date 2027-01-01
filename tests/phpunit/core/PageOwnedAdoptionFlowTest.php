@@ -16,6 +16,7 @@ use MediaWiki\Extension\Layers\SpecialPages\SpecialAdoptLayersDrawing;
 use MediaWiki\Output\OutputPage;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Request\FauxRequest;
+use MediaWiki\Title\Title;
 use MediaWiki\User\User;
 
 require_once __DIR__ . '/TestingAdmissionRegistration.php';
@@ -139,6 +140,17 @@ class PageOwnedAdoptionFlowTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		return $context;
 	}
 
+	/** Verify the current owner URL and its sole new, server-generated return query argument. */
+	private function assertFreshReturn( Title $owner, OutputPage $out ): string {
+		$url = $out->getRedirect();
+		parse_str( (string)parse_url( $url, PHP_URL_QUERY ), $query );
+		$marker = $query['layerspostsave'] ?? '';
+		$this->assertIsString( $marker );
+		$this->assertMatchesRegularExpression( '/^[a-f0-9]{32}$/D', $marker );
+		$this->assertSame( $owner->getFullURL( [ 'layerspostsave' => $marker ] ), $url );
+		return $marker;
+	}
+
 	public function testCandidatesAndPreviewDescribeTheDisplayedSetWithoutWriting(): void {
 		[ $page, $actor, $base, $pilot ] = $this->sharedSlidePage();
 		$row = $this->legacy();
@@ -236,13 +248,17 @@ class PageOwnedAdoptionFlowTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			'"[^>]*role="button"/', $shown->getHTML(), 'Cancel returns' );
 		$this->assertContains( 'mediawiki.htmlform.codex.styles', $shown->getModuleStyles() );
 		$this->assertSame( '', $shown->getRedirect() );
+		$this->assertStringNotContainsString( 'name="layerspostsave"', $shown->getHTML() );
 
 		$refused = $this->visit( $actor, $params + [ 'wpsummary' => 'No token' ], true, false )->getOutput();
 		$this->assertSame( '', $refused->getRedirect() );
 		$this->assertSame( $before, $this->revisionCount( $page->getId() ) );
 
-		$done = $this->visit( $actor, $params + [ 'wpsummary' => 'Owned now' ], true )->getOutput();
-		$this->assertSame( $page->getTitle()->getFullURL(), $done->getRedirect() );
+		$forgedMarker = str_repeat( 'f', 32 );
+		$done = $this->visit( $actor, $params + [ 'wpsummary' => 'Owned now', 'layerspostsave' => $forgedMarker ],
+			true )->getOutput();
+		$marker = $this->assertFreshReturn( $page->getTitle(), $done );
+		$this->assertNotSame( $forgedMarker, $marker );
 		$this->assertSame( $before + 1, $this->revisionCount( $page->getId() ) );
 		$revision = $this->getServiceContainer()->getRevisionLookup()->getRevisionByTitle( $page->getTitle() );
 		$this->assertSame( $base, $revision->getParentId() );
@@ -260,6 +276,48 @@ class PageOwnedAdoptionFlowTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->assertStringContainsString( '(returnto:', $repeat->getHTML() );
 		$this->assertSame( $before + 1, $this->revisionCount( $page->getId() ) );
 		$this->assertSame( [], $this->pilot->listAdoptionCandidates( $page->getId(), $revision->getId(), $actor ) );
+
+		// Another confirmed adoption must use a different new current-document cache key.
+		[ $other, $otherActor, $otherBase ] = $this->sharedSlidePage();
+		$this->legacy();
+		$otherBefore = $this->revisionCount( $other->getId() );
+		$otherParams = array_replace( $params, [ 'pageid' => (string)$other->getId(),
+			'revid' => (string)$otherBase ] );
+		$otherDone = $this->visit( $otherActor, $otherParams + [ 'wpsummary' => 'Another owner' ],
+			true )->getOutput();
+		$this->assertNotSame( $marker, $this->assertFreshReturn( $other->getTitle(), $otherDone ) );
+		$this->assertSame( $otherBefore + 1, $this->revisionCount( $other->getId() ) );
+	}
+
+	public function testAdoptionReturnUrlFailureCannotPublish(): void {
+		[ $page, $actor, $base, $pilot ] = $this->sharedSlidePage();
+		$this->legacy();
+		$preview = $pilot->previewDirectAdoption( $page->getId(), $base, strlen( self::PREFIX ), self::EMBED,
+			202, $actor );
+		$title = $page->getTitle();
+		$owner = $this->createMock( Title::class );
+		$owner->method( 'getNamespace' )->willReturn( $title->getNamespace() );
+		$owner->method( 'getDBkey' )->willReturn( $title->getDBkey() );
+		$owner->method( 'getWikiId' )->willReturn( $title->getWikiId() );
+		$owner->method( 'getPrefixedText' )->willReturn( $title->getPrefixedText() );
+		$owner->method( 'getLocalURL' )->willReturn( $title->getLocalURL() );
+		$owner->expects( $this->once() )->method( 'getFullURL' )
+			->with( $this->callback( static fn ( array $query ) =>
+				isset( $query['layerspostsave'] ) && preg_match( '/^[a-f0-9]{32}$/D', $query['layerspostsave'] ) ) )
+			->willThrowException( new \RuntimeException( 'Synthetic return URL failure' ) );
+		$preview['owner'] = $owner;
+		$this->pilot = $this->createMock( PageOwnedPilot::class );
+		$this->pilot->method( 'previewDirectAdoption' )->willReturn( $preview );
+		$this->pilot->expects( $this->never() )->method( 'adoptDirectEmbedding' );
+		$before = $this->revisionCount( $page->getId() );
+		$params = [ 'pageid' => (string)$page->getId(), 'revid' => (string)$base,
+			'start' => (string)strlen( self::PREFIX ), 'expected' => self::EMBED, 'legacyrev' => '202',
+			'wpsummary' => 'Must not publish' ];
+		$out = $this->visit( $actor, $params, true, true, 'qqx' )->getOutput();
+		$this->assertSame( '', $out->getRedirect() );
+		$this->assertStringContainsString( '(layers-adopt-unavailable', $out->getHTML() );
+		$this->assertStringNotContainsString( 'name="layerspostsave"', $out->getHTML() );
+		$this->assertSame( $before, $this->revisionCount( $page->getId() ) );
 	}
 
 	public function testMarkerDrawingIsOfferedAndMalformedRequestsAreRefused(): void {
@@ -356,7 +414,7 @@ class PageOwnedAdoptionFlowTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$this->assertSame( $before, $this->revisionCount( $page->getId() ) );
 
 		$done = $this->visit( $actor, $params + [ 'wpsummary' => 'Own the photo drawing' ], true )->getOutput();
-		$this->assertSame( $page->getTitle()->getFullURL(), $done->getRedirect() );
+		$this->assertFreshReturn( $page->getTitle(), $done );
 		$revision = $this->getServiceContainer()->getRevisionLookup()->getRevisionByTitle( $page->getTitle() );
 		$this->assertSame( $before + 1, $this->revisionCount( $page->getId() ) );
 		$this->assertSame( 1, preg_match( '/^' . preg_quote( $prefix, '/' ) .

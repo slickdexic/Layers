@@ -8,7 +8,7 @@ const { test, expect } = require( '@playwright/test' );
 const { randomBytes } = require( 'crypto' );
 const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
 const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
-const { observeHistoryNavigation } = require( './helpers/history-navigation-witness' );
+const { observeHistoryNavigation, assertConfirmedReturn } = require( './helpers/history-navigation-witness' );
 
 test.describe.configure( { mode: 'serial' } );
 test.afterEach( verifyHistoryFixture );
@@ -104,7 +104,8 @@ test( 'an editor makes a shared file drawing owned by the page, pinned to the fi
 		publicationPending = true;
 		const history = { base, owner, pageId: initial.pageId, key: 'fileadopt' };
 		watcher = await observeHistoryNavigation( page, history );
-		await page.getByRole( 'button', { name: 'Make it owned by the page', exact: true } ).click();
+		const [ navigation ] = await Promise.all( [ page.waitForNavigation(),
+			page.getByRole( 'button', { name: 'Make it owned by the page', exact: true } ).click() ] );
 		await page.waitForFunction( expected => window.mw?.config?.get( 'wgPageName' ) === expected, owner );
 		expect( page.url().startsWith( base + '/' ) ).toBe( true );
 		const adopted = await latest();
@@ -142,6 +143,7 @@ test( 'an editor makes a shared file drawing owned by the page, pinned to the fi
 		const binding = `v1:${ initial.pageId }:${ surface.id }`;
 		const host = page.locator( `.layers-bound-file-view.layers-bound-controls[data-layers-binding="${ binding }"][data-layers-revision="${ adopted.revision }"]` );
 		try {
+			await assertConfirmedReturn( page, { base, owner, pageId: initial.pageId, revisionId: adopted.revision, navigation } );
 			await expect( host ).toHaveCount( 1 );
 		} catch ( error ) {
 			const proof = await watcher.finish();

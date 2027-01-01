@@ -5,6 +5,70 @@ const fs = require( 'node:fs' );
 const os = require( 'node:os' );
 const path = require( 'node:path' );
 const { execFileSync } = require( 'node:child_process' );
+const assert = require( 'node:assert/strict' );
+
+const successfulReturns = new WeakMap();
+const parameters = url => JSON.stringify( [ ...url.searchParams ].sort() );
+
+/** A success return has only the native current-view address and one new marker. */
+function confirmedReturnMarker( url, currentUrl ) {
+	try {
+		const actual = new URL( url ), expected = new URL( currentUrl );
+		const markers = actual.searchParams.getAll( 'layerspostsave' ), nativeKeys = [ ...expected.searchParams.keys() ];
+		if ( actual.origin !== expected.origin || actual.pathname !== expected.pathname ||
+			actual.username || actual.password || actual.hash || expected.username || expected.password || expected.hash ||
+			( nativeKeys.length && !( nativeKeys.length === 1 && nativeKeys[ 0 ] === 'title' ) ) ||
+			markers.length !== 1 || !/^[a-f0-9]{32}$/.test( markers[ 0 ] ) ) { return null; }
+		actual.searchParams.delete( 'layerspostsave' );
+		return parameters( actual ) === parameters( expected ) ? markers[ 0 ] : null;
+	} catch { return null; }
+}
+
+/** Assert the actual return only after the independent native publication is acknowledged. */
+async function assertConfirmedReturn( page, { base, owner, pageId, revisionId, redirect, navigation } ) {
+	await page.waitForFunction( title => typeof window.mw?.util?.getUrl === 'function' &&
+		mw.config.get( 'wgPageName' )?.replaceAll( ' ', '_' ) === title.replaceAll( ' ', '_' ), owner );
+	const document = await page.evaluate( title => ( {
+		currentUrl: new URL( mw.util.getUrl( title ), window.location.href ).href,
+		owner: mw.config.get( 'wgPageName' ),
+		pageId: mw.config.get( 'wgArticleId' ), revisionId: mw.config.get( 'wgRevisionId' ),
+		currentRevisionId: mw.config.get( 'wgCurRevisionId' ),
+		canonical: Array.from( window.document.querySelectorAll( 'link[rel="canonical"]' ), link => link.href )
+	} ), owner );
+	const native = new URL( document.currentUrl ), wiki = new URL( base );
+	assert.ok( native.origin === wiki.origin && native.pathname.startsWith( wiki.pathname.replace( /\/$/, '' ) + '/' ),
+		'Native current article left the configured wiki' );
+	assert.equal( document.owner.replaceAll( ' ', '_' ), owner.replaceAll( ' ', '_' ) );
+	assert.equal( document.pageId, pageId );
+	assert.equal( document.revisionId, revisionId );
+	assert.equal( document.currentRevisionId, revisionId );
+	const marker = confirmedReturnMarker( page.url(), document.currentUrl );
+	assert.ok( marker, 'Expected exactly one confirmed-success current article marker' );
+	assert.ok( document.canonical.length <= 1, 'Native canonical article link is ambiguous' );
+	if ( document.canonical.length ) {
+		const canonical = new URL( document.canonical[ 0 ] );
+		assert.ok( !canonical.username && !canonical.password && !canonical.hash &&
+			canonical.pathname === native.pathname && parameters( canonical ) === parameters( native ),
+		'Native canonical link must identify the ordinary current article' );
+	}
+	if ( navigation ) {
+		const original = navigation.request().redirectedFrom();
+		assert.ok( original && !original.redirectedFrom(), 'Expected one native confirmation redirect' );
+		redirect = await original.response();
+		assert.ok( redirect, 'Native confirmation response unavailable' );
+	}
+	if ( redirect ) {
+		assert.equal( redirect.request().method(), 'POST' );
+		assert.equal( redirect.status(), 302 );
+		const location = redirect.headers().location;
+		assert.ok( location && confirmedReturnMarker( new URL( location, redirect.url() ).href, document.currentUrl ) === marker,
+			'Native confirmation redirect and returned marker differ' );
+	}
+	let seen = successfulReturns.get( page );
+	if ( !seen ) { seen = new Set(); successfulReturns.set( page, seen ); }
+	assert.ok( !seen.has( marker ), 'Confirmed-success marker was reused' );
+	seen.add( marker );
+}
 
 const lanes = {
 	inline: [ 'migrated', 'LAYERS_HISTORY_', 'LAYERS_HISTORY_BATCH' ],
@@ -31,15 +95,21 @@ function historyTarget( history ) {
 		history.owner !== 'Layers_browser_acceptance_' + batch + '_' + history.key ) {
 		throw new Error( 'Native history witness owner refused' );
 	}
-	return { base, digest, owner: history.owner, pageId: history.pageId };
+	return { base, digest, owner: history.owner, pageId: history.pageId, successReturn: history.key !== 'inline' };
 }
 
 function matchesHistoryArticle( url, target ) {
 	try {
 		const article = new URL( url );
-		return article.origin === target.base.origin && article.pathname === target.base.pathname + '/index.php' &&
-			!article.username && !article.password && !article.hash && [ ...article.searchParams.keys() ].length === 1 &&
-			article.searchParams.get( 'title' )?.replaceAll( ' ', '_' ) === target.owner;
+		if ( article.origin !== target.base.origin || article.pathname !== target.base.pathname + '/index.php' ||
+			article.username || article.password || article.hash ||
+			article.searchParams.getAll( 'title' ).length !== 1 || article.searchParams.get( 'title' ).replaceAll( ' ', '_' ) !== target.owner ) {
+			return false;
+		}
+		const current = new URL( article );
+		current.searchParams.delete( 'layerspostsave' );
+		return [ ...article.searchParams.keys() ].length === 1 || ( target.successReturn &&
+			[ ...current.searchParams.keys() ].length === 1 && Boolean( confirmedReturnMarker( article, current ) ) );
 	} catch { return false; }
 }
 
@@ -153,4 +223,5 @@ function upstreamHistoryCacheState( history ) {
 	} catch { return { available: false }; }
 }
 
-module.exports = { historyTarget, matchesHistoryArticle, observeHistoryNavigation, upstreamHistoryCacheState };
+module.exports = { historyTarget, matchesHistoryArticle, observeHistoryNavigation, upstreamHistoryCacheState,
+	confirmedReturnMarker, assertConfirmedReturn };

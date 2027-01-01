@@ -1,6 +1,6 @@
 # Confirmed-success Adoption and Copy return navigation
 
-**Proposed January 1, 2027 UTC. Awaiting explicit owner approval.**
+**Owner approved January 1, 2027 UTC. Implement and qualify this exact confirmed-success native return behaviour.**
 
 ## Charter criteria and observed defect
 
@@ -17,7 +17,7 @@ Sources:
 - https://github.com/wikimedia/mediawiki/blob/1.47.2/includes/Output/OutputPage.php#L853-L941
 - https://www.rfc-editor.org/rfc/rfc9110.html#name-last-modified
 
-## Proposed visible behavior
+## Approved visible behavior
 
 When the registered, same-wiki Adoption or Copy confirmation form successfully creates its native page revision, it redirects to the same authorized owner and default current article view using MediaWiki's Title::getFullURL with one fresh, non-secret random return query marker. The marker gives that first navigation a new HTTP cache key. It carries no permissions, source identifiers, stored content, or historical revision selection. The latest native view and ordinary history/edit controls apply, including when a newer legitimate revision intervened.
 
@@ -37,3 +37,7 @@ This is a targeted HTTP cache-key distinction after an acknowledged write. Do no
 - Hosted ordinary browser runs retain the first actual network request, with no pre-emptive cache clearing or retry. Explicitly verify the marker query resolves to the native current article, actual displayed identity matches the current native owner/head, and original binding geometry, pixels, links, revision permissions and known-head cleanup pass. For a concurrent later edit, verify the current-view behavior rather than historical rollback.
 - Verify the native canonical link when enabled, only one random marker query, no oldid, no permission effect from arbitrary marker, and no change to cache headers for ordinary current or historical pages.
 - The generic explicit repeated-inline navigation remains a distinct conditional validator case. Preserve its original failure and diagnostic if reproduced; do not claim it fixed by the two success redirects.
+
+## Reviewed native implementation and focal qualification
+
+The two existing SpecialPages now prepare the exact owner `Title::getFullURL` with a fresh 128-bit non-secret return marker inside their existing failure-handling scope before invoking native publication. The existing successful HTMLForm callback retains the prepared URL only after the publication returns, and the form's existing success redirect uses that URL. Tests execute the actual native direct Adoption and direct/list Copy forms, check a distinct marker on each successful return, exact owner and publication revision, original GET/cancel/invalid CSRF token/stale behavior, and fault-inject the return-URL construction before a native write. The reviewed four-path isolated overlay of the exact 4b5d0a42 installed base passed 21 native tests and 202 assertions on MediaWiki 1.47.2 with the legacy parser. Full installed candidate and hosted first-document qualification remain separate.

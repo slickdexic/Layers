@@ -26,6 +26,7 @@ const { LayersEditorPage } = require( './fixtures' );
 const { recordInterruptedRun, executeCleanupWithApi } = require( './cleanupHelper' );
 const { isWikiMigrated } = require( './helpers/migration' );
 const { hostedMode, hostedReceipt, authenticatedActor, namedWitness, mediaWitness } = require( './helpers/hosted-reader-site' );
+const { observeNamedSave } = require( './helpers/named-save-diagnostics' );
 
 // Unique per-run prefix to guarantee isolation across runs
 const RUN_ID = Date.now().toString( 36 ) + '_' + Math.random().toString( 36 ).slice( 2, 6 );
@@ -415,7 +416,18 @@ test.describe( 'Named Layer Sets (J21)', () => {
 			expect( countBeforeSave ).toBeGreaterThan( 0 );
 
 			// Save
-			await editorPage.save();
+			const diagnostic = hostedMode() && hostedFixture && createdSetNames.has( uniqueSetName ) ?
+				await observeNamedSave( page, { base: legacy.base, filename: testFile, setname: uniqueSetName,
+					prefix: RUN_PREFIX, identity: hostedFixture.identity } ).catch( () => null ) : null;
+			try {
+				await editorPage.save();
+			} catch ( error ) {
+				if ( diagnostic ) {
+					const receipt = await diagnostic.failure().catch( () => ( { available: false } ) );
+					await test.info().attach( 'named-save-failure', { contentType: 'application/json', body: JSON.stringify( receipt ) } ).catch( () => {} );
+				}
+				throw error;
+			} finally { diagnostic?.stop(); }
 			await page.waitForTimeout( 1000 );
 
 			// Reload page and re-open editor

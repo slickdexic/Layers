@@ -6,6 +6,7 @@ const path = require( 'path' );
 const { createHash } = require( 'node:crypto' );
 const { scopedRestorePlan, verifyDraftDeparture } = require( './helpers/scoped-identity-receipt.js' );
 const { hostedMode, hostedReceipt, authenticatedActor, ownerWitness, mediaWitness } = require( './helpers/hosted-reader-site' );
+const { assertConfirmedReturn } = require( './helpers/history-navigation-witness' );
 
 test.describe.configure( { mode: 'serial' } );
 
@@ -507,6 +508,8 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 				expect( item ).toEqual( { ...originalPart, id: item.id, label: expectedName } );
 			}
 			await acknowledge( destination, revision.revid, previous, 'Verified catalog copy: ' + expectedName );
+			await assertConfirmedReturn( page, { base, owner: destination.owner, pageId: destination.pageId,
+				revisionId: revision.revid, redirect: response } );
 			expect( await read( source, previewRevision ) ).toEqual( original );
 			const copiedPart = added.find( ( item ) => item.source.page === 2 );
 			await page.goto( `${ base }/index.php?title=Special:EditLayersPage&owner=${ encodeURIComponent( destination.owner ) }` +

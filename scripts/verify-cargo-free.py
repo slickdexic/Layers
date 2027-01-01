@@ -4,6 +4,11 @@ import xml.etree.ElementTree as ET
 
 
 REQUIRED = {
+    ('CopyFromListTest', 'testConfirmedListAndDirectCopiesRedirectToDistinctCurrentOwnerURLs'),
+    ('CopyFromListTest', 'testCopyReturnUrlFailureCannotPublish'),
+    ('PageOwnedAdoptionFlowTest', 'testAdoptionReturnUrlFailureCannotPublish'),
+    ('PageOwnedAdoptionFlowTest', 'testConfirmationPageShowsOnGetAndAdoptsOnTokenPost'),
+    ('PageOwnedAdoptionFlowTest', 'testSharedFileDrawingIsAdoptedPinnedToTheCurrentFileVersion'),
     ('BareNamesAfterMigrationTest', 'testGalleriesAreMigratedAndThenShowThePagesOwnDrawings'),
     ('BareNamesAfterMigrationTest', 'testMigratedOwnedModulesRetainExplicitLegacyReaderAndConfig'),
     ('PlainGalleryMigrationTest', 'testHiddenLatestIsNotAnOwnerCopy'),

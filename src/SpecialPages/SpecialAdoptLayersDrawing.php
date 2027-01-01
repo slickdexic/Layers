@@ -93,6 +93,7 @@ class SpecialAdoptLayersDrawing extends SpecialPage {
 				'maxlength' => 500
 			]
 		], $this->getContext() );
+		$returnUrl = null;
 		$form->setMethod( 'post' )
 			->setAction( $this->getPageTitle()->getLocalURL() )
 			->addHiddenFields( $selection )
@@ -106,11 +107,11 @@ class SpecialAdoptLayersDrawing extends SpecialPage {
 				->parseAsBlock() . ( $preview['file'] ?
 				$this->msg( 'layers-adopt-file-version' )->params( $preview['file']->getPrefixedText() )
 					->parseAsBlock() : '' ) . '</div>' )
-			->setSubmitCallback( function ( array $data ) use ( $selection, $owner ) {
-				return $this->adopt( $selection, $owner, (string)$data['summary'] );
+			->setSubmitCallback( function ( array $data ) use ( $selection, $owner, &$returnUrl ) {
+				return $this->adopt( $selection, $owner, (string)$data['summary'], $returnUrl );
 			} );
-		if ( $form->show() === true ) {
-			$out->redirect( $owner->getFullURL() );
+		if ( $form->show() === true && $returnUrl !== null ) {
+			$out->redirect( $returnUrl );
 		}
 	}
 
@@ -118,13 +119,16 @@ class SpecialAdoptLayersDrawing extends SpecialPage {
 	 * @param array $selection
 	 * @param Title $owner
 	 * @param string $summary
+	 * @param string|null &$returnUrl Set only after a confirmed successful publication
 	 * @return Status|true
 	 */
-	private function adopt( array $selection, Title $owner, string $summary ) {
+	private function adopt( array $selection, Title $owner, string $summary, ?string &$returnUrl ) {
 		if ( $this->getUser()->pingLimiter( 'editlayers-save' ) ) {
 			return Status::newFatal( 'actionthrottledtext' );
 		}
 		try {
+			// Prepare the unique current-article URL before publishing, so URL or entropy failure cannot follow a save.
+			$preparedReturnUrl = $owner->getFullURL( [ 'layerspostsave' => bin2hex( random_bytes( 16 ) ) ] );
 			// No automatic retry: a repeated or stale submission fails the base-revision check.
 			$this->pilot->adoptDirectEmbedding( $selection['pageid'], $selection['revid'], $selection['start'],
 				$selection['expected'], $selection['legacyrev'], $selection['filets'] ?? null, $this->getAuthority(),
@@ -136,6 +140,7 @@ class SpecialAdoptLayersDrawing extends SpecialPage {
 			LoggerFactory::getInstance( 'Layers' )->error( 'Adoption failed.', [ 'exception' => $e ] );
 			return Status::newFatal( 'layers-adopt-unavailable', $owner->getPrefixedText() );
 		}
+		$returnUrl = $preparedReturnUrl;
 		return true;
 	}
 

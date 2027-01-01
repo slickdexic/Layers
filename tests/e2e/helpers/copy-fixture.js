@@ -5,6 +5,7 @@ const { expect, test } = require( '@playwright/test' );
 const fs = require( 'fs' );
 const { hostedMode, hostedIdentity, verifyRights } = require( './hosted-history-site' );
 const { historyFixture, readOwner, historyApiJson } = require( './history-fixture' );
+const { assertConfirmedReturn } = require( './history-navigation-witness' );
 
 async function fixture( context, key ) {
 	if ( process.env.LAYERS_E2E_DISPOSABLE !== '1' ) {
@@ -225,6 +226,7 @@ async function copyFixture( context, page, key ) {
 		] } );
 		const copy = snapshot.surfaces.at( -1 );
 		expect( [ surface.id, ...previous.surfaces.map( s => s.id ) ] ).not.toContain( copy.id );
+		await assertConfirmedReturn( page, { base, owner, pageId, revisionId: current.revid, redirect: response } );
 		await expect.poll( async () => ( await api( { action: 'query', revids: current.revid,
 			prop: 'revisions', rvprop: 'tags' } ) ).query.pages[ 0 ].revisions[ 0 ].tags ).toContain( 'layers-page-drawing' );
 		return snapshot;

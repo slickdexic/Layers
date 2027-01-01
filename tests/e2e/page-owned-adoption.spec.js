@@ -4,6 +4,7 @@
  * The article links box was retired. This does not test discovery of a link.
  */
 const { test, expect } = require( '@playwright/test' );
+const { assertConfirmedReturn } = require( './helpers/history-navigation-witness' );
 const { randomBytes } = require( 'crypto' );
 const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
 const hosted = process.env.CI === 'true' && process.env.GITHUB_ACTIONS === 'true' &&
@@ -128,12 +129,14 @@ test( 'an editor makes a shared slide owned by the page only after confirming it
 		await expect( page.locator( '#mw-content-text' ) ).toContainText( slide.set.name );
 		await fixture.unchanged();
 
-		await Promise.all( [
+		const [ navigation ] = await Promise.all( [
+			page.waitForNavigation(),
 			page.waitForURL( target => target.searchParams.get( 'title' ) === owner ||
 				target.pathname.endsWith( '/' + owner ) ),
 			page.getByRole( 'button', { name: 'Make it owned by the page', exact: true } ).click()
 		] );
 		const adopted = await fixture.acknowledge( null, 'Made the layer set “' + slide.name + '” owned by this page' );
+		await assertConfirmedReturn( page, { base, owner, pageId: adopted.pageId, revisionId: adopted.revid, navigation } );
 		await expect.poll( async () => {
 			const current = await fixture.latest();
 			expect( current.revid ).toBe( adopted.revid );

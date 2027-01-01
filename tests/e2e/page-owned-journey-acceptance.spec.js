@@ -9,7 +9,7 @@ const { randomBytes } = require( 'crypto' );
 const { editorJourney, verifyHistoryFixture } = require( './helpers/editor-journey' );
 const { readOwner } = require( './helpers/history-fixture' );
 const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
-const { observeHistoryNavigation } = require( './helpers/history-navigation-witness' );
+const { observeHistoryNavigation, assertConfirmedReturn } = require( './helpers/history-navigation-witness' );
 
 test.describe.configure( { mode: 'serial' } );
 test.afterEach( verifyHistoryFixture );
@@ -85,6 +85,7 @@ async function adopt( page, fixture, item ) {
 		// The first browser navigation must independently show that same revision.
 		await fixture.accept( record.revid );
 		try {
+			await assertConfirmedReturn( page, { base, owner, pageId, revisionId: record.revid, navigation } );
 			expect( record.revid ).toBe( adopted );
 		} catch ( error ) {
 			const proof = await watcher.finish();
@@ -139,7 +140,7 @@ async function edit( page, fixture, item, { surface, adopted, surfaces } ) {
 async function checkHistory( page, fixture, item, { surface, adopted }, saved ) {
 	const { owner, pageId, base, api } = fixture;
 	const binding = `v1:${ pageId }:${ surface.id }`;
-	const host = item.file ? 'a .layers-bound-file-view' : '.layers-bound-slide';
+	const host = item.file ? '.layers-bound-file-view.layers-bound-controls' : '.layers-bound-slide';
 	let rendition;
 	for ( const revid of [ adopted, saved ] ) {
 		const old = revid === adopted;
@@ -159,9 +160,32 @@ async function checkHistory( page, fixture, item, { surface, adopted }, saved ) 
 		}
 		await page.goto( base + '/index.php?title=' + owner + ( old ? '&oldid=' + adopted : '' ) );
 		expect( await page.evaluate( () => mw.config.get( 'wgRevisionId' ) ) ).toBe( revid );
-		const canvas = page.locator( host + `[data-layers-binding="${ binding }"][data-layers-revision="${ revid }"] canvas` );
+		const identity = `[data-layers-binding="${ binding }"][data-layers-revision="${ revid }"]`;
+		if ( item.file ) {
+			// A retained native marker may await viewport admission before its layer host is mounted.
+			const occurrence = page.locator( `img.layers-bound-file${ identity }, ${ host }${ identity }` );
+			await expect( occurrence ).toHaveCount( 1 );
+			await occurrence.evaluate( node => node.scrollIntoView( { block: 'center', inline: 'nearest' } ) );
+		}
+		const canvas = page.locator( host + identity + ' canvas' );
+		await expect( canvas ).toHaveCount( 1 );
 		await expect( canvas ).toBeVisible();
 		await canvas.scrollIntoViewIfNeeded();
+		if ( item.file ) {
+			// Native controls can invert the host/link nesting. The canvas still belongs to that exact link.
+			const link = canvas.locator( 'xpath=ancestor::a[1]' );
+			await expect( link ).toHaveCount( 1 );
+			const expectedLinks = await page.evaluate( ( { name, pageNumber } ) => {
+				const title = 'File:' + name, native = new URL( mw.util.getUrl( title ), location.href ).href;
+				return pageNumber > 1 ? [ native + '?page=' + pageNumber,
+					new URL( mw.util.getUrl( title, { page: pageNumber } ), location.href ).href ] : [ native ];
+			}, { name: item.file.name, pageNumber: item.target.page || 1 } );
+			expect( expectedLinks ).toContain( new URL( await link.getAttribute( 'href' ), page.url() ).href );
+			expect( await canvas.evaluate( node => {
+				const wrapper = node.closest( '.layers-bound-file-view' ), native = node.closest( 'a' );
+				return Boolean( wrapper && native && ( wrapper.contains( native ) || native.contains( wrapper ) ) );
+			} ) ).toBe( true );
+		}
 		expect( await canvas.evaluate( c => [ c.width, c.height ] ) ).toEqual( item.size );
 		const pixel = offset => canvas.evaluate( ( c, { x, y } ) =>
 			Array.from( c.getContext( '2d' ).getImageData( x, y, 1, 1 ).data ),

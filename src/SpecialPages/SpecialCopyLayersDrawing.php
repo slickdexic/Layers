@@ -106,6 +106,7 @@ class SpecialCopyLayersDrawing extends SpecialPage {
 				'maxlength' => 250
 			]
 		], $this->getContext() );
+		$returnUrl = null;
 		$form->setMethod( 'post' )
 			->setAction( $this->getPageTitle()->getLocalURL() )
 			->addHiddenFields( $selection )
@@ -114,11 +115,11 @@ class SpecialCopyLayersDrawing extends SpecialPage {
 			->setCancelTarget( $owner )
 			->setPreHtml( Html::rawElement( 'div', [ 'class' => 'layers-copy-source' ],
 				$intro->parseAsBlock() ) )
-			->setSubmitCallback( function ( array $data ) use ( $selection, $owner ) {
-				return $this->copy( $selection, $owner, (string)$data['note'] );
+			->setSubmitCallback( function ( array $data ) use ( $selection, $owner, &$returnUrl ) {
+				return $this->copy( $selection, $owner, (string)$data['note'], $returnUrl );
 			} );
-		if ( $form->show() === true ) {
-			$out->redirect( $owner->getFullURL() );
+		if ( $form->show() === true && $returnUrl !== null ) {
+			$out->redirect( $returnUrl );
 		}
 	}
 
@@ -126,13 +127,16 @@ class SpecialCopyLayersDrawing extends SpecialPage {
 	 * @param array $selection
 	 * @param Title $owner
 	 * @param string $note
+	 * @param string|null &$returnUrl Set only after a confirmed successful publication
 	 * @return Status|true
 	 */
-	private function copy( array $selection, Title $owner, string $note ) {
+	private function copy( array $selection, Title $owner, string $note, ?string &$returnUrl ) {
 		if ( $this->getUser()->pingLimiter( 'editlayers-save' ) ) {
 			return Status::newFatal( 'actionthrottledtext' );
 		}
 		try {
+			// Prepare the unique current-article URL before publishing, so URL or entropy failure cannot follow a save.
+			$preparedReturnUrl = $owner->getFullURL( [ 'layerspostsave' => bin2hex( random_bytes( 16 ) ) ] );
 			// No automatic retry: a repeated or stale submission fails the base-revision check.
 			if ( isset( $selection['sourcepage'] ) ) {
 				$this->pilot->copyListDrawing( $selection['pageid'], $selection['revid'], $selection['sourcepage'],
@@ -147,6 +151,7 @@ class SpecialCopyLayersDrawing extends SpecialPage {
 			LoggerFactory::getInstance( 'Layers' )->error( 'Copy failed.', [ 'exception' => $e ] );
 			return Status::newFatal( 'layers-copy-unavailable', $owner->getPrefixedText() );
 		}
+		$returnUrl = $preparedReturnUrl;
 		return true;
 	}
 

@@ -51,6 +51,7 @@ function assertHost() {
 	for ( const file of [ 'extension.json', 'tests/e2e/fixtures/provider-identity.php',
 		'tests/e2e/fixtures/provision-hosted-provider-sites.js', 'tests/e2e/fixtures/seed-report-fixtures.js',
 		'tests/e2e/helpers/hosted-provider-site.js', 'tests/e2e/helpers/hosted-provider-quiet.js',
+		'tests/e2e/helpers/hosted-provider-rate-traffic.js',
 		'tests/e2e/helpers/page-owned-fields.js', 'tests/e2e/helpers/report-fixture.js' ] ) {
 		assert( fs.readFileSync( path.join( layers, file ) ).equals( git( 'show', env.GITHUB_SHA + ':' + file ) ),
 			'Installed provider fixture source differs from the event tree' );

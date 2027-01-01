@@ -90,7 +90,7 @@ for ( const [ key, lane, prefix ] of [ [ 'inline', 'migrated', 'LAYERS_HISTORY_'
 		const batch = 'abcdef123456';
 		const base = 'http://localhost:8080/layers_m4_history_' + lane + '_123456_1_abcdef123456';
 		const owner = 'Layers_browser_acceptance_' + batch + '_' + key;
-		const url = base + '/index.php?title=' + owner;
+		const url = base + '/index.php?title=' + owner + ( key === 'journey' ? '&layerspostsave=' + 'f'.repeat( 32 ) : '' );
 		const history = { key, base, owner, pageId: 12 };
 		const digest = 'a'.repeat( 64 );
 		const env = { GITHUB_ACTIONS: 'true', CI: 'true', LAYERS_E2E_DISPOSABLE: '1', LAYERS_HISTORY_HOSTED: '1',
@@ -151,7 +151,53 @@ for ( const [ key, lane, prefix ] of [ [ 'inline', 'migrated', 'LAYERS_HISTORY_'
 }
 
 const { EventEmitter } = require( 'node:events' );
-const { observeHistoryNavigation, historyTarget } = require( '../../tests/e2e/helpers/history-navigation-witness' );
+const { observeHistoryNavigation, historyTarget, matchesHistoryArticle, confirmedReturnMarker, assertConfirmedReturn } =
+	require( '../../tests/e2e/helpers/history-navigation-witness' );
+
+test( 'confirmed success admits one exact current article marker and no historical or foreign address', () => {
+	const base = 'http://localhost:8080/layers_m4_history_copy_123456_1_abcdef123456';
+	const owner = 'Layers_browser_acceptance_abcdef123456_copy', marker = 'a1'.repeat( 16 );
+	const current = base + '/index.php?title=' + owner;
+	const marked = current + '&layerspostsave=' + marker;
+	assert.equal( confirmedReturnMarker( marked, current ), marker );
+	const pretty = base + '/index.php/' + owner;
+	assert.equal( confirmedReturnMarker( pretty + '?layerspostsave=' + marker, pretty ), marker );
+	for ( const invalid of [ current, marked + '&oldid=3', marked + '&action=edit', marked + '&title=' + owner,
+		marked + '&layerspostsave=' + marker, marked.replace( marker, marker.toUpperCase() ),
+		marked.replace( marker, 'abc' ), marked.replace( owner, 'Wrong_owner' ),
+		marked.replace( 'localhost:8080', 'localhost:8081' ) ] ) {
+		assert.equal( confirmedReturnMarker( invalid, current ), null );
+	}
+	const target = { base: new URL( base ), owner, successReturn: true };
+	assert.equal( matchesHistoryArticle( marked, target ), true );
+	assert.equal( matchesHistoryArticle( current, target ), true );
+	assert.equal( matchesHistoryArticle( marked, { ...target, successReturn: false } ), false );
+	assert.equal( matchesHistoryArticle( marked + '&oldid=4', target ), false );
+} );
+
+test( 'confirmed native browser revision and redirect prove each distinct successful marker', async () => {
+	const base = 'http://localhost:8080/wiki', owner = 'Synthetic_owner';
+	const currentUrl = base + '/index.php?title=' + owner;
+	let actual = currentUrl + '&layerspostsave=' + 'a'.repeat( 32 );
+	let revision = 8, location = actual, canonical = [ currentUrl.replace( 'http://localhost:8080', 'https://canonical.invalid' ) ];
+	const page = { waitForFunction: async () => {}, url: () => actual, evaluate: async () => ( {
+		currentUrl, owner, pageId: 7, revisionId: revision, currentRevisionId: revision, canonical
+	} ) };
+	const response = { request: () => ( { method: () => 'POST' } ), status: () => 302,
+		headers: () => ( { location } ), url: () => base + '/index.php?title=Special:CopyLayersDrawing' };
+	const info = { base, owner, pageId: 7, revisionId: 8, redirect: response };
+	await assertConfirmedReturn( page, info );
+	await assert.rejects( assertConfirmedReturn( page, info ), /marker was reused/ );
+	actual = currentUrl + '&layerspostsave=' + 'b'.repeat( 32 );
+	await assert.rejects( assertConfirmedReturn( page, info ), /redirect and returned marker differ/ );
+	location = actual;
+	revision = 9;
+	await assert.rejects( assertConfirmedReturn( page, info ) );
+	canonical = [ actual ];
+	await assert.rejects( assertConfirmedReturn( page, { ...info, revisionId: 9 } ), /canonical link/ );
+	canonical = [];
+	await assertConfirmedReturn( page, { ...info, revisionId: 9 } );
+} );
 
 test( 'passively records only the exact top-frame document and distinguishes revalidation', async t => {
 	const batch = 'abcdef123456';
@@ -167,7 +213,7 @@ test( 'passively records only the exact top-frame document and distinguishes rev
 			if ( value === undefined ) { delete process.env[ name ]; } else { process.env[ name ] = value; }
 		}
 	} );
-	const url = base + '/index.php?title=' + owner;
+	const current = base + '/index.php?title=' + owner;
 	const commands = [];
 	const main = {};
 	let sessions = 0;
@@ -192,6 +238,7 @@ test( 'passively records only the exact top-frame document and distinguishes rev
 	assert.equal( sessions, 0 );
 
 	for ( const revalidated of [ true, false ] ) {
+		const url = current + ( revalidated ? '' : '&layerspostsave=' + 'c'.repeat( 32 ) );
 		const watcher = await observeHistoryNavigation( page, history );
 		const session = page.session;
 		const frame = { frameId: 'main', type: 'Document', request: { url } };

@@ -6,6 +6,7 @@ const { test, expect } = require( '@playwright/test' );
 const { setup, base, verifyFieldFixture } = require( './helpers/page-owned-fields' );
 const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
 const { hostedMode, hostedIdentity } = require( './helpers/hosted-provider-site' );
+const { freshCargoRender } = require( './helpers/cargo-fresh-render' );
 
 test.afterEach( verifyFieldFixture );
 
@@ -80,7 +81,8 @@ test( 'Cargo gallery choices follow each row and keep live and revision fields s
 		data: JSON.stringify( data ), token }, true ) ).layerspublish;
 	const gallery = dir => '<div id="cards">' + query + '|fields=Photo,layerset|order by=layerset ' + dir +
 		'|format=gallery|caption field=layerset|image width=240|image height=180}}</div>\n';
-	const text = gallery( 'ASC' ) + maps + source;
+	const stock = '<span id="stock-reading">' + query + " AND layerset='A'|fields=Reading|no html}}</span>\n";
+	const text = gallery( 'ASC' ) + stock + maps + source;
 	const rev = ( await api( { action: 'edit', title: owner, text, baserevid: saved.revid, token }, true ) ).edit;
 	await page.addInitScript( observePrintFrame );
 	await page.addInitScript( () => {
@@ -110,6 +112,7 @@ test( 'Cargo gallery choices follow each row and keep live and revision fields s
 		const read = async () => {
 			const response = await page.goto( url );
 			try {
+				await expect( page.locator( '#stock-reading' ) ).toHaveText( history ? '51 psi' : value );
 				await expect( cards ).toHaveCount( 4 );
 				for ( const [ index, label ] of order.entries() ) {
 					await cards.nth( index ).scrollIntoViewIfNeeded();
@@ -192,13 +195,18 @@ test( 'Cargo gallery choices follow each row and keep live and revision fields s
 			}
 		}
 	};
+	await freshCargoRender( api, owner, rev.newrevid );
 	await verify( article, labels, '17 psi', rev.newrevid, true );
 	const desc = [ ...labels ].reverse();
 	const update = ( await api( { action: 'edit', title: owner, token, baserevid: rev.newrevid,
-		text: gallery( 'DESC' ) + maps + source.replace( inlet + outlet, outlet + inlet ) }, true ) ).edit;
+		text: gallery( 'DESC' ) + stock + maps + source.replace( inlet + outlet, outlet + inlet ) }, true ) ).edit;
+	await freshCargoRender( api, owner, update.newrevid );
 	await verify( article, desc, '17 psi', update.newrevid );
 	await api( { action: 'edit', title: readings, token, baserevid: initial.newrevid, text: rows( '51 psi' ) }, true );
 	await checkRows( '51 psi' );
+	// The separate stock/native cache diagnostic retains the immediate stale response.
+	// Qualify the fresh gallery explicitly after the native timestamp advances.
+	await freshCargoRender( api, owner, update.newrevid );
 	await verify( article, desc, '51 psi', update.newrevid, true );
 	await testInfo.attach( 'retained-revision', { body: String( update.newrevid ), contentType: 'text/plain' } );
 	await verify( article + '&oldid=' + rev.newrevid, labels, '', 'history', true );
@@ -468,8 +476,9 @@ test( 'a removed Cargo row, explicit blank and unknown token remain distinct on 
 		data: JSON.stringify( data ) }, true ) ).layerspublish;
 	// The template author supplies a default for an empty result. A literal blank is deliberate.
 	const where = "Batch='" + batch + "'";
-	const text = source + '\n{{#layers_fields:' + surface.id +
-		'|reading={{#cargo_query:tables=M44Sop|where=' + where + '|fields=Reading|no html|default=No row}}|blank=}}';
+	const stock = '{{#cargo_query:tables=M44Sop|where=' + where + '|fields=Reading|no html|default=No row}}';
+	const text = source + '\n<span id="stock-reading">' + stock + '</span>\n{{#layers_fields:' + surface.id +
+		'|reading=' + stock + '|blank=}}';
 	const layerRevision = ( await api( { action: 'edit', title: owner, token, baserevid: saved.revid, text }, true ) ).edit;
 	await page.addInitScript( () => {
 		const draw = CanvasRenderingContext2D.prototype.fillText;
@@ -485,15 +494,13 @@ test( 'a removed Cargo row, explicit blank and unknown token remain distinct on 
 		const result = await api( { action: 'cargoquery', tables: 'M44Sop', where, fields: 'Reading' } );
 		expect( result.cargoquery.map( entry => entry.title.Reading ) ).toEqual( value ? [ value ] : [] );
 		const expected = 'Meter [' + ( value || 'No row' ) + '] blank [] unknown [{{unknown}}]';
-		// Select a fresh parse explicitly. Cargo owns invalidation of its query page.
-		const latest = ( await api( { action: 'query', titles: owner, prop: 'revisions', rvprop: 'ids' } ) ).query.pages[ 0 ];
-		expect( latest.revisions[ 0 ].revid, 'Current native owner revision' ).toBe( layerRevision.newrevid );
-		const purged = await api( { action: 'purge', titles: owner }, true );
-		expect( purged.purge[ 0 ].purged === true, 'Native owner purge acknowledged' ).toBe( true );
+		// A fresh native parse must cross the actual second-resolution cache boundary.
+		await freshCargoRender( api, owner, layerRevision.newrevid );
 		const response = await page.goto( article );
 		expect( response?.ok(), 'Fresh native reader navigation' ).toBe( true );
 		// Distinguish the server-generated native field tuple from the actual reader paint.
 		try {
+			await expect( page.locator( '#stock-reading' ) ).toHaveText( value || 'No row' );
 			await expect.poll( () => page.evaluate( ( { id, revision, value, painted } ) => {
 				const entries = Object.keys( window.mw?.config?.get( 'wgLayersDrawingFields' ) || {} ).flatMap( key => {
 					try {

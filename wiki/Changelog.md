@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Return confirmed Adoption and Copy publications to their exact current native article through a fresh non-secret query marker, preventing reuse of an older conditional article response after the successful native write.
 - Verify native Parsoid media rendered through the configured local on-demand thumbnail script using the exact core handler and existing authorized file, owner, revision and upload-source witnesses.
 - Restore the prior read selection when reviewing an earlier draft without applying it, including the exact IndexedDB fallback selection. Preserve an explicitly selected recovery source and independent editor writes.
 - Synchronize reused folder disclosure state and its existing accessible name, title and icons. Settle a pending property edit before an admitted editor Undo/Redo so the preceding layer and its Redo remain correct. Cancel obsolete number-input previews when committing the value so a delayed callback cannot overwrite its restored history.

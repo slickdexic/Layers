@@ -32,11 +32,24 @@ async function mediaCreationImage( scope, { pageId, revid, file, label, pdfPage 
 	return image;
 }
 
+/** Scroll the exact current occurrence without retaining a replaceable image handle. */
+async function scrollCreationImage( image ) {
+	const count = await image.evaluateAll( nodes => {
+		// Private native media may replace its image during Playwright's stability wait.
+		// Resolve uniqueness and scroll the connected DOM node within this single task.
+		if ( nodes.length !== 1 ) { return nodes.length; }
+		if ( !nodes[ 0 ].isConnected ) { return 0; }
+		nodes[ 0 ].scrollIntoView( { block: 'nearest', inline: 'nearest', behavior: 'instant' } );
+		return 1;
+	} );
+	expect( count, 'unique connected first-Save target before scroll' ).toBe( 1 );
+}
+
 /** Reveal the Edit layers control belonging to a uniquely verified occurrence. */
 async function mediaCreationControl( page, expected ) {
 	const image = await mediaCreationImage( page, expected );
 	// Exact private media is admitted when its native occurrence enters the viewport.
-	await image.scrollIntoViewIfNeeded();
+	await scrollCreationImage( image );
 	// Native linked thumbnails keep their link and layer actions in separate DOM branches.
 	// Locate the exact mounted media wrapper, not the image's immediate parent link.
 	const host = image.locator( 'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " layers-bound-controls ")][1]' );
@@ -69,4 +82,4 @@ async function openMediaCreation( page, expected ) {
 	}
 }
 
-module.exports = { openMediaCreation, mediaCreationControl, mediaCreationImage };
+module.exports = { openMediaCreation, mediaCreationControl, mediaCreationImage, scrollCreationImage };
