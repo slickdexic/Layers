@@ -332,6 +332,7 @@ jobs:
           scripts/tests/reader-freshness-diagnostics.test.js
           scripts/tests/native-pdf-response.test.js
           scripts/tests/native-media-admission-diagnostics.test.js
+          scripts/tests/hosted-provider-quiet.test.js
 
       - name: Create and verify independent page-owned editor fixtures
         id: seed_editor_fixtures

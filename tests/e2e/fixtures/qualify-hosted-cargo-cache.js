@@ -116,7 +116,9 @@ async function run() {
 		verifyRights( await session.login( actor, env.LAYERS_PROVIDER_CARGOONLY_PASSWORD ),
 			[ 'read', 'edit', 'createpage', 'editlayers', 'runcargoqueries' ], [ 'layers-admin', 'noratelimit', 'deleterevision' ] );
 		assert.deepEqual( await ownerWitness( api, 'Template:M44Sop' ), site.tableTemplate );
-		const token = await session.token( 'csrf' );
+		stage = 'authenticated native CSRF token read';
+		const { csrftoken: token } = await session.token( 'csrf' );
+		assert( typeof token === 'string' && token.length > 2, 'Native authenticated CSRF token unavailable' );
 		const batch = 'LayersM44' + randomBytes( 6 ).toString( 'hex' );
 		const owner = batch + ' Cargo cache owner';
 		const source = batch + ' Cargo cache source';

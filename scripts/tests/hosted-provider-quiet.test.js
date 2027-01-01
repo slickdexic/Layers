@@ -1,0 +1,47 @@
+/* eslint-env node */
+'use strict';
+
+const assert = require( 'node:assert/strict' );
+const { execFileSync } = require( 'node:child_process' );
+const fs = require( 'node:fs' );
+const os = require( 'node:os' );
+const path = require( 'node:path' );
+const { test } = require( 'node:test' );
+
+const helper = require.resolve( '../../tests/e2e/helpers/hosted-provider-quiet' );
+
+test( 'synthetic provider quiet deadline survives a failed worker and stays exact to its event and site', ( t ) => {
+	const temp = fs.mkdtempSync( path.join( os.tmpdir(), 'layers-provider-quiet-test-' ) );
+	t.after( () => {
+		for ( const file of fs.readdirSync( temp ) ) { fs.unlinkSync( path.join( temp, file ) ); }
+		fs.rmdirSync( temp );
+	} );
+	const name = 'layers_m44_native_123_2_abcdef123456';
+	const identity = { name, digest: 'a'.repeat( 64 ), core: 'MediaWiki 1.47.2', parser: 'parsoid' };
+	const env = { ...process.env, RUNNER_TEMP: temp, GITHUB_ACTIONS: 'true', CI: 'true', LAYERS_E2E_DISPOSABLE: '1',
+		LAYERS_PROVIDER_HOSTED: '1', LAYERS_E2E_CORE: '1.47.2', LAYERS_E2E_PARSER: 'parsoid', GITHUB_SHA: 'b'.repeat( 40 ),
+		GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2', LAYERS_FIELD_TEST_SERVER: 'http://localhost:8080/' + name,
+		LAYERS_FIELD_TEST_IDENTITY: identity.digest };
+	const run = ( code, changes = {}, fixture = identity ) => execFileSync( process.execPath, [ '-e',
+		'const guard=require(' + JSON.stringify( helper ) + ');const fixture=' + JSON.stringify( fixture ) + ';' + code ],
+	{ env: { ...env, ...changes }, encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'pipe' ], timeout: 5000 } );
+	const read = 'console.log(guard.remainingQuietTime(fixture,"native"));';
+	const record = 'guard.recordQuietDeadline(fixture,"native");';
+	assert.equal( Number( run( read ) ), 0 );
+	assert.throws( () => run( record + 'process.exit(1);' ), error => error.status === 1 );
+	const waiting = Number( run( read ) );
+	assert( waiting > 50000 && waiting <= 61000, 'replacement worker must respect failed case allowance' );
+	assert.equal( Number( run( read, { GITHUB_SHA: 'c'.repeat( 40 ) } ) ), 0 );
+	const other = { ...identity, digest: 'd'.repeat( 64 ) };
+	assert.equal( Number( run( read, { LAYERS_FIELD_TEST_IDENTITY: other.digest }, other ) ), 0 );
+	assert.throws( () => run( read, { GITHUB_ACTIONS: 'false' } ) );
+	assert.throws( () => run( read, { LAYERS_FIELD_TEST_IDENTITY: other.digest } ) );
+	const files = fs.readdirSync( temp );
+	assert.equal( files.length, 1 );
+	assert.equal( path.extname( files[ 0 ] ), '.json' );
+	const file = path.join( temp, files[ 0 ] );
+	fs.writeFileSync( file, JSON.stringify( Date.now() - 1 ) );
+	assert.equal( Number( run( read ) ), 0 );
+	fs.writeFileSync( file, JSON.stringify( Date.now() + 120000 ) );
+	assert.throws( () => run( read ), error => error.stderr.includes( 'exceeds one allowance' ) );
+} );

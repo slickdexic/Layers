@@ -8,8 +8,8 @@ const { makePng, generateMultipagePdf } = require( '../fixtures/seed-migration-f
 const { openMediaCreation, mediaCreationImage } = require( './creation-overlay' );
 const { diagnoseNativeMediaAdmission } = require( './native-media-admission-diagnostics' );
 const { hostedMode, hostedIdentity, verifyRights, mediaWitness, ownerWitness, hash } = require( './hosted-provider-site' );
+const { remainingQuietTime, recordQuietDeadline } = require( './hosted-provider-quiet' );
 const activeHosted = new WeakMap();
-const nextFieldCase = new Map();
 
 const base = process.env.LAYERS_FIELD_TEST_SERVER;
 function fixtureJson( response, method, action ) {
@@ -31,7 +31,7 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 	if ( hosted && lane !== 'rate' ) {
 		// The real one-minute render allowance is per-user and per-address.
 		// Do not let a preceding independent synthetic case consume this case's allowance.
-		const waiting = Math.max( 0, ( nextFieldCase.get( base ) || 0 ) - Date.now() );
+		const waiting = remainingQuietTime( identity, lane );
 		if ( waiting ) {
 			test.setTimeout( 120000 + waiting );
 			await page.waitForTimeout( waiting );
@@ -223,34 +223,36 @@ async function verifyFieldFixture( { page }, testInfo ) {
 	const record = activeHosted.get( page );
 	if ( !record ) { return; }
 	activeHosted.delete( page );
-	// A failed journey may also consume the real native renderer allowance.
-	nextFieldCase.set( base, Date.now() + 61000 );
-	if ( testInfo.status !== 'passed' ) { return; }
 	const { api, identity, lane, original, media, owner, pdf } = record;
-	expect( await hostedIdentity( page.request, base, lane ) ).toEqual( identity );
-	const final = await ownerWitness( api, owner );
-	expect( final.pageId ).toBe( original.pageId );
-	expect( final.revisions[ final.revisions.length - 1 ] ).toEqual( original.revisions[ 0 ] );
-	expect( final.revisions.every( revision => revision.user === process.env.LAYERS_FIELD_TEST_USER ) ).toBe( true );
-	const saved = ( await api( { action: 'layersread', owner, revid: final.latest.revid } ) ).layersread;
-	expect( saved.snapshot ).toEqual( JSON.parse( final.latest.slots.layers.content ) );
-	const finalMedia = [];
-	for ( const originalFile of media ) {
-		const current = await mediaWitness( api, base, originalFile.filename );
-		expect( current.pageId ).toBe( originalFile.pageId );
-		if ( lane === 'archive' && originalFile.filename === pdf ) {
-			expect( current.versions ).toHaveLength( 2 );
-			expect( current.versions[ 1 ].sha256 ).toBe( originalFile.versions[ 0 ].sha256 );
-			expect( current.versions[ 1 ].info.timestamp ).toBe( originalFile.versions[ 0 ].info.timestamp );
-			expect( current.versions[ 0 ].sha256 ).not.toBe( current.versions[ 1 ].sha256 );
-		} else { expect( current ).toEqual( originalFile ); }
-		finalMedia.push( current );
+	try {
+		if ( testInfo.status !== 'passed' ) { return; }
+		expect( await hostedIdentity( page.request, base, lane ) ).toEqual( identity );
+		const final = await ownerWitness( api, owner );
+		expect( final.pageId ).toBe( original.pageId );
+		expect( final.revisions[ final.revisions.length - 1 ] ).toEqual( original.revisions[ 0 ] );
+		expect( final.revisions.every( revision => revision.user === process.env.LAYERS_FIELD_TEST_USER ) ).toBe( true );
+		const saved = ( await api( { action: 'layersread', owner, revid: final.latest.revid } ) ).layersread;
+		expect( saved.snapshot ).toEqual( JSON.parse( final.latest.slots.layers.content ) );
+		const finalMedia = [];
+		for ( const originalFile of media ) {
+			const current = await mediaWitness( api, base, originalFile.filename );
+			expect( current.pageId ).toBe( originalFile.pageId );
+			if ( lane === 'archive' && originalFile.filename === pdf ) {
+				expect( current.versions ).toHaveLength( 2 );
+				expect( current.versions[ 1 ].sha256 ).toBe( originalFile.versions[ 0 ].sha256 );
+				expect( current.versions[ 1 ].info.timestamp ).toBe( originalFile.versions[ 0 ].info.timestamp );
+				expect( current.versions[ 0 ].sha256 ).not.toBe( current.versions[ 1 ].sha256 );
+			} else { expect( current ).toEqual( originalFile ); }
+			finalMedia.push( current );
+		}
+		await testInfo.attach( 'hosted-field-readback', { contentType: 'application/json', body: JSON.stringify( {
+			identity, owner, pageId: final.pageId, initialRevision: original.latest.revid, finalRevision: final.latest.revid,
+			revisionChain: final.revisions, media: finalMedia, exactNativeSlots: true
+		} ) } );
+	} finally {
+		// A failed journey may consume the allowance and restart its Playwright worker.
+		if ( lane !== 'rate' ) { recordQuietDeadline( identity, lane ); }
 	}
-	nextFieldCase.set( base, Date.now() + 61000 );
-	await testInfo.attach( 'hosted-field-readback', { contentType: 'application/json', body: JSON.stringify( {
-		identity, owner, pageId: final.pageId, initialRevision: original.latest.revid, finalRevision: final.latest.revid,
-		revisionChain: final.revisions, media: finalMedia, exactNativeSlots: true
-	} ) } );
 }
 
 module.exports = { setup, base, verifyFieldFixture };
