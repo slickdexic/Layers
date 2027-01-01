@@ -2,7 +2,7 @@
 
 ## Beta1 release preparation · January 1, 2027 UTC
 
-**OPS-1–4, SEC-1–7, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, CARGO-4, PERF-6.** The owner authorized the first beta, manifest `2.0.0-beta.1`, tag `v2.0.0-beta.1`, for fresh private test wikis and backed-up, rehearsed staging upgrades. The preceding exact public candidate `66ac3701` passed all four hosted workflows and all 46 browser cases. The beta uses the same reviewed behavior and requires exact versioned-source hosted and package verification before publication. See the [Beta1 release notes](https://github.com/slickdexic/Layers/blob/main/docs/RELEASE_NOTES_2_0_BETA1.md) for the tested upgrade routes and remaining limits. Stable acceptance is separate.
+**OPS-1–4, SEC-1–7, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, CARGO-4, PERF-6.** The owner authorized the first beta, manifest `2.0.0-beta.1`, tag `v2.0.0-beta.1`, for fresh private test wikis and backed-up, rehearsed staging upgrades. The preceding exact public candidate `66ac3701` passed all four hosted workflows and all 46 browser cases. The beta uses the same reviewed behavior and requires exact versioned-source hosted and package verification before publication. See the [Beta1 release notes](https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/RELEASE_NOTES_2_0_BETA1.md) for the tested upgrade routes and remaining limits. Stable acceptance is separate.
 
 ## Hosted qualification passed · Beta1 decision (earlier checkpoint)
 
