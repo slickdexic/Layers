@@ -70,6 +70,11 @@ jobs:
         working-directory: mediawiki
         run: printf '\n%s\n' '$wgUseParsoidParser = false;' >> LocalSettings.php
 
+      - name: Generate the native PHPUnit configuration
+        if: matrix.core != 'REL1_44'
+        working-directory: mediawiki
+        run: composer phpunit:config
+
       - name: Run native regressions without Cargo
         working-directory: mediawiki
         env:

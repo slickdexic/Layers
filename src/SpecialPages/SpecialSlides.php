@@ -32,7 +32,12 @@ class SpecialSlides extends SpecialPage {
 	 * Constructor.
 	 */
 	public function __construct() {
-		parent::__construct( 'Slides' );
+		// MediaWiki 1.44 and 1.45 check the constructor restriction directly.
+		if ( defined( 'MW_VERSION' ) && version_compare( MW_VERSION, '1.46', '<' ) ) {
+			parent::__construct( 'Slides', 'read' );
+		} else {
+			parent::__construct( 'Slides' );
+		}
 	}
 
 	/** @inheritDoc */
@@ -46,6 +51,7 @@ class SpecialSlides extends SpecialPage {
 	 */
 	public function execute( $subPage ) {
 		$this->setHeaders();
+		$this->checkPermissions();
 		$out = $this->getOutput();
 		$user = $this->getUser();
 		$config = $this->getConfig();

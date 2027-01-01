@@ -1,5 +1,9 @@
 # Current release status
 
+## First hosted compatibility follow-up
+
+**SEC-1/2/6/7, DATA-1/3, HIST-6/8, UI-4/10, OPS-1–4.** The first authorized sanitized hosted integration passed CI and lint, and the smoke browser cases. The native and editor jobs exposed the older-core parent lookup, old `read` restriction and newer PHPUnit configuration differences. The reviewed compatibility repairs use exact primary page and revision identity, preserve the scoped authority and all authorized controls, and enforce the intended Slides direct-dispatch read permission. The local affected native cohorts passed on 1.44.6, 1.46.6 and 1.47.2, with a read-only 1.45.3 core probe. See `docs/V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md` for exact hosted run links, local receipts and the pending next hosted gate.
+
 ## December 31 · Native contexts and beta readiness
 
 **SEC-1–7, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, CARGO-4, PERF-6, OPS-1–4.** The owner approved the additional native Template/history/preview and exact gallery-helper repair. The `docs/V2_BETA_READINESS_AND_SECURITY_2026_12_31.md` record identifies the exact supported native scope, migration hold, final security and dependency review, local and hosted qualification status, and the conditions for beta publication. The reviewed high-severity development lockfile fixes preserve shipped runtime assets and all existing reader controls. The proposed beta uses SemVer `2.0.0-beta.1` after the publication gate and owner authorization.

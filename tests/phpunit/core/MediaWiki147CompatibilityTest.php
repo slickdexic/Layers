@@ -4,12 +4,15 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\Layers\Tests\Core;
 
+use MediaWiki\Context\RequestContext;
+use MediaWiki\Exception\PermissionsError;
 use MediaWiki\Extension\Layers\Content\LayersDocumentContent;
 use MediaWiki\Extension\Layers\Content\LayersDocumentContentHandler;
 use MediaWiki\Extension\Layers\Hooks\WikitextHooks;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
+use MediaWiki\Request\FauxRequest;
 use MediaWiki\SpecialPage\SpecialPage;
 
 /**
@@ -52,6 +55,29 @@ class MediaWiki147CompatibilityTest extends \MediaWikiIntegrationTestCase {
 			$this->overrideUserPermissions( $user, [ 'read' ] );
 			$this->assertTrue( $page->userCanExecute( $user ) );
 		}
+	}
+
+	public static function provideSlidesReadRoutes(): array {
+		return [
+			'list' => [ null, [] ],
+			'named slide with edit only' => [ 'Protected_slide_fixture', [ 'editlayers' ] ],
+		];
+	}
+
+	/** @dataProvider provideSlidesReadRoutes */
+	public function testSlidesDirectDispatchRequiresRead( ?string $subPage, array $rights ): void {
+		$user = $this->getMutableTestUser()->getUser();
+		$this->overrideUserPermissions( $user, $rights );
+		$page = $this->getServiceContainer()->getSpecialPageFactory()->getPage( 'Slides' );
+		$this->assertInstanceOf( SpecialPage::class, $page );
+		$context = new RequestContext();
+		$context->setTitle( SpecialPage::getTitleFor( 'Slides', $subPage ?? false ) );
+		$context->setUser( $user );
+		$context->setRequest( new FauxRequest() );
+		$context->setLanguage( 'en' );
+		$page->setContext( $context );
+		$this->expectException( PermissionsError::class );
+		$page->run( $subPage );
 	}
 
 	public function testCacheValidationDistinguishesOldMarkupAndMetadataOnlyOutput(): void {

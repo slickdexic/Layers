@@ -1,5 +1,9 @@
 # Layers 2.0 release evidence matrix
 
+## Hosted compatibility follow-up
+
+The [hosted compatibility qualification](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) contains the actual first hosted results and the corrected compatibility proof. Repeat the exact hosted gates before beta publication.
+
 ## December 31 · Native context and security beta gate
 
 The [native expansion and beta readiness qualification](V2_BETA_READINESS_AND_SECURITY_2026_12_31.md) records the exact native source/selector contexts, held opaque expansion cases, current advisory review, compatible dependency fixes, test coverage and local versus hosted release evidence.

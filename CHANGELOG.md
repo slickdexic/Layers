@@ -4,6 +4,7 @@
 
 ### Native media and supported upgrades
 
+- Restore older-core Save parent identity, enforce Shared History and Slides read restrictions and use the native updater performer identity. Generate the required hosted PHPUnit configuration for newer cores.
 - Restore exact standalone Template default selectors in verified submitted previews and readable saved historical revisions.
 - Extend exact ordered gallery-helper proof to supported generated contexts and retain safe native presentation and migration holds when source or order is unresolved.
 - Bound invalid helper metadata, correct compatible high-severity development dependency entries and ensure hosted E2E uses the verified archive and exact event source.

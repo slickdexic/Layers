@@ -307,10 +307,20 @@ class PagePublicationServiceTest extends \MediaWikiIntegrationTestCase {
 			$this->getNonexistingTestPage()->getTitle() : $title );
 		$record->method( 'hasSlot' )->willReturn( true );
 		$record->method( 'getVisibility' )->willReturn( $reason === 'hidden' ? RevisionRecord::DELETED_TEXT : 0 );
-		$lookup->expects( $this->never() )->method( 'getRevisionById' );
-		$lookup->expects( $reason === 'moved' ? $this->never() : $this->once() )->method( 'getRevisionByTitle' )
-			->with( PageReferenceValue::localReference( $title->getNamespace(), $title->getDBkey() ),
-				0, IDBAccessObject::READ_LATEST )->willReturn( $reason === 'missing' ? null : $record );
+		if ( version_compare( MW_VERSION, '1.46', '<' ) ) {
+			$lookup->expects( $this->never() )->method( 'getRevisionByTitle' );
+			$lookup->expects( $reason === 'moved' ? $this->never() : $this->once() )->method( 'getRevisionById' )
+				->with( $reason === 'stale' ? $base + 1 : $base, IDBAccessObject::READ_LATEST )
+				->willReturn( $reason === 'missing' ? null : $record );
+			$deniedBase = in_array( $reason, [ 'moved', 'missing', 'stale', 'foreign-parent' ], true );
+			$lookup->expects( $deniedBase ? $this->never() : $this->once() )->method( 'getRevisionByPageId' )
+				->with( $page->getId(), 0, IDBAccessObject::READ_LATEST )->willReturn( $record );
+		} else {
+			$lookup->expects( $this->never() )->method( 'getRevisionById' );
+			$lookup->expects( $reason === 'moved' ? $this->never() : $this->once() )->method( 'getRevisionByTitle' )
+				->with( PageReferenceValue::localReference( $title->getNamespace(), $title->getDBkey() ),
+					0, IDBAccessObject::READ_LATEST )->willReturn( $reason === 'missing' ? null : $record );
+		}
 		if ( in_array( $reason, [ 'hidden', 'missing', 'stale', 'moved', 'foreign-parent' ], true ) ) {
 			$record->expects( $this->never() )->method( 'getContent' );
 		} else {
@@ -370,10 +380,18 @@ class PagePublicationServiceTest extends \MediaWikiIntegrationTestCase {
 		$record->expects( $this->once() )->method( 'getContent' )
 			->with( PageRevisionWriter::SLOT, RevisionRecord::FOR_THIS_USER, $actor )->willReturn( $content );
 		$lookup = $this->createMock( RevisionLookup::class );
-		$lookup->expects( $this->never() )->method( 'getRevisionById' );
-		$lookup->expects( $this->once() )->method( 'getRevisionByTitle' )
-			->with( PageReferenceValue::localReference( $title->getNamespace(), $title->getDBkey() ),
-				0, IDBAccessObject::READ_LATEST )->willReturn( $record );
+		if ( version_compare( MW_VERSION, '1.46', '<' ) ) {
+			$lookup->expects( $this->never() )->method( 'getRevisionByTitle' );
+			$lookup->expects( $this->once() )->method( 'getRevisionById' )
+				->with( $base, IDBAccessObject::READ_LATEST )->willReturn( $record );
+			$lookup->expects( $this->once() )->method( 'getRevisionByPageId' )
+				->with( $page->getId(), 0, IDBAccessObject::READ_LATEST )->willReturn( $record );
+		} else {
+			$lookup->expects( $this->never() )->method( 'getRevisionById' );
+			$lookup->expects( $this->once() )->method( 'getRevisionByTitle' )
+				->with( PageReferenceValue::localReference( $title->getNamespace(), $title->getDBkey() ),
+					0, IDBAccessObject::READ_LATEST )->willReturn( $record );
+		}
 		$this->assertEquals( $earlier->surfaces, ( new PageHistoryAccess( $lookup ) )
 			->getStoredSurfaces( $title, $base, $actor ) );
 	}
@@ -397,6 +415,65 @@ class PagePublicationServiceTest extends \MediaWikiIntegrationTestCase {
 			$this->assertSame( 'layers-edit-conflict', $error->getMessage() );
 		}
 		$this->assertSame( $second, $lookup->getRevisionByTitle( $title, 0, IDBAccessObject::READ_LATEST )->getId() );
+	}
+
+	public function testStoredSurfacesRejectsForeignAndMissingParents(): void {
+		$page = $this->getExistingTestPage();
+		$other = $this->getExistingTestPage( 'Unrelated publication parent' );
+		$actor = $this->actor();
+		$service = $this->service();
+		$base = $service->publish( $page->getTitle(), $actor, $page->getLatest(), $this->snapshot( 'Owner' ), '' );
+		$foreign = $service->publish( $other->getTitle(), $actor, $other->getLatest(), $this->snapshot( 'Other' ), '' );
+		$lookup = $this->getServiceContainer()->getRevisionLookup();
+		$access = new PageHistoryAccess( $lookup );
+		$this->assertNull( $lookup->getRevisionById( PHP_INT_MAX, IDBAccessObject::READ_LATEST ) );
+		$this->assertSame( 'Owner', $access->getStoredSurfaces( $page->getTitle(), $base, $actor )[0]->label );
+		foreach ( [ $foreign, PHP_INT_MAX ] as $unavailable ) {
+			try {
+				$access->getStoredSurfaces( $page->getTitle(), $unavailable, $actor );
+				$this->fail( 'A different or missing revision cannot supply the current parent' );
+			} catch ( PublicationException $error ) {
+				$this->assertSame( 'layers-edit-conflict', $error->getMessage() );
+			}
+		}
+		$this->assertSame( [], $access->getStoredSurfaces( $page->getTitle(), 0, $actor ) );
+	}
+
+	public function testLegacyStoredSurfacesRechecksCurrentPrimaryPageIdentity(): void {
+		if ( version_compare( MW_VERSION, '1.46', '>=' ) ) {
+			$this->markTestSkipped( 'Modern core uses a single exact primary title lookup' );
+		}
+		$page = $this->getExistingTestPage();
+		$title = $page->getTitle();
+		$base = $page->getLatest();
+		$actor = $this->actor();
+		$initial = $this->createMock( RevisionRecord::class );
+		$initial->method( 'getId' )->willReturn( $base );
+		$initial->method( 'getPageId' )->willReturn( $page->getId() );
+		$initial->method( 'getPage' )->willReturn( $title );
+		$initial->expects( $this->never() )->method( 'getContent' );
+		foreach ( [ 'missing', 'different-id', 'different-title', 'different-revision' ] as $kind ) {
+			$lookup = $this->createMock( RevisionLookup::class );
+			$current = $this->createMock( RevisionRecord::class );
+			$current->method( 'getId' )->willReturn( $kind === 'different-revision' ? $base + 1 : $base );
+			$current->method( 'getPageId' )->willReturn( $kind === 'different-id' ?
+				$page->getId() + 1 : $page->getId() );
+			$current->method( 'getPage' )->willReturn( $kind === 'different-title' ?
+				$this->getNonexistingTestPage()->getTitle() : $title );
+			$current->expects( $this->never() )->method( 'getContent' );
+			$lookup->expects( $this->never() )->method( 'getRevisionByTitle' );
+			$lookup->expects( $this->once() )->method( 'getRevisionById' )
+				->with( $base, IDBAccessObject::READ_LATEST )->willReturn( $initial );
+			$lookup->expects( $this->once() )->method( 'getRevisionByPageId' )
+				->with( $page->getId(), 0, IDBAccessObject::READ_LATEST )
+				->willReturn( $kind === 'missing' ? null : $current );
+			try {
+				( new PageHistoryAccess( $lookup ) )->getStoredSurfaces( $title, $base, $actor );
+				$this->fail( 'Current primary identity mismatch accepted: ' . $kind );
+			} catch ( PublicationException $error ) {
+				$this->assertSame( 'layers-edit-conflict', $error->getMessage() );
+			}
+		}
 	}
 
 	public function testDenialPrecedesSourceLookup(): void {

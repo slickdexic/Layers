@@ -1,5 +1,9 @@
 # Native page-history regression tests
 
+## Hosted compatibility follow-up
+
+The [hosted compatibility qualification](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records the first actual hosted execution and the required core-generated PHPUnit configuration for MediaWiki 1.46 and 1.47, preserving the native test suites and report guards. The older-core native publication and special-page restriction tests cover explicit current-parent identity, denied direct dispatch, authorized history and Slides controls and exact preserved data.
+
 ## December 31 · Native history, preview and helper proofs
 
 The [native expansion and beta readiness qualification](V2_BETA_READINESS_AND_SECURITY_2026_12_31.md) records the required historical and verified submitted Template default, generated/gallery-only helper ordering, repeated-frame refusal, hidden option and invalid metadata cases, and full migration admission. The native suites cover default and explicit expansion, exact saved source, native serialization, preview authorization and both supported installed cores. The current report identifies unsupported contexts and the hosted workflow status.

@@ -162,7 +162,7 @@ class PagePublicationService {
 			// Source preparation can run callbacks or take long enough for a move.
 			$this->assertOwnerIdentity( $owner, $expectedPageId );
 		}
-		$updater = $page->newPageUpdater( $authority );
+		$updater = $page->newPageUpdater( $authority->getUser() );
 		$updater->addTag( self::CHANGE_TAG );
 		if ( $botTag !== null ) {
 			$updater->addTag( $botTag );

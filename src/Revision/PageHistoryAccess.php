@@ -151,7 +151,23 @@ class PageHistoryAccess {
 			throw new PublicationException( 'layers-edit-conflict' );
 		}
 		$reference = PageReferenceValue::localReference( $owner->getNamespace(), $owner->getDBkey() );
-		$revision = $this->revisionLookup->getRevisionByTitle( $reference, 0, IDBAccessObject::READ_LATEST );
+		if ( version_compare( MW_VERSION, '1.46', '<' ) ) {
+			// Core 1.44 requires a PageIdentity here, and 1.45 deprecates a plain PageReference.
+			// Both primary revision lookups reconstruct the page identity from the database row,
+			// avoiding a stale title cache while establishing the exact current parent.
+			$base = $this->revisionLookup->getRevisionById( $revisionId, IDBAccessObject::READ_LATEST );
+			if ( !$base || $base->getId() !== $revisionId || $base->getPageId() < 1 ||
+				!$reference->isSamePageAs( $base->getPage() ) ) {
+				throw new PublicationException( 'layers-edit-conflict' );
+			}
+			$basePageId = $base->getPageId();
+			$revision = $this->revisionLookup->getRevisionByPageId( $basePageId, 0, IDBAccessObject::READ_LATEST );
+			if ( !$revision || $revision->getPageId() !== $basePageId ) {
+				throw new PublicationException( 'layers-edit-conflict' );
+			}
+		} else {
+			$revision = $this->revisionLookup->getRevisionByTitle( $reference, 0, IDBAccessObject::READ_LATEST );
+		}
 		if ( !$revision || $revision->getId() !== $revisionId || $revision->getPageId() < 1 ||
 			!$reference->isSamePageAs( $revision->getPage() ) ) {
 			throw new PublicationException( 'layers-edit-conflict' );

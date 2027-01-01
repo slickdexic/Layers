@@ -23,7 +23,12 @@ final class SpecialSharedLayerHistory extends SpecialPage {
 	private array $offers = [];
 
 	public function __construct( PageOwnedPilot $pilot ) {
-		parent::__construct( 'SharedLayerHistory' );
+		// MediaWiki 1.44 and 1.45 check the constructor restriction directly.
+		if ( defined( 'MW_VERSION' ) && version_compare( MW_VERSION, '1.46', '<' ) ) {
+			parent::__construct( 'SharedLayerHistory', 'read', false );
+		} else {
+			parent::__construct( 'SharedLayerHistory' );
+		}
 		$this->history = $pilot->newSharedHistory();
 	}
 
