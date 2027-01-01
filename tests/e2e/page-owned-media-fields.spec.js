@@ -23,8 +23,15 @@ async function observeArticle( page ) {
 			return original.call( this, text, ...args );
 		};
 	} );
-	return async ( url, left, right, pdf = true ) => {
-		await page.goto( url );
+	return async ( url, left, right, revisionId, latestRevisionId = revisionId, pdf = true ) => {
+		const response = await page.goto( url );
+		expect( response?.ok(), 'Native article navigation' ).toBe( true );
+		await expect.poll( () => page.evaluate( () => ( {
+			displayed: window.mw?.config?.get( 'wgRevisionId' ) ?? null,
+			latest: window.mw?.config?.get( 'wgCurRevisionId' ) ?? null
+		} ) ), { message: 'Native article revision identity' } ).toEqual( {
+			displayed: revisionId, latest: latestRevisionId
+		} );
 		await expect.poll( () => page.evaluate( () => window.fieldPaints ) ).toEqual( {
 			'pump-in': left, 'pump-out': right, ...( pdf ? { manual: left } : {} )
 		} );
@@ -50,15 +57,17 @@ test( 'equal pressures in separate SOP steps stay distinct after a reorder', asy
 		expect( surface.layers[ 0 ].richText ).toEqual( [ { text: '\uFFFC', fieldRef: ref } ] );
 	}
 	const verifyArticle = await observeArticle( page );
-	await verifyArticle( article, '12 bar', '12 bar', false );
+	await verifyArticle( article, '12 bar', '12 bar', current(), current(), false );
 	const text = source.replace( inlet + outlet,
 		outlet.replace( '12 bar', '8 bar' ) + inlet.replace( '12 bar', '137 kilopascals' ) );
 	const update = await api( { action: 'edit', baserevid: current(), title: owner, text, token }, true );
 	expect( update.edit.result ).toBe( 'Success' );
 	const after = await api( { action: 'layersread', owner, revid: update.edit.newrevid } );
 	expect( after.layersread.snapshot.surfaces ).toEqual( surfaces );
-	await verifyArticle( article, '137 kilopascals', '8 bar', false );
-	await verifyArticle( article + '&oldid=' + current(), '12 bar', '12 bar', false );
+	const latest = ( await api( { action: 'query', titles: owner, prop: 'revisions', rvprop: 'ids' } ) ).query.pages[ 0 ];
+	expect( latest.revisions[ 0 ].revid, 'Native latest source revision' ).toBe( update.edit.newrevid );
+	await verifyArticle( article, '137 kilopascals', '8 bar', update.edit.newrevid, update.edit.newrevid, false );
+	await verifyArticle( article + '&oldid=' + current(), '12 bar', '12 bar', current(), update.edit.newrevid, false );
 	expect( errors ).toEqual( [] );
 } );
 
@@ -107,15 +116,17 @@ test( 'the same photo and two PDF pages retain independent page fields', async (
 	expect( JSON.stringify( surfaces ) ).not.toContain( ' bar' );
 
 	const verifyArticle = await observeArticle( page );
-	await verifyArticle( article, '12 bar', '8 bar' );
+	await verifyArticle( article, '12 bar', '8 bar', revid );
 	const reordered = source.replace( inlet + outlet,
 		outlet.replace( '8 bar', '42 bar' ) + inlet.replace( '12 bar', '15 bar' ) );
 	const update = await api( { action: 'edit', baserevid: revid, title: owner, text: reordered, token }, true );
 	expect( update.edit.result ).toBe( 'Success' );
 	const after = await api( { action: 'layersread', owner, revid: update.edit.newrevid } );
 	expect( after.layersread.snapshot.surfaces ).toEqual( surfaces );
-	await verifyArticle( article, '15 bar', '42 bar' );
-	await verifyArticle( article + '&oldid=' + revid, '12 bar', '8 bar' );
+	const latest = ( await api( { action: 'query', titles: owner, prop: 'revisions', rvprop: 'ids' } ) ).query.pages[ 0 ];
+	expect( latest.revisions[ 0 ].revid, 'Native latest source revision' ).toBe( update.edit.newrevid );
+	await verifyArticle( article, '15 bar', '42 bar', update.edit.newrevid );
+	await verifyArticle( article + '&oldid=' + revid, '12 bar', '8 bar', revid, update.edit.newrevid );
 	expect( errors ).toEqual( [] );
 } );
 

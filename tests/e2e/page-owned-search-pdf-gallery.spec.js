@@ -22,6 +22,7 @@
  * 4. Exact-base CAS cleanup restores baseline wikitext and initial snapshot.
  */
 const { test, expect } = require( '@playwright/test' );
+const { createHash } = require( 'crypto' );
 const { reportFixture, verifyReportFixture } = require( './helpers/report-fixture' );
 const { openMediaCreation } = require( './helpers/creation-overlay' );
 
@@ -271,19 +272,76 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }` );
 		await page.waitForLoadState( 'networkidle' );
 
-		await openMediaCreation( page, {
-			pageId, revid: revPdfEmbed, file: 'Layers migration fixture B.pdf',
-			label: 'Page two notes', pdfPage: 2
-		} );
-
-		// Background image is loaded and targets page 2
-		await page.waitForFunction( () => {
-			const cm = window.layersEditorInstance?.canvasManager;
-			return cm && cm.backgroundImage && cm.backgroundImage.complete && cm.backgroundImage.naturalWidth > 0;
-		} );
-		const bgSrc = await page.evaluate( () => window.layersEditorInstance?.canvasManager?.backgroundImage?.src || '' );
-		expect( bgSrc ).toContain( 'page2-' );
-		expect( bgSrc ).not.toContain( 'page1-' );
+		// Capture the normal, authorized exact-source transport once. Do not spend another render
+		// allowance for an independent comparison of these already-admitted synthetic bytes.
+		const pdfAssets = [];
+		const observePdf = response => {
+			const url = new URL( response.url() );
+			if ( response.request().method() === 'GET' && url.origin === new URL( base ).origin &&
+				url.pathname.endsWith( '/layers/v0/pdf/creation' ) &&
+				url.searchParams.getAll( 'pageid' ).join( ' ' ) === String( pageId ) &&
+				url.searchParams.getAll( 'revid' ).join( ' ' ) === String( revPdfEmbed ) ) {
+				pdfAssets.push( response );
+			}
+		};
+		page.on( 'response', observePdf );
+		try {
+			await openMediaCreation( page, {
+				pageId, revid: revPdfEmbed, file: 'Layers migration fixture B.pdf',
+				label: 'Page two notes', pdfPage: 2
+			} );
+			await page.waitForFunction( () => {
+				const cm = window.layersEditorInstance?.canvasManager;
+				return cm && cm.backgroundImage && cm.backgroundImage.complete && cm.backgroundImage.naturalWidth > 0;
+			} );
+			await expect.poll( () => pdfAssets.length ).toBe( 1 );
+		} finally {
+			page.off( 'response', observePdf );
+		}
+		const [ asset ] = pdfAssets;
+		expect( asset.status(), 'Exact authorized PDF source' ).toBe( 200 );
+		expect( ( asset.headers()[ 'content-type' ] || '' ).split( ';' )[ 0 ] === 'application/pdf' ).toBe( true );
+		expect( pdf.size ).toBeGreaterThan( 0 );
+		expect( pdf.size ).toBeLessThan( 5 * 1024 * 1024 );
+		const pdfBytes = await asset.body();
+		expect( pdfBytes.length ).toBe( pdf.size );
+		expect( createHash( 'sha1' ).update( pdfBytes ).digest( 'hex' ) ).toBe( pdf.sha1 );
+		const background = await page.evaluate( async ( { bytes, assetUrl } ) => {
+			const editor = window.layersEditorInstance;
+			const context = editor.config.pageOwned.pdfCreation.context;
+			const checkedUrl = window.Layers.Editor.PageOwnedPdfBackground.exactUrl( context );
+			if ( !checkedUrl || checkedUrl !== assetUrl || context.page !== 2 ) {
+				throw new Error( 'Unexpected admitted PDF editor source' );
+			}
+			const renderer = new window.Layers.Viewer.PdfRenderer();
+			const library = await renderer.ensureLibrary();
+			const task = library.getDocument( { data: new Uint8Array( bytes ), isEvalSupported: false,
+				maxImageSize: 64 * 1024 * 1024, verbosity: 0 } );
+			// A separate proof renderer consumes the captured, SHA1-verified document locally.
+			renderer.getDocument = () => task.promise;
+			try {
+				const target = Math.max( context.rendition.width, context.rendition.height );
+				const options = { exactVersion: true, expectedPageCount: context.pageCount,
+					targetWidth: target, maxDimension: target, timeoutMs: 20000 };
+				const selected = await renderer.renderPage( checkedUrl, 2, options );
+				const alternate = await renderer.renderPage( checkedUrl, 1, options );
+				const image = editor.canvasManager.backgroundImage;
+				return { page: editor.page, pageId: context.pageId, revisionId: context.revisionId,
+					owner: context.owner, source: context.surface.source, pageCount: context.pageCount,
+					matchesPageTwo: image.src === selected.dataUrl && image.naturalWidth === selected.width &&
+						image.naturalHeight === selected.height,
+					differsFromPageOne: Boolean( alternate.dataUrl && selected.dataUrl && alternate.dataUrl !== selected.dataUrl ) };
+			} finally {
+				renderer.destroy();
+				await task.destroy();
+			}
+		}, { bytes: Array.from( pdfBytes ), assetUrl: asset.url() } );
+		expect( background ).toMatchObject( { page: 2, pageId, revisionId: revPdfEmbed,
+			owner: owner.replace( / /g, '_' ), pageCount: pdf.pagecount, matchesPageTwo: true, differsFromPageOne: true } );
+		expect( background.source.fileTitle.replace( /_/g, ' ' ) ).toBe( 'File:Layers migration fixture B.pdf' );
+		expect( background.source.page ).toBe( 2 );
+		expect( background.source.timestamp ).toBe( pdf.timestamp.replace( /\D/g, '' ) );
+		expect( background.source.sha1 ).toBe( BigInt( '0x' + pdf.sha1 ).toString( 36 ).padStart( 31, '0' ) );
 
 		// Draw one rectangle on the PDF page
 		await drawRectangle( 60, 60, 220, 160 );
@@ -332,9 +390,11 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 		await expect( pdfHost ).toHaveAttribute( 'data-layers-revision', String( revPdfSaved ) );
 		await expectStroke( pdfCanvas, pdfSurface );
 
-		const pdfRendition = readPdfData.layersread.sourceRenditions?.[ pdfSurface.id ]?.url || '';
-		expect( pdfRendition ).toContain( 'page2-' );
-		expect( pdfRendition ).not.toContain( 'page1-' );
+		const pdfRendition = readPdfData.layersread.sourceRenditions?.[ pdfSurface.id ];
+		expect( Boolean( pdfRendition && typeof pdfRendition.url === 'string' ) ).toBe( true );
+		expect( new URL( pdfRendition.url, base + '/' ).origin === new URL( base ).origin ).toBe( true );
+		expect( pdfRendition.width ).toBeGreaterThan( 0 );
+		expect( pdfRendition.height ).toBeGreaterThan( 0 );
 
 		// Open an earlier revision from history: does not show the layer
 		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }&oldid=${ revPdfEmbed }` );

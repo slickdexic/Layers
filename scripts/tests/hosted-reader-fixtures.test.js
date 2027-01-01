@@ -169,7 +169,8 @@ test( 'hosted fixture diagnostics mask generated credentials, remove HTTP header
 			'[Mon Jan 1 00:00:00 2027] PHP Fatal error: synthetic failure ' + generated + '\n' );
 		fs.writeFileSync( apache, 'AH01067: Failed to read FastCGI header ' + responseOnly + '\n' );
 		fs.writeFileSync( fpm, 'WARNING: [pool layers-hosted] child 99 exited on signal 11 (SIGSEGV) ' + cookie + '\n' );
-		fs.writeFileSync( worker, 'PHP Fatal error: private PHP worker failure ' + generated + '\n' );
+		fs.writeFileSync( worker, 'PHP Fatal error: Uncaught Error: Maximum call stack size exceeded ' +
+			generated + ' in /home/runner/mediawiki/extensions/Layers/src/Hooks/SlideHooks.php:152\n' );
 		const cli = path.resolve( __dirname, '../../tests/e2e/helpers/hosted-fixture-console.js' );
 		const result = spawnSync( process.execPath, [ cli, 'publish', log, server ], {
 			env: { ...process.env, RUNNER_TEMP: directory, MW_PASSWORD: known }, encoding: 'utf8'
@@ -186,7 +187,10 @@ test( 'hosted fixture diagnostics mask generated credentials, remove HTTP header
 		assert.match( diagnostic, /Apache error AH01067/ );
 		assert.match( diagnostic, /PHP-FPM worker exited on signal 11/ );
 		assert.match( diagnostic, /Native PHP worker Fatal error/ );
-		assert( !diagnostic.includes( 'private PHP worker failure' ) );
+		assert.match( diagnostic, /Native PHP worker stack exhaustion/ );
+		assert.match( diagnostic, /Native PHP fatal class Error/ );
+		assert.match( diagnostic, /Native PHP fatal source extensions\/Layers\/src\/Hooks\/SlideHooks\.php:152/ );
+		assert( !diagnostic.includes( 'Maximum call stack size exceeded' ) );
 		assert( !diagnostic.includes( 'Failed to read FastCGI header' ) );
 		assert.match( diagnostic, /::error::this must be plain diagnostic text/ );
 		for ( const value of [ generated, known, cookie, responseOnly ] ) {

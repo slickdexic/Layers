@@ -79,10 +79,13 @@ jobs:
 
           # Independent FreeBSD ports digest for the official 1.44 archive:
           # https://github.com/freebsd/freebsd-ports/blob/d9f4c33dff0731922e0feb8c4d0dba02349ac7e8/www/mediawiki144/distinfo
+          # The 1.44 full editor uses maintained PHP 8.3 after verified
+          # PHP 8.2 SIGSEGV failures. Independent 1.44 specialized lanes
+          # retain their exact PHP 8.2 configuration for comparison.
           - core: '1.44.3'
             series: '1.44'
             parser: legacy
-            php: '8.2'
+            php: '8.3'
             lane: editor
             # Exact official REL1_44 commit resolved from Wikimedia's GitHub mirror.
             pdf_ref: '8e2b408aed481f189e266e21abf4e5c24d2ca3f0'
@@ -120,6 +123,7 @@ jobs:
       MEDIAWIKI_ARCHIVE_SHA256: ${{ matrix.archive_sha256 }}
       MEDIAWIKI_PDF_HANDLER_SHA: ${{ matrix.pdf_ref }}
       LAYERS_E2E_CORE: ${{ matrix.core }}
+      LAYERS_E2E_PHP_SERIES: ${{ matrix.php }}
       LAYERS_E2E_PARSER: ${{ matrix.parser }}
       MW_SERVER: http://localhost:8080
       MW_USERNAME: Admin
@@ -317,6 +321,14 @@ jobs:
       - name: Install npm dependencies
         id: online_dependencies
         run: npm ci
+
+      - name: Verify hosted diagnostic and native readback guards
+        run: >-
+          node --test scripts/tests/hosted-http-config.test.js
+          scripts/tests/hosted-browser-diagnostics.test.js
+          scripts/tests/hosted-parser-diagnostic.test.js
+          scripts/tests/hosted-migration-witness.test.js
+          scripts/tests/hosted-history-api-response.test.js
 
       - name: Create and verify independent page-owned editor fixtures
         id: seed_editor_fixtures
@@ -723,6 +735,7 @@ jobs:
           path: |
             ${{ runner.temp }}/layers-e2e-runtime.txt
             ${{ runner.temp }}/layers-e2e-fixtures.json
+            ${{ runner.temp }}/layers-e2e-parser-diagnostic.json
             ${{ runner.temp }}/layers-e2e-witness-*.json
             ${{ runner.temp }}/layers-pdf-restore.json
             ${{ runner.temp }}/layers-hosted-migration-fixtures.json

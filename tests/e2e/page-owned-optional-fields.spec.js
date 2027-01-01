@@ -478,10 +478,32 @@ test( 'a removed Cargo row, explicit blank and unknown token remain distinct on 
 		expect( result.cargoquery.map( entry => entry.title.Reading ) ).toEqual( value ? [ value ] : [] );
 		const expected = 'Meter [' + ( value || 'No row' ) + '] blank [] unknown [{{unknown}}]';
 		// Select a fresh parse explicitly. Cargo owns invalidation of its query page.
-		await api( { action: 'purge', titles: owner }, true );
-		await page.goto( article );
-		await expect.poll( () => page.evaluate( () => [ ...new Set( window.readings ) ].sort() ) )
-			.toEqual( [ '12 bar', expected ] );
+		const latest = ( await api( { action: 'query', titles: owner, prop: 'revisions', rvprop: 'ids' } ) ).query.pages[ 0 ];
+		expect( latest.revisions[ 0 ].revid, 'Current native owner revision' ).toBe( layerRevision.newrevid );
+		const purged = await api( { action: 'purge', titles: owner }, true );
+		expect( purged.purge[ 0 ].purged === true, 'Native owner purge acknowledged' ).toBe( true );
+		const response = await page.goto( article );
+		expect( response?.ok(), 'Fresh native reader navigation' ).toBe( true );
+		// Distinguish the server-generated native field tuple from the actual reader paint.
+		await expect.poll( () => page.evaluate( ( { id, revision, value, painted } ) => {
+			const entries = Object.keys( window.mw?.config?.get( 'wgLayersDrawingFields' ) || {} ).flatMap( key => {
+				try {
+					const parts = JSON.parse( key );
+					return Array.isArray( parts ) && parts[ 0 ] === id ? [ parts ] : [];
+				} catch { return []; }
+			} );
+			const reading = entries.filter( entry => entry[ 1 ] === 'reading' );
+			const blank = entries.filter( entry => entry[ 1 ] === 'blank' );
+			const words = [ ...new Set( window.readings ) ].sort();
+			return { currentRevision: window.mw?.config?.get( 'wgRevisionId' ) === revision,
+				reading: reading.length === 1 && reading[ 0 ][ 2 ] === value,
+				blank: blank.length === 1 && blank[ 0 ][ 2 ] === '',
+				unknownAbsent: !entries.some( entry => entry[ 1 ] === 'unknown' ),
+				paint: words.length === 2 && words[ 0 ] === '12 bar' && words[ 1 ] === painted };
+		}, { id: surface.id, revision: layerRevision.newrevid, value: value || 'No row', painted: expected } ),
+		{ message: 'Native field configuration and actual reader paint' } ).toEqual( {
+			currentRevision: true, reading: true, blank: true, unknownAbsent: true, paint: true
+		} );
 	};
 	await check( '17 psi' );
 	const removed = ( await api( { action: 'edit', title, token, baserevid: original.newrevid, text: 'No stored row' }, true ) ).edit;

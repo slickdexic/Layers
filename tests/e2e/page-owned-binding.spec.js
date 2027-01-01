@@ -2,10 +2,12 @@
 /** HIST-4/6, DATA-1, UI-10: inline slide identity and exact revision editing. */
 const { test, expect } = require( '@playwright/test' );
 const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
+const hosted = process.env.CI === 'true' && process.env.GITHUB_ACTIONS === 'true' &&
+	process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.LAYERS_HISTORY_HOSTED === '1';
 
 test.afterEach( verifyHistoryFixture );
 
-test.describe.configure( { mode: 'serial' } );
+test.describe.configure( { mode: hosted ? 'default' : 'serial' } );
 
 test( 'read-only inline bound slide renders, isolates revisions, and reloads on navigation', async ( { page, context } ) => {
 	const { base, api, owner } = await historyFixture( context, 'inline' );

@@ -9,6 +9,7 @@
 const { test: base, expect } = require( '@playwright/test' );
 const fs = require( 'fs' );
 const path = require( 'path' );
+const { legacyEditorDiagnostics } = require( './helpers/hosted-browser-diagnostics' );
 
 /**
  * Get acceptance config from environment or temp file.
@@ -31,6 +32,32 @@ function getAcceptanceConfig() {
 function wikiScriptBase( base ) {
 	const url = new URL( base );
 	return url.origin + url.pathname.replace( /\/(?:index\.php)?$/, '' );
+}
+
+/** Browser-serializable readiness check for the exact rendered layer projection. */
+function layerPanelReady() {
+	const editor = window.layersEditorInstance, manager = editor?.stateManager, panel = editor?.layerPanel;
+	const layers = manager?.get( 'layers' ), visible = panel?.getVisibleLayers?.();
+	if ( !Array.isArray( layers ) || !Array.isArray( visible ) || manager.get( 'isLoading' ) ||
+		!panel.layerList || !panel.layerListRenderer ) { return false; }
+	const validId = layer => layer && [ 'string', 'number' ].includes( typeof layer.id ) && String( layer.id ) !== '';
+	if ( !layers.every( validId ) || !visible.every( validId ) ) { return false; }
+	const modelIds = layers.map( layer => String( layer.id ) );
+	const visibleIds = visible.map( layer => String( layer.id ) );
+	const modelSet = new Set( modelIds ), visibleSet = new Set( visibleIds );
+	const projected = modelIds.filter( id => visibleSet.has( id ) );
+	if ( modelSet.size !== modelIds.length || visibleSet.size !== visibleIds.length ||
+		projected.length !== visibleIds.length || projected.some( ( id, index ) => id !== visibleIds[ index ] ) ) { return false; }
+	let expected = visibleIds;
+	const virtual = panel.layerListRenderer._virtualList;
+	if ( virtual?.isEnabled() ) {
+		const { start, end } = virtual.getVisibleRange();
+		if ( !Number.isInteger( start ) || !Number.isInteger( end ) || start < 0 || start >= end ||
+			end > visibleIds.length ) { return false; }
+		expected = visibleIds.slice( start, end );
+	}
+	const rows = Array.from( panel.layerList.querySelectorAll( '.layer-item:not(.background-layer-item)' ) );
+	return rows.length === expected.length && rows.every( ( row, index ) => row.dataset.layerId === expected[ index ] );
 }
 
 /**
@@ -296,21 +323,10 @@ class LayersEditorPage {
 				return Boolean( bridge.loaded );
 			}
 			return true;
-		}, { timeout: 20000 } );
+		}, null, { timeout: 20000 } );
 
-		// Wait for DOM layer items to match stateManager layers count
-		await this.page.waitForFunction( () => {
-			const mgr = window.layersEditorInstance?.stateManager;
-			if ( !mgr ) {
-				return false;
-			}
-			const layers = mgr.get( 'layers' );
-			if ( !Array.isArray( layers ) ) {
-				return false;
-			}
-			const domLayers = document.querySelectorAll( '.layer-item:not(.background-layer-item)' );
-			return domLayers.length === layers.length;
-		}, { timeout: 10000 } );
+		// Collapsed and virtualized layers have a deliberately smaller DOM projection.
+		await this.page.waitForFunction( layerPanelReady, null, { timeout: 10000 } );
 
 		await this.page.waitForTimeout( 300 );
 	}
@@ -321,10 +337,26 @@ class LayersEditorPage {
 	 */
 	async openLegacyEditor( filename ) {
 		const base = wikiScriptBase( this.legacyWiki?.base || process.env.MW_SERVER || 'http://localhost:8080' );
-		await this.page.goto( `${ base }/index.php?title=File:${ filename }&action=editlayers` );
-		await this.page.waitForSelector( this.selectors.canvas, { timeout: 10000 } );
-		await this.page.waitForSelector( this.selectors.saveButton, { timeout: 5000 } );
-		await this.page.waitForTimeout( 500 );
+		const diagnostic = legacyEditorDiagnostics( this.page, base );
+		let stage = 'navigation';
+		try {
+			await this.page.goto( `${ base }/index.php?title=File:${ filename }&action=editlayers` );
+			stage = 'canvas';
+			await this.page.waitForSelector( this.selectors.canvas, { timeout: 10000 } );
+			stage = 'save';
+			await this.page.waitForSelector( this.selectors.saveButton, { timeout: 5000 } );
+			stage = 'settle';
+			await this.page.waitForTimeout( 500 );
+		} catch ( error ) {
+			if ( diagnostic ) {
+				try {
+					console.error( 'Hosted legacy editor opening: ' + JSON.stringify( await diagnostic.report( stage ) ) );
+				} catch {
+					console.error( 'Hosted legacy editor opening diagnostics unavailable' );
+				}
+			}
+			throw error;
+		} finally { diagnostic?.dispose(); }
 	}
 
 	/**
@@ -737,6 +769,7 @@ module.exports = {
 	wikiScriptBase,
 	resolveLogin,
 	loginToWiki,
+	layerPanelReady,
 	test,
 	LayersEditorPage,
 	getAcceptanceConfig

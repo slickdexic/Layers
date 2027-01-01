@@ -134,13 +134,26 @@ trap 'rm -f -- "$probe" "$denied"' EXIT
     cat > "$probe" <<'PHP'
 <?php
 header( 'Content-Type: application/json' );
+$ini = [];
+foreach ( [
+    'opcache.enable', 'opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size',
+    'opcache.validate_timestamps', 'opcache.revalidate_freq',
+    'zend.max_allowed_stack_size', 'zend.reserved_stack_size', 'memory_limit'
+] as $name ) {
+    $ini[$name] = ini_get( $name );
+}
+$versions = [];
+foreach ( [ 'Zend OPcache', 'mysqli', 'pdo_mysql', 'sqlite3', 'pdo_sqlite', 'intl', 'mbstring', 'gd', 'libxml' ] as $name ) {
+    $versions[$name] = phpversion( $name );
+}
 echo json_encode( [
     'sapi' => PHP_SAPI, 'version' => PHP_VERSION,
     'uid' => posix_geteuid(), 'transport' => getenv( 'LAYERS_HOSTED_TRANSPORT' ),
     'extensions' => array_values( array_filter(
         [ 'mbstring', 'intl', 'mysqli', 'pdo_mysql', 'sqlite3', 'pdo_sqlite', 'gd', 'xml', 'fileinfo', 'session' ],
         'extension_loaded'
-    ) )
+    ) ),
+    'diagnostics' => [ 'ini' => $ini, 'extensions' => $versions ]
 ] );
 PHP
     printf '%s\n' '<?php echo "harmless hosted fixture marker";' > "$denied"
@@ -214,6 +227,7 @@ curl -6 --noproxy localhost --fail --silent --max-time 5 \
 cmp -s "$runtime/health.json" "$runtime/health-v6.json" ||
     { echo 'Native PHP-FPM loopback health responses differ' >&2; exit 1; }
 printf 'Both native PHP-FPM HTTP health probes succeeded.\n'
+php "$probe" > "$runtime/cli-health.json"
 [[ $(curl --noproxy localhost --silent --max-time 5 --output /dev/null --write-out '%{http_code}' \
     "$MW_SERVER/layers-hosted-denied-health.php") == 403 ]] ||
     { echo 'Apache did not deny the arbitrary PHP marker' >&2; exit 1; }
@@ -231,10 +245,29 @@ const fs = require('node:fs');
 const path = require('node:path');
 const [runtime, version, uid] = process.argv.slice(2);
 const read = name => JSON.parse(fs.readFileSync(path.join(runtime, name), 'utf8'));
-assert.deepEqual(read('health.json'), {
+const { diagnostics: fpmDiagnostics, ...health } = read('health.json');
+assert.deepEqual(health, {
   sapi: 'fpm-fcgi', version, uid: Number(uid), transport: 'apache-fpm',
   extensions: ['mbstring', 'intl', 'mysqli', 'pdo_mysql', 'sqlite3', 'pdo_sqlite', 'gd', 'xml', 'fileinfo', 'session']
 });
+const cli = read('cli-health.json');
+assert.equal(cli.sapi, 'cli');
+assert.equal(cli.version, version);
+assert.equal(cli.uid, Number(uid));
+assert.deepEqual(cli.extensions, health.extensions);
+const iniNames = [
+  'opcache.enable', 'opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size',
+  'opcache.validate_timestamps', 'opcache.revalidate_freq',
+  'zend.max_allowed_stack_size', 'zend.reserved_stack_size', 'memory_limit'
+];
+const extensionNames = ['Zend OPcache', 'mysqli', 'pdo_mysql', 'sqlite3', 'pdo_sqlite', 'intl', 'mbstring', 'gd', 'libxml'];
+for (const diagnostics of [cli.diagnostics, fpmDiagnostics]) {
+  assert.deepEqual(Object.keys(diagnostics.ini), iniNames);
+  assert.deepEqual(Object.keys(diagnostics.extensions), extensionNames);
+  for (const value of [...Object.values(diagnostics.ini), ...Object.values(diagnostics.extensions)]) {
+    assert(value === false || typeof value === 'string' && /^[A-Za-z0-9.+_-]{0,40}$/.test(value));
+  }
+}
 const site = read('siteinfo.json').query;
 assert.equal(site.general.wikiid, 'mediawiki');
 assert.equal(site.general.scriptpath, '');
@@ -242,6 +275,10 @@ assert.equal(site.general.server, 'http://localhost:8080');
 assert.equal(site.general.generator, 'MediaWiki ' + process.env.LAYERS_E2E_CORE);
 assert(site.extensions.some(ext => ext.name === 'Layers'));
 assert(site.extensions.some(ext => ext.name === 'PDF Handler'));
+// Only the explicitly enumerated native configuration/version scalars above
+// are retained. Never publish phpinfo(), environment variables or raw INI.
+fs.appendFileSync(path.join(process.env.RUNNER_TEMP, 'layers-e2e-runtime.txt'),
+  'php_diagnostics=' + JSON.stringify({ cli: cli.diagnostics, fpm: fpmDiagnostics }) + '\n');
 NODE
 printf 'hosted_http=Apache/PHP-FPM\nhosted_fpm_version=%s\nhosted_fpm_uid=%s\n' \
     "$cli_version" "$(id -u)" >> "$temp/layers-e2e-runtime.txt"

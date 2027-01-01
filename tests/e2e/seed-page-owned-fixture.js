@@ -58,6 +58,47 @@ function hash( value ) {
 	return crypto.createHash( 'sha256' ).update( value ).digest( 'hex' );
 }
 
+async function readonlyParserDiagnostic( get, config, identity ) {
+	const runtime = fs.readFileSync( path.join( config.temp, 'layers-e2e-runtime.txt' ), 'utf8' ).split( /\r?\n/ );
+	assert( runtime.includes( 'event_commit=' + config.commit ) );
+	const version = runtime.find( line => /^hosted_fpm_version=8\.3\.\d+$/.test( line ) );
+	assert( version, 'Exact PHP 8.3 FPM admission required for the 1.44 parser diagnostic' );
+	const title = 'Layers_hosted_parser_diagnostic_' + config.run + '_' + config.attempt;
+	const receipt = path.join( config.temp, 'layers-e2e-parser-diagnostic.json' );
+	assert( !fs.existsSync( receipt ), 'Use a fresh parser diagnostic receipt' );
+	const missing = async () => {
+		const response = await get( { action: 'query', titles: title, prop: 'info' } );
+		const page = response.query?.pages?.[ 0 ];
+		assert( page?.missing && page.title.replaceAll( ' ', '_' ) === title, 'Read-only parser probe title must not exist' );
+	};
+	await missing();
+	let parsed;
+	let parseTransportFailed = false;
+	try {
+		parsed = await get( { action: 'parse', title, text: fixtureDefinitions[ 0 ].main,
+			contentmodel: 'wikitext', prop: 'text|modules' } );
+	} catch {
+		parseTransportFailed = true;
+	}
+	let probeMissingAfter = false;
+	try {
+		await missing();
+		probeMissingAfter = true;
+	} catch {
+		// A failed read after the diagnostic cannot establish preservation.
+	}
+	const text = parsed?.parse?.text;
+	const errorCode = /^[a-z0-9_-]{1,80}$/i.test( parsed?.error?.code || '' ) ? parsed.error.code : null;
+	const parseSucceeded = !parseTransportFailed && !parsed?.error && typeof text === 'string' && text.length > 0;
+	const evidence = {
+		identity, phpVersion: version.split( '=' )[ 1 ], title, probeMissingBefore: true,
+		probeMissingAfter, parseTransportFailed, parseSucceeded, errorCode,
+		htmlSha256: parseSucceeded ? hash( text ) : null
+	};
+	fs.writeFileSync( receipt, JSON.stringify( evidence, null, 2 ) + '\n', { mode: 0o600, flag: 'wx' } );
+	assert( probeMissingAfter && parseSucceeded, 'Native read-only 1.44/PHP 8.3 parser diagnostic did not pass' );
+}
+
 const restoreSummary = 'Restore baseline snapshot via exact-base publication';
 
 function verifyGenericChain( revisions, before, after, actor ) {
@@ -98,7 +139,7 @@ function verifyGenericChain( revisions, before, after, actor ) {
 
 async function run( env = process.env, args = process.argv.slice( 2 ) ) {
 	const config = guard( env, args );
-	// Each request is independent on the single-process hosted PHP server.
+	// Each request uses independent native HTTP admission on the hosted server.
 	// Never retry an uncertain mutation; an interrupted seed remains invalid.
 	const api = await request.newContext( { extraHTTPHeaders: { Connection: 'close' } } );
 	const call = async ( method, params ) => {
@@ -261,6 +302,9 @@ async function run( env = process.env, args = process.argv.slice( 2 ) ) {
 		if ( login.login?.result !== 'Success' ) { throw new Error( 'Disposable CI login failed' ); }
 		const actor = ( await get( { action: 'query', meta: 'userinfo', uiprop: 'groups' } ) ).query?.userinfo;
 		assert.ok( actor?.id > 0 && actor.name === 'Admin' && actor.groups.includes( 'sysop' ), 'Expected registered disposable actor' );
+		if ( config.core === '1.44.3' && env.LAYERS_E2E_PHP_SERIES === '8.3' ) {
+			await readonlyParserDiagnostic( get, config, identity );
+		}
 		const csrf = ( await get( { action: 'query', meta: 'tokens', type: 'csrf' } ) ).query.tokens.csrftoken;
 		const owners = [];
 		for ( const fixture of fixtureDefinitions ) {
@@ -285,4 +329,4 @@ async function run( env = process.env, args = process.argv.slice( 2 ) ) {
 if ( require.main === module ) {
 	run().catch( error => { console.error( error.message ); process.exitCode = 1; } );
 }
-module.exports = { guard, snapshotFor, verifyGenericChain };
+module.exports = { guard, snapshotFor, verifyGenericChain, readonlyParserDiagnostic };

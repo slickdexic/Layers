@@ -50,6 +50,7 @@ export PLAYWRIGHT_JSON_OUTPUT_FILE="$private_results/provider-${phase}.json"
 export LAYERS_HOSTED_RESULTS_DIR="$private_results/test-results"
 status=0
 console_log="$private_results/console.log"
+node tests/e2e/helpers/hosted-browser-diagnostics.js start "$private_results/native-offsets.json" "provider-${phase}"
 npx playwright test "tests/e2e/$file" "${filter[@]}" --workers=1 --retries=0 --timeout=240000 \
   --reporter=./tests/e2e/helpers/hosted-reporting-guard.js,github,html,json --trace=off \
   --output="$LAYERS_HOSTED_RESULTS_DIR" >"$console_log" 2>&1 || status=$?
@@ -58,7 +59,12 @@ if node tests/e2e/helpers/hosted-reporting-guard.js "$console_log"; then
   [[ ! -d $PLAYWRIGHT_HTML_OUTPUT_DIR ]] || mv "$PLAYWRIGHT_HTML_OUTPUT_DIR" "playwright-provider-${phase}-report"
   [[ ! -d $LAYERS_HOSTED_RESULTS_DIR ]] || mv "$LAYERS_HOSTED_RESULTS_DIR" "test-results-provider-${phase}"
 else
-  echo 'Provider diagnostics could not be sanitized; refusing to upload them' >&2; exit 1
+  echo 'Provider diagnostics could not be sanitized; refusing to upload them' >&2
+  node tests/e2e/helpers/hosted-browser-diagnostics.js failure "$private_results/native-offsets.json" "provider-${phase}" || true
+  exit 1
 fi
 python3 scripts/verify-provider-browser-phases.py --phase "$phase" "playwright-json/provider-${phase}.json" || status=$?
+if (( status != 0 )); then
+  node tests/e2e/helpers/hosted-browser-diagnostics.js failure "$private_results/native-offsets.json" "provider-${phase}" || status=1
+fi
 exit "$status"

@@ -8,6 +8,22 @@ const { hostedMode, hostedIdentity, verifyRights } = require( './hosted-history-
 const active = new WeakMap();
 const marker = 'Dedicated automated Layers history acceptance page.';
 
+async function historyApiJson( response, action ) {
+	const label = 'History fixture API action=' + action;
+	if ( !response.ok() ) {
+		throw new Error( label + ' HTTP status ' + response.status() );
+	}
+	if ( !/^application\/json(?:\s*;|$)/i.test( response.headers()[ 'content-type' ] || '' ) ) {
+		throw new Error( label + ' expected a JSON response' );
+	}
+	try {
+		// Retain ordinary MediaWiki JSON API error codes for refusal tests.
+		return await response.json();
+	} catch {
+		throw new Error( label + ' returned invalid JSON' );
+	}
+}
+
 async function readOwner( api, title, limit = 1 ) {
 	const result = await api( {
 		action: 'query', titles: title, prop: 'revisions', rvlimit: limit,
@@ -69,7 +85,7 @@ async function historyFixture( context, key, legacy = false ) {
 		const response = post ?
 			await context.request.post( base + '/api.php', { form: params, maxRedirects: 0 } ) :
 			await context.request.get( base + '/api.php', { params, maxRedirects: 0 } );
-		return response.json();
+		return historyApiJson( response, data.action );
 	};
 	const site = ( await api( { action: 'query', meta: 'siteinfo' } ) ).query.general;
 	expect( site.scriptpath ).toBe( isolated ? url.pathname : '' );
@@ -150,4 +166,4 @@ async function verifyHistoryFixture( { context }, testInfo ) {
 	} );
 }
 
-module.exports = { historyFixture, verifyHistoryFixture, readOwner };
+module.exports = { historyFixture, verifyHistoryFixture, readOwner, historyApiJson };

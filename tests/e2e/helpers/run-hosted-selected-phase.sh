@@ -24,6 +24,16 @@ for file in "$@"; do
 done
 mkdir -p playwright-json
 private_results=$(mktemp -d "${RUNNER_TEMP:?}/layers-${phase}.XXXXXX")
+native_offsets=
+if [[ ${LAYERS_E2E_DISPOSABLE:-} == 1 ]]; then
+  native_offsets="$private_results/native-offsets.json"
+  node tests/e2e/helpers/hosted-browser-diagnostics.js start "$native_offsets" "$phase"
+fi
+publish_native_failure() {
+  if [[ -n $native_offsets ]]; then
+    node tests/e2e/helpers/hosted-browser-diagnostics.js failure "$native_offsets" "$phase"
+  fi
+}
 export PLAYWRIGHT_HTML_OUTPUT_DIR="$private_results/html-report"
 export PLAYWRIGHT_JSON_OUTPUT_FILE="$private_results/${phase}.json"
 export LAYERS_HOSTED_RESULTS_DIR="$private_results/test-results"
@@ -47,7 +57,9 @@ if node tests/e2e/helpers/hosted-reporting-guard.js "$console_log"; then
   fi
 else
   echo 'Hosted diagnostics could not be sanitized; refusing to upload them' >&2
+  publish_native_failure || true
   exit 1
 fi
 python3 scripts/verify-browser-suite.py "playwright-json/${phase}.json" "${required[@]}" || status=$?
+if (( status != 0 )); then publish_native_failure || status=1; fi
 exit "$status"

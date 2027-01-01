@@ -149,10 +149,16 @@ test( 'archived PDF visibility changes during Print preserve native fields and s
 			const print = reader.locator( '.layers-lightbox-print' );
 			await print.click();
 			await expect.poll( () => reads, { timeout: 20000 } ).toEqual( [ 'allowed', 'layers-revision-unavailable' ] );
-			await expect( print ).toBeEnabled();
+			await expect( reader.locator( '.layers-lightbox-error' ) ).toHaveText( 'This Layers revision is unavailable.' );
+			await expect( print ).toHaveCount( 0 );
+			await expect( reader.locator( '.layers-lightbox-image-wrapper img, .layers-lightbox-image-wrapper canvas' ) ).toHaveCount( 0 );
+			const close = reader.getByRole( 'button', { name: 'Close', exact: true } );
+			await expect( close ).toBeFocused();
 			expect( await reader.evaluate( () => window.prints ) ).toEqual( [] );
 			await expect( reader.locator( '.layers-print-frame' ) ).toHaveCount( 0 );
 			await reader.unroute( '**/api.php?*', readDuringPrint );
+			await close.click();
+			await expect( reader.locator( '.layers-lightbox-overlay' ) ).toHaveCount( 0 );
 			await page.goto( article );
 			await expect( page.locator( '#pump-in .layers-viewer-overlay-btn--edit' ) ).toBeAttached();
 			await expect( page.locator( '#manual canvas, #manual .layers-viewer-overlay-btn' ) ).toHaveCount( 0 );
@@ -171,8 +177,6 @@ test( 'archived PDF visibility changes during Print preserve native fields and s
 				await setHidden( false );
 			}
 		}
-		await reader.locator( '.layers-lightbox-print' ).click();
-		await expect.poll( () => reader.evaluate( () => window.prints ) ).toEqual( [ 2 ] );
 		// A static upload directory may have lost the ordinary thumbnails on restore.
 		// Require recovery on the first reload, without purging the restored article.
 		const thumbnails = [];
@@ -196,6 +200,18 @@ test( 'archived PDF visibility changes during Print preserve native fields and s
 		await reader.locator( '#backup img' ).first().scrollIntoViewIfNeeded();
 		await expect( reader.locator( '#manual canvas' ) ).toBeVisible();
 		await expect.poll( () => reader.locator( '#backup img' ).evaluate( image => image.naturalWidth ) ).toBeGreaterThan( 0 );
+		// The revoked viewer has no reusable source or export session. Open the freshly authorized reader.
+		await reader.locator( '#manual canvas' ).first().hover();
+		await reader.locator( '#manual .layers-viewer-overlay-btn--view' ).click();
+		await reader.waitForFunction( () => window.words.large === '12 bar' );
+		await reader.locator( '.layers-lightbox-page-next' ).click();
+		await reader.waitForFunction( () => window.words.large === '8 bar' );
+		const print = reader.locator( '.layers-lightbox-print' );
+		await expect( print ).toBeEnabled();
+		await print.click();
+		await expect.poll( () => reader.evaluate( () => window.prints ) ).toEqual( [ 2 ] );
+		await reader.getByRole( 'button', { name: 'Close', exact: true } ).click();
+		await expect( reader.locator( '.layers-lightbox-overlay' ) ).toHaveCount( 0 );
 		const record = testInfo.outputPath( 'restored-thumbnails.json' );
 		require( 'fs' ).writeFileSync( record, JSON.stringify( { warm, final: await measure(), thumbnails } ) );
 		await reader.screenshot( { path: testInfo.outputPath( 'restored.png' ), fullPage: true } );

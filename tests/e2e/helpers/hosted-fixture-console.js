@@ -141,6 +141,17 @@ function serverDiagnostics( filename, generated ) {
 			}
 			if ( error ) {
 				categories.push( 'Native PHP worker ' + error[ 1 ] );
+				if ( /maximum call stack size|stack overflow|maximum native stack size/i.test( line ) ) {
+					categories.push( 'Native PHP worker stack exhaustion' );
+				}
+				const fatalClass = /\bUncaught (Error|TypeError|ValueError|ErrorException|RuntimeException|LogicException|DomainException|ArgumentCountError|ParseError|CompileError|AssertionError):/.exec( line );
+				if ( fatalClass ) {
+					categories.push( 'Native PHP fatal class ' + fatalClass[ 1 ] );
+				}
+				const source = /\bin [^\s]+\/mediawiki\/((?:extensions\/Layers\/src|includes|vendor)\/[A-Za-z0-9_./-]+\.php)(?::| on line )(\d+)\b/.exec( line );
+				if ( source && path.posix.normalize( source[ 1 ] ) === source[ 1 ] ) {
+					categories.push( 'Native PHP fatal source ' + source[ 1 ] + ':' + source[ 2 ] );
+				}
 			}
 		}
 		result.push( ...categories.slice( -10 ) );

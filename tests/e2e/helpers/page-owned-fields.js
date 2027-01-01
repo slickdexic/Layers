@@ -11,6 +11,14 @@ const activeHosted = new WeakMap();
 const nextFieldCase = new Map();
 
 const base = process.env.LAYERS_FIELD_TEST_SERVER;
+function fixtureJson( response, method, action ) {
+	const requestLabel = `Fixture API ${method} ${action}, HTTP ${response.status()}`;
+	const contentType = ( response.headers()[ 'content-type' ] || '' ).split( ';' )[ 0 ].trim().toLowerCase();
+	expect( response.ok(), requestLabel ).toBe( true );
+	expect( contentType === 'application/json', requestLabel + ' returned JSON' ).toBe( true );
+	return response.json();
+}
+
 async function setup( page, { slide = false, equal = false, history = false, secondPdf = false, cargo = false } = {} ) {
 	test.setTimeout( 120000 );
 	page.setDefaultTimeout( 20000 );
@@ -33,7 +41,7 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 		const response = post ?
 			await page.request.post( base + '/api.php', { form: params, maxRedirects: 0 } ) :
 			await page.request.get( base + '/api.php', { params, maxRedirects: 0 } );
-		const result = await response.json();
+		const result = await fixtureJson( response, post ? 'POST' : 'GET', args.action );
 		expect( result.error ).toBeUndefined();
 		return result;
 	};
@@ -65,7 +73,7 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 			multipart: { action: 'upload', format: 'json', filename, token, file: { name: filename, mimeType, buffer } },
 			maxRedirects: 0
 		} );
-		const result = await response.json();
+		const result = await fixtureJson( response, 'POST', 'upload' );
 		expect( result.upload?.result, JSON.stringify( result.upload?.warnings || result.error ) ).toBe( 'Success' );
 		if ( hosted ) {
 			const witness = await mediaWitness( api, base, filename );

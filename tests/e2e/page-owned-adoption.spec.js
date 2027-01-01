@@ -6,8 +6,9 @@
 const { test, expect } = require( '@playwright/test' );
 const { randomBytes } = require( 'crypto' );
 const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
-
-test.describe.configure( { mode: 'serial' } );
+const hosted = process.env.CI === 'true' && process.env.GITHUB_ACTIONS === 'true' &&
+	process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.LAYERS_HISTORY_HOSTED === '1';
+test.describe.configure( { mode: hosted ? 'default' : 'serial' } );
 test.afterEach( verifyHistoryFixture );
 
 async function adoptionFixture( context, key ) {

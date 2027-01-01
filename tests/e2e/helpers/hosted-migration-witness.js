@@ -55,11 +55,17 @@ async function mediaWitness( api, base, lane ) {
 
 async function pageWitness( api, lane ) {
 	assert( Object.hasOwn( pagesByLane, lane ) );
-	const pages = ( await api( { action: 'query', titles: pagesByLane[ lane ].join( '|' ), prop: 'revisions',
-		formatversion: 2, rvslots: '*', rvprop: 'ids|timestamp|user|content', rvlimit: 1 } ) ).query.pages;
-	assert.equal( pages.length, pagesByLane[ lane ].length );
+	// MediaWiki's multiple-title revision query returns one current head per
+	// title. An explicit rvlimit selects enumeration and is invalid here.
+	const titles = pagesByLane[ lane ];
+	const response = await api( { action: 'query', titles: titles.join( '|' ), prop: 'revisions',
+		formatversion: 2, rvslots: '*', rvprop: 'ids|timestamp|user|content' } );
+	assert( !response.error && !response.continue );
+	const pages = response.query.pages;
+	const normalize = title => title.replaceAll( '_', ' ' );
+	assert.deepEqual( pages.map( page => normalize( page.title ) ).sort(), titles.map( normalize ).sort() );
 	const result = pages.map( page => {
-		assert( page.pageid > 0 && page.revisions?.[ 0 ] );
+		assert( page.pageid > 0 && page.revisions?.length === 1 && page.revisions[ 0 ].revid > 0 );
 		return { title: page.title, pageId: page.pageid, revision: page.revisions[ 0 ] };
 	} );
 	return result.sort( ( a, b ) => a.title.localeCompare( b.title ) );

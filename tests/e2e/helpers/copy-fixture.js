@@ -4,7 +4,7 @@
 const { expect, test } = require( '@playwright/test' );
 const fs = require( 'fs' );
 const { hostedMode, hostedIdentity, verifyRights } = require( './hosted-history-site' );
-const { historyFixture, readOwner } = require( './history-fixture' );
+const { historyFixture, readOwner, historyApiJson } = require( './history-fixture' );
 
 async function fixture( context, key ) {
 	if ( process.env.LAYERS_E2E_DISPOSABLE !== '1' ) {
@@ -33,8 +33,7 @@ async function fixture( context, key ) {
 		const response = await context.request.fetch( base + '/api.php', {
 			maxRedirects: 0, method: post ? 'POST' : 'GET', ...( post ? { form: params } : { params } )
 		} );
-		expect( response.ok() ).toBe( true );
-		const data = await response.json();
+		const data = await historyApiJson( response, fields.action );
 		expect( data.error?.code ).toBeUndefined();
 		return data;
 	};
