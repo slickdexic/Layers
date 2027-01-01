@@ -1,5 +1,9 @@
 # Layers 2.0 engineering handoff
 
+## Second hosted qualification · Recovery tests
+
+**SEC-1/2/6/7, DATA-1/3, HIST-6, UI-4/10, OPS-1–4.** The second exact hosted integration passed all three native core lanes, the default native 1.47 suite, CI, lint and the smoke cases. Four existing-draft editor tests used obsolete recovery labels and timed out after the actual current recovery dialog appeared. Their exact traces establish the selector mismatch. The revised editor and independent accessibility tests use the current approved actions and verify earlier-draft and cancellation preservation. The runtime is byte-identical to the prior qualified build. See `docs/V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md` for actual run links and the next hosted browser gate.
+
 ## First hosted compatibility follow-up
 
 **SEC-1/2/6/7, DATA-1/3, HIST-6/8, UI-4/10, OPS-1–4.** The first authorized sanitized hosted integration passed CI and lint, and the smoke browser cases. The native and editor jobs exposed the older-core parent lookup, old `read` restriction and newer PHPUnit configuration differences. The reviewed compatibility repairs use exact primary page and revision identity, preserve the scoped authority and all authorized controls, and enforce the intended Slides direct-dispatch read permission. The local affected native cohorts passed on 1.44.6, 1.46.6 and 1.47.2, with a read-only 1.45.3 core probe. See `docs/V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md` for exact hosted run links, local receipts and the pending next hosted gate.

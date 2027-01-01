@@ -105,7 +105,8 @@ test( 'reload recovers an unsaved local drawing only after confirmation without 
 	await expect( dialog ).toBeVisible();
 	expect( await page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' ) ) ).toEqual(
 		before.layersread.snapshot.surfaces[ 0 ].layers );
-	await dialog.getByRole( 'button', { name: 'Continue draft', exact: true } ).click();
+	await expect( dialog.getByRole( 'heading', { name: 'Recover unsaved changes?', exact: true } ) ).toBeVisible();
+	await dialog.getByRole( 'button', { name: 'Recover changes', exact: true } ).click( { timeout: 10000 } );
 	await ready( page );
 	await expect( dialog ).toHaveCount( 0 );
 	await expect( page.locator( '.layers-page-revision-check-button' ) ).toBeVisible();

@@ -273,12 +273,38 @@ describeEditor( 'Layers Editor', () => {
 	describeEditor( 'Save and Load', () => {
 		test.skip( process.env.CI !== 'true' || process.env.LAYERS_E2E_DISPOSABLE !== '1',
 			'Save journeys require the disposable CI fixture' );
+
+		async function reloadRecoveryDialog( page ) {
+			await page.reload( { timeout: 20000 } );
+			const dialog = page.getByRole( 'dialog', { name: 'Recover unsaved changes?', exact: true } );
+			await expect( dialog ).toBeVisible( { timeout: 15000 } );
+			return dialog;
+		}
+
+		async function clickRecoveryChoice( dialog, name ) {
+			const button = dialog.getByRole( 'button', { name, exact: true } );
+			await expect( button ).toBeVisible( { timeout: 10000 } );
+			await button.click( { timeout: 10000 } );
+		}
+
+		async function waitForRecoveredEditor( page ) {
+			await expect( page.locator( 'dialog.layers-page-recovery[open]' ) ).toHaveCount( 0, { timeout: 15000 } );
+			await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready === true,
+				null, { timeout: 15000 } );
+			await expect( page.getByRole( 'button', { name: 'Check saved page', exact: true } ) ).toBeVisible();
+		}
+
+		async function recoverChanges( page ) {
+			const dialog = await reloadRecoveryDialog( page );
+			await clickRecoveryChoice( dialog, 'Recover changes' );
+			await waitForRecoveredEditor( page );
+		}
+
 		test( 'radial diagonal radius and exact centres survive history, recovery and Save', async ( { page } ) => {
 			test.setTimeout( 120000 );
 			const initialSnapshot = await editorPage.readSnapshot(), errors = [];
 			let release = () => {};
 			page.on( 'pageerror', error => errors.push( error.message ) );
-			const ready = () => expect( page.getByRole( 'button', { name: 'Check saved page', exact: true } ) ).toBeVisible();
 			try {
 				await editorPage.openEditor(); await editorPage.selectTool( 'text' ); await editorPage.clickCanvas( 120, 250 );
 				await page.getByRole( 'textbox', { name: 'Type your text here...' } ).fill( 'GRADIENT TEXT' );
@@ -305,7 +331,7 @@ describeEditor( 'Layers Editor', () => {
 				await page.getByRole( 'button', { name: /^Undo:/ } ).click(); await expect.poll( async () => ( await model() ).gradient.radius ).toBe( 1.375 );
 				await page.getByRole( 'button', { name: /^Redo:/ } ).click(); await expect.poll( async () => ( await model() ).gradient.radius ).toBe( 0 );
 				expect( await page.evaluate( () => window.layersEditorInstance.apiManager.pageOwnedDrafts.flushDurably() ) ).toBe( true );
-				await page.reload(); await page.getByRole( 'button', { name: 'Continue draft', exact: true } ).click(); await ready();
+				await recoverChanges( page );
 				await select(); await expect( page.locator( '.gradient-radius-number' ) ).toHaveValue( '0' );
 				await expect( page.locator( '.gradient-center-x-number' ) ).toHaveValue( '12.5' );
 				await expect( page.locator( '.gradient-center-y-number' ) ).toHaveValue( '73.25' );
@@ -372,8 +398,7 @@ describeEditor( 'Layers Editor', () => {
 					await editorPage.redo(); await expect.poll( async () => ( await model( layer.id ) ).gradient ).toBeNull();
 				}
 				expect( await page.evaluate( () => window.layersEditorInstance.apiManager.pageOwnedDrafts.flushDurably() ) ).toBe( true );
-				await page.reload(); await page.getByRole( 'button', { name: 'Continue draft', exact: true } ).click();
-				await expect( page.getByRole( 'button', { name: 'Check saved page', exact: true } ) ).toBeVisible();
+				await recoverChanges( page );
 				await editorPage.save();
 				const saved = await editorPage.readSnapshot();
 				for ( const layer of expected ) {
@@ -407,10 +432,10 @@ describeEditor( 'Layers Editor', () => {
 				await editorPage.selectTool( 'arrow' ); await editorPage.drawOnCanvas( 100, 100, 300, 200 );
 				await page.waitForFunction( () => !window.layersEditorInstance._updateLayerSaveTimer );
 				expect( await page.evaluate( () => window.layersEditorInstance.apiManager.pageOwnedDrafts.flushDurably() ) ).toBe( true );
-				await page.reload();
-				await page.getByRole( 'button', { name: 'Discard draft and open saved version', exact: true } ).click();
-				await page.getByRole( 'button', { name: 'Discard draft', exact: true } ).click();
-				await expect( page.getByRole( 'button', { name: 'Check saved page', exact: true } ) ).toBeVisible();
+				const recovery = await reloadRecoveryDialog( page );
+				await clickRecoveryChoice( recovery, 'Discard changes' );
+				await clickRecoveryChoice( recovery, 'Discard draft' );
+				await waitForRecoveredEditor( page );
 				await editorPage.selectTool( 'arrow' ); await editorPage.drawOnCanvas( 100, 100, 320, 220 );
 				const expected = await page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' ) );
 				await page.route( '**/api.php', async route => {
@@ -479,7 +504,8 @@ describeEditor( 'Layers Editor', () => {
 					await expect.poll( async () => ( await model( id ) ).gradient.angle ).toBe( 360 );
 					expected.push( { id, gradient: ( await model( id ) ).gradient } );
 				}
-				await editorPage.save();
+				const published = await editorPage.save();
+				const earlierBase = ( await published.json() ).layerspublish.revid;
 				const saved = await editorPage.readSnapshot();
 				for ( const layer of expected ) {
 					expect( saved.surfaces[ 0 ].layers.find( item => item.id === layer.id ).gradient ).toEqual( layer.gradient );
@@ -494,10 +520,20 @@ describeEditor( 'Layers Editor', () => {
 					await page.waitForFunction( () => !window.layersEditorInstance._updateLayerSaveTimer );
 					expect( await page.evaluate( () => window.layersEditorInstance.apiManager.pageOwnedDrafts.flushDurably() ) ).toBe( true );
 				};
-				const ready = () => expect( page.getByRole( 'button', { name: 'Check saved page', exact: true } ) ).toBeVisible();
 				await editAngle( 0 );
 				const continued = await backups();
-				await page.reload(); await page.getByRole( 'button', { name: 'Continue draft', exact: true } ).click(); await ready();
+				const earlierDraft = await page.evaluate( () => {
+					const controller = window.layersEditorInstance.apiManager.pageOwnedDrafts.controller;
+					const scope = controller.getRecoveryScope();
+					const key = controller.store._recordKey( controller.store._validateAndBuildKey( scope ), controller.store._writerId );
+					return { scope, key, raw: localStorage.getItem( key ), label: controller.bridge.getName() };
+				} );
+				expect( earlierDraft.scope.baseRevisionId ).toBe( earlierBase );
+				expect( earlierDraft.scope.surfaceId ).toBe( 'presentation' );
+				expect( earlierDraft.label ).toBe( saved.surfaces[ 0 ].label );
+				expect( earlierDraft.raw ).toBeTruthy();
+				expect( continued[ earlierDraft.key ] ).toBe( earlierDraft.raw );
+				await recoverChanges( page );
 				await expect.poll( async () => ( await model( arrow.id ) ).gradient.angle ).toBe( 0 );
 				await page.getByRole( 'button', { name: /^Undo:/ } ).click();
 				await expect.poll( async () => ( await model( arrow.id ) ).gradient.angle ).toBe( 360 );
@@ -512,14 +548,15 @@ describeEditor( 'Layers Editor', () => {
 				} );
 				expect( doomed.raw ).toBeTruthy();
 				const beforeDiscard = await backups();
-				await page.reload();
-				await page.getByRole( 'button', { name: 'Discard draft and open saved version', exact: true } ).click();
-				await expect( page.getByRole( 'button', { name: 'Discard draft', exact: true } ) ).toBeVisible();
-				await page.getByRole( 'button', { name: 'Cancel', exact: true } ).click();
+				const recovery = await reloadRecoveryDialog( page );
+				await clickRecoveryChoice( recovery, 'Discard changes' );
+				await expect( recovery.getByRole( 'button', { name: 'Discard draft', exact: true } ) ).toBeVisible();
+				await clickRecoveryChoice( recovery, 'Keep draft' );
 				expect( await backups() ).toEqual( beforeDiscard );
-				await page.getByRole( 'button', { name: 'Discard draft and open saved version', exact: true } ).click();
-				await page.getByRole( 'button', { name: 'Discard draft', exact: true } ).click(); await ready();
-				expect( ( await backups() )[ doomed.key ] ).toBeUndefined();
+				await clickRecoveryChoice( recovery, 'Discard changes' );
+				await clickRecoveryChoice( recovery, 'Discard draft' );
+				await waitForRecoveredEditor( page );
+				await expect.poll( async () => ( await backups() )[ doomed.key ] ).toBeUndefined();
 				for ( const [ key, raw ] of Object.entries( continued ) ) { expect( ( await backups() )[ key ] ).toBe( raw ); }
 				await expect.poll( async () => ( await model( arrow.id ) ).gradient.angle ).toBe( 0 );
 				await editAngle( 360 ); arrow.gradient = ( await model( arrow.id ) ).gradient;
@@ -528,14 +565,31 @@ describeEditor( 'Layers Editor', () => {
 				for ( const layer of expected ) {
 					expect( afterRecovery.surfaces[ 0 ].layers.find( item => item.id === layer.id ).gradient ).toEqual( layer.gradient );
 				}
+				const savedRevision = await editorPage.getLatestRevisionId();
 				await page.getByRole( 'button', { name: 'Close', exact: true } ).click();
 				await page.waitForFunction( () => window.mw?.config?.get( 'wgPageName' ) === 'Layers_browser_acceptance' );
 				await editorPage.openEditor();
+				// The retained earlier draft again differs from the newly saved angle.
+				// Explicitly open the saved version without changing that separate backup.
+				const earlierOffer = page.getByRole( 'dialog', { name: 'Recover unsaved changes?', exact: true } );
+				await expect( earlierOffer ).toBeVisible( { timeout: 15000 } );
+				await expect( earlierOffer.locator( '.layers-page-recovery-intro' ) ).toContainText( earlierDraft.label );
+				await expect( earlierOffer.locator( '.layers-page-recovery-context' ) ).toHaveText(
+					'The page has changed. We’ll check your edits against the latest version.' );
+				const details = earlierOffer.locator( 'details' );
+				await details.locator( 'summary' ).click( { timeout: 10000 } );
+				await expect( details ).toContainText( 'Revision ' + earlierDraft.scope.baseRevisionId );
+				await clickRecoveryChoice( earlierOffer, 'Open saved version' );
+				await waitForRecoveredEditor( page );
+				expect( ( await backups() )[ earlierDraft.key ] ).toBe( earlierDraft.raw );
+				expect( await page.evaluate( () => window.layersEditorInstance.apiManager.pageOwnedDrafts.controller.getRecoveryScope() ) )
+					.toEqual( { ...earlierDraft.scope, baseRevisionId: savedRevision } );
 				for ( const layer of expected ) {
 					expect( ( await model( layer.id ) ).gradient ).toEqual( layer.gradient );
 				}
 				await editAngle( 0 ); const beforeCancel = await backups();
-				await page.reload(); await page.getByRole( 'button', { name: 'Cancel', exact: true } ).click();
+				const cancelRecovery = await reloadRecoveryDialog( page );
+				await clickRecoveryChoice( cancelRecovery, 'Cancel' );
 				await page.waitForFunction( () => window.mw?.config?.get( 'wgPageName' ) === 'Layers_browser_acceptance' );
 				expect( await backups() ).toEqual( beforeCancel ); expect( pageErrors ).toEqual( [] );
 			} finally {

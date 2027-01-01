@@ -189,26 +189,29 @@ test( 'confirmed draft discard survives a failed destination and completes on a 
 	const backups = () => page.evaluate( () => Object.fromEntries( Object.entries( localStorage )
 		.filter( ( [ key ] ) => key.startsWith( 'layers-page-owned-draft-v1:' ) ) ) );
 	await expect.poll( async () => Object.keys( await backups() ) ).toHaveLength( 1 );
-	await page.reload();
-	const decision = page.getByRole( 'button', { name: 'Discard draft and open saved version', exact: true } );
-	const discard = page.getByRole( 'button', { name: 'Discard draft', exact: true } );
-	const cancel = page.getByRole( 'button', { name: 'Cancel', exact: true } );
+	await page.reload( { timeout: 90000 } );
+	const recovery = page.getByRole( 'dialog', { name: 'Recover unsaved changes?', exact: true } );
+	const decision = recovery.getByRole( 'button', { name: 'Discard changes', exact: true } );
+	const discard = recovery.getByRole( 'button', { name: 'Discard draft', exact: true } );
+	const keep = recovery.getByRole( 'button', { name: 'Keep draft', exact: true } );
+	const cancel = recovery.getByRole( 'button', { name: 'Cancel', exact: true } );
+	await expect( recovery ).toBeVisible( { timeout: 90000 } );
 	await decision.waitFor( { timeout: 90000 } );
 	const reviewed = await backups();
 	expect( Object.keys( reviewed ) ).toHaveLength( 1 );
 	await tabTo( page, decision ); await page.keyboard.press( 'Enter' );
-	await expect( cancel ).toBeFocused();
+	await expect( keep ).toBeFocused();
 	await page.keyboard.press( 'Delete' ); await page.keyboard.press( 'Control+s' ); await page.keyboard.press( 'Escape' );
 	await expect( decision ).toBeVisible();
 	await expect( cancel ).toBeFocused();
-	await page.locator( 'dialog.layers-page-recovery' ).screenshot( { path: testInfo.outputPath( 'recovery.png' ) } );
+	await recovery.screenshot( { path: testInfo.outputPath( 'recovery.png' ) } );
 	const desktop = page.viewportSize();
 	for ( const viewport of [ { width: 640, height: 512 }, { width: 320, height: 256 } ] ) {
 		await page.setViewportSize( viewport );
 		await expect( cancel ).toBeFocused();
 		await expect( cancel ).toBeInViewport( { ratio: 1 } );
 	}
-	const proceed = page.getByRole( 'button', { name: 'Continue draft', exact: true } );
+	const proceed = recovery.getByRole( 'button', { name: 'Recover changes', exact: true } );
 	await page.keyboard.press( 'Shift+Tab' );
 	await expect( decision ).toBeFocused();
 	await expect( decision ).toBeInViewport( { ratio: 1 } );
@@ -222,8 +225,8 @@ test( 'confirmed draft discard survives a failed destination and completes on a 
 	await expect( cancel ).toBeInViewport( { ratio: 1 } );
 	await page.keyboard.press( 'Shift+Tab' );
 	await page.keyboard.press( 'Enter' );
-	await expect( cancel ).toBeFocused();
-	await expect( cancel ).toBeInViewport( { ratio: 1 } );
+	await expect( keep ).toBeFocused();
+	await expect( keep ).toBeInViewport( { ratio: 1 } );
 	await page.keyboard.press( 'Escape' );
 	await expect( decision ).toBeVisible();
 	await expect( cancel ).toBeFocused();
@@ -232,7 +235,7 @@ test( 'confirmed draft discard survives a failed destination and completes on a 
 	await page.setViewportSize( desktop );
 	const confirm = async () => {
 		await tabTo( page, decision ); await page.keyboard.press( 'Enter' );
-		await expect( cancel ).toBeFocused();
+		await expect( keep ).toBeFocused();
 		await page.keyboard.press( 'Shift+Tab' ); await expect( discard ).toBeFocused();
 		await page.keyboard.press( 'Enter' );
 	};

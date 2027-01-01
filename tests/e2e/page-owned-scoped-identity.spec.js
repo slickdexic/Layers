@@ -541,7 +541,8 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 			const recovery = page.locator( 'dialog.layers-page-recovery' );
 			await expect( recovery ).toBeVisible();
 			await screenshot( draft.id + '_recovery_offer' );
-			await recovery.getByRole( 'button', { name: 'Continue draft', exact: true } ).click();
+			await expect( recovery.getByRole( 'heading', { name: 'Recover unsaved changes?', exact: true } ) ).toBeVisible();
+			await recovery.getByRole( 'button', { name: 'Recover changes', exact: true } ).click( { timeout: 10000 } );
 			await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready === true,
 				null, { timeout: 60000 } );
 			expect( await page.evaluate( ( note ) => window.layersEditorInstance.stateManager.get( 'layers' )

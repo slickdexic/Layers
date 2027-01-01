@@ -252,6 +252,7 @@ jobs:
         run: npm ci
 
       - name: Create the page-owned editor fixture
+        id: seed_editor_fixtures
         run: node tests/e2e/seed-page-owned-fixture.js
         env:
           CI: true
@@ -261,6 +262,7 @@ jobs:
           MW_PASSWORD: ${{ env.LAYERS_E2E_PASSWORD }}
 
       - name: Install Playwright browsers
+        id: install_editor_browser
         run: npx playwright install chromium --with-deps
 
       - name: Run Editor E2E tests
@@ -274,6 +276,7 @@ jobs:
           TEST_FILE: Test_image.png
 
       - name: Run native editor accessibility journey
+        if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
         run: npx playwright test tests/e2e/editor-accessibility.spec.js --workers=1 --timeout=180000 --output=test-results-accessibility
         env:
           CI: true

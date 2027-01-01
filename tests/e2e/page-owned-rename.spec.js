@@ -280,7 +280,8 @@ test( 'renaming a drawing updates this page embeds in the same revision (HIST-7)
 		const dialog = page.locator( 'dialog.layers-page-recovery' );
 		await expect( dialog ).toBeVisible();
 		await expect( dialog.getByRole( 'button', { name: 'Review this draft' } ) ).toHaveCount( 0 );
-		await dialog.getByRole( 'button', { name: 'Continue draft', exact: true } ).click();
+		await expect( dialog.getByRole( 'heading', { name: 'Recover unsaved changes?', exact: true } ) ).toBeVisible();
+		await dialog.getByRole( 'button', { name: 'Recover changes', exact: true } ).click( { timeout: 10000 } );
 		await expect( dialog ).toHaveCount( 0 );
 		await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready === true );
 		await expect( nameText ).toHaveText( 'Layer set: Draft name' );

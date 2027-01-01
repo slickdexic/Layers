@@ -1,5 +1,9 @@
 # Native page-history regression tests
 
+## Existing-draft browser qualification
+
+The [hosted compatibility follow-up](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records the actual current recovery dialog, native reload evidence, approved Recover changes, Discard changes, Keep draft, Discard draft and Cancel actions, and the independent accessibility job condition. Use the exact existing-draft or creation context and assert actual dialog visibility before an action. Keep the existing Save and storage assertions.
+
 ## Hosted compatibility follow-up
 
 The [hosted compatibility qualification](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records the first actual hosted execution and the required core-generated PHPUnit configuration for MediaWiki 1.46 and 1.47, preserving the native test suites and report guards. The older-core native publication and special-page restriction tests cover explicit current-parent identity, denied direct dispatch, authorized history and Slides controls and exact preserved data.

@@ -60,3 +60,54 @@ The previous 8080 installation of `b9a9ca0e` passed the exact installed publishe
 The final integration additionally uses test-only formatting tree `35fc67613016c0f1e224c5de589dfde7e74e56a2`. The sole difference from `422fdeb80daaa5709e758816d509c963b8f3f69d` is two PHP whitespace changes in `PagePublicationServiceTest.php`. An exact PHP token comparison, excluding whitespace tokens, confirms identical semantics. Strict PHP coding standards and syntax checks passed all six affected PHP files. The ordinary standalone suite passed all 1,813 cases and 4,634 assertions after running with the normal isolated subprocess temporary path.
 
 Public release gate remains open until the next equivalent reviewed public candidate's native, E2E, lint and CI jobs pass. No beta tag is authorized by the hosted integration approval.
+
+## Second hosted browser qualification
+
+The second exact hosted candidate is public commit `1a3bcf8c7f2f157362cee093c0d1e1a6d3fa6847`, tree `41e2c6fd2086cf0b6214fff8f0b3e8ac11b78198`. Its sole parent is the first public candidate `09a25d274be52eea1c40e40e602ca65adcb28285`. It contains the exact runtime, tests and workflows of locally qualified integration `d997a1dc0362364ff2998d21b77883eaf2749e12`, with the approved documentation sanitization. The main installed wiki and independent package checks passed before the normal public fast-forward. Local integration history was preserved.
+
+The 3,284-file public package independently verified SHA-256 `1f5e112f9bb5e3ee63e334adccb5bc057bf22dd25b9f56a1d059565308d8435b`. The hosted CI package receipt matched that digest. All four exact-head hosted workflows reached terminal outcomes.
+
+| Workflow | Outcome | Evidence |
+| --- | --- | --- |
+| [CI](https://github.com/slickdexic/Layers/actions/runs/53068064292) | Passed | 20,661 JavaScript tests, 385 suites, 93.75% statement coverage. Standalone PHP 1,813 tests and 4,638 assertions. 26 release-tooling checks and exact package. Production npm zero advisories, development npm eight moderate advisories and high/critical gate passed, Composer no advisories. |
+| [Lint and Style Checks](https://github.com/slickdexic/Layers/actions/runs/53068064147) | Passed | PHP and JavaScript jobs terminal green. |
+| [Native MediaWiki tests](https://github.com/slickdexic/Layers/actions/runs/53068064197) | Passed | 1.44, 1.46, 1.47 legacy baseline and 1.47 default native Parsoid suites passed with zero failures or errors. |
+| [E2E Tests](https://github.com/slickdexic/Layers/actions/runs/53068064198) | Failed | Smoke passed all 18 tests. Clean editor fixture and Save succeeded. Editor ran 24 cases, 20 passed and four exceeded their 120-second per-case timeout on all three attempts. Accessibility was skipped downstream of the failed editor step. |
+
+## Native test results
+
+| Core and parser | Tests | Assertions | Skips | Required Cargo-free cases confirmed |
+| --- | ---: | ---: | ---: | ---: |
+| [1.44 legacy](https://github.com/slickdexic/Layers/actions/runs/53068064197/job/164328797421) | 894 | 12,871 | 28 | 125 |
+| [1.46 legacy](https://github.com/slickdexic/Layers/actions/runs/53068064197/job/164328797715) | 894 | 12,935 | 29 | 125 |
+| [1.47 legacy](https://github.com/slickdexic/Layers/actions/runs/53068064197/job/164328797670) | 894 | 12,999 | 27 | 125 |
+| 1.47 default native Parsoid, same job | 243 | 7,813 | 6 | 38 |
+
+The hosted logs report aggregate skips. The selected suites contain version-specific, optional-extension, backend and image-tool prerequisites. Every mandatory Cargo-free case executed, as established by the explicit JUnit guard. Per-case skip explanations are not retained in these hosted logs. Full optional-provider qualification uses the separately maintained local installed lanes.
+
+## Browser evidence
+
+The [editor job](https://github.com/slickdexic/Layers/actions/runs/53068064198/job/164328797363) succeeded in verified core archive extraction, exact candidate export, disposable wiki initialization, upload and migration, page-owned fixture publication and browser installation. The fixture step completed in five seconds. Twenty editor cases passed, including basic Save and reload. The four failing cases completed their initial work and persisted their local draft before the browser reload.
+
+The exact job's `playwright-editor-results` artifact (ID `18373252500`) was downloaded into protected task evidence. Inspection of all four first-retry traces and all twelve failure accessibility snapshots established the primary cause.
+
+| Case | Passing reload | Stale locator and waiting time |
+| --- | ---: | --- |
+| Radial diagonal radius and exact centres | 0.600s | `Continue draft`, 114.285s, editor spec line 308. |
+| Gradient to Solid Color | 0.618s | `Continue draft`, 113.381s, line 375. |
+| Discard recovery then immediate Save and Close | 0.577s | `Discard draft and open saved version`, 116.248s, line 411. |
+| Arrow and text gradients | 0.560s | `Continue draft`, 109.305s, line 500. |
+
+All twelve failure snapshots displayed the actual dialog **Recover unsaved changes?**, with the existing user-facing **Recover changes**, **Discard changes** and **Cancel** buttons. The exact PageOwnedRecoveryDialog implementation overrides the generic new-draft wording for existing drafts. When the user chooses Discard changes, the explicit confirmation presents **Discard draft** and **Keep draft**. The hosted editor tests retained old generic locators. The route interception for the pending Save races had not begun when those tests expired. Reported `unrouteAll` and `restoreSnapshot` errors occurred in final cleanup after the timeout, so the terminal stack obscured the original stale locator. The evidence does not indicate a failed runtime recovery or network transport in these four cases.
+
+The forthcoming accessibility journey also contains stale existing-draft locators. Update those to the approved existing-draft labels and exact dialog scope while keeping every workflow, real recovery action, exact geometry and history comparison, failed-destination case, publication assertion and deletion choice. Improve failure diagnostics and fixture isolation so a failed case cannot silently contaminate the next retry. Keep the actual runtime UI and messages unchanged.
+
+`hosted-e2e-accessibility-independent.patch` adds two prerequisite IDs and one conditional expression so the independently seeded accessibility owner/surface still receives its browser journey after prior editor assertion failure. It is gated on successful fixture seeding and browser installation and a run that has not been cancelled. The editor failure remains a job failure. Original test commands, timeouts and report upload/retention behavior are preserved. YAML and `git apply --check` passed.
+
+## Gate status
+
+Native compatibility, package, lint and CI passed on the second candidate. Hosted editor and hosted accessibility qualification remain open pending another exact reviewed candidate and full hosted results. The protected details are in `tmp/v2-release-qualification-ci-archive/public-1a3bcf8c/hosted-results.json` and `recovery-failure-evidence.json`. No Beta tag or release has been created.
+
+The reviewed test and workflow tree `35612935d38cd3ccdb6f2099cbbfcc9d815a3352` only changes the six existing browser specifications and E2E workflow. The actual runtime PHP, JavaScript, CSS, localization, API and stored-data formats are identical to the prior qualified integration. Exact existing-draft locators now target the native dialog, the approved current recovery labels and the separate confirmation focus. The retained earlier draft test explicitly verifies the older scope and original browser backup before opening the current saved version. It waits for actual asynchronous draft retirement before asserting the discarded key is absent. Creation and other ambiguous draft contexts retain their established selectors. No Save, Undo, Redo, publication, read-only, keyboard, original snapshot or backup assertion was removed.
+
+Isolated actual Chromium 1.58.2 probes loaded the existing recovery-dialog module, approved English messages and CSS and verified the exact existing-draft actions, retained draft confirmation, Escape restoration, compact keyboard focus at 640px and 320px width and the earlier saved-version action. A separate real EventManager browser probe confirmed default/accepted beforeunload reload and canceled-navigation retention. Neither sent a live network request or wrote a real owner page. All six changed JavaScript specs passed Node syntax and ESLint. Playwright discovered all 28 existing editor and accessibility cases. These checks qualify the selector and diagnostics repair. The hosted browser replay still supplies the actual native Save and recovery outcome. The owner’s hosted-publication approval covers the reviewed incremental integration snapshot, while beta tagging remains a separate decision.

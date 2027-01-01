@@ -1,5 +1,9 @@
 # Layers 2.0 release evidence matrix
 
+## Second hosted qualification · Recovery tests
+
+The [hosted compatibility follow-up](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) records the second exact native, CI, lint and browser run. The reviewed test-only selector correction and independent accessibility workflow require a complete exact hosted replay.
+
 ## Hosted compatibility follow-up
 
 The [hosted compatibility qualification](V2_HOSTED_COMPATIBILITY_QUALIFICATION_2027_01_01.md) contains the actual first hosted results and the corrected compatibility proof. Repeat the exact hosted gates before beta publication.

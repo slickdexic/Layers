@@ -751,7 +751,8 @@ async function editRotatedFields( page, testInfo, target ) {
 	if ( await review.count() ) {
 		await review.click();
 	}
-	await recovery.getByRole( 'button', { name: 'Continue draft', exact: true } ).click();
+	await expect( recovery.getByRole( 'heading', { name: 'Recover unsaved changes?', exact: true } ) ).toBeVisible();
+	await recovery.getByRole( 'button', { name: 'Recover changes', exact: true } ).click( { timeout: 10000 } );
 	await expect( recovery ).toHaveCount( 0 );
 	for ( const i of [ 0, 1, 2 ] ) {
 		await expect.poll( () => currentRuns( i ) ).toEqual( edited );
