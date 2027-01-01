@@ -47,6 +47,72 @@ it( 'waits for the committed fallback before native first Save and preserves lat
 		expect( Array.from( db.values.values() ).some( raw => raw.includes( 'Later' ) ) ).toBe( true );
 	} finally { value.close(); }
 } );
+it( 'queues first Save behind a valid autosave and retains later edits without a spurious refusal', async () => {
+	const value = await create(); const { work, lifecycle, db, ui } = value;
+	try {
+		await lifecycle.initialize(); work.edit( 'Sent' );
+		const blocked = wait(); let entered = false, settled = false;
+		db.beforeChange = async () => { entered = true; await blocked.promise; };
+		const automatic = lifecycle.flushAsync(); await tickUntil( () => entered );
+		work.publisher.publish.mockResolvedValue( { revisionId: 13 } );
+		const saving = lifecycle.save( 'First PDF Save during autosave' ).finally( () => { settled = true; } );
+		await expect( lifecycle.save() ).rejects.toThrow( 'layers-editor-session-unavailable' );
+		expect( settled ).toBe( false ); expect( work.publisher.publish ).not.toHaveBeenCalled();
+		work.edit( 'Later' ); blocked.resolve();
+		await expect( automatic ).resolves.toBe( true );
+		await expect( saving ).resolves.toMatchObject( { revisionId: 13, draftPersisted: true } );
+		expect( work.publisher.publish ).toHaveBeenCalledTimes( 1 );
+		expect( JSON.parse( work.publisher.publish.mock.calls[ 0 ][ 0 ].snapshotJson ).surfaces[ 2 ].layers[ 0 ].text ).toBe( 'Sent' );
+		expect( work.editor.layers[ 0 ].text ).toBe( 'Later' ); expect( work.host.getStatus().dirty ).toBe( true );
+		expect( Array.from( db.values.values() ).some( raw => raw.includes( 'Later' ) ) ).toBe( true );
+		expect( ui.notifyFailure ).not.toHaveBeenCalled();
+	} finally { value.close(); }
+} );
+it( 'rechecks a fresh first Save backup after an earlier autosave genuinely refuses', async () => {
+	const value = await create(); const { work, lifecycle, db, ui } = value;
+	try {
+		await lifecycle.initialize(); work.edit( 'Keep' );
+		const blocked = wait(); let entered = false;
+		db.beforeChange = async () => {
+			if ( !entered ) { entered = true; await blocked.promise; throw new Error( 'first transaction refused' ); }
+		};
+		const automatic = lifecycle.flushAsync(); await tickUntil( () => entered );
+		work.publisher.publish.mockResolvedValue( { revisionId: 13 } );
+		const saving = lifecycle.save(); expect( work.publisher.publish ).not.toHaveBeenCalled(); blocked.resolve();
+		await expect( automatic ).resolves.toBe( false );
+		await expect( saving ).resolves.toMatchObject( { revisionId: 13, draftPersisted: true } );
+		expect( work.publisher.publish ).toHaveBeenCalledTimes( 1 ); expect( ui.notifyFailure ).toHaveBeenCalledTimes( 1 );
+	} finally { value.close(); }
+} );
+it( 'refuses a queued first Save when its own storage cannot commit', async () => {
+	const value = await create(); const { work, lifecycle, db } = value;
+	try {
+		await lifecycle.initialize(); const before = new Map( db.values ); work.edit( 'Keep' );
+		const blocked = wait(); let entered = false;
+		const error = Object.assign( new Error( 'full' ), { code: 'layers-draft-storage-quota' } );
+		db.beforeChange = async () => { entered = true; await blocked.promise; throw error; };
+		const automatic = lifecycle.flushAsync(); await tickUntil( () => entered );
+		const saving = lifecycle.save(); const rejected = expect( saving ).rejects.toMatchObject( { code: error.code } );
+		blocked.resolve(); await expect( automatic ).resolves.toBe( false ); await rejected;
+		expect( work.publisher.publish ).not.toHaveBeenCalled(); expect( db.values ).toEqual( before );
+		expect( work.editor.layers[ 0 ].text ).toBe( 'Keep' );
+	} finally { value.close(); }
+} );
+it( 'does not start the pending first Save capture after creation lifecycle disposal', async () => {
+	const value = await create(); const { work, lifecycle, db } = value;
+	try {
+		await lifecycle.initialize(); work.edit( 'Keep on exit' );
+		const blocked = wait(); let entered = false, changes = 0;
+		db.beforeChange = async () => { changes++; entered = true; await blocked.promise; };
+		const automatic = lifecycle.flushAsync(); await tickUntil( () => entered );
+		const saving = lifecycle.save(); const rejected = expect( saving ).rejects.toThrow();
+		value.local.quota = false;
+		expect( lifecycle.dispose() ).toBe( true );
+		blocked.resolve(); await expect( automatic ).resolves.toBe( false ); await rejected;
+		expect( changes ).toBe( 1 ); expect( work.publisher.publish ).not.toHaveBeenCalled();
+		expect( Array.from( value.local.values.values() ).some( raw => raw.includes( 'Keep on exit' ) ) ).toBe( true );
+	} finally { value.close(); }
+} );
 it.each( [ 'layers-draft-storage-failed', 'layers-draft-storage-quota' ] )( 'refuses %s before dispatch while retaining drafts and work', async code => {
 	const value = await create();
 	try {

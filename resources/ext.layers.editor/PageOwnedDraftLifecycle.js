@@ -75,6 +75,8 @@
 			this.saving = false;
 			this.closing = false;
 			this.pendingDurableWrites = 0;
+			this.durableWrite = null;
+			this.queuedDurableWrite = null;
 			this.finalized = false;
 			this.disposed = false;
 			this.timer = null;
@@ -302,15 +304,39 @@
 
 		/** Wait for verified storage; recapture must never outlive this editor. */
 		async persistDurably() {
+			const controller = this.controller, bridge = this.bridge;
 			const guard = () => {
-				if ( !this.ready || this.disposed || this.finalized ) { throw new Error( 'layers-editor-session-unavailable' ); }
+				if ( !this.ready || this.disposed || this.finalized || this.controller !== controller || this.bridge !== bridge ) {
+					throw new Error( 'layers-editor-session-unavailable' );
+				}
 			};
 			guard(); this.pendingDurableWrites++;
-			try {
-				if ( typeof this.controller.persistDurably === 'function' ) { await this.controller.persistDurably( guard ); }
-				else { this.controller.persist(); }
+			const capture = async () => {
 				guard();
-			} finally { this.pendingDurableWrites--; }
+				if ( typeof controller.persistDurably === 'function' ) { await controller.persistDurably( guard ); }
+				else { controller.persist(); }
+				guard();
+			};
+			// An explicit Save needs a fresh capture after any active autosave.
+			// Share only a capture that has yet to start, keeping the queue bounded.
+			let write = this.queuedDurableWrite;
+			if ( !write ) {
+				if ( this.durableWrite ) {
+					write = this.durableWrite.catch( () => {} ).then( () => {
+						this.queuedDurableWrite = null;
+						return capture();
+					} );
+					this.queuedDurableWrite = write;
+				} else { write = capture(); }
+				this.durableWrite = write;
+			}
+			try {
+				await write;
+				guard();
+			} finally {
+				if ( this.durableWrite === write ) { this.durableWrite = null; }
+				this.pendingDurableWrites--;
+			}
 		}
 
 		/** Async autosave/publication backup; pagehide and Close retain synchronous checks. */

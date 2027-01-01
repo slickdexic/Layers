@@ -1,5 +1,6 @@
 /* eslint-env node */
 const { test, expect } = require( '@playwright/test' );
+const path = require( 'node:path' );
 
 /**
  * Smoke tests for Layers extension
@@ -93,4 +94,49 @@ test.describe( 'Canvas API smoke tests', () => {
 		expect( pixelData[ 2 ] ).toBe( 0 );   // B
 		expect( pixelData[ 3 ] ).toBe( 255 ); // A
 	} );
+} );
+
+
+test( 'viewer Print retains one complete composed image per selected sheet', async ( { page } ) => {
+	const { getDocument, OPS } = await import( 'pdfjs-dist/legacy/build/pdf.mjs' );
+	const viewerSource = path.resolve( __dirname, '../../resources/ext.layers/viewer/LayersLightbox.js' );
+	await page.goto( 'about:blank' );
+	await page.addScriptTag( { path: viewerSource } );
+	const dimensions = [ [ 416, 208 ], [ 208, 416 ], [ 800, 20 ], [ 20, 800 ] ];
+	const html = await page.evaluate( ( sizes ) => {
+		const images = sizes.map( ( [ width, height ] ) => {
+			const canvas = document.createElement( 'canvas' );
+			canvas.width = width;
+			canvas.height = height;
+			const context = canvas.getContext( '2d' );
+			context.fillStyle = '#3366cc';
+			context.fillRect( 0, 0, width, height / 2 );
+			context.fillStyle = '#22a45a';
+			context.fillRect( 0, height / 2, width, height / 2 );
+			return canvas.toDataURL( 'image/png' );
+		} );
+		return window.Layers.lightbox.buildPrintHtml( images );
+	}, dimensions );
+	await page.setContent( html );
+	await page.evaluate( () => Promise.all( Array.from( document.images, ( image ) => image.decode() ) ) );
+	for ( const format of [ 'A4', 'Letter' ] ) {
+		for ( const landscape of [ false, true ] ) {
+			const buffer = await page.pdf( { format, landscape, preferCSSPageSize: true, printBackground: true } );
+			const task = getDocument( { data: new Uint8Array( buffer ), isEvalSupported: false } );
+			try {
+				const document = await task.promise;
+				expect( document.numPages ).toBe( dimensions.length );
+				for ( let index = 0; index < dimensions.length; index++ ) {
+					const sheet = await document.getPage( index + 1 );
+					const operators = await sheet.getOperatorList();
+					const images = operators.argsArray.filter( ( args, position ) =>
+						operators.fnArray[ position ] === OPS.paintImageXObject
+					).map( ( args ) => args.slice( 1 ) );
+					expect( images ).toEqual( [ dimensions[ index ] ] );
+				}
+			} finally {
+				await task.destroy();
+			}
+		}
+	}
 } );

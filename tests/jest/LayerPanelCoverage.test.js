@@ -228,6 +228,102 @@ describe( 'LayerPanel Coverage Extension', () => {
 			} );
 		} );
 
+		function setupNameRow() {
+			require( '../../resources/ext.layers.editor/ui/LayerItemAccessibility.js' );
+			const Renderer = require( '../../resources/ext.layers.editor/ui/LayerListRenderer.js' );
+			const renderer = new Renderer( {
+				layerList: layerPanel.layerList,
+				msg: ( key, fallback ) => fallback || key,
+				getLayers: () => layerPanel.getVisibleLayers(),
+				getSelectedLayerIds: () => [ 'layer1' ]
+			} );
+			layerPanel.layerListRenderer = renderer;
+			layerPanel.layerList.replaceChildren();
+			mockStateManager.set( 'selectedLayerIds', [ 'layer1' ] );
+			renderer.render();
+			mockEditor.updateLayer.mockImplementation( ( id, patch ) => {
+				mockStateManager.set( 'layers', mockStateManager.get( 'layers' ).map( layer =>
+					layer.id === id ? { ...layer, ...patch } : layer ) );
+			} );
+			return renderer.findLayerRow( 'layer1' ).querySelector( '.layer-name' );
+		}
+
+		function pressNameKey( name, key, options = {} ) {
+			const event = new KeyboardEvent( 'keydown', { key, bubbles: true, cancelable: true, ...options } );
+			name.dispatchEvent( event );
+			return event;
+		}
+
+		it.each( [ [ 'Enter', false ], [ 'Enter', true ], [ 'Escape', false ], [ 'Escape', true ] ] )(
+			'returns to the same named button after %s (changed=%s) and can reactivate it', ( key, changed ) => {
+				const name = setupNameRow();
+				name.focus();
+				pressNameKey( name, 'Enter' );
+				expect( name.contentEditable ).toBe( 'true' );
+				if ( changed ) { name.textContent = 'Renamed layer'; }
+				pressNameKey( name, key );
+				const expectedName = key === 'Enter' && changed ? 'Renamed layer' : 'Rectangle 1';
+				expect( document.activeElement ).toBe( name );
+				expect( name.getAttribute( 'role' ) ).toBe( 'button' );
+				expect( name.getAttribute( 'aria-label' ) ).toBe( 'Layer Name - ' + expectedName );
+				expect( name.textContent ).toBe( expectedName );
+				expect( mockEditor.updateLayer ).toHaveBeenCalledTimes( key === 'Enter' && changed ? 1 : 0 );
+				pressNameKey( name, 'Enter' );
+				expect( name.contentEditable ).toBe( 'true' );
+				expect( document.activeElement ).toBe( name );
+				pressNameKey( name, 'Escape' );
+			} );
+
+		it( 'focuses the current replacement row after a rename rerenders it', () => {
+			const name = setupNameRow();
+			const renderer = layerPanel.layerListRenderer;
+			const update = mockEditor.updateLayer.getMockImplementation();
+			mockEditor.updateLayer.mockImplementation( ( id, patch ) => {
+				name.closest( '.layer-item' ).remove();
+				update( id, patch );
+			} );
+			name.focus();
+			pressNameKey( name, 'Enter' );
+			name.textContent = 'Replacement';
+			pressNameKey( name, 'Enter' );
+			const current = renderer.findLayerRow( 'layer1' ).querySelector( '.layer-name' );
+			expect( current ).not.toBe( name );
+			expect( document.activeElement ).toBe( current );
+			expect( current.getAttribute( 'aria-label' ) ).toBe( 'Layer Name - Replacement' );
+			pressNameKey( current, 'Enter' );
+			expect( current.contentEditable ).toBe( 'true' );
+			pressNameKey( current, 'Escape' );
+		} );
+
+		it( 'returns focus to Search when the saved name leaves the active filter', () => {
+			const name = setupNameRow();
+			layerPanel.searchFilter = 'rectangle 1';
+			layerPanel.renderLayerList();
+			name.focus();
+			pressNameKey( name, 'Enter' );
+			name.textContent = 'Different layer';
+			pressNameKey( name, 'Enter' );
+			expect( layerPanel.layerListRenderer.findLayerRow( 'layer1' ) ).toBeUndefined();
+			expect( document.activeElement ).toBe( layerPanel.searchInput );
+			expect( mockEditor.updateLayer ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'leaves normal blur destination and composing input in control', () => {
+			const name = setupNameRow();
+			name.focus();
+			pressNameKey( name, 'Enter' );
+			name.textContent = 'Typing a name';
+			for ( const options of [ { isComposing: true }, { keyCode: 229 } ] ) {
+				expect( pressNameKey( name, 'Enter', options ).defaultPrevented ).toBe( false );
+				expect( name.contentEditable ).toBe( 'true' );
+				expect( mockEditor.updateLayer ).not.toHaveBeenCalled();
+			}
+			const next = name.closest( '.layer-item' ).querySelector( '.layer-lock' );
+			next.focus();
+			expect( mockEditor.updateLayer ).toHaveBeenCalledTimes( 1 );
+			expect( document.activeElement ).toBe( next );
+		} );
+
 		it( 'should truncate input exceeding maxLength', () => {
 			const nameElement = document.createElement( 'span' );
 			nameElement.textContent = 'Original Name';
@@ -257,8 +353,9 @@ describe( 'LayerPanel Coverage Extension', () => {
 			const blurEvent = new Event( 'blur' );
 			nameElement.dispatchEvent( blurEvent );
 
-			expect( mockEditor.updateLayer ).toHaveBeenCalledWith( 'layer1', { name: 'New Layer Name' } );
-			expect( mockEditor.saveState ).toHaveBeenCalledWith( 'Rename Layer' );
+			expect( mockEditor.updateLayer ).toHaveBeenCalledWith( 'layer1', { name: 'New Layer Name' },
+				{ discrete: true, historyDescription: 'Rename Layer' } );
+			expect( mockEditor.saveState ).not.toHaveBeenCalled();
 			nameElement.dispatchEvent( new Event( 'blur' ) );
 			expect( mockEditor.updateLayer ).toHaveBeenCalledTimes( 1 );
 		} );
@@ -301,7 +398,9 @@ describe( 'LayerPanel Coverage Extension', () => {
 			nameElement.dispatchEvent( keydownEvent );
 
 			// Enter triggers blur which triggers save
-			expect( mockEditor.updateLayer ).toHaveBeenCalledWith( 'layer1', { name: 'Enter Name' } );
+			expect( mockEditor.updateLayer ).toHaveBeenCalledWith( 'layer1', { name: 'Enter Name' },
+				{ discrete: true, historyDescription: 'Rename Layer' } );
+			expect( mockEditor.saveState ).not.toHaveBeenCalled();
 		} );
 
 		it( 'should revert on Escape key', () => {

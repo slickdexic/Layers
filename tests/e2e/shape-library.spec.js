@@ -115,18 +115,17 @@ describeShapeLibrary( 'Shape Library Panel', () => {
 			await page.click( '.shape-library-button' );
 			await page.waitForSelector( '.layers-shape-library-panel', { timeout: 5000 } );
 
-			// Get all category buttons
-			const categories = await page.$$( '.layers-shape-library-category' );
-			expect( categories.length ).toBeGreaterThan( 0 );
-
-			// Click a different category
-			const secondCategory = categories[ 1 ];
+			const categories = page.locator( '.layers-shape-library-category' );
+			expect( await categories.count() ).toBeGreaterThanOrEqual( 2 );
+			const secondCategory = categories.nth( 1 );
+			const id = await secondCategory.getAttribute( 'data-category' );
+			const count = await page.evaluate( key => window.Layers.ShapeLibrary.getCategoryCount( key ), id );
+			expect( count ).toBeGreaterThan( 0 );
 			await secondCategory.click();
-			await page.waitForTimeout( 200 ); // Allow shapes to load
-
-			// Should have an active category
-			const activeBg = await secondCategory.evaluate( ( el ) => el.style.background );
-			expect( activeBg ).toContain( 'eaecf0' );
+			const shapes = page.locator( '.layers-shape-library-item' );
+			await expect( shapes ).toHaveCount( count, { timeout: 20000 } );
+			const names = await page.evaluate( key => window.Layers.ShapeLibrary.getShapesByCategory( key ).map( item => item.name ), id );
+			expect( await shapes.evaluateAll( items => items.map( item => item.title ) ) ).toEqual( names );
 		} );
 
 		test( 'displays shapes when category selected', async ( { page } ) => {

@@ -77,7 +77,8 @@
 			records.set( this, { host, store, methods, writer: store._writerId, storage: store._storage, pageId: target.pageId,
 				read: store._read, write: store._write,
 				scope: { wiki: identity.wiki, user: identity.user, owner: target.owner, baseRevisionId: target.revisionId, surfaceId: target.surfaceId },
-				retainAttempt, disposed: false, ready: false, reviewing: false, saving: false, checking: false, cancelled: false, lastOwnedRaw: null } );
+				retainAttempt, disposed: false, ready: false, reviewing: false, saving: false, checking: false, cancelled: false, lastOwnedRaw: null,
+				durableWrite: null, queuedDurableWrite: null } );
 		}
 
 		persist() {
@@ -91,8 +92,29 @@
 		}
 
 		async persistDurably() {
-			const record = data( this );
-			return durable( record.store, () => this.persist() );
+			const record = data( this ), persist = this.persist, storePersist = record.store.persistDurably;
+			const guard = () => {
+				if ( data( this ) !== record || this.persist !== persist || record.store.persistDurably !== storePersist ) { throw failure(); }
+			};
+			const capture = async () => {
+				guard();
+				const raw = await durable( record.store, () => { guard(); return persist.call( this ); } );
+				guard(); return raw;
+			};
+			// Share only a fresh capture still waiting behind the active autosave.
+			let write = record.queuedDurableWrite;
+			if ( !write ) {
+				if ( record.durableWrite ) {
+					write = record.durableWrite.catch( () => {} ).then( () => {
+						record.queuedDurableWrite = null;
+						return capture();
+					} );
+					record.queuedDurableWrite = write;
+				} else { write = capture(); }
+				record.durableWrite = write;
+			}
+			try { const raw = await write; guard(); return raw; }
+			finally { if ( record.durableWrite === write ) { record.durableWrite = null; } }
 		}
 
 		async initialize() {

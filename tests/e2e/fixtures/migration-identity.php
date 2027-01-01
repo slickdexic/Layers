@@ -13,13 +13,20 @@ if ( preg_match( '/_migration[0-9]+_[a-z0-9]+$/D', $wgDBname ) ) {
 	}
 }
 
-$wgExtensionFunctions[] = static function () {
-	global $wgDBname, $wgDBtype, $wgScriptPath, $wgSQLiteDataDir, $wgUploadDirectory;
+/**
+ * The test-only identity includes the actual private settings, storage paths,
+ * and hosted core/package when this isolated fixture uses the runner PHP CLI.
+ *
+ * @return string[]
+ */
+function layersE2eMigrationIdentity(): array {
+	global $IP, $wgDBname, $wgDBtype, $wgScriptPath, $wgSQLiteDataDir, $wgUploadDirectory;
 	$name = MediaWiki\WikiMap\WikiMap::getCurrentWikiId();
 	$root = '/tmp/' . $name;
+	$conf = realpath( MW_CONFIG_FILE );
 	$values = [
 		$name, $wgScriptPath, $wgDBtype, $wgDBname,
-		realpath( $wgSQLiteDataDir ), realpath( $wgUploadDirectory ), realpath( MW_CONFIG_FILE )
+		realpath( $wgSQLiteDataDir ), realpath( $wgUploadDirectory ), $conf
 	];
 	if ( !preg_match( '/^layers_m4_mig[a-z0-9]+_(shown|bare|migration)[0-9]+_[a-z0-9]+$/D', $name ) ||
 		$values !== [
@@ -28,6 +35,23 @@ $wgExtensionFunctions[] = static function () {
 	) {
 		throw new RuntimeException( 'Wrong Layers migration fixture installation' );
 	}
+	if ( defined( 'LAYERS_E2E_HOSTED_MIGRATION' ) && LAYERS_E2E_HOSTED_MIGRATION === true ) {
+		$core = realpath( $IP );
+		$layers = realpath( $root . '/Layers' );
+		if ( !$core || !$layers || $layers !== $core . '/extensions/Layers' ||
+			realpath( dirname( __DIR__, 3 ) ) !== $layers || realpath( $root ) !== $root
+		) {
+			throw new RuntimeException( 'Wrong hosted migration core or Layers package' );
+		}
+		$values[] = $core;
+		$values[] = $layers;
+		$values[] = hash_file( 'sha256', $conf );
+	}
+	return $values;
+}
+
+$wgExtensionFunctions[] = static function () {
+	$values = layersE2eMigrationIdentity();
 	if ( PHP_SAPI !== 'cli' ) {
 		header( 'X-Layers-E2E-Identity: ' . hash( 'sha256', implode( '|', $values ) ) );
 	}

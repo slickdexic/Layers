@@ -16,6 +16,8 @@ describe( 'FolderOperationsController', () => {
 	let mockEditor;
 	let mockCallbacks;
 	let mockLayers;
+	let selected;
+	let version;
 
 	beforeEach( () => {
 		// Set up mock layers
@@ -27,6 +29,9 @@ describe( 'FolderOperationsController', () => {
 			{ id: 'layer4', type: 'arrow', name: 'Layer 4', visible: false, parentGroup: 'folder1' }
 		];
 
+		selected = [];
+		version = 0;
+		document.body.innerHTML = '';
 		// Setup window globals
 		window.Layers = window.Layers || {};
 		window.Layers.UI = window.Layers.UI || {};
@@ -51,11 +56,18 @@ describe( 'FolderOperationsController', () => {
 						return mockLayers;
 					}
 					if ( key === 'selectedLayerIds' ) {
-						return [];
+						return selected;
 					}
 					return null;
 				} ),
-				set: jest.fn()
+				getLayersVersion: () => version,
+				set: jest.fn( ( key, value ) => {
+					if ( key === 'layers' ) { mockLayers = value; version++; }
+					if ( key === 'selectedLayerIds' ) { selected = value; }
+				} ),
+				update: jest.fn( ( updates ) => {
+					mockLayers = updates.layers; selected = updates.selectedLayerIds; version++;
+				} )
 			},
 			historyManager: {
 				startBatch: jest.fn(),
@@ -63,6 +75,7 @@ describe( 'FolderOperationsController', () => {
 			},
 			canvasManager: {
 				renderLayers: jest.fn(),
+				redraw: jest.fn(),
 				setSelectedLayerIds: jest.fn()
 			},
 			groupManager: {
@@ -71,9 +84,12 @@ describe( 'FolderOperationsController', () => {
 				getLayerDepth: jest.fn( () => 0 )
 			},
 			getLayerById: jest.fn( ( id ) => mockLayers.find( ( l ) => l.id === id ) ),
-			removeLayer: jest.fn(),
+			markDirty: jest.fn(),
+			updateUIState: jest.fn(),
 			saveState: jest.fn(),
-			layers: mockLayers
+			config: {},
+			get layers() { return mockLayers; },
+			set layers( layers ) { mockLayers = layers; version++; }
 		};
 
 		// Create mock callbacks
@@ -89,6 +105,8 @@ describe( 'FolderOperationsController', () => {
 		// Reset module cache and load
 		jest.resetModules();
 
+		require( '../../resources/ext.layers.editor/SelectionTransfer.js' );
+		require( '../../resources/ext.layers.editor/SelectionJson.js' );
 		FolderOperationsController = require( '../../resources/ext.layers.editor/ui/FolderOperationsController.js' );
 
 		controller = new FolderOperationsController( {
@@ -310,115 +328,151 @@ describe( 'FolderOperationsController', () => {
 	} );
 
 	describe( 'deleteLayer', () => {
-		it( 'should call createConfirmDialog for non-group layers', () => {
-			const layer = mockLayers[ 0 ];
-			mockEditor.getLayerById.mockReturnValue( layer );
-			const mockConfirmDialog = jest.fn();
-
-			controller.deleteLayer( 'layer1', mockConfirmDialog );
-
-			expect( mockConfirmDialog ).toHaveBeenCalledWith(
-				expect.any( String ),
-				expect.any( Function )
-			);
-		} );
-
-		it( 'should execute callback when confirmation is accepted (saveState handled by removeLayer)', () => {
-			const layer = mockLayers[ 0 ];
-			mockEditor.getLayerById.mockReturnValue( layer );
-			// Create a mock that executes the callback immediately
-			const mockConfirmDialog = jest.fn( ( _message, callback ) => {
-				callback();
-			} );
-
-			controller.deleteLayer( 'layer1', mockConfirmDialog );
-
-			// Callback should have been executed - removeLayer handles saveState internally
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'layer1' );
-			// Note: saveState is NOT called separately; removeLayer calls it internally with 'Remove layer'
-		} );
-
-		it( 'should call removeLayer for empty group deletion (saveState handled by removeLayer)', () => {
-			const emptyFolder = { id: 'empty', type: 'group', children: [] };
-			mockEditor.getLayerById.mockReturnValue( emptyFolder );
-			const mockConfirmDialog = jest.fn( ( _message, callback ) => {
-				callback();
-			} );
-
-			controller.deleteLayer( 'empty', mockConfirmDialog );
-
-			// removeLayer handles saveState internally with 'Remove layer'
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'empty' );
-		} );
-
-		it( 'should show folder delete dialog for groups with children', () => {
-			const folder = mockLayers[ 2 ]; // folder1 with children
-			mockEditor.getLayerById.mockReturnValue( folder );
-			const mockConfirmDialog = jest.fn();
-
-			controller.deleteLayer( 'folder1', mockConfirmDialog );
-
-			// Should create a special folder delete dialog (added to body)
-			expect( document.querySelector( '.layers-modal-dialog' ) ).not.toBeNull();
-		} );
-
-		it( 'should not call confirm dialog for empty groups', () => {
-			const emptyFolder = { id: 'empty', type: 'group', children: [] };
-			mockEditor.getLayerById.mockReturnValue( emptyFolder );
-			const mockConfirmDialog = jest.fn();
-
-			controller.deleteLayer( 'empty', mockConfirmDialog );
-
-			// Should use standard confirm dialog for empty groups
-			expect( mockConfirmDialog ).toHaveBeenCalled();
-		} );
-
-		it( 'should do nothing when layer not found', () => {
-			mockEditor.getLayerById.mockReturnValue( null );
-			const mockConfirmDialog = jest.fn();
-
-			controller.deleteLayer( 'nonexistent', mockConfirmDialog );
-
-			expect( mockConfirmDialog ).not.toHaveBeenCalled();
-		} );
-	} );
-
-	describe( 'performLayerDelete', () => {
-		it( 'should call editor.removeLayer', () => {
-			controller.performLayerDelete( 'layer1' );
-
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'layer1' );
-		} );
-
-		it( 'should call renderLayerList', () => {
-			controller.performLayerDelete( 'layer1' );
-
+		it( 'retains ordinary row confirmation and publishes once after acceptance', () => {
+			const confirm = jest.fn();
+			controller.deleteLayer( 'layer1', confirm );
+			expect( confirm ).toHaveBeenCalledWith( 'Are you sure you want to delete this layer?', expect.any( Function ) );
+			expect( mockEditor.stateManager.update ).not.toHaveBeenCalled();
+			confirm.mock.calls[ 0 ][ 1 ]();
+			expect( mockLayers.map( layer => layer.id ) ).toEqual( [ 'layer2', 'folder1', 'layer3', 'layer4' ] );
+			expect( mockEditor.stateManager.update ).toHaveBeenCalledTimes( 1 );
+			expect( mockEditor.saveState ).toHaveBeenCalledWith( 'Remove layer' );
 			expect( mockCallbacks.renderLayerList ).toHaveBeenCalled();
-		} );
-
-		it( 'should call updateCodePanel', () => {
-			controller.performLayerDelete( 'layer1' );
-
 			expect( mockCallbacks.updateCodePanel ).toHaveBeenCalled();
 		} );
 
-		it( 'should clear selection when deleting selected layer', () => {
-			// Set up stateManager to return the layer being deleted as selected
-			mockEditor.stateManager.get.mockReturnValue( [ 'layer1' ] );
-
-			controller.performLayerDelete( 'layer1' );
-
-			expect( mockEditor.stateManager.set ).toHaveBeenCalledWith( 'selectedLayerIds', [] );
+		it( 'retains row confirmation and immediate global deletion for empty folders', () => {
+			mockLayers.push( { id: 'empty', type: 'group', children: [] } );
+			const confirm = jest.fn();
+			controller.deleteLayer( 'empty', confirm );
+			expect( confirm ).toHaveBeenCalled();
+			controller.deleteSelection( [ 'empty' ] );
+			expect( mockLayers.some( layer => layer.id === 'empty' ) ).toBe( false );
+			expect( document.querySelector( '.layers-modal-dialog' ) ).toBeNull();
 		} );
 
-		it( 'should not clear selection when deleting non-selected layer', () => {
-			// Set up stateManager to return a different layer as selected
-			mockEditor.stateManager.get.mockReturnValue( [ 'layer2' ] );
+		it( 'does nothing for a missing row', () => {
+			const confirm = jest.fn();
+			controller.deleteLayer( 'nonexistent', confirm );
+			expect( confirm ).not.toHaveBeenCalled();
+			expect( mockEditor.stateManager.update ).not.toHaveBeenCalled();
+		} );
+	} );
 
-			controller.performLayerDelete( 'layer1' );
+	describe( 'global and row graph transactions', () => {
+		it( 'removes an ordinary child from both directions and preserves unrelated selection', () => {
+			selected = [ 'layer1' ];
+			controller.deleteLayer( 'layer3', ( message, confirm ) => confirm() );
+			expect( mockLayers.find( layer => layer.id === 'folder1' ).children ).toEqual( [ 'layer4' ] );
+			expect( mockLayers.some( layer => layer.id === 'layer3' ) ).toBe( false );
+			expect( selected ).toEqual( [ 'layer1' ] );
+			expect( mockEditor.saveState ).toHaveBeenCalledTimes( 1 );
+		} );
 
-			// set should not be called to clear selection
-			expect( mockEditor.stateManager.set ).not.toHaveBeenCalledWith( 'selectedLayerIds', [] );
+		it( 'promotes a nested folder at the existing parent position, preserving flat stacking and nested geometry', () => {
+			mockLayers = [
+				{ id: 'outer', type: 'group', children: [ 'before', 'nested', 'after' ] },
+				{ id: 'before', type: 'text', parentGroup: 'outer' },
+				{ id: 'nested', type: 'group', parentGroup: 'outer', children: [ 'deep', 'child' ] },
+				{ id: 'child', type: 'rectangle', parentGroup: 'nested', x: 42, locked: true },
+				{ id: 'deep', type: 'group', parentGroup: 'nested', children: [ 'text' ] },
+				{ id: 'text', type: 'text', parentGroup: 'deep', x: 9, text: 'Preserve me' },
+				{ id: 'after', type: 'circle', parentGroup: 'outer' }
+			];
+			const previous = JSON.parse( JSON.stringify( mockLayers ) );
+			selected = [ 'nested', 'deep', 'child', 'text' ];
+			controller.deleteSelection( selected );
+			expect( mockLayers ).toEqual( previous );
+			document.querySelector( '.layers-btn-secondary' ).click();
+			expect( mockLayers ).toEqual( [
+				{ ...previous[ 0 ], children: [ 'before', 'deep', 'child', 'after' ] },
+				previous[ 1 ], { ...previous[ 3 ], parentGroup: 'outer' }, { ...previous[ 4 ], parentGroup: 'outer' },
+				previous[ 5 ], previous[ 6 ]
+			] );
+			expect( selected ).toEqual( [] );
+			expect( mockEditor.saveState ).toHaveBeenCalledTimes( 1 );
+			expect( mockEditor.saveState ).toHaveBeenCalledWith( 'Delete Folder (Keep Layers)' );
+			expect( window.Layers.SelectionTransfer.index( mockLayers ).size ).toBe( 6 );
+		} );
+
+		it( 'collects mixed independent folder decisions in layer order and cancels atomically', () => {
+			mockLayers.push( { id: 'folder2', type: 'group', name: 'Folder two', children: [ 'child2' ] },
+				{ id: 'child2', type: 'text', parentGroup: 'folder2' } );
+			selected = [ 'child2', 'folder2', 'layer1', 'folder1', 'layer3' ];
+			const previous = JSON.parse( JSON.stringify( mockLayers ) ), selection = selected.slice();
+			controller.deleteSelection( selected );
+			expect( document.querySelector( '.layers-modal-dialog p' ).textContent ).toContain( 'Folder 1' );
+			document.querySelector( '.layers-btn-secondary' ).click();
+			expect( document.querySelector( '.layers-modal-dialog p' ).textContent ).toContain( 'Folder two' );
+			expect( mockLayers ).toEqual( previous );
+			document.querySelector( '.layers-modal-dialog button:last-child' ).click();
+			expect( mockLayers ).toEqual( previous );
+			expect( selected ).toEqual( selection );
+			expect( mockEditor.stateManager.update ).not.toHaveBeenCalled();
+			expect( mockEditor.saveState ).not.toHaveBeenCalled();
+			controller.deleteSelection( selected );
+			document.querySelector( '.layers-btn-secondary' ).click();
+			document.querySelector( '.layers-btn-danger' ).click();
+			expect( mockLayers ).toEqual( [ previous[ 1 ], { id: 'layer3', type: 'text', name: 'Layer 3', visible: true },
+				{ id: 'layer4', type: 'arrow', name: 'Layer 4', visible: false } ] );
+			expect( selected ).toEqual( [] );
+			expect( mockEditor.stateManager.update ).toHaveBeenCalledTimes( 1 );
+			expect( mockEditor.saveState ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'removes a nested subtree and its enclosing membership', () => {
+			mockLayers.push( { id: 'outer', type: 'group', children: [ 'folder1' ] } );
+			mockLayers[ 2 ].parentGroup = 'outer';
+			controller.deleteSelection( [ 'folder1', 'layer3' ] );
+			document.querySelector( '.layers-btn-danger' ).click();
+			expect( mockLayers.map( layer => layer.id ) ).toEqual( [ 'layer1', 'layer2', 'outer' ] );
+			expect( mockLayers[ 2 ].children ).toEqual( [] );
+			expect( mockEditor.saveState ).toHaveBeenCalledWith( 'Delete Folder and Contents' );
+		} );
+
+		it( 'refuses a locked descendant All choice while keeping the other options available', () => {
+			mockLayers[ 4 ].locked = true;
+			const previous = JSON.parse( JSON.stringify( mockLayers ) );
+			controller.deleteSelection( [ 'folder1' ] );
+			document.querySelector( '.layers-btn-danger' ).click();
+			expect( mockLayers ).toEqual( previous );
+			expect( mockEditor.saveState ).not.toHaveBeenCalled();
+			expect( mw.notify ).toHaveBeenCalledWith( 'Cannot modify a locked layer', { type: 'warn' } );
+			document.querySelector( '.layers-btn-secondary' ).click();
+			expect( mockLayers.find( layer => layer.id === 'layer4' ) ).toEqual( {
+				id: 'layer4', type: 'arrow', name: 'Layer 4', visible: false, locked: true
+			} );
+		} );
+
+		it( 'refuses invalid, changed and selection-stale graphs without removing anything', () => {
+			controller.deleteSelection( [ 'folder1' ] );
+			mockLayers[ 3 ].name = 'Later edit';
+			document.querySelector( '.layers-btn-secondary' ).click();
+			expect( mockLayers ).toHaveLength( 5 );
+			expect( mockLayers[ 3 ].name ).toBe( 'Later edit' );
+			expect( mw.notify ).toHaveBeenCalledWith( expect.stringContaining( 'No layers were removed' ), { type: 'warn' } );
+			controller.deleteSelection( [ 'folder1' ] );
+			selected = [ 'layer2' ];
+			document.querySelector( '.layers-btn-secondary' ).click();
+			mockLayers[ 2 ].children.push( 'missing' );
+			controller.deleteSelection( [ 'folder1' ] );
+			expect( mockLayers ).toHaveLength( 5 );
+			expect( mockEditor.stateManager.update ).not.toHaveBeenCalled();
+			expect( mockEditor.saveState ).not.toHaveBeenCalled();
+		} );
+
+		it( 'preserves an earlier pending property checkpoint before one deletion history entry', () => {
+			jest.useFakeTimers();
+			try {
+				const earlier = jest.fn();
+				mockEditor._updateLayerSaveTimer = setTimeout( earlier, 300 );
+				controller.deleteSelection( [ 'folder1' ] );
+				expect( mockEditor.saveState.mock.calls ).toEqual( [ [ 'Update layer' ] ] );
+				document.querySelector( '.layers-btn-secondary' ).click();
+				jest.runAllTimers();
+				expect( earlier ).not.toHaveBeenCalled();
+				expect( mockEditor.saveState.mock.calls ).toEqual( [ [ 'Update layer' ], [ 'Delete Folder (Keep Layers)' ] ] );
+			} finally { jest.useRealTimers(); }
 		} );
 	} );
 
@@ -519,111 +573,6 @@ describe( 'FolderOperationsController', () => {
 		} );
 	} );
 
-	describe( 'deleteFolderKeepChildren', () => {
-		it( 'should unparent all children and delete folder', () => {
-			const folder = { id: 'folder1', type: 'group', children: [ 'layer3', 'layer4' ] };
-			const child1 = { id: 'layer3', parentGroup: 'folder1' };
-			const child2 = { id: 'layer4', parentGroup: 'folder1' };
-
-			mockEditor.getLayerById
-				.mockReturnValueOnce( child1 )
-				.mockReturnValueOnce( child2 );
-
-			controller.deleteFolderKeepChildren( 'folder1', folder );
-
-			expect( child1.parentGroup ).toBeUndefined();
-			expect( child2.parentGroup ).toBeUndefined();
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'folder1' );
-		} );
-
-		it( 'should use batch mode for history', () => {
-			const folder = { id: 'folder1', type: 'group', children: [] };
-
-			controller.deleteFolderKeepChildren( 'folder1', folder );
-
-			expect( mockEditor.historyManager.startBatch ).toHaveBeenCalledWith( 'Delete Folder (Keep Layers)' );
-			expect( mockEditor.historyManager.endBatch ).toHaveBeenCalled();
-		} );
-
-		it( 'should handle folder with no children', () => {
-			const folder = { id: 'folder1', type: 'group', children: [] };
-
-			controller.deleteFolderKeepChildren( 'folder1', folder );
-
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'folder1' );
-		} );
-
-		it( 'should work when historyManager is not available', () => {
-			mockEditor.historyManager = null;
-			const folder = { id: 'folder1', type: 'group', children: [] };
-
-			expect( () => controller.deleteFolderKeepChildren( 'folder1', folder ) ).not.toThrow();
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'folder1' );
-		} );
-	} );
-
-	describe( 'deleteFolderAndContents', () => {
-		it( 'should delete children and folder', () => {
-			const folder = { id: 'folder1', type: 'group', children: [ 'layer3' ] };
-			const child = { id: 'layer3', type: 'text' };
-
-			mockEditor.getLayerById.mockReturnValue( child );
-
-			controller.deleteFolderAndContents( 'folder1', folder );
-
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'layer3' );
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'folder1' );
-		} );
-
-		it( 'should use batch mode for history', () => {
-			const folder = { id: 'folder1', type: 'group', children: [] };
-
-			controller.deleteFolderAndContents( 'folder1', folder );
-
-			expect( mockEditor.historyManager.startBatch ).toHaveBeenCalledWith( 'Delete Folder and Contents' );
-			expect( mockEditor.historyManager.endBatch ).toHaveBeenCalled();
-		} );
-
-		it( 'should work when historyManager is not available', () => {
-			mockEditor.historyManager = null;
-			const folder = { id: 'folder1', type: 'group', children: [] };
-
-			expect( () => controller.deleteFolderAndContents( 'folder1', folder ) ).not.toThrow();
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'folder1' );
-		} );
-	} );
-
-	describe( 'deleteChildrenRecursively', () => {
-		it( 'should delete children', () => {
-			const child = { id: 'layer3', type: 'text' };
-			mockEditor.getLayerById.mockReturnValue( child );
-
-			controller.deleteChildrenRecursively( [ 'layer3' ] );
-
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'layer3' );
-		} );
-
-		it( 'should recursively delete nested groups', () => {
-			const nestedFolder = { id: 'nested', type: 'group', children: [ 'deep' ] };
-			const deepLayer = { id: 'deep', type: 'text' };
-
-			mockEditor.getLayerById
-				.mockReturnValueOnce( nestedFolder )
-				.mockReturnValueOnce( deepLayer );
-
-			controller.deleteChildrenRecursively( [ 'nested' ] );
-
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'deep' );
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'nested' );
-		} );
-
-		it( 'should skip non-existent children', () => {
-			mockEditor.getLayerById.mockReturnValue( null );
-
-			expect( () => controller.deleteChildrenRecursively( [ 'nonexistent' ] ) ).not.toThrow();
-		} );
-	} );
-
 	describe( 'folder delete dialog', () => {
 		beforeEach( () => {
 			document.body.innerHTML = '';
@@ -690,9 +639,8 @@ describe( 'FolderOperationsController', () => {
 				expect( globalKey ).not.toHaveBeenCalled();
 				expect( document.querySelector( '.layers-modal-dialog, .layers-modal-overlay' ) ).toBeNull();
 				expect( document.activeElement ).toBe( opener );
-				expect( mockEditor.removeLayer ).not.toHaveBeenCalled();
+				expect( mockEditor.stateManager.update ).not.toHaveBeenCalled();
 				expect( mockEditor.stateManager.set ).not.toHaveBeenCalled();
-				expect( mockEditor.historyManager.startBatch ).not.toHaveBeenCalled();
 				expect( mockEditor.saveState ).not.toHaveBeenCalled();
 			} finally {
 				document.removeEventListener( 'keydown', globalKey );
@@ -707,39 +655,8 @@ describe( 'FolderOperationsController', () => {
 			dialog.querySelector( '.layers-btn-danger' ).dispatchEvent( escape );
 			expect( escape.defaultPrevented ).toBe( false );
 			expect( document.querySelector( '.layers-modal-dialog' ) ).toBe( dialog );
-			expect( mockEditor.removeLayer ).not.toHaveBeenCalled();
+			expect( mockEditor.stateManager.update ).not.toHaveBeenCalled();
 			dialog.querySelector( '.layers-btn:not(.layers-btn-secondary):not(.layers-btn-danger)' ).click();
-		} );
-
-		it( 'should call deleteFolderKeepChildren when "Keep Layers" button clicked', () => {
-			const folder = { id: 'folder1', type: 'group', children: [ 'layer3' ] };
-			mockEditor.getLayerById.mockReturnValue( folder );
-
-			controller.deleteLayer( 'folder1', jest.fn() );
-
-			// Find "Keep Layers" button (secondary style)
-			const keepBtn = document.querySelector( '.layers-btn-secondary' );
-			keepBtn.click();
-
-			// Verify folder was processed (via performLayerDelete call)
-			expect( mockEditor.removeLayer ).toHaveBeenCalled();
-		} );
-
-		it( 'should call deleteFolderAndContents when "Delete All" button clicked', () => {
-			const folder = { id: 'folder1', type: 'group', children: [ 'layer3' ] };
-			const child = { id: 'layer3', type: 'text' };
-			mockEditor.getLayerById
-				.mockReturnValueOnce( folder )
-				.mockReturnValueOnce( child );
-
-			controller.deleteLayer( 'folder1', jest.fn() );
-
-			// Find "Delete All" button (danger style)
-			const deleteBtn = document.querySelector( '.layers-btn-danger' );
-			deleteBtn.click();
-
-			// Verify child and folder were deleted
-			expect( mockEditor.removeLayer ).toHaveBeenCalled();
 		} );
 
 		it( 'should close dialog when clicking overlay', () => {
@@ -755,39 +672,6 @@ describe( 'FolderOperationsController', () => {
 		} );
 	} );
 
-	describe( 'isLayerEffectivelyLocked', () => {
-		it( 'should return false for null layer', () => {
-			expect( controller.isLayerEffectivelyLocked( null ) ).toBe( false );
-		} );
-
-		it( 'should return true when layer is directly locked', () => {
-			const lockedLayer = { id: 'locked1', type: 'rectangle', locked: true };
-			expect( controller.isLayerEffectivelyLocked( lockedLayer ) ).toBe( true );
-		} );
-
-		it( 'should return false when layer is not locked', () => {
-			const unlockedLayer = { id: 'unlocked1', type: 'rectangle', locked: false };
-			expect( controller.isLayerEffectivelyLocked( unlockedLayer ) ).toBe( false );
-		} );
-
-		it( 'should return true when parent folder is locked', () => {
-			// Set up layers with a locked parent folder
-			const lockedFolder = { id: 'locked-folder', type: 'group', locked: true, children: [ 'child-layer' ] };
-			const childLayer = { id: 'child-layer', type: 'rectangle', parentGroup: 'locked-folder' };
-			mockEditor.layers = [ lockedFolder, childLayer ];
-
-			expect( controller.isLayerEffectivelyLocked( childLayer ) ).toBe( true );
-		} );
-
-		it( 'should return false when parent folder is not locked', () => {
-			const unlockedFolder = { id: 'unlocked-folder', type: 'group', locked: false, children: [ 'child-layer' ] };
-			const childLayer = { id: 'child-layer', type: 'rectangle', parentGroup: 'unlocked-folder' };
-			mockEditor.layers = [ unlockedFolder, childLayer ];
-
-			expect( controller.isLayerEffectivelyLocked( childLayer ) ).toBe( false );
-		} );
-	} );
-
 	describe( 'deleteLayer with locked layer', () => {
 		it( 'should show warning and return when deleting a locked layer', () => {
 			const lockedLayer = { id: 'locked-layer', type: 'rectangle', locked: true };
@@ -800,7 +684,39 @@ describe( 'FolderOperationsController', () => {
 				'Cannot modify a locked layer',
 				{ type: 'warn' }
 			);
-			expect( mockEditor.removeLayer ).not.toHaveBeenCalled();
+			expect( mockEditor.stateManager.update ).not.toHaveBeenCalled();
 		} );
+
+		it( 'preserves a child inside a locked folder in mixed selection', () => {
+			mockLayers[ 2 ].locked = true;
+			selected = [ 'layer1', 'layer3' ];
+			controller.deleteSelection( selected );
+			expect( mockLayers.map( layer => layer.id ) ).toEqual( [ 'layer2', 'folder1', 'layer3', 'layer4' ] );
+			expect( mockLayers[ 1 ].children ).toEqual( [ 'layer3', 'layer4' ] );
+		} );
+
+		it( 'permits deletion during healthy draft backup, but refuses an explicit publication or reconciliation', () => {
+			const drafts = { pendingDurableWrites: 1, saving: false, checking: false };
+			mockEditor.apiManager = { pageOwnedDrafts: drafts };
+			controller.deleteSelection( [ 'layer1' ] );
+			expect( mockLayers.map( layer => layer.id ) ).toEqual( [ 'layer2', 'folder1', 'layer3', 'layer4' ] );
+			drafts.saving = true;
+			controller.deleteSelection( [ 'layer2' ] );
+			drafts.saving = false;
+			drafts.checking = true;
+			controller.deleteSelection( [ 'layer2' ] );
+			expect( mockLayers.map( layer => layer.id ) ).toEqual( [ 'layer2', 'folder1', 'layer3', 'layer4' ] );
+			expect( mockEditor.saveState ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'does not report that nothing was removed if post-commit refresh fails', () => {
+			mockEditor.canvasManager.redraw.mockImplementation( () => { throw new Error( 'display' ); } );
+			controller.deleteSelection( [ 'layer1' ] );
+			expect( mockLayers.some( layer => layer.id === 'layer1' ) ).toBe( false );
+			expect( mockEditor.saveState ).toHaveBeenCalledTimes( 1 );
+			expect( mw.notify ).not.toHaveBeenCalled();
+			expect( mw.log.warn ).toHaveBeenCalled();
+		} );
+
 	} );
 } );

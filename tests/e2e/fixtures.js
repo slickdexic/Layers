@@ -99,6 +99,12 @@ async function loginToWiki( page, { base, username, password } ) {
 		}
 	}
 
+	// Hosted synthetic accounts must authenticate through the API. A form failure
+	// could include the filled password in a public browser report.
+	if ( process.env.GITHUB_ACTIONS === 'true' && process.env.CI === 'true' ) {
+		throw new Error( 'Hosted test wiki API authentication failed' );
+	}
+
 	await page.goto( `${ base }/index.php?title=Special:UserLogin` );
 	assertLoginPage( base, page.url() );
 	const action = await page.locator( '#wpLoginAttempt' ).evaluate( ( button ) => button.form?.action );
@@ -603,6 +609,92 @@ class LayersEditorPage {
 		return history.query.pages[ 0 ].revisions[ 0 ].revid;
 	}
 
+	/** Read the disposable root's exact current two-slot state and actor. */
+	async readDisposableOwner() {
+		if ( process.env.CI !== 'true' || process.env.GITHUB_ACTIONS !== 'true' || process.env.LAYERS_E2E_DISPOSABLE !== '1' ||
+			process.env.MW_SERVER !== 'http://localhost:8080' || this.legacyWiki ) {
+			throw new Error( 'Publication requires the disposable CI fixture' );
+		}
+		const api = await this.getApiClient();
+		const identity = await api.get( { action: 'query', meta: 'siteinfo|userinfo', siprop: 'general', uiprop: 'rights' } );
+		expect( identity.query?.general?.sitename ).toBe( 'Layers Test Wiki' );
+		expect( identity.query.general.wikiid ).toBe( 'mediawiki' );
+		expect( identity.query.general.scriptpath ).toBe( '' );
+		expect( identity.query.general.layerspagehistorymigrated ).toBe( true );
+		expect( identity.query.userinfo.name ).toBe( process.env.MW_USERNAME );
+		expect( identity.query.userinfo.rights ).toContain( 'editlayers' );
+		const result = await api.get( { action: 'query', prop: 'revisions', titles: 'Layers_browser_acceptance',
+			rvprop: 'ids|content|user', rvslots: 'main|layers', rvlimit: 1 } );
+		expect( result.error ).toBeUndefined();
+		const page = result.query.pages[ 0 ], revision = page.revisions[ 0 ];
+		expect( page.pageid ).toBeGreaterThan( 0 );
+		expect( revision.slots.main.content ).toBe( 'Dedicated automated Layers history acceptance page.\n\n{{#Slide:Welcome Slide}}' );
+		return { pageId: page.pageid, revisionId: revision.revid, parentId: revision.parentid,
+			user: revision.user, actor: identity.query.userinfo.name,
+			main: revision.slots.main.content, layers: revision.slots.layers.content };
+	}
+
+	/**
+	 * Run one identified synthetic Save and restore only its exact current head.
+	 * A lost or unexpected publication response cannot authorize a cleanup write.
+	 */
+	async withDisposableSaveFixture( exercise ) {
+		const before = await this.readDisposableOwner();
+		const snapshot = JSON.parse( before.layers );
+		expect( snapshot ).toEqual( { schemaVersion: 1, surfaces: [ { id: 'presentation', kind: 'slide', label: 'Welcome Slide',
+			canvas: { width: 800, height: 600, backgroundColor: '#ffffff', backgroundVisible: true, backgroundOpacity: 1 }, layers: [] } ] } );
+		let publication, originalError;
+		const publish = async trigger => {
+			expect( publication, 'Only one Save belongs to this fixture' ).toBeUndefined();
+			const responsePromise = this.page.waitForResponse( response => {
+				const request = response.request();
+				return new URL( response.url() ).pathname.endsWith( '/api.php' ) && request.method() === 'POST' &&
+					new URLSearchParams( request.postData() || '' ).get( 'action' ) === 'layerspublish';
+			}, { timeout: 30000 } );
+			const [ response ] = await Promise.all( [ responsePromise, trigger() ] );
+			const params = new URLSearchParams( response.request().postData() || '' );
+			expect( new URL( response.url() ).origin ).toBe( process.env.MW_SERVER );
+			expect( params.get( 'owner' ).replace( /_/g, ' ' ) ).toBe( 'Layers browser acceptance' );
+			expect( Number( params.get( 'pageid' ) ) ).toBe( before.pageId );
+			expect( Number( params.get( 'baserevid' ) ) ).toBe( before.revisionId );
+			expect( response.ok() ).toBe( true );
+			const data = await response.json();
+			expect( data.layerspublish?.result ).toBe( 'Success' );
+			const revisionId = data.layerspublish.revid;
+			expect( Number.isSafeInteger( revisionId ) && revisionId > before.revisionId ).toBe( true );
+			publication = revisionId;
+			await this.page.waitForFunction( () => {
+				const manager = window.layersEditorInstance?.apiManager, drafts = manager?.pageOwnedDrafts;
+				return Boolean( drafts?.ready && !drafts.saving && !drafts.checking && !drafts.pendingDurableWrites &&
+					!window.layersEditorInstance.hasUnsavedChanges() );
+			} );
+			const head = await this.readDisposableOwner();
+			expect( head ).toMatchObject( { pageId: before.pageId, parentId: before.revisionId, revisionId, user: before.actor, main: before.main } );
+			expect( JSON.parse( head.layers ).surfaces[ 0 ].layers.length ).toBeGreaterThan( 0 );
+			return head;
+		};
+		try { await exercise( publish ); } catch ( error ) { originalError = error; }
+		try {
+			const head = await this.readDisposableOwner();
+			if ( publication === undefined ) {
+				expect( head ).toEqual( before );
+			} else {
+				expect( head ).toMatchObject( { pageId: before.pageId, revisionId: publication,
+					parentId: before.revisionId, user: before.actor, main: before.main } );
+				const restored = await this.restoreSnapshot( snapshot, publication );
+				expect( restored.layerspublish?.result ).toBe( 'Success' );
+				const verified = await this.readDisposableOwner();
+				expect( verified ).toMatchObject( { pageId: before.pageId, parentId: publication,
+					revisionId: restored.layerspublish.revid, user: before.actor, main: before.main, layers: before.layers } );
+			}
+		} catch ( cleanupError ) {
+			if ( originalError ) { throw new global.AggregateError( [ originalError, cleanupError ], 'Editor case and exact fixture cleanup failed' ); }
+			throw cleanupError;
+		}
+		if ( originalError ) { throw originalError; }
+		if ( publication === undefined ) { throw new Error( 'Expected exactly one confirmed synthetic publication' ); }
+	}
+
 	/**
 	 * Restore snapshot by exact-base publication
 	 * @param {Object} snapshot
@@ -621,12 +713,15 @@ class LayersEditorPage {
 			throw new Error( 'Disposable CI wiki identity does not match' );
 		}
 		const history = await api.get( { action: 'query', prop: 'revisions', titles: owner, rvprop: 'ids' } );
-		const latestRev = history.query.pages[ 0 ].revisions[ 0 ].revid;
+		const page = history.query.pages[ 0 ];
+		const latestRev = page.revisions[ 0 ].revid;
+		if ( baseRevId !== undefined ) { expect( latestRev, 'Cleanup must not overwrite another publication' ).toBe( baseRevId ); }
 		const tokenRes = await api.get( { action: 'query', meta: 'tokens', type: 'csrf' } );
 		const csrfToken = tokenRes.query.tokens.csrftoken;
 		const pubRes = await api.post( {
 			action: 'layerspublish',
 			owner,
+			...( baseRevId !== undefined ? { pageid: String( page.pageid ) } : {} ),
 			baserevid: String( latestRev ),
 			data: JSON.stringify( snapshot ),
 			maintext: 'Dedicated automated Layers history acceptance page.\n\n{{#Slide:Welcome Slide}}',

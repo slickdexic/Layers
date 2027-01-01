@@ -2,7 +2,9 @@
 
 > **Current guidance:** This describes implemented controls and design practices, not a complete accessibility certification. Canvas rendering does not automatically provide a readable or searchable transcript. Current page-owned layer-text search is included after migration and cleanup; accessible transcript acceptance remains separate work; see the [charter](PROJECT_CHARTER.md).
 
-**Last Updated:** December 29, 2026
+**Last Updated:** January 1, 2027
+
+The owner-approved [stable editor repair](V2_STABLE_REPAIRS_BEHAVIOUR_BRIEF_2027_01_01.md) addresses the advertised Marker M shortcut and inline layer-name keyboard focus on the post-Beta1 integration. Marker M selects the existing tool with ordinary editor command focus. Enter or Escape on the existing rename textbox returns to its visible layer-name action, or the existing Search layers field when the active filter no longer matches. Native Tab and pointer blur are retained, composition keys stay with the input method, and each accepted rename has one named Undo/Redo action. Actual Windows Narrator native Edge checks of M4 resolved slide fields and the rename focus defect are recorded in the [stable qualification](V2_STABLE_QUALIFICATION_2027_01_01.md).
 
 The owner-approved [visible-viewport full-size viewer repair](VISIBLE_VIEWPORT_VIEWER_BEHAVIOUR_BRIEF_2026_12_29.md)
 addresses existing controls falling beyond the visible 320-pixel Minerva
@@ -39,6 +41,8 @@ nonempty-folder question and complete authored linked reader transcript.
 The supplemental actual speech replay also verified Highlight, Save current
 style, its named input, Cancel and invoking/disclosure focus restoration.
 Wider device/AT qualification retains its separate scope.
+
+Deleting a selected nonempty folder by keyboard or its row action opens the same accessible Delete Folder question. If independent folders are selected, each is named in turn and Cancel or Escape preserves the whole selection. A completed set of choices records one Undo/Redo action. Keeping children of a nested folder retains them in its enclosing folder. See the [approved folder integrity repair](FOLDER_DELETE_INTEGRITY_BEHAVIOUR_BRIEF_2027_01_01.md).
 
 The Layer actions menu supports **Move to folder…** and **Remove from folder**
 with one layer or folder selected. Use the named destination list, then **Move**.
@@ -123,6 +127,7 @@ The editor implements ARIA (Accessible Rich Internet Applications) attributes th
 | `B` | Select callout tool |
 | `M` | Select marker tool |
 | `D` | Select dimension tool |
+| `Shift + D` | Select angle dimension tool |
 
 #### View Shortcuts
 

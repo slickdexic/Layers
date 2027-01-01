@@ -249,6 +249,7 @@
 	"layers-background-locked": "Background is always locked",
 	"layers-delete-layer-button": "Delete layer",
 	"layers-delete-confirm": "Are you sure you want to delete this layer?",
+	"layers-delete-refused": "Could not delete the selected layers because the folder structure has changed or is invalid. No layers were removed.",
 	"layers-delete-folder-title": "Delete Folder",
 	"layers-delete-folder-message": "This folder contains $1 layer(s). What would you like to do?",
 	"layers-delete-folder-keep-children": "Delete folder only (keep layers)",

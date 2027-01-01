@@ -155,13 +155,10 @@ describeKeyboard( 'Keyboard Shortcuts', () => {
 		test( 'Escape cancels tool back to pointer', async ( { page } ) => {
 			await editorPage.selectTool( 'rectangle' );
 			await page.waitForTimeout( 200 );
-			expect( await editorPage.page.$( `${ editorPage.selectors.rectangleTool }.active, ${ editorPage.selectors.rectangleTool }[aria-pressed="true"]` ) ).not.toBeNull();
-
+			const currentTool = () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'currentTool' ) );
+			await expect.poll( currentTool ).toBe( 'rectangle' );
 			await page.keyboard.press( 'Escape' );
-			await page.waitForTimeout( 200 );
-
-			const pointerTool = await editorPage.page.$( `${ editorPage.selectors.pointerTool }.active, ${ editorPage.selectors.pointerTool }[aria-pressed="true"]` );
-			expect( pointerTool ).not.toBeNull();
+			await expect.poll( currentTool ).toBe( 'pointer' );
 		} );
 	} );
 
@@ -375,38 +372,12 @@ describeKeyboard( 'Keyboard Shortcuts', () => {
 
 	describeKeyboard( 'Save Shortcut', () => {
 		test( 'Ctrl+S saves layers', async ( { page } ) => {
-			const initialSnapshot = await editorPage.readSnapshot();
-			try {
-				// Create a layer to ensure there's something to save
-				await editorPage.selectTool( 'rectangle' );
-				await editorPage.drawOnCanvas( 100, 100, 200, 200 );
-				await page.waitForTimeout( 300 );
-
-				// Set up response listener
-				const responsePromise = page.waitForResponse(
-					( response ) => {
-						const url = response.url();
-						const request = response.request();
-						if ( url.includes( 'api.php' ) && request.method() === 'POST' ) {
-							const postData = request.postData() || '';
-							return postData.includes( 'action=layerspublish' ) || postData.includes( 'action=layerssave' );
-						}
-						return false;
-					},
-					{ timeout: 30000 }
-				);
-
-				// Press Ctrl+S
-				await page.keyboard.press( 'Control+s' );
-
-				// Wait for save response
-				const response = await responsePromise;
-				expect( response.ok() ).toBe( true );
-				const data = await response.json();
-				expect( data.layerspublish?.result ).toBe( 'Success' );
-			} finally {
-				await editorPage.restoreSnapshot( initialSnapshot );
-			}
+			await editorPage.selectTool( 'rectangle' );
+			await editorPage.drawOnCanvas( 100, 100, 200, 200 );
+			await expect( page.locator( editorPage.selectors.layerItem ) ).toHaveCount( 1 );
+			await editorPage.withDisposableSaveFixture( async publish => {
+				await publish( () => page.keyboard.press( 'Control+s' ) );
+			} );
 		} );
 	} );
 
@@ -427,40 +398,48 @@ describeKeyboard( 'Keyboard Shortcuts', () => {
 	} );
 
 	describeKeyboard( 'Zoom Shortcuts', () => {
-		test( 'Ctrl+= zooms in', async ( { page } ) => {
-			// Zoom in
-			await page.keyboard.press( 'Control+=' );
-			await page.waitForTimeout( 200 );
+		const zoom = page => page.evaluate( () => window.layersEditorInstance.canvasManager.zoomPanController.getZoom() );
 
-			// Zoom should increase (or at least the shortcut should work)
-			// This is a basic verification that the shortcut is handled
+		async function reset( page ) {
+			await editorPage.clickCanvas( 10, 10 );
+			await page.keyboard.press( 'Control+0' );
+			await expect.poll( () => zoom( page ) ).toBeCloseTo( 1, 2 );
+		}
+
+		test( 'Ctrl+= zooms in', async ( { page } ) => {
+			await reset( page );
+			await page.keyboard.press( 'Control+=' );
+			await expect.poll( () => zoom( page ) ).toBeCloseTo( 1.2, 2 );
 		} );
 
 		test( 'Ctrl+- zooms out', async ( { page } ) => {
-			// Zoom out
+			await reset( page );
 			await page.keyboard.press( 'Control+-' );
-			await page.waitForTimeout( 200 );
+			await expect.poll( () => zoom( page ) ).toBeCloseTo( 0.8, 2 );
 		} );
 
-		test( 'Ctrl+0 resets zoom to fit', async ( { page } ) => {
-			// First zoom in
-			await page.keyboard.press( 'Control+=' );
-			await page.keyboard.press( 'Control+=' );
-			await page.waitForTimeout( 200 );
+		test( '0 fits the canvas to the window', async ( { page } ) => {
+			await reset( page );
+			const fit = await page.evaluate( () => {
+				const controller = window.layersEditorInstance.canvasManager.zoomPanController;
+				const viewport = controller.viewport(), geometry = controller.geometry();
+				return controller.clamp( Math.min( viewport.width / geometry.width, viewport.height / geometry.height ) );
+			} );
+			if ( Math.abs( fit - 1 ) < 0.05 ) {
+				await page.keyboard.press( 'Control+=' );
+				await expect.poll( () => zoom( page ) ).toBeCloseTo( 1.2, 2 );
+			}
+			expect( Math.abs( await zoom( page ) - fit ) ).toBeGreaterThan( 0.05 );
+			await page.keyboard.press( '0' );
+			await expect.poll( () => zoom( page ) ).toBeCloseTo( fit, 2 );
+		} );
 
-			// Reset to fit
+		test( 'Ctrl+0 resets zoom to 100%', async ( { page } ) => {
+			await reset( page );
+			await page.keyboard.press( 'Control+=' );
+			await expect.poll( () => zoom( page ) ).toBeCloseTo( 1.2, 2 );
 			await page.keyboard.press( 'Control+0' );
-			await page.waitForTimeout( 200 );
-		} );
-
-		test( 'Ctrl+1 resets zoom to 100%', async ( { page } ) => {
-			// Zoom in first
-			await page.keyboard.press( 'Control+=' );
-			await page.waitForTimeout( 200 );
-
-			// Reset to 100%
-			await page.keyboard.press( 'Control+1' );
-			await page.waitForTimeout( 200 );
+			await expect.poll( () => zoom( page ) ).toBeCloseTo( 1, 2 );
 		} );
 	} );
 

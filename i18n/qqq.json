@@ -240,6 +240,7 @@
 	"layers-background-locked": "Tooltip explaining that the background layer is always locked",
 	"layers-delete-layer-button": "Tooltip text for deleting a layer",
 	"layers-delete-confirm": "Confirmation dialog text before deleting a layer",
+	"layers-delete-refused": "Warning when a layer or folder deletion cannot be applied safely because the working hierarchy changed or is invalid. No layers are removed.",
 	"layers-delete-folder-title": "Title for the folder deletion dialog",
 	"layers-delete-folder-message": "Message shown when deleting a folder with layers inside. $1 is the number of layers in the folder",
 	"layers-delete-folder-keep-children": "Button label to delete the folder but keep its child layers",

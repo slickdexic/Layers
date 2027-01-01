@@ -189,6 +189,9 @@
 			case 's':
 				this.toolbar.selectTool( 'star' );
 				break;
+			case 'm':
+				this.toolbar.selectTool( 'marker' );
+				break;
 			case 'b':
 				this.toolbar.selectTool( 'callout' );
 				break;
@@ -353,6 +356,9 @@
 			{ key: 'A', description: mw.message( 'layers-tool-arrow' ).text(), category: 'tools' },
 			{ key: 'L', description: mw.message( 'layers-tool-line' ).text(), category: 'tools' },
 			{ key: 'B', description: mw.message( 'layers-tool-callout' ).text(), category: 'tools' },
+			{ key: 'M', description: mw.message( 'layers-tool-marker' ).text(), category: 'tools' },
+			{ key: 'D', description: mw.message( 'layers-tool-dimension' ).text(), category: 'tools' },
+			{ key: 'Shift+D', description: mw.message( 'layers-tool-angle-dimension' ).text(), category: 'tools' },
 
 			// View shortcuts
 			{ key: '+/=', description: mw.message( 'layers-zoom-in' ).text(), category: 'view' },

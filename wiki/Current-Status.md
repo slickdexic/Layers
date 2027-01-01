@@ -1,5 +1,17 @@
 # Current release status
 
+## Hosted browser expansion approved · January 1, 2027 UTC
+
+**OPS-3/4, UI-3/4/6/7/8/10, DATA-1–3, HIST-1–8, CARGO-4.** The owner approved expanded synthetic GitHub-hosted browser qualification and a reviewed public integration candidate push. The local post-Beta1 follow-up `aa997876` passed the complete 20,696-test JavaScript gate, standalone PHP, native migration/reliability, installed reader and final keyboard replay. The full discovered browser inventory has 252 cases across 47 files. The exact previously released Beta1 hosted workflow passed 46 selected cases. The current staged expansion will report actual selected-phase results separately from complete unfiltered reconciliation. See the local qualification record `docs/V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md`.
+
+## Stable qualification follow-up · January 1, 2027 UTC
+
+**UI-3/4/7/8/10, DATA-1–3, HIST-1/2/6/8, TYPES-2/3/4, OPS-1–4.** The owner approved the Marker shortcut, inline layer-name keyboard focus, overlapping durable autosave and explicit Save, and proportional one-page-per-sheet Print repairs after actual Beta1 browser reproductions. The local qualification record `docs/V2_STABLE_QUALIFICATION_2027_01_01.md` includes actual native migration interruption and Undo recovery, the screen-reader and reader checks, exact source/browser regressions and remaining stable gates. The public Beta1 tag remains the published prerelease.
+
+## Beta1 published · January 1, 2027 UTC
+
+**OPS-1–4, SEC-1–7, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, CARGO-4, PERF-6.** [Layers 2.0 Beta1](https://github.com/slickdexic/Layers/releases/tag/v2.0.0-beta.1) was published at 04:35:18 UTC from exact public commit `e4475141e240810a6601ad45a89b9996a52ec21e`, manifest `2.0.0-beta.1`, tag `v2.0.0-beta.1`. All four exact versioned hosted workflows passed, including 46 browser cases with no failures, retries or skips. The independently verified installation archive, checksum and both generated source archives passed public download readback. The GitHub wiki sync passed for all 22 maintained pages. Stable v1.8 remains the latest release. Use Beta1 for fresh private testing and backed-up, rehearsed staging upgrades. See the [Beta1 release notes](https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/RELEASE_NOTES_2_0_BETA1.md) for migration scope and remaining stable acceptance.
+
 ## Beta1 release preparation · January 1, 2027 UTC
 
 **OPS-1–4, SEC-1–7, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, CARGO-4, PERF-6.** The owner authorized the first beta, manifest `2.0.0-beta.1`, tag `v2.0.0-beta.1`, for fresh private test wikis and backed-up, rehearsed staging upgrades. The preceding exact public candidate `66ac3701` passed all four hosted workflows and all 46 browser cases. The beta uses the same reviewed behavior and requires exact versioned-source hosted and package verification before publication. See the [Beta1 release notes](https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/RELEASE_NOTES_2_0_BETA1.md) for the tested upgrade routes and remaining limits. Stable acceptance is separate.

@@ -394,6 +394,19 @@ describe( 'HelpDialog', () => {
 		} );
 	} );
 
+	it( 'shows the Marker shortcut in both Tools and Shortcuts', () => {
+		const dialog = new HelpDialog();
+		dialog.show();
+		dialog.switchTab( 'tools' );
+		const markerTool = Array.from( dialog.contentArea.querySelectorAll( '.layers-help-tool-name' ) )
+			.find( row => row.querySelector( 'strong' ).textContent === 'Marker' );
+		expect( markerTool.querySelector( 'kbd' ).textContent ).toBe( 'M' );
+		dialog.switchTab( 'shortcuts' );
+		const markerShortcut = Array.from( dialog.contentArea.querySelectorAll( 'dd' ) )
+			.find( row => row.textContent === 'Marker' );
+		expect( markerShortcut.previousElementSibling.querySelector( 'kbd' ).textContent ).toBe( 'M' );
+	} );
+
 	describe( 'renderShortcuts', () => {
 		it( 'should render shortcut categories', () => {
 			const dialog = new HelpDialog();

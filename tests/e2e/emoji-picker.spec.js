@@ -120,23 +120,24 @@ describeEmoji( 'Emoji Picker', () => {
 			const categories = page.locator( '.layers-emoji-picker-category' );
 			const count = await categories.count();
 
-			if ( count >= 2 ) {
-				// Click the second category
-				await categories.nth( 1 ).click();
-
-				// Wait for grid to update
-				await page.waitForTimeout( 300 );
-
-				// Grid should still have emoji items
-				const emojiGrid = page.locator( '.layers-emoji-picker-grid' );
-				await expect( emojiGrid ).toBeVisible();
-			}
+			expect( count ).toBeGreaterThanOrEqual( 2 );
+			const second = categories.nth( 1 );
+			const id = await second.getAttribute( 'data-category' );
+			expect( id ).not.toBeNull();
+			const expected = await page.evaluate( key => window.Layers.EmojiLibrary.getByCategory( key ).map( item => item.f ), id );
+			expect( expected.length ).toBeGreaterThan( 0 );
+			await second.click();
+			const items = page.locator( '.layers-emoji-picker-item' );
+			await expect.poll( () => items.evaluateAll( rows => rows.map( item => item.dataset.filename ) ) ).toEqual( expected );
 		} );
 
 		test( 'first category is selected by default', async ( { page } ) => {
-			// First category should have selected styling (non-transparent border-left)
 			const firstCategory = page.locator( '.layers-emoji-picker-category' ).first();
 			await expect( firstCategory ).toBeVisible();
+			const id = await firstCategory.getAttribute( 'data-category' );
+			const expected = await page.evaluate( key => window.Layers.EmojiLibrary.getByCategory( key ).map( item => item.f ), id );
+			expect( expected.length ).toBeGreaterThan( 0 );
+			await expect.poll( () => page.locator( '.layers-emoji-picker-item' ).evaluateAll( rows => rows.map( item => item.dataset.filename ) ) ).toEqual( expected );
 		} );
 	} );
 
@@ -260,15 +261,17 @@ describeEmoji( 'Emoji Picker', () => {
 			const categories = page.locator( '.layers-emoji-picker-category' );
 			const count = await categories.count();
 
-			// Rapidly click through categories
-			for ( let i = 0; i < Math.min( count, 5 ); i++ ) {
+			expect( count ).toBeGreaterThanOrEqual( 5 );
+			// Rapidly click through five actual categories.
+			for ( let i = 0; i < 5; i++ ) {
 				await categories.nth( i ).click();
 				await page.waitForTimeout( 50 );
 			}
 
-			// Panel should still be functional
-			const emojiGrid = page.locator( '.layers-emoji-picker-grid' );
-			await expect( emojiGrid ).toBeVisible();
+			const last = await categories.nth( 4 ).getAttribute( 'data-category' );
+			const expected = await page.evaluate( key => window.Layers.EmojiLibrary.getByCategory( key ).map( item => item.f ), last );
+			expect( expected.length ).toBeGreaterThan( 0 );
+			await expect.poll( () => page.locator( '.layers-emoji-picker-item' ).evaluateAll( rows => rows.map( item => item.dataset.filename ) ) ).toEqual( expected );
 		} );
 	} );
 } );

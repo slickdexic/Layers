@@ -90,7 +90,7 @@ not require a mouse. All require at least one selected, unlocked layer.
 | `-` | Zoom out |
 | `Space+Drag` | Pan canvas (while holding Space) |
 
-> **Note:** Zoom shortcuts work both with and without Ctrl modifier.
+> **Note:** `Ctrl+0` resets zoom to 100%. `Ctrl++`, `Ctrl+=` and `Ctrl+-` also zoom in or out.
 
 ---
 

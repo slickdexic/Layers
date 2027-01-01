@@ -1986,11 +1986,11 @@
 				// header/footer, which is painted in the margin box.
 				'@page{size:auto;margin:0;}',
 				'html,body{margin:0;padding:0;background:#fff;}',
-				'.layers-print-page{page-break-after:always;break-after:page;',
+				'.layers-print-page{width:100%;height:100vh;page-break-after:always;break-after:page;',
 				'break-inside:avoid;page-break-inside:avoid;}',
 				'.layers-print-page:last-child{page-break-after:auto;break-after:auto;}',
-				// Fill the page width edge-to-edge; height follows the aspect ratio.
-				'.layers-print-page img{display:block;width:100%;height:auto;}',
+				// Fit both paper axes, keeping the complete image on one sheet.
+				'.layers-print-page img{display:block;width:100%;height:100%;object-fit:contain;}',
 				'</style></head><body>'
 			];
 			for ( let i = 0; i < images.length; i++ ) {

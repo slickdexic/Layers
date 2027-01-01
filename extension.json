@@ -1174,6 +1174,7 @@
 				"layers-delete-layer-button",
 				"layers-delete-confirm",
 				"layers-layer-locked-warning",
+				"layers-delete-refused",
 				"layers-delete-folder-title",
 				"layers-delete-folder-message",
 				"layers-delete-folder-keep-children",

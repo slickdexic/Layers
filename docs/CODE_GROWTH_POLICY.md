@@ -787,3 +787,15 @@ editor raw source measures 2,407,925 bytes (2,351.5 KiB ceiling, +235 bytes);
 `ext.layers.editor.pageOwned` measures 1,066,487 bytes (1,041.5 KiB ceiling,
 +13,075 bytes). The PDF.js renderer loads on demand for exact editor pages.
 Existing reader-module budgets and their transfer targets continue to apply.
+
+## January 1 · Stable-release accessibility, Save reliability and Print repair
+
+**UI-3/4/7/8/10, DATA-1–3, HIST-1/2, TYPES-2/3/4, OPS-3/4.** The owner-approved stable defects require 62 additional handwritten lines (126,528 total). LayerPanel grows to 2,226 lines to restore exact visible rename focus and composition/activation ownership. The existing normal and initial-PDF durable capture paths sequence at most one fresh waiting capture behind the active transaction. Marker M and the existing angle/dimension shortcuts are recorded consistently. On-demand viewer Print fits both paper axes. The measured module source is `ext.layers.editor` 2,408,943 bytes (2,352.5 KiB ceiling), `ext.layers.editor.pageOwned` 1,068,264 bytes (1,043.3 KiB ceiling), `ext.layers.viewer.core` 161,921 bytes (158.2 KiB ceiling). Raw ceilings are rounded up to the next tenth of a KiB. No eager reader limits grow. See [stable release qualification](V2_STABLE_QUALIFICATION_2027_01_01.md).
+
+## January 1 · Single-step inline rename history follow-up
+
+**UI-3/4/10, DATA-1/3, FEAT-6, OPS-3/4.** The approved installed replay exposed a duplicate named property checkpoint. A narrowly scoped discrete named action preserves the earlier property checkpoint and uses the existing publication guards. The measured handwritten total is 126,539 lines and updated large-file caps are LayersEditor.js 2650. The general editor raw module is 2,409,704 bytes (ceiling 2353.3 KB). Reader, viewer and page-owned-specific module limits are unchanged. See [stable qualification](V2_STABLE_QUALIFICATION_2027_01_01.md).
+
+## January 1 · Graph-safe Delete
+
+**UI-3/4/7/10, DATA-1/3, FEAT-4/6, OPS-3/4.** The approved graph-safe Delete transaction consolidates the existing folder and selection deletion paths, validates the reciprocal hierarchy and gathers all confirmations before changing the working model. The measured handwritten JavaScript total is 126,483 lines (-56 from the preceding ceiling). Changed large-file allowances: no increased large-file caps. Measured adjusted modules: `ext.layers.editor` 2,410,589 bytes (2354.1 KB ceiling). No new reader source is introduced. See [the approved behavior](FOLDER_DELETE_INTEGRITY_BEHAVIOUR_BRIEF_2027_01_01.md).

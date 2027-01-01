@@ -130,6 +130,116 @@ describe( 'PageOwnedDraftLifecycle', () => {
 		expect( published ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'queues a fresh Save backup behind an active autosave and coalesces waiting captures', async () => {
+		await lifecycle.initialize();
+		let finish;
+		controller.persistDurably = jest.fn().mockImplementationOnce( () => new Promise( resolve => {
+			finish = resolve;
+		} ) ).mockResolvedValue();
+		const publish = jest.fn();
+		bridge.save.mockImplementation( async ( summary, beforePublish ) => {
+			await beforePublish(); publish(); return { revisionId: 13 };
+		} );
+		const autosave = lifecycle.flushDurably();
+		const saving = lifecycle.save( 'Queued Save' );
+		const next = lifecycle.flushDurably(), latest = lifecycle.flushDurably();
+		expect( controller.persistDurably ).toHaveBeenCalledTimes( 1 );
+		expect( lifecycle.pendingDurableWrites ).toBe( 4 );
+		expect( lifecycle.finalizeCloseAsync( true ) ).toBe( false );
+		await expect( lifecycle.save() ).rejects.toThrow( 'layers-editor-session-unavailable' );
+		expect( publish ).not.toHaveBeenCalled();
+		finish();
+		await expect( autosave ).resolves.toBe( true );
+		await expect( next ).resolves.toBe( true );
+		await expect( latest ).resolves.toBe( true );
+		await expect( saving ).resolves.toMatchObject( { revisionId: 13, draftPersisted: true } );
+		expect( publish ).toHaveBeenCalledTimes( 1 );
+		expect( controller.persistDurably ).toHaveBeenCalledTimes( 3 );
+		expect( lifecycle.pendingDurableWrites ).toBe( 0 );
+		expect( ui.notifyFailure ).not.toHaveBeenCalled();
+	} );
+
+	it( 'a failed preceding autosave does not prevent an independently verified Save backup', async () => {
+		await lifecycle.initialize();
+		let fail;
+		controller.persistDurably = jest.fn().mockImplementationOnce( () => new Promise( ( resolve, reject ) => {
+			fail = reject;
+		} ) ).mockResolvedValue();
+		const publish = jest.fn();
+		bridge.save.mockImplementation( async ( summary, beforePublish ) => {
+			await beforePublish(); publish(); return { revisionId: 13 };
+		} );
+		const autosave = lifecycle.flushDurably(), saving = lifecycle.save();
+		fail( new Error( 'real backup refusal' ) );
+		await expect( autosave ).resolves.toBe( false );
+		await expect( saving ).resolves.toMatchObject( { revisionId: 13, draftPersisted: true } );
+		expect( publish ).toHaveBeenCalledTimes( 1 );
+		expect( controller.persistDurably ).toHaveBeenCalledTimes( 3 );
+		expect( ui.notifyFailure ).toHaveBeenCalledTimes( 1 );
+		expect( lifecycle.pendingDurableWrites ).toBe( 0 );
+	} );
+
+	it( 'a queued Save still refuses its own failed backup without publishing', async () => {
+		await lifecycle.initialize();
+		let finish;
+		const quota = Object.assign( new Error( 'layers-draft-storage-quota' ), { code: 'layers-draft-storage-quota' } );
+		controller.persistDurably = jest.fn().mockImplementationOnce( () => new Promise( resolve => {
+			finish = resolve;
+		} ) ).mockRejectedValueOnce( quota ).mockResolvedValue();
+		const publish = jest.fn();
+		bridge.save.mockImplementation( async ( summary, beforePublish ) => {
+			await beforePublish(); publish(); return { revisionId: 13 };
+		} );
+		const autosave = lifecycle.flushDurably(), saving = lifecycle.save();
+		const rejected = expect( saving ).rejects.toBe( quota );
+		finish();
+		await expect( autosave ).resolves.toBe( true );
+		await rejected;
+		expect( publish ).not.toHaveBeenCalled();
+		expect( controller.persistDurably ).toHaveBeenCalledTimes( 3 );
+		expect( lifecycle.pendingDurableWrites ).toBe( 0 );
+		expect( lifecycle.ready ).toBe( true );
+	} );
+
+	it.each( [ 'before', 'after' ] )( 'disposal %s the active write settles prevents queued capture and publication', async when => {
+		await lifecycle.initialize();
+		let finish;
+		controller.persistDurably = jest.fn( async () => {
+			await new Promise( resolve => { finish = resolve; } );
+			if ( when === 'after' ) { lifecycle.dispose(); }
+		} );
+		const publish = jest.fn();
+		bridge.save.mockImplementation( async ( summary, beforePublish ) => {
+			await beforePublish(); publish(); return { revisionId: 13 };
+		} );
+		const autosave = lifecycle.flushDurably(), saving = lifecycle.save();
+		const rejected = expect( saving ).rejects.toThrow( 'layers-editor-session-unavailable' );
+		if ( when === 'before' ) { lifecycle.dispose(); }
+		finish();
+		await expect( autosave ).resolves.toBe( false );
+		await rejected;
+		expect( publish ).not.toHaveBeenCalled();
+		expect( controller.persistDurably ).toHaveBeenCalledTimes( 1 );
+		// The existing synchronous pagehide/disposal backup remains independent.
+		expect( controller.persist ).toHaveBeenCalledTimes( 1 );
+		expect( lifecycle.pendingDurableWrites ).toBe( 0 );
+	} );
+
+	it( 'refuses queued capture when its original editor bridge identity changes', async () => {
+		await lifecycle.initialize();
+		let finish;
+		controller.persistDurably = jest.fn( () => new Promise( resolve => { finish = resolve; } ) );
+		const active = lifecycle.persistDurably(), queued = lifecycle.persistDurably();
+		const activeFailure = expect( active ).rejects.toThrow( 'layers-editor-session-unavailable' );
+		const queuedFailure = expect( queued ).rejects.toThrow( 'layers-editor-session-unavailable' );
+		lifecycle.bridge = { ...bridge };
+		finish();
+		await activeFailure;
+		await queuedFailure;
+		expect( controller.persistDurably ).toHaveBeenCalledTimes( 1 );
+		expect( lifecycle.pendingDurableWrites ).toBe( 0 );
+	} );
+
 	it.each( [ 'edits', 'close' ] )( 'does not apply recovery after %s during the renewed permission read', async change => {
 		controller.inspectRecovery.mockReturnValue( { editorState: {}, publicationBlocked: false } );
 		bridge.session.revalidate.mockImplementation( async () => {
@@ -215,9 +325,11 @@ describe( 'PageOwnedDraftLifecycle', () => {
 		controller.persistDurably = jest.fn().mockImplementationOnce( () => new Promise( resolve => { write = resolve; } ) ).mockResolvedValue();
 		const closing = lifecycle.finalizeCloseAsync();
 		const backup = lifecycle.flushDurably();
-		retire(); await expect( closing ).resolves.toBe( false );
+		retire();
 		expect( lifecycle.finalized ).toBe( false );
 		write(); await backup;
+		await expect( closing ).resolves.toBe( false );
+		expect( lifecycle.finalized ).toBe( false );
 	} );
 
 	it( 'preserves inactive PDF page edits made during retirement', async () => {

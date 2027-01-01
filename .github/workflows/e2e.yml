@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  # Smoke tests run without MediaWiki - quick sanity check
+  # Offline selected phase. No MediaWiki or account is necessary.
   smoke:
     runs-on: ubuntu-24.04
     steps:
@@ -31,8 +31,8 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install chromium --with-deps
 
-      - name: Run Playwright smoke tests
-        run: npx playwright test tests/e2e/smoke.spec.js tests/e2e/modules.spec.js --workers=1
+      - name: Run and verify selected offline browser phase
+        run: bash tests/e2e/helpers/run-hosted-selected-phase.sh smoke smoke.spec.js modules.spec.js opacity-controls.spec.js
         env:
           CI: true
 
@@ -41,21 +41,57 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-smoke-results
-          path: playwright-report/
+          path: |
+            playwright-smoke-report/
+            playwright-json/smoke.json
+            test-results-smoke/
           retention-days: 7
           if-no-files-found: ignore
 
-  # Full E2E tests with MediaWiki container
-  # These tests require a working MediaWiki instance with database
+  # Each matrix lane has a fresh disposable database and wiki on its own runner.
+  # These are explicit selected phases, not the full browser-suite reconciliation.
   editor:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Independent FreeBSD ports digest for the official 1.44 archive:
+          # https://github.com/freebsd/freebsd-ports/blob/d9f4c33dff0731922e0feb8c4d0dba02349ac7e8/www/mediawiki144/distinfo
+          - core: '1.44.3'
+            series: '1.44'
+            parser: legacy
+            php: '8.2'
+            # Exact official REL1_44 commit resolved from Wikimedia's GitHub mirror.
+            pdf_ref: '8e2b408aed481f189e266e21abf4e5c24d2ca3f0'
+            archive_sha256: '581cc1f7ed9f8e302e38eacea74cc63ff9f2ed5d8412f3920e7d7118351832ff'
+          # Independent Fossies digest for the official 1.47.2 archive:
+          # https://fossies.org/linux/www/mediawiki-1.47.2.tar.gz/index.html
+          - core: '1.47.2'
+            series: '1.47'
+            parser: parsoid
+            php: '8.3'
+            # Exact official REL1_47 commit resolved from Wikimedia's GitHub mirror.
+            pdf_ref: '89f19b7cbc35b1d17e422cfbeceb5208bdc94da4'
+            archive_sha256: '9fd4405e6bd85611dbf77c54863d5fe1c41980258a436ed1770b04c862ff8a87'
     env:
-      # Independent checksum for the official release archive:
-      # https://github.com/freebsd/freebsd-ports/blob/d9f4c33dff0731922e0feb8c4d0dba02349ac7e8/www/mediawiki144/distinfo
-      MEDIAWIKI_ARCHIVE_SHA256: '581cc1f7ed9f8e302e38eacea74cc63ff9f2ed5d8412f3920e7d7118351832ff'
-    # Track status separately from workflow pass/fail
-    outputs:
-      result: ${{ job.status }}
+      MEDIAWIKI_VERSION: ${{ matrix.core }}
+      MEDIAWIKI_SERIES: ${{ matrix.series }}
+      MEDIAWIKI_ARCHIVE_SHA256: ${{ matrix.archive_sha256 }}
+      MEDIAWIKI_PDF_HANDLER_SHA: ${{ matrix.pdf_ref }}
+      LAYERS_E2E_CORE: ${{ matrix.core }}
+      LAYERS_E2E_PARSER: ${{ matrix.parser }}
+      MW_SERVER: http://localhost:8080
+      MW_USERNAME: Admin
+      LAYERS_E2E_DISPOSABLE: '1'
+      CI: true
+      TEST_FILE: Test_image.png
+      LAYERS_ACCESSIBILITY_OWNER: Layers_accessibility_ci
+      LAYERS_ACCESSIBILITY_SURFACE: pc-accessibility
+      LAYERS_VIEWPORT_OWNER: Layers_viewport_ci
+      LAYERS_VIEWPORT_SURFACE: viewport-ci-slide
+      LAYERS_PDF_RESTORE_SEED: ${{ runner.temp }}/layers-pdf-restore.json
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -64,12 +100,14 @@ jobs:
 
       - name: Start disposable database with generated credentials
         run: |
+          set -euo pipefail
           db_password=$(openssl rand -hex 24)
           wiki_password=$(openssl rand -hex 24)
           echo "::add-mask::$db_password"
           echo "::add-mask::$wiki_password"
           printf 'LAYERS_E2E_DB_PASSWORD=%s\n' "$db_password" >> "$GITHUB_ENV"
-          printf 'LAYERS_E2E_PASSWORD=%s\n' "$wiki_password" >> "$GITHUB_ENV"
+          printf 'MW_PASSWORD=%s\n' "$wiki_password" >> "$GITHUB_ENV"
+          printf 'LAYERS_PDF_RESTORE_OWNER=Layers_pdf_restore_acceptance_%s_%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
           export MYSQL_ROOT_PASSWORD="$db_password" MYSQL_PASSWORD="$db_password" MYSQL_PWD="$db_password"
           docker run --name layers-ci-db --detach --publish 127.0.0.1:3306:3306 \
             --env MYSQL_ROOT_PASSWORD --env MYSQL_DATABASE=mediawiki \
@@ -86,9 +124,15 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
-          extensions: mbstring, intl, mysqli, pdo_mysql, gd, xml
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, intl, mysqli, pdo_mysql, sqlite3, pdo_sqlite, gd, xml
           tools: composer
+          coverage: none
+
+      - name: Install native media tools for disposable browser fixtures
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends imagemagick poppler-utils ghostscript
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -100,34 +144,47 @@ jobs:
         id: cache-mediawiki
         uses: actions/cache@v4
         with:
-          path: ~/mediawiki-downloads/mediawiki-1.44.3.tar.gz
-          key: mediawiki-archive-1.44.3-${{ env.MEDIAWIKI_ARCHIVE_SHA256 }}
+          path: ~/mediawiki-downloads/mediawiki-${{ matrix.core }}.tar.gz
+          key: mediawiki-archive-${{ matrix.core }}-${{ matrix.archive_sha256 }}
 
       - name: Download MediaWiki
         if: steps.cache-mediawiki.outputs.cache-hit != 'true'
         run: |
+          set -euo pipefail
           mkdir -p "$HOME/mediawiki-downloads"
           curl --fail --location --silent --show-error --proto '=https' \
-            --output "$HOME/mediawiki-downloads/mediawiki-1.44.3.tar.gz" \
-            https://releases.wikimedia.org/mediawiki/1.44/mediawiki-1.44.3.tar.gz
+            --output "$HOME/mediawiki-downloads/mediawiki-$MEDIAWIKI_VERSION.tar.gz" \
+            "https://releases.wikimedia.org/mediawiki/$MEDIAWIKI_SERIES/mediawiki-$MEDIAWIKI_VERSION.tar.gz"
 
       - name: Verify release and extract a fresh wiki
-        shell: bash
+        id: extract_wiki
         run: |
           set -euo pipefail
-          archive="$HOME/mediawiki-downloads/mediawiki-1.44.3.tar.gz"
+          archive="$HOME/mediawiki-downloads/mediawiki-$MEDIAWIKI_VERSION.tar.gz"
           printf '%s  %s\n' "$MEDIAWIKI_ARCHIVE_SHA256" "$archive" | sha256sum --check --strict
           mkdir "$HOME/mediawiki"
           tar -xzf "$archive" --strip-components=1 -C "$HOME/mediawiki"
+          if test -f "$HOME/mediawiki/extensions/PdfHandler/extension.json"; then
+            echo 'bundled_pdf_handler=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout compatible PDF Handler when not bundled
+        if: steps.extract_wiki.outputs.bundled_pdf_handler != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: wikimedia/mediawiki-extensions-PdfHandler
+          ref: ${{ matrix.pdf_ref }}
+          path: pdf-handler
+          persist-credentials: false
 
       - name: Install MediaWiki
         run: |
-          cd ~/mediawiki
-          # Both wiki files and database are newly created for this runner.
+          set -euo pipefail
+          cd "$HOME/mediawiki"
           umask 077
           printf '%s' "$LAYERS_E2E_DB_PASSWORD" > "$RUNNER_TEMP/layers-db-password"
-          printf '%s' "$LAYERS_E2E_PASSWORD" > "$RUNNER_TEMP/layers-wiki-password"
-          php maintenance/install.php \
+          printf '%s' "$MW_PASSWORD" > "$RUNNER_TEMP/layers-wiki-password"
+          php maintenance/run.php install \
             --dbtype=mysql \
             --dbserver=127.0.0.1 \
             --dbname=mediawiki \
@@ -135,175 +192,263 @@ jobs:
             --dbpassfile="$RUNNER_TEMP/layers-db-password" \
             --passfile="$RUNNER_TEMP/layers-wiki-password" \
             --scriptpath="" \
+            --server=http://localhost:8080 \
             "Layers Test Wiki" \
             "Admin"
 
-      - name: Install Layers extension from the event commit
-        shell: bash
+      - name: Install Layers from the exact event commit and configure the selected parser
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$HOME/mediawiki/extensions/Layers"
-          git archive --format=tar "$GITHUB_SHA" | tar -xf - -C "$HOME/mediawiki/extensions/Layers"
-          echo "wfLoadExtension( 'Layers' );" >> ~/mediawiki/LocalSettings.php
-          echo "\$wgGroupPermissions['user']['editlayers'] = true;" >> ~/mediawiki/LocalSettings.php
-          echo "\$wgGroupPermissions['user']['createlayers'] = true;" >> ~/mediawiki/LocalSettings.php
-          # Allow anonymous access to editor for E2E tests (tests don't use loggedInPage fixture)
-          echo "\$wgGroupPermissions['*']['editlayers'] = true;" >> ~/mediawiki/LocalSettings.php
-          echo "\$wgGroupPermissions['*']['read'] = true;" >> ~/mediawiki/LocalSettings.php
+          git archive --format=tar --output="$RUNNER_TEMP/layers-event.tar" "$GITHUB_SHA"
+          python3 tests/e2e/helpers/install-hosted-event-archive.py "$RUNNER_TEMP/layers-event.tar" "$HOME/mediawiki/extensions/Layers"
+          cmp extension.json "$HOME/mediawiki/extensions/Layers/extension.json"
+          {
+            printf 'event_commit=%s\ncore_archive=%s\nparser=%s\n' "$GITHUB_SHA" "$MEDIAWIKI_ARCHIVE_SHA256" "$LAYERS_E2E_PARSER"
+            printf 'php_version=%s\n' "$(php -r 'echo PHP_VERSION;')"
+            printf 'layers_package_sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/layers-event.tar" | cut -d' ' -f1)"
+            if test -f "$HOME/mediawiki/extensions/PdfHandler/extension.json"; then
+              printf 'pdf_handler=bundled with pinned core archive\n'
+            else
+              test "$(git -C pdf-handler rev-parse HEAD)" = "$MEDIAWIKI_PDF_HANDLER_SHA"
+              mkdir "$HOME/mediawiki/extensions/PdfHandler"
+              git -C pdf-handler archive --format=tar HEAD | tar -xf - -C "$HOME/mediawiki/extensions/PdfHandler"
+              printf 'pdf_handler_commit=%s\n' "$(git -C pdf-handler rev-parse HEAD)"
+            fi
+          } > "$RUNNER_TEMP/layers-e2e-runtime.txt"
+          {
+            echo "wfLoadExtension( 'Layers' );"
+            echo "wfLoadExtension( 'PdfHandler' );"
+            echo "\$wgGroupPermissions['user']['editlayers'] = true;"
+            echo "\$wgGroupPermissions['user']['createlayers'] = true;"
+            # Existing editor convenience remains confined to the disposable synthetic wiki.
+            echo "\$wgGroupPermissions['*']['editlayers'] = true;"
+            echo "\$wgGroupPermissions['*']['read'] = true;"
+            echo "\$wgServer = 'http://localhost:8080';"
+            echo "\$wgEnableUploads = true;"
+            echo "\$wgFileExtensions[] = 'png';"
+            echo "\$wgFileExtensions[] = 'pdf';"
+            echo "\$wgPdfHandlerDpi = 150;"
+            if [[ $LAYERS_E2E_PARSER == parsoid ]]; then
+              echo '$wgUseParsoidParser = true;'
+            else
+              echo '$wgUseParsoidParser = false;'
+            fi
+          } >> "$HOME/mediawiki/LocalSettings.php"
 
       - name: Run MediaWiki database update
         run: |
-          cd ~/mediawiki
-          php maintenance/update.php --quick
+          cd "$HOME/mediawiki"
+          php maintenance/run.php update --quick
 
       - name: Create and upload test image
         run: |
-          cd ~/mediawiki
-          # Create a simple test image
-          php -r "
-            \$img = imagecreatetruecolor(800, 600);
-            \$bg = imagecolorallocate(\$img, 200, 200, 200);
-            imagefill(\$img, 0, 0, \$bg);
-            imagepng(\$img, 'test_image.png');
-          "
-          echo "Created test image:"
-          ls -la test_image.png
-          
-          # Enable file uploads in LocalSettings.php
-          echo "\$wgEnableUploads = true;" >> LocalSettings.php
-          echo "\$wgFileExtensions[] = 'png';" >> LocalSettings.php
-          
-          # Import test image via maintenance script
-          echo "Running importImages.php..."
-          php maintenance/importImages.php --comment="Test image for E2E tests" --user=Admin --overwrite . 2>&1 | head -20
+          set -euo pipefail
+          cd "$HOME/mediawiki"
+          php -r '
+            $img = imagecreatetruecolor(800, 600);
+            $bg = imagecolorallocate($img, 200, 200, 200);
+            imagefill($img, 0, 0, $bg);
+            imagepng($img, "test_image.png");
+          '
+          php maintenance/run.php importImages --comment="Test image for E2E tests" --user=Admin --overwrite .
 
       - name: Start MediaWiki server
         run: |
-          cd ~/mediawiki
-          php -S 127.0.0.1:8080 &
-          sleep 5
-          # Verify server is running (accepts 200, 301, 302 redirects)
-          curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/ | grep -qE "200|301|302" || exit 1
-        env:
-          MW_SERVER: http://localhost:8080
+          set -euo pipefail
+          cd "$HOME/mediawiki"
+          php -S 127.0.0.1:8080 > "$RUNNER_TEMP/layers-server.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --output /dev/null 'http://localhost:8080/api.php?action=query&meta=siteinfo&format=json'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo 'Disposable MediaWiki server did not become ready' >&2
+          exit 1
 
       - name: Complete page-history migration on the disposable wiki
         run: |
-          cd ~/mediawiki
+          cd "$HOME/mediawiki"
           php extensions/Layers/maintenance/migrateLayersToPageHistory.php --commit
 
       - name: Upload test image via API (fallback)
         run: |
-          cd ~/mediawiki
-          
-          # Check if file already exists
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8080/index.php?title=File:Test_image.png")
-          echo "File page HTTP code: $HTTP_CODE"
-          
-          if [ "$HTTP_CODE" -eq "200" ]; then
-            echo "✓ File already exists from importImages.php"
-          else
-            echo "File not found, uploading via API..."
-            
-            # Get login token
-            TOKEN=$(curl -s -c cookies.txt -b cookies.txt "http://localhost:8080/api.php?action=query&meta=tokens&type=login&format=json" | php -r 'echo json_decode(file_get_contents("php://stdin"))->query->tokens->logintoken;')
-            
-            # Login
-            curl -s -c cookies.txt -b cookies.txt -X POST "http://localhost:8080/api.php" \
-              -d "action=login&lgname=Admin&lgpassword=$LAYERS_E2E_PASSWORD&lgtoken=$TOKEN&format=json" > /dev/null
-            
-            # Get CSRF token
-            CSRF=$(curl -s -c cookies.txt -b cookies.txt "http://localhost:8080/api.php?action=query&meta=tokens&format=json" | php -r 'echo json_decode(file_get_contents("php://stdin"))->query->tokens->csrftoken;')
-            
-            # Upload file
-            RESULT=$(curl -s -c cookies.txt -b cookies.txt -X POST "http://localhost:8080/api.php" \
-              -F "action=upload" \
-              -F "filename=Test_image.png" \
-              -F "comment=Test image for E2E tests" \
-              -F "file=@test_image.png" \
-              -F "token=$CSRF" \
-              -F "format=json")
-            echo "$RESULT" | php -r 'print_r(json_decode(file_get_contents("php://stdin")));'
+          set -euo pipefail
+          cd "$HOME/mediawiki"
+          if curl --fail --silent 'http://localhost:8080/api.php?action=query&titles=File:Test_image.png&prop=imageinfo&format=json&formatversion=2' | \
+              php -r '$d=json_decode(file_get_contents("php://stdin"),true); exit(empty($d["query"]["pages"][0]["imageinfo"][0]["sha1"])?1:0);'; then
+            echo '✓ Synthetic image already available'
+            exit 0
           fi
+          umask 077
+          cookies="$RUNNER_TEMP/layers-e2e-cookies"
+          token=$(curl --fail --silent -c "$cookies" -b "$cookies" 'http://localhost:8080/api.php?action=query&meta=tokens&type=login&format=json' | \
+            php -r 'echo json_decode(file_get_contents("php://stdin"))->query->tokens->logintoken;')
+          curl --fail --silent -c "$cookies" -b "$cookies" -X POST 'http://localhost:8080/api.php' \
+            --data-urlencode action=login --data-urlencode lgname=Admin --data-urlencode "lgpassword=$MW_PASSWORD" \
+            --data-urlencode "lgtoken=$token" --data-urlencode format=json | \
+            php -r '$d=json_decode(file_get_contents("php://stdin"),true); exit(($d["login"]["result"]??null)==="Success"?0:1);'
+          csrf=$(curl --fail --silent -c "$cookies" -b "$cookies" 'http://localhost:8080/api.php?action=query&meta=tokens&format=json' | \
+            php -r 'echo json_decode(file_get_contents("php://stdin"))->query->tokens->csrftoken;')
+          curl --fail --silent -c "$cookies" -b "$cookies" -X POST 'http://localhost:8080/api.php' \
+            -F action=upload -F filename=Test_image.png -F 'comment=Test image for E2E tests' \
+            -F file=@test_image.png -F "token=$csrf" -F format=json | \
+            php -r '$d=json_decode(file_get_contents("php://stdin"),true); exit(($d["upload"]["result"]??null)==="Success"?0:1);'
 
       - name: Verify test environment
         run: |
-          # Check if the file page exists
-          echo "Checking file page..."
-          HTTP_CODE=$(curl -s -o /tmp/filepage.html -w "%{http_code}" "http://localhost:8080/index.php?title=File:Test_image.png")
-          echo "File page HTTP code: $HTTP_CODE"
-          
-          # Check if the editlayers action works
-          echo "Checking editlayers action..."
-          HTTP_CODE=$(curl -s -o /tmp/editorpage.html -w "%{http_code}" "http://localhost:8080/index.php?title=File:Test_image.png&action=editlayers")
-          echo "Editor page HTTP code: $HTTP_CODE"
-          
-          # Check if layers-canvas appears in the page
-          if grep -q "layers-canvas" /tmp/editorpage.html; then
-            echo "✓ layers-canvas found in page"
-          else
-            echo "✗ layers-canvas NOT found in page"
-            echo "Page content (first 2000 chars):"
-            head -c 2000 /tmp/editorpage.html
-          fi
+          set -euo pipefail
+          curl --fail --silent --output /dev/null 'http://localhost:8080/index.php?title=File:Test_image.png'
+          curl --fail --silent --output /dev/null 'http://localhost:8080/index.php?title=Special:Version'
 
       - name: Install npm dependencies
         run: npm ci
 
-      - name: Create the page-owned editor fixture
+      - name: Create and verify independent page-owned editor fixtures
         id: seed_editor_fixtures
         run: node tests/e2e/seed-page-owned-fixture.js
-        env:
-          CI: true
-          LAYERS_E2E_DISPOSABLE: '1'
-          MW_SERVER: http://localhost:8080
-          MW_USERNAME: Admin
-          MW_PASSWORD: ${{ env.LAYERS_E2E_PASSWORD }}
 
       - name: Install Playwright browsers
         id: install_editor_browser
         run: npx playwright install chromium --with-deps
 
-      - name: Run Editor E2E tests
-        run: npx playwright test tests/e2e/editor.spec.js --workers=1 --timeout=60000
+      # Three isolated, runner-only SQLite fixture identities are seeded before
+      # editor phases so their required ten-minute quiet period can elapse.
+      - name: Provision independent hosted migration fixtures
+        id: seed_migration_fixtures
+        if: ${{ !cancelled() && matrix.core == '1.44.3' && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
         env:
-          CI: true
-          MW_SERVER: http://localhost:8080
-          MW_USERNAME: Admin
-          MW_PASSWORD: ${{ env.LAYERS_E2E_PASSWORD }}
-          LAYERS_E2E_DISPOSABLE: '1'
-          TEST_FILE: Test_image.png
+          LAYERS_M4_MIGRATION_HOSTED: '1'
+        run: node tests/e2e/fixtures/provision-hosted-migration-sites.js
 
-      - name: Run native editor accessibility journey
+      - name: Run and verify installed diagram and rendering selected phase
         if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
-        run: npx playwright test tests/e2e/editor-accessibility.spec.js --workers=1 --timeout=180000 --output=test-results-accessibility
-        env:
-          CI: true
-          MW_SERVER: http://localhost:8080
-          MW_USERNAME: Admin
-          MW_PASSWORD: ${{ env.LAYERS_E2E_PASSWORD }}
-          LAYERS_ACCESSIBILITY_OWNER: Layers_accessibility_ci
-          LAYERS_ACCESSIBILITY_SURFACE: pc-accessibility
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-accessibility-report
+        run: bash tests/e2e/helpers/run-hosted-selected-phase.sh reader diagram-links.spec.js page-owned-rendering.spec.js
 
-      - name: Upload accessibility journey results
+      - name: Verify editor fixture before the existing editor phase
+        id: editor_baseline
+        if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
+        run: node tests/e2e/seed-page-owned-fixture.js --verify before-editor
+
+      - name: Run and verify existing editor selected phase
+        if: ${{ !cancelled() && steps.editor_baseline.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-selected-phase.sh editor editor.spec.js
+        env:
+          LAYERS_E2E_CASE_TIMEOUT: '60000'
+
+      - name: Verify exact saved editor cleanup before generic phases
+        id: editor_cleanup
+        if: ${{ !cancelled() && steps.editor_baseline.outcome == 'success' }}
+        run: node tests/e2e/seed-page-owned-fixture.js --verify after-editor
+
+      - name: Run and verify the native accessibility selected phase
+        if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-selected-phase.sh accessibility editor-accessibility.spec.js
+
+      - name: Run and verify the independent viewport selected phase
+        if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-selected-phase.sh viewport editor-viewport-touch.spec.js
+
+      - name: Verify saved fixtures before generic editor journeys
+        id: generic_baseline
+        if: ${{ !cancelled() && steps.editor_cleanup.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
+        run: node tests/e2e/seed-page-owned-fixture.js --verify before-generic
+
+      - name: Run and verify generic editor selected phase
+        id: generic_phase
+        if: ${{ !cancelled() && steps.generic_baseline.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-selected-phase.sh generic keyboard.spec.js layer-groups.spec.js properties.spec.js transforms.spec.js shape-library.spec.js emoji-picker.spec.js
+        env:
+          TEST_ALL_CATEGORIES: '1'
+          LAYERS_E2E_CASE_TIMEOUT: '90000'
+          LAYERS_E2E_MAX_FAILURES: '10'
+
+      - name: Verify the four exact generic Save and restore revisions
+        if: ${{ !cancelled() && steps.generic_phase.outcome == 'success' }}
+        run: node tests/e2e/seed-page-owned-fixture.js --verify after-generic
+
+      - name: Verify exact standard fixture state after selected editor phases
+        if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' }}
+        run: node tests/e2e/seed-page-owned-fixture.js --verify final-standard
+
+      # This first guarded PDF restore fixture is qualified for the pinned compatibility lane.
+      - name: Seed a separate exact PDF restore fixture
+        id: seed_pdf_restore
+        if: ${{ !cancelled() && matrix.core == '1.44.3' && steps.seed_editor_fixtures.outcome == 'success' && steps.install_editor_browser.outcome == 'success' }}
+        run: node tests/e2e/fixtures/seed-pdf-restore.js
+
+      - name: Run and verify PDF history restore selected phase
+        if: ${{ !cancelled() && steps.seed_pdf_restore.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-selected-phase.sh pdf-restore pdf-history-restore.spec.js
+
+      - name: Respect the independent migration fixture quiet interval
+        id: migration_quiet
+        if: ${{ !cancelled() && steps.seed_migration_fixtures.outcome == 'success' }}
+        timeout-minutes: 12
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const assert = require('node:assert/strict');
+          const temp = fs.realpathSync(process.env.RUNNER_TEMP);
+          const witness = JSON.parse(fs.readFileSync(path.join(temp, 'layers-hosted-migration-fixtures.json'), 'utf8'));
+          assert.equal(witness.commit, process.env.GITHUB_SHA);
+          assert.equal(witness.quietUntil, Number(process.env.LAYERS_M4_MIGRATION_QUIET_UNTIL));
+          assert.ok(Number.isSafeInteger(witness.quietUntil));
+          assert.deepEqual(witness.receipts.map(r => r.lane).sort(), ['bare', 'migration', 'shown']);
+          for (const receipt of witness.receipts) {
+            assert.equal(path.dirname(fs.realpathSync(receipt.receipt)), temp);
+            assert.ok(/^[a-f0-9]{64}$/.test(receipt.nativeIdentity));
+          }
+          const wait = Math.max(0, witness.quietUntil - Date.now() + 1000);
+          assert.ok(wait <= 601000, 'Invalid hosted fixture quiet interval');
+          setTimeout(() => console.log('Verified migration fixture quiet interval elapsed.'), wait);
+          NODE
+
+      - name: Run and verify isolated hosted migration selected phase
+        if: ${{ !cancelled() && steps.migration_quiet.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-selected-phase.sh migration migration-fixtures.spec.js shown-set-search.spec.js bare-names-after-migration.spec.js
+        env:
+          LAYERS_E2E_CASE_TIMEOUT: '240000'
+
+      - name: Verify independent hosted migration fixture readback
+        if: ${{ !cancelled() && steps.migration_quiet.outcome == 'success' }}
+        run: node tests/e2e/fixtures/verify-hosted-migration-sites.js
+
+      - name: Verify standard fixture state after all selected hosted phases
+        if: ${{ !cancelled() && steps.seed_editor_fixtures.outcome == 'success' }}
+        run: node tests/e2e/seed-page-owned-fixture.js --verify final-hosted
+
+      - name: Upload selected phase fixture and runtime receipts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-accessibility-results
+          name: playwright-fixture-witnesses-${{ matrix.core }}
           path: |
-            playwright-accessibility-report/
-            test-results-accessibility/
+            ${{ runner.temp }}/layers-e2e-runtime.txt
+            ${{ runner.temp }}/layers-e2e-fixtures.json
+            ${{ runner.temp }}/layers-e2e-witness-*.json
+            ${{ runner.temp }}/layers-pdf-restore.json
+            ${{ runner.temp }}/layers-hosted-migration-fixtures.json
+            ${{ runner.temp }}/layers-hosted-migration-readback.json
+            ${{ runner.temp }}/layers_m4_mig*-seed.json
           retention-days: 7
           if-no-files-found: ignore
 
-      - name: Upload Playwright results
+      - name: Upload actual selected phase Playwright reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-editor-results
-          path: playwright-report/
+          name: playwright-editor-results-${{ matrix.core }}
+          path: |
+            playwright-json/
+            playwright-*-report/
+            test-results-accessibility/
+            test-results-viewport/
+            test-results-pdf-restore/
+            test-results-migration/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -311,8 +456,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-screenshots
-          path: test-results/
+          name: playwright-screenshots-${{ matrix.core }}
+          path: test-results-*/
           retention-days: 7
           if-no-files-found: ignore
-

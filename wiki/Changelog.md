@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Confirm nonempty-folder deletion through every existing command route. Keep reciprocal folder membership when keeping nested children or deleting a child, collect mixed-selection decisions before making changes, and record each confirmed deletion as one Undo/Redo action.
+- Make the existing advertised Marker M shortcut work, keep inline rename keyboard focus and native input-method ownership intact, and record each committed rename as one named Undo/Redo action.
+- Sequence durable draft backups so an explicit Save can proceed after a healthy pending autosave, with a fresh verified backup and existing failure recovery.
+- Fit each complete composed image, slide or PDF page proportionally onto its own printed sheet at the selected paper size and orientation.
+- Add native interrupted migration/Undo and schema-update qualification for historical 1.5.95 and 1.5.70 releases. See the local qualification record `docs/V2_STABLE_QUALIFICATION_2027_01_01.md` for evidence and limits.
+
 ## [2.0.0-beta.1] - 2027-01-01
 
 First public Layers 2.0 beta for fresh private test wikis and backed-up,

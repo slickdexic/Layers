@@ -9,6 +9,7 @@ const fs = require( 'fs' );
 const { chromium } = require( 'playwright' );
 const { MigrationFixtureSeeder } = require( './seed-migration-fixtures' );
 const { maintenance, siteName } = require( '../helpers/migration-site' );
+const { mediaWitness, pageWitness } = require( '../helpers/hosted-migration-witness' );
 
 async function uploadImages( seeder, bare ) {
 	const files = bare ? [ 'B010.jpg', 'FT-Image-149-000001.jpg', 'FT-Image-149-000002.jpg', 'FT-Image-149-000003.jpg' ] :
@@ -77,7 +78,7 @@ async function seed() {
 		assert( pages.query.allpages.every( page => page.ns === 0 && page.title === 'Main Page' ),
 			'Require a new disposable wiki' );
 	}
-	const config = { base };
+	const config = { base, identity: before.digest };
 	if ( lane === 'migration' ) {
 		await seeder.seed();
 		for ( const [ title, text ] of Object.entries( {
@@ -104,7 +105,14 @@ async function seed() {
 			assert.match( runMigration( null, true ), /Migration recorded as complete/ );
 		}
 	}
-	assert.equal( ( await status() ).migrated, lane === 'bare' );
+	const after = await status();
+	assert.equal( after.migrated, lane === 'bare' );
+	assert.equal( after.digest, before.digest );
+	if ( process.env.LAYERS_M4_MIGRATION_HOSTED === '1' ) {
+		const api = fields => seeder.api( fields );
+		config.media = await mediaWitness( api, base, lane );
+		config.pages = await pageWitness( api, lane );
+	}
 	fs.writeFileSync( receipt, JSON.stringify( config, null, 2 ) + '\n', { mode: 0o600, flag: 'wx' } );
 }
 

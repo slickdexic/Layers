@@ -1,5 +1,9 @@
 # Layers release preparation
 
+## Beta1 published · January 1, 2027 UTC
+
+**OPS-1–4, SEC-1–7, DATA-1/3, HIST-6/8, UI-4/10, FEAT-9, CARGO-4, PERF-6.** [Layers 2.0 Beta1](https://github.com/slickdexic/Layers/releases/tag/v2.0.0-beta.1) was published at 04:35:18 UTC from exact public commit `e4475141e240810a6601ad45a89b9996a52ec21e`, manifest `2.0.0-beta.1`, tag `v2.0.0-beta.1`. All four exact versioned hosted workflows passed, including 46 browser cases with no failures, retries or skips. The independently verified installation archive, checksum and both generated source archives passed public download readback. The GitHub wiki sync passed for all 22 maintained pages. Stable v1.8 remains the latest release. Use Beta1 for fresh private testing and backed-up, rehearsed staging upgrades. See the [Beta1 release notes](https://github.com/slickdexic/Layers/blob/v2.0.0-beta.1/docs/RELEASE_NOTES_2_0_BETA1.md) for migration scope and remaining stable acceptance.
+
 ## Layers 2.0 Beta1 · January 1, 2027 UTC
 
 The owner approved the first beta, manifest `2.0.0-beta.1`, tag

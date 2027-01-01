@@ -164,7 +164,13 @@ describe('LayersEditor UI Methods', () => {
         window.Layers.Validation.Manager = jest.fn().mockImplementation(() => mockValidationManager);
         window.Layers.Canvas.Manager = jest.fn().mockImplementation(() => mockCanvasManager);
         window.Toolbar = jest.fn().mockImplementation(() => mockToolbar);
-        window.Layers.UI.LayerPanel = jest.fn().mockImplementation(() => mockLayerPanel);
+        window.Layers.UI.LayerPanel = jest.fn().mockImplementation(({ editor: owner }) => {
+            const Controller = require('../../resources/ext.layers.editor/ui/FolderOperationsController.js');
+            require('../../resources/ext.layers.editor/SelectionTransfer.js');
+            require('../../resources/ext.layers.editor/SelectionJson.js');
+            mockLayerPanel.folderController = new Controller({ editor: owner });
+            return mockLayerPanel;
+        });
         window.Layers.Constants = {
             TOOLS: { POINTER: 'pointer', TEXT: 'text' },
             LAYER_TYPES: { RECTANGLE: 'rectangle', CIRCLE: 'circle' },

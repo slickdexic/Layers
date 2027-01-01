@@ -132,6 +132,68 @@
 		);
 	}
 
+	// A selected folder represents its hierarchy, even when the canvas also
+	// reports effective descendant selection. Independent roots follow list order.
+	function deletionRoots( layers, ids ) {
+		const byId = index( layers );
+		const selected = new Set( ids );
+		check( ids.every( id => byId.has( id ) ) );
+		return layers.filter( layer => {
+			if ( !selected.has( layer.id ) ) { return false; }
+			for ( let parent = byId.get( layer.parentGroup ); parent; parent = byId.get( parent.parentGroup ) ) {
+				if ( selected.has( parent.id ) ) { return false; }
+			}
+			return true;
+		} );
+	}
+
+	function deletionLocked( byId, layer ) {
+		for ( let member = layer; member; member = byId.get( member.parentGroup ) ) {
+			if ( [ true, 1, '1', 'true' ].includes( member.locked ) ) { return true; }
+		}
+		return false;
+	}
+
+	// Apply only the authorized independent roots. Keeping a nested folder's
+	// children promotes them at its existing membership position without changing
+	// canvas stacking or any non-structural properties.
+	function deleteGraph( layers, decisions ) {
+		const byId = index( layers ), removed = new Set(), promoted = new Map();
+		function include( layer ) {
+			check( !deletionLocked( byId, layer ) );
+			removed.add( layer.id );
+			if ( layer.type === 'group' ) {
+				layer.children.forEach( id => include( byId.get( id ) ) );
+			}
+		}
+		for ( const layer of deletionRoots( layers, [ ...decisions.keys() ] ) ) {
+			check( !deletionLocked( byId, layer ) );
+			if ( decisions.get( layer.id ) === 'keep' ) {
+				check( layer.type === 'group' );
+				removed.add( layer.id );
+				promoted.set( layer.id, layer.children );
+			} else {
+				check( decisions.get( layer.id ) === 'all' );
+				include( layer );
+			}
+		}
+		const next = layers.filter( layer => !removed.has( layer.id ) ).map( layer => {
+			let updated = layer;
+			if ( promoted.has( layer.parentGroup ) ) {
+				updated = { ...updated };
+				const parent = byId.get( layer.parentGroup ).parentGroup;
+				if ( parent ) { updated.parentGroup = parent; } else { delete updated.parentGroup; }
+			}
+			if ( layer.type === 'group' && layer.children.some( id => removed.has( id ) ) ) {
+				updated = { ...updated, children: layer.children.flatMap( id =>
+					removed.has( id ) ? promoted.get( id ) || [] : [ id ] ) };
+			}
+			return updated;
+		} );
+		index( next );
+		return { next, removed };
+	}
+
 	function offset( layer, dx = 20, dy = 20 ) {
 		// Tail tips are local to their callout. Only translate world coordinates.
 		for ( const key of [ 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'controlX', 'controlY',
@@ -193,7 +255,7 @@
 		return { next, roots, copies };
 	}
 
-	const transfer = { select, remove, insert, fit, index, offset, refuse, reportError, check, equal, safeLiteral };
+	const transfer = { select, remove, deletionRoots, deletionLocked, deleteGraph, insert, fit, index, offset, refuse, reportError, check, equal, safeLiteral };
 	window.Layers = window.Layers || {};
 	window.Layers.SelectionTransfer = transfer;
 	if ( typeof module !== 'undefined' && module.exports ) {

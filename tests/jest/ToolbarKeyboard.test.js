@@ -129,7 +129,9 @@ describe( 'ToolbarKeyboard', function () {
 			{ key: 's', tool: 'star' },
 			{ key: 'a', tool: 'arrow' },
 			{ key: 'l', tool: 'line' },
-			{ key: 'b', tool: 'callout' }
+			{ key: 'b', tool: 'callout' },
+			{ key: 'm', tool: 'marker' },
+			{ key: 'M', tool: 'marker' }
 		];
 
 		toolShortcuts.forEach( ( { key, tool } ) => {
@@ -145,6 +147,16 @@ describe( 'ToolbarKeyboard', function () {
 
 				expect( mockToolbar.selectTool ).toHaveBeenCalledWith( tool );
 			} );
+		} );
+
+		it.each( [
+			{ target: { tagName: 'INPUT' } }, { target: { tagName: 'SELECT' } },
+			{ target: { tagName: 'SPAN', contentEditable: 'true' } },
+			{ target: { tagName: 'BUTTON', closest: () => ( {} ) } },
+			{ isComposing: true }, { defaultPrevented: true }, { ctrlKey: true }, { altKey: true }
+		] )( 'does not select Marker when another context owns M (%p)', options => {
+			keyboardHandler.handleKeyboardShortcuts( { key: 'm', target: { tagName: 'BODY' }, ...options } );
+			expect( mockToolbar.selectTool ).not.toHaveBeenCalled();
 		} );
 
 		it( 'leaves selected-layer Delete to EventManager', function () {
@@ -208,6 +220,9 @@ describe( 'ToolbarKeyboard', function () {
 			expect( toolShortcuts.length ).toBeGreaterThan( 5 );
 			expect( toolShortcuts.some( s => s.key === 'V' ) ).toBe( true );
 			expect( toolShortcuts.some( s => s.key === 'T' ) ).toBe( true );
+			expect( toolShortcuts ).toContainEqual( { key: 'M', description: 'layers-tool-marker', category: 'tools' } );
+			expect( toolShortcuts ).toContainEqual( { key: 'D', description: 'layers-tool-dimension', category: 'tools' } );
+			expect( toolShortcuts ).toContainEqual( { key: 'Shift+D', description: 'layers-tool-angle-dimension', category: 'tools' } );
 		} );
 
 		it( 'should include edit shortcuts', function () {

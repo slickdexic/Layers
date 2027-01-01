@@ -25,7 +25,9 @@ function verifiedOwnCleanup( owner, config ) {
 }
 
 async function acceptanceSession( context ) {
-	const isolated = process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.LAYERS_SCOPED_SERVER;
+	const disposable = process.env.LAYERS_E2E_DISPOSABLE === '1';
+	test.skip( disposable && !process.env.LAYERS_SCOPED_SERVER, 'Requires a separately provisioned scoped identity fixture' );
+	const isolated = disposable && process.env.LAYERS_SCOPED_SERVER;
 	let config;
 	if ( isolated ) {
 		config = {

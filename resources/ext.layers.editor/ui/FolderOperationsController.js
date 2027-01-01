@@ -37,42 +37,6 @@
 		}
 
 		/**
-		 * Check if a layer is effectively locked (directly or via parent folder)
-		 *
-		 * @param {Object} layer Layer to check
-		 * @return {boolean} True if layer is locked or in a locked folder
-		 */
-		isLayerEffectivelyLocked( layer ) {
-			if ( !layer ) {
-				return false;
-			}
-
-			// Check if layer is directly locked
-			if ( layer.locked === true ) {
-				return true;
-			}
-
-			// Check if any parent folder is locked
-			let parentId = layer.parentGroup;
-			const layers = this.editor && this.editor.layers ? this.editor.layers : [];
-			const visited = new Set();
-
-			while ( parentId && !visited.has( parentId ) ) {
-				visited.add( parentId );
-				const parent = layers.find( ( l ) => l.id === parentId );
-				if ( !parent ) {
-					break;
-				}
-				if ( parent.locked === true ) {
-					return true;
-				}
-				parentId = parent.parentGroup;
-			}
-
-			return false;
-		}
-
-		/**
 		 * Create a folder (group) - can be empty or include selected layers
 		 *
 		 * @return {Object|null} The created folder layer or null on failure
@@ -118,64 +82,148 @@
 			return null;
 		}
 
-		/**
-		 * Delete a layer, with special handling for folders
-		 *
-		 * @param {string} layerId Layer ID to delete
-		 * @param {Function} createConfirmDialog Confirm dialog function
-		 */
+		/** Delete through the layer row, retaining its ordinary confirmation. */
 		deleteLayer( layerId, createConfirmDialog ) {
-			const layer = this.editor.getLayerById( layerId );
-
-			if ( !layer ) {
-				return;
+			if ( this.editor.getLayerById( layerId ) ) {
+				this.deleteSelection( [ layerId ], false, createConfirmDialog );
 			}
+		}
 
-			// Prevent deletion of locked layers
-			if ( this.isLayerEffectivelyLocked( layer ) ) {
-				if ( typeof mw !== 'undefined' && mw.notify ) {
-					mw.notify(
-						this.msg( 'layers-layer-locked-warning', 'Cannot modify a locked layer' ),
-						{ type: 'warn' }
-					);
+		notifyLockedDelete() {
+			mw.notify?.( this.msg( 'layers-layer-locked-warning', 'Cannot modify a locked layer' ), { type: 'warn' } );
+		}
+
+		refuseDelete() {
+			mw.notify?.( this.msg( 'layers-delete-refused',
+				'Could not delete the selected layers because the folder structure has changed or is invalid. No layers were removed.' ), { type: 'warn' } );
+		}
+
+		/** Collect every folder decision before publishing one graph change. */
+		deleteSelection( ids, clearSelection = true, confirm ) {
+			if ( !ids.length || this.pendingDelete ) { return; }
+			const transfer = window.Layers.SelectionTransfer;
+			const editor = this.editor, store = editor.stateManager;
+			const opener = document.activeElement;
+			const invokingRow = opener?.closest( '.layer-item' )?.dataset.layerId;
+			const restoreFocus = () => {
+				if ( editor.isDestroyed ) { return; }
+				if ( opener?.isConnected && opener !== document.body && !opener.matches( ':disabled' ) ) {
+					opener.focus();
+				} else {
+					const panel = editor.layerPanel;
+					const row = invokingRow ? panel?.layerListRenderer?.findLayerRow( invokingRow ) : null;
+					( row?.querySelector( '.layer-grab-area' ) || panel?.container || editor.uiManager?.layerPanelContainer )?.focus();
 				}
-				return;
-			}
+			};
+			try {
+				const admission = window.Layers.SelectionJson.target;
+				let { current: targetCurrent } = admission( editor, true );
+				let layers = store.get( 'layers' );
+				const eligibleRoots = () => {
+					const byId = transfer.index( layers );
+					return transfer.deletionRoots( layers, ids ).filter( layer => !transfer.deletionLocked( byId, layer ) );
+				};
+				let roots = eligibleRoots();
+				if ( !roots.length ) { this.notifyLockedDelete(); return; }
+				// Preserve a genuine earlier property checkpoint as its own history action.
+				if ( editor._updateLayerSaveTimer ) {
+					clearTimeout( editor._updateLayerSaveTimer );
+					editor._updateLayerSaveTimer = null;
+					editor.saveState( 'Update layer' );
+					( { current: targetCurrent } = admission( editor, true ) );
+					layers = store.get( 'layers' );
+					roots = eligibleRoots();
+					if ( !roots.length ) { this.notifyLockedDelete(); return; }
+				}
+				const selected = ( store.get( 'selectedLayerIds' ) || [] ).slice();
+				const current = () => {
+					targetCurrent();
+					transfer.check( transfer.equal( store.get( 'selectedLayerIds' ) || [], selected ) );
+				};
+				const folders = roots.filter( layer => layer.type === 'group' && layer.children.length );
+				const decisions = new Map( roots.filter( layer => !folders.includes( layer ) ).map( layer => [ layer.id, 'all' ] ) );
+				const cancel = () => { this.pendingDelete = false; restoreFocus(); };
+				const refused = () => { cancel(); this.refuseDelete(); };
+				const apply = () => {
+					try {
+						current();
+						this.applyDeletion( decisions, selected, clearSelection );
+					} catch ( error ) { refused(); return; }
+					cancel();
+				};
+				const nextFolder = ( index ) => {
+					if ( index >= folders.length ) { apply(); return; }
+					const folder = folders[ index ];
+					this.showFolderDeleteDialog( folder, folders.length > 1, mode => {
+						try { current(); } catch ( error ) { return refused; }
+						if ( mode === 'all' ) {
+							try {
+								transfer.deleteGraph( layers, new Map( [ [ folder.id, 'all' ] ] ) );
+							} catch ( error ) { this.notifyLockedDelete(); return 'locked'; }
+						}
+						decisions.set( folder.id, mode );
+						return () => nextFolder( index + 1 );
+					}, cancel );
+				};
+				if ( folders.length ) {
+					this.pendingDelete = true;
+					nextFolder( 0 );
+				} else if ( confirm ) {
+					confirm( this.msg( 'layers-delete-confirm', 'Are you sure you want to delete this layer?' ), apply );
+				} else { apply(); }
+			} catch ( error ) { this.pendingDelete = false; restoreFocus(); this.refuseDelete(); }
+		}
 
-			// Check if this is a folder with children
-			const isGroupWithChildren = layer.type === 'group' &&
-				Array.isArray( layer.children ) && layer.children.length > 0;
-
-			if ( isGroupWithChildren ) {
-				// Show folder-specific dialog with options
-				this.showFolderDeleteDialog( layerId, layer );
-			} else {
-				// Standard delete confirmation
-				const confirmMessage = this.msg( 'layers-delete-confirm', 'Are you sure you want to delete this layer?' );
-				createConfirmDialog( confirmMessage, () => {
-					// performLayerDelete calls removeLayer which already saves state,
-					// so we don't call saveState here to avoid double-undo
-					this.performLayerDelete( layerId );
-				} );
+		/** Publish the complete reciprocal hierarchy and record one history step. */
+		applyDeletion( decisions, selected, clearSelection ) {
+			const editor = this.editor, store = editor.stateManager;
+			const previous = store.get( 'layers' );
+			const { next, removed } = window.Layers.SelectionTransfer.deleteGraph( previous, decisions );
+			if ( !removed.size ) { return; }
+			const selection = clearSelection ? [] : selected.filter( id => !removed.has( id ) );
+			const first = previous.find( layer => layer.id === decisions.keys().next().value );
+			const folder = decisions.size === 1 && first.type === 'group' && first.children.length;
+			const description = folder ? ( decisions.get( first.id ) === 'keep' ?
+				'Delete Folder (Keep Layers)' : 'Delete Folder and Contents' ) : 'Remove layer';
+			try {
+				store.update( { layers: next, selectedLayerIds: selection } );
+				editor.saveState( description );
+			} catch ( error ) {
+				store.update( { layers: previous, selectedLayerIds: selected } );
+				throw error;
 			}
+			// The graph and history are committed. A view refresh failure cannot
+			// truthfully be reported as a refused deletion.
+			try {
+				editor.markDirty();
+				if ( !selection.length && editor.canvasManager?.deselectAll ) {
+					editor.canvasManager.deselectAll();
+				} else { editor.canvasManager?.redraw(); }
+				editor.updateUIState();
+				this.renderLayerList();
+				this.updateCodePanel();
+				this.updatePropertiesPanel( null );
+			} catch ( error ) { mw.log?.warn?.( 'Layers deletion view refresh failed', error ); }
 		}
 
 		/**
 		 * Show delete dialog for a folder with options
 		 *
-		 * @param {string} folderId Folder layer ID
 		 * @param {Object} folder Folder layer object
+		 * @param {boolean} showName Include the folder name for multiple decisions
+		 * @param {Function} choose Validate the choice and return the next action
+		 * @param {Function} cancel Cancel the whole pending selection
 		 */
-		showFolderDeleteDialog( folderId, folder ) {
+		showFolderDeleteDialog( folder, showName, choose, cancel ) {
 			const t = this.msg;
 			const childCount = folder.children.length;
 
 			// Create custom dialog with two options
-			const overlay = document.createElement( 'div' );
+			let overlay = document.createElement( 'div' );
 			overlay.className = 'layers-modal-overlay';
 			overlay.setAttribute( 'role', 'presentation' );
 
-			const dialog = document.createElement( 'div' );
+			let dialog = document.createElement( 'div' );
 			dialog.className = 'layers-modal-dialog';
 			dialog.setAttribute( 'role', 'alertdialog' );
 			dialog.setAttribute( 'aria-modal', 'true' );
@@ -188,7 +236,7 @@
 
 			const text = document.createElement( 'p' );
 			text.id = 'layers-folder-delete-message-' + ++folderDeleteMessageId;
-			text.textContent = t(
+			text.textContent = ( showName ? ( folder.name || t( 'layers-type-folder', 'Folder' ) ) + ' — ' : '' ) + t(
 				'layers-delete-folder-message',
 				'This folder contains ' + childCount + ' layer(s). What would you like to do?'
 			).replace( '$1', childCount );
@@ -226,31 +274,31 @@
 			document.body.appendChild( overlay );
 			document.body.appendChild( dialog );
 
-			const cleanup = () => {
-				if ( overlay.parentNode ) {
-					overlay.parentNode.removeChild( overlay );
-				}
-				if ( dialog.parentNode ) {
-					dialog.parentNode.removeChild( dialog );
-				}
+			let open = true;
+			const cleanup = ( dismiss = true ) => {
+				if ( !open ) { return; }
+				open = false;
+				overlay.remove();
+				dialog.remove();
+				overlay = null;
+				dialog = null;
+				if ( dismiss ) { cancel(); }
+				// Registered cleanup callbacks must not retain the previous working graph.
+				choose = null;
+				cancel = null;
 			};
-
 			this.registerDialogCleanup( cleanup );
-
-			// Handle option 1: Delete folder only, unparent children
-			keepChildrenBtn.addEventListener( 'click', () => {
-				cleanup();
-				this.deleteFolderKeepChildren( folderId, folder );
-			} );
-
-			// Handle option 2: Delete folder and all contents
-			deleteAllBtn.addEventListener( 'click', () => {
-				cleanup();
-				this.deleteFolderAndContents( folderId, folder );
-			} );
-
-			cancelBtn.addEventListener( 'click', cleanup );
-			overlay.addEventListener( 'click', cleanup );
+			const decide = mode => {
+				if ( !open ) { return; }
+				const result = choose( mode );
+				if ( result === 'locked' ) { return; }
+				cleanup( false );
+				if ( typeof result === 'function' ) { result(); }
+			};
+			keepChildrenBtn.addEventListener( 'click', () => decide( 'keep' ) );
+			deleteAllBtn.addEventListener( 'click', () => decide( 'all' ) );
+			cancelBtn.addEventListener( 'click', () => cleanup() );
+			overlay.addEventListener( 'click', () => cleanup() );
 			dialog.addEventListener( 'keydown', ( event ) => {
 				if ( event.key === 'Escape' && !event.isComposing && event.keyCode !== 229 ) {
 					event.preventDefault();
@@ -261,96 +309,6 @@
 
 			// Focus the cancel button for accessibility
 			cancelBtn.focus();
-		}
-
-		/**
-		 * Delete a folder but keep its children (unparent them)
-		 *
-		 * @param {string} folderId Folder layer ID
-		 * @param {Object} folder Folder layer object
-		 */
-		deleteFolderKeepChildren( folderId, folder ) {
-			// Start batch mode so all operations are one undo step
-			if ( this.editor.historyManager ) {
-				this.editor.historyManager.startBatch( 'Delete Folder (Keep Layers)' );
-			}
-
-			// Unparent all children
-			for ( const childId of folder.children ) {
-				const child = this.editor.getLayerById( childId );
-				if ( child ) {
-					delete child.parentGroup;
-				}
-			}
-
-			// Now delete the folder itself
-			this.performLayerDelete( folderId );
-
-			// End batch mode - saves as single history entry
-			if ( this.editor.historyManager ) {
-				this.editor.historyManager.endBatch();
-			}
-		}
-
-		/**
-		 * Delete a folder and all its contents recursively
-		 *
-		 * @param {string} folderId Folder layer ID
-		 * @param {Object} folder Folder layer object
-		 */
-		deleteFolderAndContents( folderId, folder ) {
-			// Start batch mode so all operations are one undo step
-			if ( this.editor.historyManager ) {
-				this.editor.historyManager.startBatch( 'Delete Folder and Contents' );
-			}
-
-			// Delete children first (recursively handles nested folders)
-			this.deleteChildrenRecursively( folder.children );
-
-			// Now delete the folder itself
-			this.performLayerDelete( folderId );
-
-			// End batch mode - saves as single history entry
-			if ( this.editor.historyManager ) {
-				this.editor.historyManager.endBatch();
-			}
-		}
-
-		/**
-		 * Recursively delete child layers
-		 *
-		 * @param {Array} childIds Array of child layer IDs
-		 */
-		deleteChildrenRecursively( childIds ) {
-			for ( const childId of childIds ) {
-				const child = this.editor.getLayerById( childId );
-				if ( child ) {
-					// If child is also a group, delete its children first
-					if ( child.type === 'group' && Array.isArray( child.children ) ) {
-						this.deleteChildrenRecursively( child.children );
-					}
-					this.editor.removeLayer( childId );
-				}
-			}
-		}
-
-		/**
-		 * Perform the actual layer deletion
-		 *
-		 * @param {string} layerId Layer ID to delete
-		 */
-		performLayerDelete( layerId ) {
-			this.editor.removeLayer( layerId );
-			this.renderLayerList();
-			this.updateCodePanel();
-			// Clear selection if deleting the selected layer
-			if ( this.editor && this.editor.stateManager ) {
-				const selectedIds = this.editor.stateManager.get( 'selectedLayerIds' ) || [];
-				if ( selectedIds.includes( layerId ) ) {
-					this.editor.stateManager.set( 'selectedLayerIds', [] );
-				}
-			}
-			this.updatePropertiesPanel( null );
 		}
 
 		/**

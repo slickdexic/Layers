@@ -1024,6 +1024,15 @@ class LayersEditor {
 				if ( options.plainText ) {
 					delete updatedLayer.richText;
 				}
+				const bridge = this.apiManager && this.apiManager.pageOwnedBridge;
+				const namedDiscrete = options.discrete && options.historyDescription;
+				// Preserve an earlier pending property edit before a distinct named action.
+				if ( namedDiscrete && this._updateLayerSaveTimer && !this._savePromise &&
+					( !bridge || ( !bridge.disposed && bridge.session.getStatus().phase === 'ready' ) ) ) {
+					clearTimeout( this._updateLayerSaveTimer );
+					this._updateLayerSaveTimer = null;
+					this.saveState( 'Update layer' );
+				}
 				const updatedLayers = layers.slice();
 				updatedLayers[ layerIndex ] = updatedLayer;
 				this.stateManager.set( 'layers', updatedLayers );
@@ -1046,26 +1055,29 @@ class LayersEditor {
 				if ( this._updateLayerSaveTimer ) {
 					clearTimeout( this._updateLayerSaveTimer );
 				}
-				if ( options.discrete ) {
+				const description = namedDiscrete || 'Update layer';
+				if ( options.discrete && ( !namedDiscrete || !this._savePromise ) ) {
 					this._updateLayerSaveTimer = null;
-					this.saveState( 'Update layer' );
+					this.saveState( description );
 					return;
 				}
-				const bridge = this.apiManager && this.apiManager.pageOwnedBridge;
+				const record = () => {
+					if ( this._updateLayerSaveTimer !== timer ) { return; }
+					clearTimeout( timer );
+					this._updateLayerSaveTimer = null;
+					if ( this.isDestroyed || this._closeCompleted || ( bridge && ( bridge.disposed ||
+						bridge !== ( this.apiManager && this.apiManager.pageOwnedBridge ) ||
+						bridge.session.getStatus().phase !== 'ready' ) ) ) { return; }
+					this.saveState( description );
+				};
 				const timer = setTimeout( () => {
-					const record = () => {
-						if ( this._updateLayerSaveTimer !== timer ) { return; }
-						this._updateLayerSaveTimer = null;
-						if ( this.isDestroyed || this._closeCompleted || ( bridge && ( bridge.disposed ||
-							bridge !== ( this.apiManager && this.apiManager.pageOwnedBridge ) ||
-							bridge.session.getStatus().phase !== 'ready' ) ) ) { return; }
-						this.saveState( 'Update layer' );
-					};
 					// Publication freezes its history checkpoint; record newer edits once it settles.
 					if ( this._savePromise ) { this._savePromise.then( record, record ); }
 					else { record(); }
 				}, 300 );
 				this._updateLayerSaveTimer = timer;
+				// A named discrete action must become undoable as soon as publication settles.
+				if ( namedDiscrete && this._savePromise ) { this._savePromise.then( record, record ); }
 			}
 		} catch ( error ) {
 			if ( this.debug ) {
@@ -1082,16 +1094,9 @@ class LayersEditor {
 	 * @param {string} layerId - ID of the layer to remove
 	 */
 	removeLayer ( layerId ) {
-		const layers = this.stateManager.get( 'layers' ) || [];
-		const updatedLayers = layers.filter( ( layer ) => layer.id !== layerId );
-		this.stateManager.set( 'layers', updatedLayers );
-
-		if ( this.canvasManager ) {
-			this.canvasManager.redraw();
+		if ( this.getLayerById( layerId ) ) {
+			this.layerPanel?.folderController?.deleteSelection( [ layerId ], false );
 		}
-		this.markDirty();
-		this.updateUIState();
-		this.saveState( 'Remove layer' );
 	}
 
 	/**
@@ -1375,33 +1380,7 @@ class LayersEditor {
 	 * Delete the selected layer
 	 */
 	deleteSelected () {
-		const selectedIds = this.getSelectedLayerIds();
-		if ( selectedIds.length > 0 ) {
-			// Filter out locked layers - they cannot be deleted
-			const deletableIds = selectedIds.filter( id => {
-				const layer = this.getLayerById( id );
-				return layer && !this.isLayerEffectivelyLocked( layer );
-			} );
-
-			// If all selected layers are locked, show warning
-			if ( deletableIds.length === 0 && selectedIds.length > 0 ) {
-				if ( typeof mw !== 'undefined' && mw.notify ) {
-					mw.notify(
-						mw.message( 'layers-layer-locked-warning' ).text() ||
-							'Cannot modify a locked layer',
-						{ type: 'warn' }
-					);
-				}
-				return;
-			}
-
-			// Delete only unlocked layers
-			deletableIds.forEach( id => this.removeLayer( id ) );
-			// Clear selection through CanvasManager (updates StateManager)
-			if ( this.canvasManager ) {
-				this.canvasManager.deselectAll();
-			}
-		}
+		this.layerPanel?.folderController?.deleteSelection( this.getSelectedLayerIds() );
 	}
 
 	/**

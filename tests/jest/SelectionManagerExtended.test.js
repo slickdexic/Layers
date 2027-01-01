@@ -280,30 +280,21 @@ describe( 'SelectionManager Extended', () => {
 	} );
 
 	describe( 'deleteSelected', () => {
-		it( 'should delete selected layers', () => {
+		it( 'should delegate selected-layer deletion to the editor once', () => {
+			mockCanvasManager.editor.deleteSelected = jest.fn();
 			selectionManager.selectLayer( 'layer1', false );
 			selectionManager.selectLayer( 'layer2', true );
-
 			selectionManager.deleteSelected();
-
-			expect( mockCanvasManager.editor.layers ).toHaveLength( 1 );
-			expect( mockCanvasManager.editor.layers[ 0 ].id ).toBe( 'layer3' );
-			expect( selectionManager.selectedLayerIds ).toEqual( [] );
-		} );
-
-		it( 'should do nothing when nothing selected', () => {
-			selectionManager.deleteSelected();
-
+			expect( mockCanvasManager.editor.deleteSelected ).toHaveBeenCalledTimes( 1 );
 			expect( mockCanvasManager.editor.layers ).toHaveLength( 3 );
 		} );
 
-		it( 'should call saveState and markDirty', () => {
+		it( 'should leave data unchanged when the editor action is unavailable', () => {
 			selectionManager.selectLayer( 'layer1', false );
-
 			selectionManager.deleteSelected();
-
-			expect( mockCanvasManager.saveState ).toHaveBeenCalled();
-			expect( mockCanvasManager.editor.markDirty ).toHaveBeenCalled();
+			expect( mockCanvasManager.editor.layers ).toHaveLength( 3 );
+			expect( mockCanvasManager.saveState ).not.toHaveBeenCalled();
+			expect( mockCanvasManager.editor.markDirty ).not.toHaveBeenCalled();
 		} );
 	} );
 
@@ -582,8 +573,8 @@ describe( 'SelectionManager Extended', () => {
 			selectionManager.selectLayer( 'layer1', false );
 			selectionManager.deleteSelected();
 
-			// Should use canvasManager.layers instead
-			expect( mockCanvasManager.layers ).toHaveLength( 2 );
+			// The graph-safe editor is absent; the canvas data must remain untouched.
+			expect( mockCanvasManager.layers ).toHaveLength( 3 );
 		} );
 
 		it( 'should handle missing editor gracefully for duplicateSelected', () => {

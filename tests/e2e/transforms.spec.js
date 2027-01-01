@@ -50,34 +50,30 @@ describeEditor( 'Transform Operations', () => {
 			const xAfter = await editorPage.getPropertyValue( 'x' );
 			const yAfter = await editorPage.getPropertyValue( 'y' );
 
-			if ( xAfter && yAfter ) {
-				// Position should have changed
-				expect( parseFloat( xAfter ) ).not.toBe( parseFloat( xBefore ) );
-				expect( parseFloat( yAfter ) ).not.toBe( parseFloat( yBefore ) );
-			}
+			expect( xAfter ).not.toBeNull();
+			expect( yAfter ).not.toBeNull();
+			expect( Number( xAfter ) ).toBeGreaterThan( Number( xBefore ) );
+			expect( Number( yAfter ) ).toBeGreaterThan( Number( yBefore ) );
 		} );
 
 		test( 'drag-move is undoable', async ( { page } ) => {
 			await editorPage.createAndSelectLayer( 'rectangle', 100, 100, 200, 200 );
 
 			const xBefore = await editorPage.getPropertyValue( 'x' );
+			expect( xBefore ).not.toBeNull();
+			const sourceId = await page.locator( '.layer-item:not(.background-layer-item)' ).getAttribute( 'data-layer-id' );
 
 			// Drag layer
 			await editorPage.dragOnCanvas( 150, 150, 300, 150 );
 			await page.waitForTimeout( 300 );
 
+			await expect.poll( async () => Number( await editorPage.getPropertyValue( 'x' ) ) ).toBeGreaterThan( Number( xBefore ) );
 			// Undo
 			await editorPage.undo();
 			await page.waitForTimeout( 500 );
 
-			// Reselect
-			await editorPage.clickCanvas( 150, 150 );
-			await page.waitForTimeout( 300 );
-
-			const xAfterUndo = await editorPage.getPropertyValue( 'x' );
-			if ( xBefore && xAfterUndo ) {
-				expect( parseFloat( xAfterUndo ) ).toBeCloseTo( parseFloat( xBefore ), 0 );
-			}
+			await page.locator( `.layer-item[data-layer-id="${ sourceId }"] .layer-grab-area` ).click();
+			await expect.poll( async () => parseFloat( await editorPage.getPropertyValue( 'x' ) ) ).toBeCloseTo( parseFloat( xBefore ), 0 );
 		} );
 	} );
 
@@ -143,15 +139,12 @@ describeEditor( 'Transform Operations', () => {
 			await editorPage.clickCanvas( 150, 125 );
 			await page.waitForTimeout( 300 );
 
-			const x1Input = await page.$( '[data-prop="x1"]' );
-			if ( x1Input ) {
-				await x1Input.fill( '10' );
-				await x1Input.press( 'Tab' );
-				await page.waitForTimeout( 300 );
-
-				const val = await x1Input.inputValue();
-				expect( parseFloat( val ) ).toBeCloseTo( 10, 0 );
-			}
+			const x1Input = page.locator( '[data-prop="x1"]' );
+			await expect( x1Input ).toBeVisible();
+			await x1Input.fill( '10' );
+			await x1Input.press( 'Tab' );
+			await expect( x1Input ).toHaveValue( '10' );
+			await expect.poll( () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' ).find( item => item.type === 'arrow' ).x1 ) ).toBe( 10 );
 		} );
 	} );
 
@@ -223,11 +216,8 @@ describeEditor( 'Transform Operations', () => {
 			await editorPage.clickCanvas( 251, 250 );
 			await page.waitForTimeout( 300 );
 
-			const xAfter = await editorPage.getPropertyValue( 'x' );
-			if ( xBefore && xAfter ) {
-				// Arrow key should nudge by 1px
-				expect( parseFloat( xAfter ) ).toBeGreaterThanOrEqual( parseFloat( xBefore ) );
-			}
+			expect( xBefore ).not.toBeNull();
+			await expect.poll( async () => parseFloat( await editorPage.getPropertyValue( 'x' ) ) ).toBeCloseTo( parseFloat( xBefore ) + 1, 0 );
 		} );
 	} );
 
@@ -246,11 +236,8 @@ describeEditor( 'Transform Operations', () => {
 			expect( countAfter ).toBe( countBefore + 1 );
 
 			// The duplicated layer should be auto-selected
-			const xAfter = await editorPage.getPropertyValue( 'x' );
-			if ( xBefore && xAfter ) {
-				// Duplicate is typically offset by 10px
-				expect( parseFloat( xAfter ) ).toBeGreaterThan( parseFloat( xBefore ) );
-			}
+			expect( xBefore ).not.toBeNull();
+			await expect.poll( async () => parseFloat( await editorPage.getPropertyValue( 'x' ) ) ).toBeGreaterThan( parseFloat( xBefore ) );
 		} );
 	} );
 
@@ -259,6 +246,8 @@ describeEditor( 'Transform Operations', () => {
 			await editorPage.createAndSelectLayer( 'rectangle', 100, 100, 200, 200 );
 
 			const countBefore = await editorPage.getLayerCount();
+			const before = await page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )[ 0 ] );
+			expect( before.type ).toBe( 'rectangle' );
 
 			// Copy
 			await page.keyboard.press( 'Control+c' );
@@ -270,6 +259,9 @@ describeEditor( 'Transform Operations', () => {
 
 			const countAfter = await editorPage.getLayerCount();
 			expect( countAfter ).toBe( countBefore + 1 );
+			const pasted = await page.evaluate( id => window.layersEditorInstance.stateManager.get( 'layers' ).find( item => item.id !== id ), before.id );
+			expect( pasted ).toMatchObject( { type: before.type, width: before.width, height: before.height } );
+			expect( pasted.x ).toBeGreaterThan( before.x );
 		} );
 	} );
 

@@ -1282,50 +1282,7 @@
 		 * Delete selected layers
 		 */
 		deleteSelected() {
-			// CanvasManager.setSelectedLayerIds() writes to StateManager directly
-			// without going through SelectionManager.selectLayer(), so this.selectedLayerIds
-			// may be stale. Read from the authoritative source.
-			const selectedIds = ( this.canvasManager && typeof this.canvasManager.getSelectedLayerIds === 'function' )
-				? this.canvasManager.getSelectedLayerIds()
-				: this.selectedLayerIds;
-			if ( selectedIds.length === 0 ) {
-				return;
-			}
-
-			// Remove selected layers via StateManager
-			const stateManager = this.canvasManager.editor && this.canvasManager.editor.stateManager;
-			if ( stateManager ) {
-				// Use atomic operation for batch removal
-				const idsToRemove = selectedIds.slice();
-				idsToRemove.forEach( ( id ) => {
-					stateManager.removeLayer( id );
-				} );
-			} else {
-				// Legacy fallback for tests/environments without StateManager
-				const layers = ( this.canvasManager.editor && this.canvasManager.editor.layers ) ||
-					this.canvasManager.layers || [];
-				const remaining = layers.filter( ( layer ) =>
-					!selectedIds.includes( layer.id )
-				);
-				if ( this.canvasManager.editor && this.canvasManager.editor.stateManager ) {
-					this.canvasManager.editor.stateManager.set( 'layers', remaining );
-				} else if ( this.canvasManager.editor ) {
-					this.canvasManager.editor.layers = remaining;
-				} else {
-					this.canvasManager.layers = remaining;
-				}
-			}
-
-			// Clear selection
-			this.clearSelection();
-
-			// Save state and update
-			if ( this.canvasManager && typeof this.canvasManager.saveState === 'function' ) {
-				this.canvasManager.saveState();
-			}
-			if ( this.canvasManager && this.canvasManager.editor && typeof this.canvasManager.editor.markDirty === 'function' ) {
-				this.canvasManager.editor.markDirty();
-			}
+			this.canvasManager?.editor?.deleteSelected?.();
 		}
 
 		/**

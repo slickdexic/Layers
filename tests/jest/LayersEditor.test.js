@@ -1764,6 +1764,25 @@ describe('LayersEditor subscribeToSelectionChanges', () => {
     });
 });
 
+function attachDeletionFixture(editor, layers, selected = []) {
+    const Store = require('../../resources/ext.layers.editor/StateManager.js');
+    require('../../resources/ext.layers.editor/SelectionTransfer.js');
+    require('../../resources/ext.layers.editor/SelectionJson.js');
+    const Controller = require('../../resources/ext.layers.editor/ui/FolderOperationsController.js');
+    editor.stateManager = new Store();
+    editor.stateManager.update({ layers, selectedLayerIds: selected });
+    Object.defineProperty(editor, 'layers', { configurable: true, get: () => editor.stateManager.get('layers') });
+    editor.config = editor.config || {};
+    editor.canvasManager = editor.canvasManager || {};
+    editor.canvasManager.redraw = editor.canvasManager.redraw || jest.fn();
+    editor.getSelectedLayerIds = () => editor.stateManager.get('selectedLayerIds');
+    editor.markDirty = jest.fn();
+    editor.updateUIState = jest.fn();
+    editor.saveState = jest.fn();
+    editor.layerPanel = { folderController: new Controller({ editor }) };
+    return editor.stateManager;
+}
+
 describe('LayersEditor deleteSelected with locked layers', () => {
     let LayersEditor;
 
@@ -1777,40 +1796,21 @@ describe('LayersEditor deleteSelected with locked layers', () => {
 
     test('should show warning when all selected layers are locked', () => {
         const mockNotify = jest.fn();
-        window.mw = {
-            notify: mockNotify,
-            message: jest.fn().mockReturnValue({ text: () => 'Cannot modify a locked layer' })
-        };
-        
-        const editorInstance = Object.create(LayersEditor.prototype);
-        editorInstance.getSelectedLayerIds = jest.fn().mockReturnValue(['layer1', 'layer2']);
-        editorInstance.getLayerById = jest.fn().mockReturnValue({ id: 'layer1', locked: true });
-        editorInstance.isLayerEffectivelyLocked = jest.fn().mockReturnValue(true);
-        
-        editorInstance.deleteSelected();
-        
-        expect(mockNotify).toHaveBeenCalledWith(
-            'Cannot modify a locked layer',
-            { type: 'warn' }
-        );
+        window.mw = { notify: mockNotify };
+        const editor = Object.create(LayersEditor.prototype);
+        const store = attachDeletionFixture(editor, [{ id: 'locked', locked: true }], ['locked']);
+        editor.deleteSelected();
+        expect(mockNotify).toHaveBeenCalledWith('Cannot modify a locked layer', { type: 'warn' });
+        expect(store.get('layers')).toEqual([{ id: 'locked', locked: true }]);
     });
 
     test('should delete only unlocked layers when mixed selection', () => {
-        const mockRemoveLayer = jest.fn();
-        const mockDeselectAll = jest.fn();
-        
-        const editorInstance = Object.create(LayersEditor.prototype);
-        editorInstance.getSelectedLayerIds = jest.fn().mockReturnValue(['locked1', 'unlocked1']);
-        editorInstance.getLayerById = jest.fn((id) => ({ id }));
-        editorInstance.isLayerEffectivelyLocked = jest.fn((layer) => layer.id === 'locked1');
-        editorInstance.removeLayer = mockRemoveLayer;
-        editorInstance.canvasManager = { deselectAll: mockDeselectAll };
-        
-        editorInstance.deleteSelected();
-        
-        expect(mockRemoveLayer).toHaveBeenCalledTimes(1);
-        expect(mockRemoveLayer).toHaveBeenCalledWith('unlocked1');
-        expect(mockDeselectAll).toHaveBeenCalled();
+        const editor = Object.create(LayersEditor.prototype);
+        const store = attachDeletionFixture(editor, [{ id: 'locked', locked: true }, { id: 'unlocked' }], ['locked', 'unlocked']);
+        editor.deleteSelected();
+        expect(store.get('layers')).toEqual([{ id: 'locked', locked: true }]);
+        expect(store.get('selectedLayerIds')).toEqual([]);
+        expect(editor.saveState).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -2867,29 +2867,21 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 
 		test( 'should warn when all selected layers are locked', () => {
 			const inst = createEditorInstance();
-			inst.layers = [ { id: '1', locked: true } ];
-			inst.getSelectedLayerIds = jest.fn( () => [ '1' ] );
-			inst.getLayerById = jest.fn( () => ( { id: '1', locked: true } ) );
+			attachDeletionFixture( inst, [ { id: '1', locked: true } ], [ '1' ] );
 			inst.deleteSelected = LayersEditor.prototype.deleteSelected.bind( inst );
 			inst.deleteSelected();
 			expect( global.mw.notify ).toHaveBeenCalled();
+			expect( inst.layers ).toEqual( [ { id: '1', locked: true } ] );
 		} );
 
 		test( 'should delete only unlocked layers from selection', () => {
-			const removedIds = [];
 			const inst = createEditorInstance();
-			inst.layers = [
-				{ id: '1', locked: true },
-				{ id: '2', locked: false }
-			];
-			inst.getSelectedLayerIds = jest.fn( () => [ '1', '2' ] );
-			inst.getLayerById = jest.fn( ( id ) => inst.layers.find( l => l.id === id ) );
-			inst.removeLayer = jest.fn( ( id ) => removedIds.push( id ) );
-			inst.canvasManager = { deselectAll: jest.fn() };
+			const store = attachDeletionFixture( inst, [ { id: '1', locked: true }, { id: '2', locked: false } ], [ '1', '2' ] );
 			inst.deleteSelected = LayersEditor.prototype.deleteSelected.bind( inst );
 			inst.deleteSelected();
-			expect( removedIds ).toEqual( [ '2' ] );
-			expect( inst.canvasManager.deselectAll ).toHaveBeenCalled();
+			expect( inst.layers ).toEqual( [ { id: '1', locked: true } ] );
+			expect( store.get( 'selectedLayerIds' ) ).toEqual( [] );
+			expect( inst.saveState ).toHaveBeenCalledTimes( 1 );
 		} );
 	} );
 
@@ -3220,17 +3212,17 @@ describe( 'LayersEditor - branch coverage gaps', () => {
 	describe( 'removeLayer', () => {
 		test( 'should filter out layer and update state', () => {
 			const inst = createEditorInstance();
+			const store = attachDeletionFixture( inst, [ { id: '1' }, { id: '2' } ] );
 			inst.removeLayer = LayersEditor.prototype.removeLayer.bind( inst );
-			inst.stateManager.get = jest.fn( () => [ { id: '1' }, { id: '2' } ] );
 			inst.removeLayer( '1' );
-			expect( inst.stateManager.set ).toHaveBeenCalledWith( 'layers', [ { id: '2' } ] );
+			expect( store.get( 'layers' ) ).toEqual( [ { id: '2' } ] );
 		} );
 
 		test( 'should redraw canvasManager when available', () => {
 			const mockRedraw = jest.fn();
 			const inst = createEditorInstance( { canvasManager: { redraw: mockRedraw } } );
+			attachDeletionFixture( inst, [ { id: '1' } ] );
 			inst.removeLayer = LayersEditor.prototype.removeLayer.bind( inst );
-			inst.stateManager.get = jest.fn( () => [ { id: '1' } ] );
 			inst.removeLayer( '1' );
 			expect( mockRedraw ).toHaveBeenCalled();
 		} );

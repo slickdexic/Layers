@@ -1982,22 +1982,29 @@
 				if ( nameElement.contentEditable !== 'true' ) { return; }
 				const savedOriginal = nameElement.dataset.originalName || '';
 				const newName = nameElement.textContent.trim();
-				if ( !nameElement._cancelNameEdit && newName && newName !== savedOriginal ) {
-					this.editor.updateLayer( layerId, { name: newName } );
-					this.editor.saveState( 'Rename Layer' );
-				}
-				// Disable contentEditable when done editing
+				// Restore the button role before rendering an updated accessible name.
 				nameElement.contentEditable = 'false';
 				nameElement.setAttribute( 'role', 'button' );
 				nameElement.style.cursor = 'pointer';
+				if ( !nameElement._cancelNameEdit && newName && newName !== savedOriginal ) {
+					this.editor.updateLayer( layerId, { name: newName }, { discrete: true, historyDescription: 'Rename Layer' } );
+				}
 				// Do NOT reset _hasEditListeners — listeners are reusable
 			} );
 			this.addTargetListener( nameElement, 'keydown', ( e ) => {
+				// The activation key may already have opened this reused name control.
+				if ( e.defaultPrevented || e.isComposing || e.keyCode === 229 || nameElement.contentEditable !== 'true' ) { return; }
 				if ( e.key === 'Enter' || e.key === 'Escape' ) {
 					e.preventDefault(); e.stopPropagation();
 					nameElement._cancelNameEdit = e.key === 'Escape';
 					if ( nameElement._cancelNameEdit ) { nameElement.textContent = nameElement.dataset.originalName || ''; }
 					nameElement.blur();
+					// The saved name can rerender the row or remove it from the active filter.
+					const id = String( layerId );
+					const row = this.getVisibleLayers().some( layer => String( layer.id ) === id ) ?
+						( this.layerListRenderer?.findLayerRow?.( id, true ) || Array.from( this.layerList.children )
+							.find( item => item.dataset.layerId === id ) ) : null;
+					( row?.querySelector( '.layer-name' ) || this.searchInput )?.focus();
 				}
 			} );
 		}

@@ -36,33 +36,57 @@ def cases(report):
     return found
 
 
-def verify(listing, runs):
+def discovery_cases(listing):
     inventory = cases(listing)
     if any(test['results'] for test in inventory.values()):
         raise ValueError('Discovery must come from --list')
-    remaining = set(inventory)
+    return inventory
+
+
+def passed_cases(run, expected):
+    actual = cases(run)
+    if actual.keys() != expected:
+        raise ValueError(f'Inventory mismatch. Missing {len(expected - actual.keys())}, '
+                         f'extra {len(actual.keys() - expected)}')
+    passed = set()
+    for key, test in actual.items():
+        results = test['results']
+        if len(results) != 1 or results[0]['retry'] != 0 or results[0]['errors']:
+            raise ValueError('Missing, retried or errored attempt ' + str(key))
+        outcome = (test['status'], test['expectedStatus'], results[0]['status'])
+        if outcome == ('expected', 'passed', 'passed'):
+            passed.add(key)
+        elif outcome != ('skipped', 'skipped', 'skipped'):
+            raise ValueError('Incomplete or unsuccessful attempt ' + str(key))
+    if not passed or len(passed) != run['stats']['expected']:
+        raise ValueError('No passes or inconsistent pass count')
+    return passed
+
+
+def verify(listing, runs):
+    inventory = discovery_cases(listing)
+    expected = set(inventory)
+    remaining = set(expected)
     for run in runs:
-        actual = cases(run)
-        if actual.keys() != inventory.keys():
-            raise ValueError(f'Inventory mismatch. Missing {len(inventory.keys() - actual.keys())}, '
-                             f'extra {len(actual.keys() - inventory.keys())}')
-        passed = 0
-        for key, test in actual.items():
-            results = test['results']
-            if len(results) != 1 or results[0]['retry'] != 0 or results[0]['errors']:
-                raise ValueError('Missing, retried or errored attempt ' + str(key))
-            outcome = (test['status'], test['expectedStatus'], results[0]['status'])
-            if outcome == ('expected', 'passed', 'passed'):
-                passed += 1
-                remaining.discard(key)
-            elif outcome != ('skipped', 'skipped', 'skipped'):
-                raise ValueError('Incomplete or unsuccessful attempt ' + str(key))
-        if not passed or passed != run['stats']['expected']:
-            raise ValueError('No passes or inconsistent pass count')
+        remaining.difference_update(passed_cases(run, expected))
     if remaining:
         examples = [' / '.join(key[:-1]) for key in sorted(remaining)[:5]]
         raise ValueError(f'{len(remaining)} cases never passed. ' + '\n'.join(examples))
     return len(inventory)
+
+
+def verify_selection(listing, run, required_files):
+    """Require all cases in named spec files; this is not full reconciliation."""
+    inventory = discovery_cases(listing)
+    files = set(required_files)
+    available = {key[1] for key in inventory}
+    if not files or len(files) != len(required_files) or not files.issubset(available):
+        raise ValueError('Required spec files must be unique, known names from unfiltered discovery')
+    selected = {key for key in inventory if key[1] in files}
+    passed = passed_cases(run, selected)
+    if passed != selected:
+        raise ValueError(f'{len(selected - passed)} required selected cases did not pass')
+    return len(passed), len(inventory)
 
 
 def discover():
@@ -79,13 +103,25 @@ def discover():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reports', type=Path, nargs='+', help='Complete JSON runs from this checkout')
+    parser.add_argument('--required-file', action='append', default=[],
+                        help='Require every case in this spec file in one selected-phase report; repeat for each file')
     args = parser.parse_args()
     try:
-        count = verify(discover(), (json.loads(path.read_text(encoding='utf-8')) for path in args.reports))
+        listing = discover()
+        runs = [json.loads(path.read_text(encoding='utf-8')) for path in args.reports]
+        if args.required_file:
+            if len(runs) != 1:
+                raise ValueError('Selected-phase verification requires one actual JSON report')
+            count, total = verify_selection(listing, runs[0], args.required_file)
+        else:
+            count = verify(listing, runs)
     except (OSError, subprocess.CalledProcessError, KeyError, TypeError, ValueError) as error:
         print('Browser coverage refused:', error, file=sys.stderr)
         return 1
-    print(f'Every discovered browser case passed at least once ({count} cases, {len(args.reports)} runs).')
+    if args.required_file:
+        print(f'Every required selected browser case passed ({count} of {total} discovered cases).')
+    else:
+        print(f'Every discovered browser case passed at least once ({count} cases, {len(args.reports)} runs).')
     return 0
 
 

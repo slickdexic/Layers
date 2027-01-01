@@ -691,36 +691,21 @@ describe('SelectionManager', () => {
             expect(mockLayers.length).toBe(initialLayerCount);
         });
 
-        test('should delete selected layers via StateManager', () => {
-            const mockStateManager = {
-                removeLayer: jest.fn(),
-                set: jest.fn()
-            };
-            mockCanvasManager.editor = {
-                stateManager: mockStateManager,
-                layers: mockLayers,
-                markDirty: jest.fn()
-            };
-
+        test('should delegate to the editor graph-safe deletion action', () => {
+            const deleteSelected = jest.fn();
+            mockCanvasManager.editor = { layers: mockLayers, deleteSelected };
             selectionManager.selectLayer('layer1', false);
             selectionManager.selectLayer('layer2', true);
             selectionManager.deleteSelected();
-
-            expect(mockStateManager.removeLayer).toHaveBeenCalledWith('layer1');
-            expect(mockStateManager.removeLayer).toHaveBeenCalledWith('layer2');
+            expect(deleteSelected).toHaveBeenCalledTimes(1);
+            expect(mockCanvasManager.editor.layers).toEqual(mockLayers);
         });
 
-        test('should use legacy fallback without StateManager', () => {
-            mockCanvasManager.editor = {
-                layers: [...mockLayers],
-                markDirty: jest.fn()
-            };
-
+        test('should not bypass the graph-safe editor when that action is unavailable', () => {
+            mockCanvasManager.editor = { layers: [...mockLayers], markDirty: jest.fn() };
             selectionManager.selectLayer('layer1', false);
             selectionManager.deleteSelected();
-
-            // Check that layer was removed from editor.layers
-            expect(mockCanvasManager.editor.layers.some(l => l.id === 'layer1')).toBe(false);
+            expect(mockCanvasManager.editor.layers).toEqual(mockLayers);
         });
     });
 

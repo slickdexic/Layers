@@ -8,6 +8,14 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 	async ( { loggedInPage: page, context }, testInfo ) => {
 		test.setTimeout( 240000 );
 		const config = getAcceptanceConfig(), owner = process.env.LAYERS_PDF_RESTORE_OWNER;
+		const hosted = process.env.GITHUB_ACTIONS === 'true' && process.env.LAYERS_E2E_DISPOSABLE === '1';
+		const receiptPath = process.env.LAYERS_PDF_RESTORE_SEED;
+		if ( hosted ) {
+			test.skip( !owner && !receiptPath, 'Requires the provisioned hosted PDF restore fixture' );
+			expect( Boolean( owner && receiptPath ) ).toBe( true );
+			expect( config, 'Hosted fixtures must not read local acceptance credentials' ).toBeNull();
+		}
+		const receipt = hosted ? JSON.parse( fs.readFileSync( receiptPath, 'utf8' ) ) : null;
 		const server = config?.base ||
 			( process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.MW_SERVER );
 		test.skip( !server || !owner, 'Requires an explicitly provisioned isolated PDF restore fixture' );
@@ -16,30 +24,72 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 		expect( owner ).toMatch( /^Layers_pdf_restore_acceptance_/ );
 		const api = async ( fields, post = false ) => {
 			const data = { ...fields, format: 'json', formatversion: 2 };
-			const response = post ? await context.request.post( base + '/api.php', { form: data } ) :
-				await context.request.get( base + '/api.php', { params: data } );
+			const response = post ? await context.request.post( base + '/api.php', { form: data, maxRedirects: 0 } ) :
+				await context.request.get( base + '/api.php', { params: data, maxRedirects: 0 } );
+			expect( response.ok() ).toBe( true );
 			const result = await response.json(); expect( result.error ).toBeUndefined(); return result;
 		};
-		const latest = async () => ( await api( { action: 'query', titles: owner, prop: 'revisions',
-			rvprop: 'ids|content|user', rvslots: 'main|layers', rvlimit: 1 } ) ).query.pages[ 0 ].revisions[ 0 ];
+		let pageId;
+		const latest = async () => {
+			const record = ( await api( { action: 'query', titles: owner, prop: 'revisions',
+				rvprop: 'ids|content|user', rvslots: 'main|layers', rvlimit: 1 } ) ).query.pages[ 0 ];
+			pageId ??= record.pageid;
+			expect( record.pageid ).toBe( pageId );
+			return record.revisions[ 0 ];
+		};
 		const baseline = await latest(), main = baseline.slots.main.content;
+		const actor = ( await api( { action: 'query', meta: 'userinfo' } ) ).query.userinfo;
+		expect( actor.id ).toBeGreaterThan( 0 );
 		expect( main ).toContain( 'Dedicated PDF history restore acceptance fixture.' );
 		const original = JSON.parse( baseline.slots.layers.content );
 		const first = original.surfaces.find( s => s.kind === 'pdf' );
 		expect( first.source.page ).toBe( 1 );
 		expect( original.surfaces.filter( s => s.kind === 'pdf' ) ).toHaveLength( 1 );
+		if ( receipt ) {
+			expect( receipt.base ).toBe( base );
+			expect( receipt.owner ).toBe( owner );
+			expect( receipt.actor ).toBe( actor.name );
+			expect( baseline.user ).toBe( actor.name );
+			expect( receipt.pageId ).toBe( pageId );
+			expect( receipt.revision ).toBe( baseline.revid );
+			expect( receipt.main ).toBe( main );
+			expect( receipt.snapshot ).toEqual( original );
+			expect( receipt.media.pin ).toEqual( first.source );
+			const site = ( await api( { action: 'query', meta: 'siteinfo', siprop: 'general|extensions' } ) ).query;
+			expect( site.general.wikiid ).toBe( receipt.wikiId );
+			expect( site.general.layerspagehistorymigrated ).toBe( true );
+			expect( site.extensions.map( extension => extension.name ) ).toContain( 'PdfHandler' );
+			const media = ( await api( { action: 'query', titles: receipt.media.title, prop: 'imageinfo',
+				iiprop: 'timestamp|sha1|size|mime', iilimit: 2 } ) ).query.pages[ 0 ];
+			expect( media.pageid ).toBe( receipt.media.pageId );
+			expect( media.imagerepository ).toBe( 'local' );
+			expect( media.imageinfo ).toEqual( [ receipt.media.info ] );
+		}
 		const token = ( await api( { action: 'query', meta: 'tokens' } ) ).query.tokens.csrftoken;
 		let owned = baseline.revid;
 		const errors = [];
 		page.on( 'pageerror', error => errors.push( error.message ) );
 		const publish = async ( doc, summary ) => {
-			const result = await api( { action: 'layerspublish', owner, baserevid: owned,
+			const parent = owned;
+			expect( ( await latest() ).revid, 'Refusing to publish over an unknown revision' ).toBe( parent );
+			const result = await api( { action: 'layerspublish', owner, pageid: pageId, baserevid: parent,
 				data: JSON.stringify( doc ), summary, token }, true );
-			owned = result.layerspublish.revid; return owned;
+			expect( result.layerspublish?.result ).toBe( 'Success' );
+			const current = await latest();
+			expect( current.revid ).toBe( result.layerspublish.revid );
+			expect( current.revid ).toBeGreaterThan( parent );
+			expect( current.parentid ).toBe( parent );
+			expect( current.user ).toBe( actor.name );
+			expect( current.slots.main.content ).toBe( main );
+			expect( JSON.parse( current.slots.layers.content ) ).toEqual( doc );
+			owned = current.revid; return owned;
 		};
 		const download = async name => {
 			await page.goto( base + '/index.php?title=' + encodeURIComponent( owner ) );
-			const host = page.locator( '.layers-bound-file-view.layers-bound-controls' ).first();
+			const binding = 'v1:' + pageId + ':' + first.id;
+			const host = page.locator( '.layers-bound-file-view.layers-bound-controls[data-layers-binding="' + binding +
+				'"][data-layers-revision="' + owned + '"]' );
+			await expect( host ).toHaveCount( 1 );
 			await host.scrollIntoViewIfNeeded(); await host.hover();
 			await host.getByRole( 'button', { name: 'View full size', exact: true } ).click();
 			const button = page.getByRole( 'button', { name: 'Download PDF', exact: true } );
@@ -69,10 +119,18 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 			const restore = page.getByRole( 'button', { name: 'Restore this version', exact: true } );
 			await expect( restore ).toBeVisible(); await restore.scrollIntoViewIfNeeded();
 			await page.screenshot( { path: testInfo.outputPath( 'pdf-restore-offer.png' ) } );
-			await restore.click();
-			const current = await latest(); owned = current.revid;
+			await expect( page.locator( 'input[name="wpbase"]' ) ).toHaveValue( String( reverted ) );
+			await Promise.all( [
+				page.waitForURL( url => url.origin === new URL( base ).origin && !url.searchParams.has( 'revid' ) &&
+					( url.searchParams.get( 'title' )?.replace( / /g, '_' ) === owner ||
+					decodeURIComponent( url.pathname ).replace( / /g, '_' ).endsWith( '/' + owner ) ) ),
+				restore.click()
+			] );
 			await page.waitForFunction( expected => window.mw?.config?.get( 'wgPageName' ) === expected, owner );
+			const current = await latest();
+			expect( current.revid ).toBeGreaterThan( reverted );
 			expect( current.parentid ).toBe( reverted );
+			expect( current.user ).toBe( actor.name );
 			expect( current.slots.main.content ).toBe( main );
 			const actual = JSON.parse( current.slots.layers.content );
 			const keyed = surfaces => Object.fromEntries( surfaces.map( surface => [ surface.id, surface ] ) );
@@ -80,6 +138,7 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 				.toEqual( keyed( saved.surfaces.filter( s => s.kind === 'pdf' ) ) );
 			expect( actual.surfaces.filter( s => s.kind !== 'pdf' ) )
 				.toEqual( rolledBack.surfaces.filter( s => s.kind !== 'pdf' ) );
+			owned = current.revid;
 			const history = ( await api( { action: 'query', titles: owner, prop: 'revisions', rvprop: 'ids',
 				rvstartid: owned, rvendid: reverted, rvlimit: 10 } ) ).query.pages[ 0 ].revisions;
 			expect( history.map( r => r.revid ) ).toEqual( [ owned, reverted ] );
@@ -95,10 +154,51 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 			} finally { await anonymous.close(); }
 			expect( errors ).toEqual( [] );
 		} finally {
-			const current = await latest(); expect( current.revid ).toBe( owned );
-			await publish( original, 'PDF restore acceptance: restore exact baseline' );
+			const current = await latest(); expect( current.revid, 'Do not overwrite a newer or unconfirmed revision' ).toBe( owned );
+			if ( owned !== baseline.revid ) {
+				await publish( original, 'PDF restore acceptance: restore exact baseline' );
+			}
 			const restored = await latest();
 			expect( restored.slots.main.content ).toBe( main );
 			expect( JSON.parse( restored.slots.layers.content ) ).toEqual( original );
+			if ( receipt ) {
+				// Independent browser context proves saved slots and exact public media after cleanup.
+				const independent = await context.browser().newContext();
+				try {
+					const request = await independent.request.get( base + '/api.php', {
+						maxRedirects: 0, params: { action: 'query', titles: owner, prop: 'revisions',
+							rvslots: '*', rvprop: 'ids|content', format: 'json', formatversion: 2 }
+					} );
+					expect( request.ok() ).toBe( true );
+					const record = ( await request.json() ).query.pages[ 0 ];
+					expect( record.pageid ).toBe( pageId );
+					expect( record.revisions[ 0 ].revid ).toBe( restored.revid );
+					expect( record.revisions[ 0 ].slots.main.content ).toBe( main );
+					expect( JSON.parse( record.revisions[ 0 ].slots.layers.content ) ).toEqual( original );
+					const source = await independent.request.get( base + '/api.php', {
+						maxRedirects: 0, params: { action: 'query', titles: receipt.media.title, prop: 'imageinfo',
+							iiprop: 'timestamp|sha1|size|mime', iilimit: 2, format: 'json', formatversion: 2 }
+					} );
+					expect( source.ok() ).toBe( true );
+					const media = ( await source.json() ).query.pages[ 0 ];
+					expect( media.pageid ).toBe( receipt.media.pageId );
+					expect( media.imageinfo ).toEqual( [ receipt.media.info ] );
+					const historical = await independent.request.get( base + '/api.php', {
+						maxRedirects: 0, params: { action: 'query', revids: baseline.revid, prop: 'revisions',
+							rvslots: '*', rvprop: 'ids|content', format: 'json', formatversion: 2 }
+					} );
+					expect( historical.ok() ).toBe( true );
+					const originalRecord = ( await historical.json() ).query.pages[ 0 ];
+					expect( originalRecord.pageid ).toBe( pageId );
+					expect( originalRecord.revisions[ 0 ].revid ).toBe( baseline.revid );
+					expect( originalRecord.revisions[ 0 ].slots.main.content ).toBe( main );
+					expect( JSON.parse( originalRecord.revisions[ 0 ].slots.layers.content ) ).toEqual( original );
+					await testInfo.attach( 'pdf-restore-readback', {
+						contentType: 'application/json', body: JSON.stringify( { owner, pageId,
+							originalRevision: baseline.revid, restoredRevision: restored.revid,
+							savedSlotsExact: true, originalRevisionExact: true, sourceMetadataExact: true } )
+					} );
+				} finally { await independent.close(); }
+			}
 		}
 	} );

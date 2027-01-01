@@ -1,10 +1,24 @@
 # Qualifying the release package and browser suite
 
+## Hosted synthetic matrix qualification
+
+The owner approved hosted disposable synthetic fixture expansion and the exact sanitized candidate push. The [qualification record](V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md) tracks actual coverage against the full discovery. Each targeted phase must independently prove every case in its explicitly named spec files against current unfiltered discovery. Use exactly one actual JSON report per selected phase. For example:
+
+```bash
+python3 scripts/verify-browser-suite.py smoke-results.json --required-file smoke.spec.js --required-file modules.spec.js --required-file opacity-controls.spec.js
+```
+
+This selected-phase gate refuses missing/extra cases, any skip in a required spec, a retry, an unsuccessful result and invalid runner totals. Its output states the selected count against the complete inventory. It does not satisfy the full release gate. That gate still uses the normal `scripts/verify-browser-suite.py FIRST.json SECOND.json ...` with complete unfiltered complementary reports, proven site/fixture identity, provider/ownership conditions and data cleanup. The retired local recipes below are prior evidence; provision the reviewed new fixture configurations only on disposable hosted runners.
+
+## Post-Beta1 stable acceptance
+
+The [stable qualification record](V2_STABLE_QUALIFICATION_2027_01_01.md) separates the exact published Beta1 hosted results, full current browser discovery, new guarded native accessibility/migration/reliability evidence and open full-suite reconciliation. Historical local disposable-wiki recipes below are evidence of previous runs. Follow the maintained-environment policy in [development environments](DEVELOPMENT_ENVIRONMENTS.md) when selecting fixtures. Use the existing maintained root and isolated native tables for appropriate new checks, and obtain the owner's approval before creating a new local installation, port or container. The exact full browser inventory requires complementary clean runs rather than treating targeted hosted results or discovery as coverage.
+
 ## December 31 · Complex expansion and supported-version upgrades
 
 The [supported upgrade and native expansion qualification](V2_TEMPLATE_EXPANSION_AND_SUPPORTED_UPGRADE_2026_12_31.md) records the verified literal gallery and native prose-group proof, database CHECK correction, exact released 1.8.5-to-candidate upgrade rehearsals on supported 1.47.2 and 1.46.6, and owner-approved maintained compatibility lane. Unresolved complex frames and historical migration paths retain their explicit acceptance boundaries.
 
-The existing obsolete-core compatibility lanes retain their purpose. Check current supported core and PHP lifecycle and the actual upgrade, package, native, browser and data witnesses before final release. The new hosted native workflow matrix is a release gate and still needs exact hosted execution.
+The existing obsolete-core compatibility lanes retain their purpose. Check current supported core and PHP lifecycle and the actual upgrade, package, native, browser and data witnesses before final release. The published Beta1 exact hosted native matrix passed. Repeat the applicable workflow matrix on the eventual stable candidate.
 
 Include the [native activation and complex-context qualification](V2_PARSOID_COMPLEX_CONTEXTS_AND_NATIVE_ACTIVATION_2026_12_31.md) for the actual default article parser, native gallery captions, independently witnessed template siblings, exact historical media and submitted form preview. Keep the existing labels and controls, and preserve refusal of unproved occurrences.
 

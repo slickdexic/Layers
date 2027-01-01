@@ -382,7 +382,7 @@
 				{
 					id: 'marker',
 					name: msg( 'layers-tool-marker', 'Marker' ),
-					key: '—',
+					key: 'M',
 					desc: msg( 'layers-help-tool-marker', 'Add numbered or lettered markers. Auto-numbers sequentially. Great for step-by-step instructions.' )
 				},
 				{
@@ -516,7 +516,7 @@
 						{ key: 'S', action: msg( 'layers-tool-star', 'Star' ) },
 						{ key: 'A', action: msg( 'layers-tool-arrow', 'Arrow' ) },
 						{ key: 'L', action: msg( 'layers-tool-line', 'Line' ) },
-						{ key: '—', action: msg( 'layers-tool-marker', 'Marker' ) },
+						{ key: 'M', action: msg( 'layers-tool-marker', 'Marker' ) },
 						{ key: 'D', action: msg( 'layers-tool-dimension', 'Dimension' ) },
 						{ key: 'Shift+D', action: msg( 'layers-tool-angle-dimension', 'Angle Dimension' ) },
 						{ key: 'P', action: msg( 'layers-tool-pen', 'Pen' ) },

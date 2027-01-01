@@ -980,6 +980,12 @@ describe( 'LayerPanel Extended', () => {
 		let capturedOnConfirm;
 
 		beforeEach( () => {
+			require( '../../resources/ext.layers.editor/SelectionTransfer.js' );
+			require( '../../resources/ext.layers.editor/SelectionJson.js' );
+			Object.defineProperty( mockEditor, 'layers', { configurable: true, get: () => mockStateManager.get( 'layers' ) } );
+			mockEditor.config = {};
+			mockEditor.markDirty = jest.fn();
+			mockEditor.updateUIState = jest.fn();
 			// Mock ConfirmDialog.show to capture the onConfirm callback
 			mockConfirmDialogShow = jest.fn( ( options ) => {
 				capturedOnConfirm = options.onConfirm;
@@ -1015,7 +1021,7 @@ describe( 'LayerPanel Extended', () => {
 			expect( mockConfirmDialogShow ).toHaveBeenCalled();
 		} );
 
-		it( 'should call editor.removeLayer when confirmed', () => {
+		it( 'should publish one graph change when confirmed', () => {
 			const layers = [
 				{ id: 'layer1', type: 'rectangle' }
 			];
@@ -1033,11 +1039,10 @@ describe( 'LayerPanel Extended', () => {
 			panel.deleteLayer( 'layer1' );
 
 			// Simulate user clicking confirm
-			if ( capturedOnConfirm ) {
-				capturedOnConfirm();
-			}
-
-			expect( mockEditor.removeLayer ).toHaveBeenCalledWith( 'layer1' );
+			expect( capturedOnConfirm ).toEqual( expect.any( Function ) );
+			capturedOnConfirm();
+			expect( mockStateManager.get( 'layers' ) ).toEqual( [] );
+			expect( mockEditor.saveState ).toHaveBeenCalledTimes( 1 );
 		} );
 
 		it( 'should not delete if confirm callback is not invoked', () => {
@@ -1058,7 +1063,8 @@ describe( 'LayerPanel Extended', () => {
 			panel.deleteLayer( 'layer1' );
 
 			// Don't invoke capturedOnConfirm - simulates user cancelling
-			expect( mockEditor.removeLayer ).not.toHaveBeenCalled();
+			expect( mockStateManager.get( 'layers' ) ).toEqual( layers );
+			expect( mockEditor.saveState ).not.toHaveBeenCalled();
 		} );
 	} );
 } );

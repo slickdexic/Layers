@@ -60,13 +60,9 @@ describeEditor( 'Property Panel', () => {
 			let form = await page.$( editorPage.selectors.propertiesForm );
 			expect( form ).not.toBeNull();
 
-			// Deselect by clicking canvas container background
-			const container = await page.$( '.layers-canvas-container' );
-			if ( container ) {
-				await container.click( { position: { x: 5, y: 5 } } );
-			} else {
-				await editorPage.clickCanvas( 10, 10 );
-			}
+			// The known empty canvas corner is outside the newly created rectangle.
+			await editorPage.clickCanvas( 10, 10 );
+			await expect.poll( () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'selectedLayerIds' ) ) ).toEqual( [] );
 			await page.waitForTimeout( 300 );
 
 			form = await page.$( editorPage.selectors.propertiesForm );
@@ -122,9 +118,8 @@ describeEditor( 'Property Panel', () => {
 			await widthInput.press( 'Tab' );
 			await page.waitForTimeout( 300 );
 
-			// Re-read value (may have been adjusted)
-			const newValue = await widthInput.inputValue();
-			expect( parseFloat( newValue ) ).toBeGreaterThan( 0 );
+			await expect( page.locator( '[data-prop="width"]' ) ).toHaveValue( '300' );
+			await expect.poll( () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )[ 0 ].width ) ).toBe( 300 );
 		} );
 
 		test( 'can change height value', async ( { page } ) => {
@@ -135,8 +130,8 @@ describeEditor( 'Property Panel', () => {
 			await heightInput.press( 'Tab' );
 			await page.waitForTimeout( 300 );
 
-			const newValue = await heightInput.inputValue();
-			expect( parseFloat( newValue ) ).toBeGreaterThan( 0 );
+			await expect( page.locator( '[data-prop="height"]' ) ).toHaveValue( '200' );
+			await expect.poll( () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )[ 0 ].height ) ).toBe( 200 );
 		} );
 
 		test( 'has corner radius for rectangles', async ( { page } ) => {
@@ -215,18 +210,11 @@ describeEditor( 'Property Panel', () => {
 			await xInput.press( 'Tab' );
 			await page.waitForTimeout( 300 );
 
-			// Deselect and reselect to verify persistence
-			await page.keyboard.press( 'Escape' );
-			await page.waitForTimeout( 200 );
-			await editorPage.clickCanvas( 50 + 75, 175 ); // click near new position
-			await page.waitForTimeout( 300 );
-
-			// If selection shows properties, check X value
-			const xInputAfter = await page.$( '[data-prop="x"]' );
-			if ( xInputAfter ) {
-				const val = await xInputAfter.inputValue();
-				expect( parseFloat( val ) ).toBeCloseTo( 50, 0 );
-			}
+			await expect.poll( () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )[ 0 ].x ) ).toBe( 50 );
+			await editorPage.clickCanvas( 10, 10 );
+			await expect( page.locator( editorPage.selectors.propertiesForm ) ).toHaveCount( 0 );
+			await page.locator( '.layer-item:not(.background-layer-item) .layer-grab-area' ).click();
+			await expect( page.locator( '[data-prop="x"]' ) ).toHaveValue( '50' );
 		} );
 
 		test( 'changing rotation updates layer', async ( { page } ) => {
@@ -256,20 +244,13 @@ describeEditor( 'Property Panel', () => {
 			await widthInput.press( 'Tab' );
 			await page.waitForTimeout( 300 );
 
-			// Undo
+			const width = () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )[ 0 ].width );
+			await expect.poll( width ).toBe( 400 );
+			await page.locator( '.layer-item:not(.background-layer-item) .layer-grab-area' ).click();
 			await editorPage.undo();
-			await page.waitForTimeout( 500 );
-
-			// Re-select layer (undo may deselect)
-			await editorPage.clickCanvas( 175, 175 );
-			await page.waitForTimeout( 300 );
-
-			const widthAfterUndo = await page.$( '[data-prop="width"]' );
-			if ( widthAfterUndo ) {
-				const val = await widthAfterUndo.inputValue();
-				const orig = parseFloat( originalWidth );
-				expect( parseFloat( val ) ).toBeCloseTo( orig, 0 );
-			}
+			await expect.poll( width ).toBeCloseTo( parseFloat( originalWidth ), 0 );
+			await page.locator( '.layer-item:not(.background-layer-item) .layer-grab-area' ).click();
+			await expect.poll( async () => parseFloat( await editorPage.getPropertyValue( 'width' ) ) ).toBeCloseTo( parseFloat( originalWidth ), 0 );
 		} );
 	} );
 
@@ -285,26 +266,17 @@ describeEditor( 'Property Panel', () => {
 		} );
 
 		test( 'has drop shadow checkbox', async ( { page } ) => {
-			// Find checkbox in effects section
-			const shadowCheckbox = await page.$( '.property-section:last-child .property-field--checkbox input[type="checkbox"]' );
-			expect( shadowCheckbox ).not.toBeNull();
+			await expect( page.getByRole( 'checkbox', { name: 'Drop Shadow', exact: true } ) ).toBeVisible();
 		} );
 
 		test( 'enabling shadow shows shadow controls', async ( { page } ) => {
-			// Find and click the drop shadow checkbox
-			const shadowCheckbox = await page.$( '.property-section:last-child .property-field--checkbox input[type="checkbox"]' );
-			expect( shadowCheckbox ).not.toBeNull();
-
-			const isChecked = await shadowCheckbox.isChecked();
-			if ( !isChecked ) {
-				await shadowCheckbox.click();
-				await page.waitForTimeout( 500 );
-			}
-
-			// Shadow controls (color, blur, offset) should now be visible
-			// After enabling, the panel refreshes with additional inputs
-			const formText = await page.$eval( editorPage.selectors.propertiesForm, ( el ) => el.textContent );
-			expect( formText ).toContain( 'Shadow' );
+			const shadowCheckbox = page.getByRole( 'checkbox', { name: 'Drop Shadow', exact: true } );
+			await expect( shadowCheckbox ).not.toBeChecked();
+			await shadowCheckbox.check();
+			await expect.poll( () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )[ 0 ].shadow ) ).toBe( true );
+			await expect( page.getByRole( 'spinbutton', { name: 'Shadow Size', exact: true } ) ).toBeVisible();
+			await expect( page.getByRole( 'spinbutton', { name: 'Shadow Offset X', exact: true } ) ).toBeVisible();
+			await expect( page.getByRole( 'spinbutton', { name: 'Shadow Offset Y', exact: true } ) ).toBeVisible();
 		} );
 	} );
 
@@ -321,7 +293,8 @@ describeEditor( 'Property Panel', () => {
 			await page.waitForTimeout( 300 );
 
 			// Select rectangle via layer panel
-			const rectItem = page.locator( '.layer-item:has-text("Rectangle")' ).first();
+			const rectItem = page.locator( '.layer-item:has-text("Rectangle") .layer-grab-area' );
+			await expect( rectItem ).toHaveCount( 1 );
 			await rectItem.click();
 			await page.waitForTimeout( 300 );
 
@@ -330,7 +303,8 @@ describeEditor( 'Property Panel', () => {
 			expect( widthInput ).not.toBeNull();
 
 			// Select circle via layer panel
-			const circleItem = page.locator( '.layer-item:has-text("Circle")' ).first();
+			const circleItem = page.locator( '.layer-item:has-text("Circle") .layer-grab-area' );
+			await expect( circleItem ).toHaveCount( 1 );
 			await circleItem.click();
 			await page.waitForTimeout( 300 );
 
