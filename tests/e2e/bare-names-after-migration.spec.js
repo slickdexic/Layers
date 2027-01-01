@@ -1,4 +1,5 @@
 /* eslint-env node */
+/* global BigInt */
 /** HIST-4/8, SEARCH. Exercise bare names with the ordinary post-migration editor. */
 const { test, expect } = require( '@playwright/test' );
 const { migrationSite } = require( './helpers/migration-site' );
@@ -18,9 +19,27 @@ test( 'bare names mean page-owned drawings after migration (HIST-4, HIST-8)', as
 	const text = name => initialMainText + '\n\n{{#Slide:' + name + '}}\n\n[[File:' + file + '|layerset=' + notes + ']]';
 	const article = base + '/index.php?title=' + owner;
 	const witness = 'DeleteMe006';
-	const readWitness = async () => ( await api( { action: 'query', titles: witness, prop: 'revisions',
-		rvprop: 'ids|content', rvslots: '*' } ) ).query.pages[ 0 ].revisions[ 0 ];
+	const readWitness = async () => {
+		const record = ( await api( { action: 'query', titles: witness, prop: 'revisions',
+			rvprop: 'ids|content', rvslots: '*' } ) ).query.pages[ 0 ];
+		expect( record.title ).toBe( witness );
+		expect( record.pageid ).toBeGreaterThan( 0 );
+		return { pageId: record.pageid, revision: record.revisions[ 0 ] };
+	};
 	const independent = await readWitness();
+	const witnessFileTitles = [ 1, 2, 3 ].map( n => 'File:FT-Image-149-00000' + n + '.jpg' );
+	const readWitnessFiles = async () => {
+		const pages = ( await api( { action: 'query', titles: witnessFileTitles.join( '|' ), prop: 'imageinfo',
+			iiprop: 'timestamp|sha1|size|mime' } ) ).query.pages;
+		expect( pages.map( record => record.title ).sort() ).toEqual( witnessFileTitles );
+		return witnessFileTitles.map( title => {
+			const record = pages.find( entry => entry.title === title );
+			expect( record.imagerepository ).toBe( 'local' );
+			expect( record.imageinfo ).toHaveLength( 1 );
+			return record;
+		} );
+	};
+	const independentMedia = await readWitnessFiles();
 	const imageInfo = ( await api( { action: 'query', titles: 'File:' + file, prop: 'imageinfo',
 		iiprop: 'timestamp|sha1' } ) ).query.pages[ 0 ].imageinfo[ 0 ];
 
@@ -163,16 +182,43 @@ test( 'bare names mean page-owned drawings after migration (HIST-4, HIST-8)', as
 	}
 	await search( false );
 	await page.goto( base + '/index.php?title=' + witness );
-	for ( const n of [ 1, 2, 3 ] ) {
-		const link = page.locator( 'a[href*="FT-Image-149-00000' + n + '.jpg"]' );
+	expect( await page.evaluate( () => [ mw.config.get( 'wgArticleId' ), mw.config.get( 'wgRevisionId' ) ] ) )
+		.toEqual( [ independent.pageId, independent.revision.revid ] );
+	const witnessSnapshot = JSON.parse( independent.revision.slots.layers.content );
+	for ( const [ index, fileTitle ] of witnessFileTitles.entries() ) {
+		const link = page.locator( 'a[href*="' + fileTitle.slice( 'File:'.length ) + '"]' );
+		await expect( link ).toHaveCount( 1 );
 		await expect( link ).toBeVisible();
-		if ( n === 3 ) {
-			await expect( link.locator( 'img' ) ).toBeVisible();
+		const expectedHref = await page.evaluate( title => new URL( mw.util.getUrl( title ), location.href ).href, fileTitle );
+		expect( new URL( await link.getAttribute( 'href' ), page.url() ).href ).toBe( expectedHref );
+		const surfaces = witnessSnapshot.surfaces.filter( surface => surface.source?.fileTitle === fileTitle );
+		if ( index === 2 ) {
+			expect( surfaces ).toHaveLength( 0 );
+			const image = link.locator( 'img' );
+			await expect( image ).toBeVisible();
 			await expect( link.locator( '.layers-bound-file-view, canvas, [data-layers-creation], .layers-viewer-overlay-btn--edit' ) )
 				.toHaveCount( 0 );
+			expect( await image.evaluate( node => !node.closest( '.layers-bound-controls, .layers-bound-file-view' ) &&
+				!node.closest( 'a' ).nextElementSibling?.matches( '.layers-viewer-action-host--external' ) ) ).toBe( true );
 		} else {
-			const canvas = link.locator( '.layers-bound-file-view canvas' );
+			expect( surfaces ).toHaveLength( 1 );
+			const surface = surfaces[ 0 ];
+			const fileInfo = independentMedia[ index ].imageinfo[ 0 ];
+			expect( surface.source ).toEqual( { repository: 'local', fileTitle, page: 1,
+				timestamp: fileInfo.timestamp.replace( /\D/g, '' ), sha1: BigInt( '0x' + fileInfo.sha1 ).toString( 36 ).padStart( 31, '0' ) } );
+			expect( [ surface.canvas.width, surface.canvas.height ] ).toEqual( [ fileInfo.width, fileInfo.height ] );
+			expect( surface.layers[ 0 ].text ).toBe( 'Legacy witness ' + ( index + 1 ) );
+			const host = page.locator( '.layers-bound-file-view.layers-bound-controls[data-layers-binding="v1:' + independent.pageId + ':' +
+				surface.id + '"][data-layers-revision="' + independent.revision.revid + '"]' );
+			await expect( host ).toHaveCount( 1 );
+			const canvas = host.locator( 'canvas' );
+			await expect( canvas ).toHaveCount( 1 );
 			await expect( canvas ).toBeVisible();
+			const nativeLink = canvas.locator( 'xpath=ancestor::a[1]' );
+			await expect( nativeLink ).toHaveCount( 1 );
+			expect( new URL( await nativeLink.getAttribute( 'href' ), page.url() ).href ).toBe( expectedHref );
+			await expect( canvas ).toHaveAttribute( 'width', String( surface.canvas.width ) );
+			await expect( canvas ).toHaveAttribute( 'height', String( surface.canvas.height ) );
 			await expect.poll( () => canvas.evaluate( c => {
 				const data = c.getContext( '2d' ).getImageData( 0, 0, c.width, c.height ).data;
 				return data.some( ( value, i ) => i % 4 === 3 && value > 0 && data[ i - 3 ] < 100 );
@@ -180,4 +226,5 @@ test( 'bare names mean page-owned drawings after migration (HIST-4, HIST-8)', as
 		}
 	}
 	expect( await readWitness() ).toEqual( independent );
+	expect( await readWitnessFiles() ).toEqual( independentMedia );
 } );

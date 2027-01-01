@@ -3,12 +3,15 @@
 /** HIST-5, TYPES-3. The retained confirmation route for an old foreign slide reference. */
 const { test, expect } = require( '@playwright/test' );
 const { copyFixture } = require( './helpers/copy-fixture' );
+const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
+const { observeHistoryNavigation } = require( './helpers/history-navigation-witness' );
 
 test( 'copy another page’s drawing into a page from its embed (HIST-5, TYPES-3)', async ( { page, context } ) => {
 	test.setTimeout( 240000 );
 	const fixture = await copyFixture( context, page, 'copy' );
 	const { owner, pageId, article, base, initial, marker, migrated, sourcePage, sourceRevision, surface,
 		prettyOwner, publish, accept, unchanged, preview, confirm, revision } = fixture;
+	let watcher;
 	try {
 		// Historical syntax only. A migrated wiki must write a bare name when copying it.
 		const prefix = marker + '\n\n== Copy probe — slide ==\n';
@@ -45,12 +48,21 @@ test( 'copy another page’s drawing into a page from its embed (HIST-5, TYPES-3
 		await page.goto( url );
 		await preview( fields, surface.label );
 		const localText = prefix + ( migrated ? '{{#Slide:Welcome Slide}}' : `{{#Slide:${ pageId }:Welcome Slide}}` );
+		const history = { base, owner, pageId, key: 'copy' };
+		watcher = await observeHistoryNavigation( page, history );
 		const copied = await confirm( fields, surface.label, 'J91 copy', localText );
 		const copy = copied.surfaces[ 1 ];
 		const binding = `v1:${ pageId }:${ copy.id }`;
 		const host = page.locator( `.layers-bound-slide[data-layers-binding="${ binding }"][data-layers-revision="${ revision() }"]` );
 		const canvas = host.locator( 'canvas' );
-		await expect( canvas ).toBeVisible();
+		try {
+			await expect( canvas ).toBeVisible();
+		} catch ( error ) {
+			const proof = await watcher.finish();
+			await diagnoseFreshness( page, proof.navigation, { revisionId: revision(), history, network: proof.network } );
+			throw error;
+		}
+		await watcher.finish();
 		if ( process.env.LAYERS_E2E_DISPOSABLE === '1' ) {
 			// A visible but blank canvas must not qualify the copied text.
 			await expect.poll( () => canvas.evaluate( node => {
@@ -91,6 +103,7 @@ test( 'copy another page’s drawing into a page from its embed (HIST-5, TYPES-3
 		} );
 		expect( moved.surfaces[ 1 ].layers ).not.toEqual( surface.layers );
 	} finally {
+		await watcher?.finish();
 		await fixture.finish();
 	}
 } );

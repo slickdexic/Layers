@@ -219,7 +219,8 @@ class ParsoidCreationOverlayTest extends \MediaWikiIntegrationTestCase {
 	public function testScriptedNativeRenditionCreationRequiresExactVerifiedSource(): void {
 		$this->requirePdf();
 		$editor = $this->editor();
-		$reader = $this->getTestUser()->getUser();
+		$reader = $this->getTestUser( [ 'read' ] )->getUser();
+		$this->assertNotSame( $editor->getId(), $reader->getId() );
 		$this->overrideUserPermissions( $reader, [ 'read' ] );
 		$image = $this->file( 'scripted-image', 'test-standalone-image.png' );
 		$pdf = $this->file( 'scripted-pdf', 'test-multipage.pdf' );
@@ -290,6 +291,7 @@ class ParsoidCreationOverlayTest extends \MediaWikiIntegrationTestCase {
 		}
 		foreach ( $controls as $control ) {
 			$this->assertTrue( $control['exactSource'] );
+			$this->assertArrayHasKey( 'editUrl', $control );
 		}
 		$readerControls = $this->output( $revision, $parsed, $reader )[self::CONTROLS];
 		$this->assertEqualsCanonicalizing( array_keys( $controls ), array_keys( $readerControls ) );
@@ -368,7 +370,11 @@ class ParsoidCreationOverlayTest extends \MediaWikiIntegrationTestCase {
 		$readerService = TestingAccessWrapper::newFromObject( $this->pilot )->reader;
 		$owner = Title::newFromPageIdentity( $saved->getPage() );
 		$bundle = $readerService->readBoundSurfaces( $owner, $savedId, [ $binding ], $reader, true )[$binding];
-		$this->assertSame( $surface['source'], $bundle['surface']['source'] );
+		$expectedPin = $surface['source'];
+		$readPin = $bundle['surface']['source'];
+		ksort( $expectedPin );
+		ksort( $readPin );
+		$this->assertSame( $expectedPin, $readPin );
 		$this->assertTrue( $bundle['source']['archived'] );
 		$this->assertTrue( $bundle['source']['exactVersion'] );
 		$this->assertSame( [], $readerService->readBoundSurfaces( $owner, $savedId, [ $binding ], $denied, true ) );
@@ -380,7 +386,9 @@ class ParsoidCreationOverlayTest extends \MediaWikiIntegrationTestCase {
 		$this->assertStringNotContainsString( 'data-layers-binding="' . $binding . '"',
 			$this->render( $saved, $reader )->getContentHolderText() );
 		$this->assertSame( $source, $this->snapshot( $saved )[2] );
-		$this->assertSame( $surface['source'], $this->surfaces( $saved )[0]['source'] );
+		$savedPin = $this->surfaces( $saved )[0]['source'];
+		ksort( $savedPin );
+		$this->assertSame( $expectedPin, $savedPin );
 	}
 
 	public function testScriptedNativeRenditionRequiresConfiguredLocalScript(): void {

@@ -17,3 +17,7 @@ Reproduce the current failure against the actual fallback store and lifecycle wi
 ## Focused verification
 
 The actual review, lifecycle, controller and storage classes pass 255 tests across six focused Jest suites. The corrected initializer reaches ready with a previously represented earlier copy in ordinary localStorage, quota-packed localStorage and IndexedDB. Direct reads and independent durable writer keys agree. The regression also exercises duplicate discovery with an existing opaque fallback selection, empty candidate matches, failed enumeration, preparation, release and commit, and explicitly accepted recovery with exact earlier writer identity and Undo/Redo history. Stored earlier bytes and the native saved base remain intact where recovery is declined or refused. No publication is performed. Installed browser verification is tracked separately in the stable qualification record.
+
+## Installed actual recovery lifecycle
+
+Exact installed integration `17c8e370` passed both actual Chromium IndexedDB journeys. An earlier backup whose layer content was represented in the newer saved revision left the editor ready, with a readable independent durable current writer. Explicit Recover changes with a genuinely different earlier copy retained the earlier source and conflict base while independently verifying its current-writer backup. Both contexts preserved the original earlier bytes, four native owner revision and eight saved-slot witnesses, with no browser errors or publication. The full scoped hosted browser case remains separately gated.

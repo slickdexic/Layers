@@ -149,3 +149,78 @@ for ( const [ key, lane, prefix ] of [ [ 'inline', 'migrated', 'LAYERS_HISTORY_'
 		assert.equal( JSON.parse( logs.at( -1 ) ).apiLatestRevision, null );
 	} );
 }
+
+const { EventEmitter } = require( 'node:events' );
+const { observeHistoryNavigation, historyTarget } = require( '../../tests/e2e/helpers/history-navigation-witness' );
+
+test( 'passively records only the exact top-frame document and distinguishes revalidation', async t => {
+	const batch = 'abcdef123456';
+	const base = 'http://localhost:8080/layers_m4_history_copy_123456_1_abcdef123456';
+	const owner = 'Layers_browser_acceptance_' + batch + '_copy';
+	const history = { base, owner, pageId: 17, key: 'copy' };
+	const env = { GITHUB_ACTIONS: 'true', CI: 'true', LAYERS_E2E_DISPOSABLE: '1', LAYERS_HISTORY_HOSTED: '1',
+		LAYERS_COPY_BATCH: batch, LAYERS_COPY_SERVER: base, LAYERS_COPY_IDENTITY: 'a'.repeat( 64 ) };
+	const previous = Object.fromEntries( Object.keys( env ).map( name => [ name, process.env[ name ] ] ) );
+	Object.assign( process.env, env );
+	t.after( () => {
+		for ( const [ name, value ] of Object.entries( previous ) ) {
+			if ( value === undefined ) { delete process.env[ name ]; } else { process.env[ name ] = value; }
+		}
+	} );
+	const url = base + '/index.php?title=' + owner;
+	const commands = [];
+	const main = {};
+	let sessions = 0;
+	const page = new EventEmitter();
+	page.mainFrame = () => main;
+	page.context = () => ( {
+		newCDPSession: async () => {
+			sessions++;
+			const connection = new EventEmitter();
+			connection.send = async command => {
+				commands.push( command );
+				if ( command === 'Page.getFrameTree' ) { return { frameTree: { frame: { id: 'main' } } }; }
+			};
+			connection.detach = async () => {};
+			page.session = connection;
+			return connection;
+		}
+	} );
+	assert.throws( () => historyTarget( { ...history, owner: owner + '_wrong' } ), /owner refused/ );
+	const refused = await observeHistoryNavigation( page, { ...history, owner: owner + '_wrong' } );
+	assert.deepEqual( await refused.finish(), { navigation: null, network: { available: false } } );
+	assert.equal( sessions, 0 );
+
+	for ( const revalidated of [ true, false ] ) {
+		const watcher = await observeHistoryNavigation( page, history );
+		const session = page.session;
+		const frame = { frameId: 'main', type: 'Document', request: { url } };
+		session.emit( 'Network.requestWillBeSent', { ...frame, frameId: 'child', requestId: 'wrong' } );
+		session.emit( 'Network.requestWillBeSent', { ...frame, request: { url: url + '_other' }, requestId: 'wrong' } );
+		session.emit( 'Network.requestWillBeSent', { ...frame, requestId: '1978.1', redirectResponse: { status: 302 } } );
+		session.emit( 'Network.responseReceivedExtraInfo', { requestId: '1978.1', statusCode: 302 } );
+		if ( revalidated ) { session.emit( 'Network.requestServedFromCache', { requestId: '1978.1' } ); }
+		session.emit( 'Network.responseReceived', {
+			requestId: '1978.1', type: 'Document', hasExtraInfo: true,
+			response: { url, status: 200, fromDiskCache: revalidated, fromPrefetchCache: false, fromServiceWorker: false,
+				connectionId: 7, connectionReused: true, headers: { 'set-cookie': 'private cookie' } }
+		} );
+		session.emit( 'Network.responseReceivedExtraInfo', { requestId: '1978.1', statusCode: revalidated ? 304 : 200 } );
+		session.emit( 'Network.loadingFinished', { requestId: '1978.1', encodedDataLength: 492 } );
+		const navigation = { url: () => url, request: () => ( { isNavigationRequest: () => true, frame: () => main } ) };
+		page.emit( 'response', navigation );
+		page.emit( 'response', { ...navigation, url: () => url + '_other' } );
+		const proof = await watcher.finish();
+		assert.equal( proof.navigation, navigation );
+		assert.deepEqual( proof.network, { available: true, requestId: '1978.1', redirectStatus: 302,
+			servedFromCache: revalidated, response: { status: 200, fromDiskCache: revalidated, fromPrefetchCache: false,
+				fromServiceWorker: false, connectionReused: true, connectionId: 7, hasExtraInfo: true },
+			extraStatuses: [ 302, revalidated ? 304 : 200 ], finished: true, encodedDataLength: 492,
+			networkStatus: revalidated ? 304 : 200 } );
+		assert.equal( await watcher.finish(), proof );
+		assert.equal( page.listenerCount( 'response' ), 0 );
+		assert( !JSON.stringify( proof.network ).includes( url ) );
+		assert( !JSON.stringify( proof.network ).includes( 'private cookie' ) );
+	}
+	assert.deepEqual( commands, [ 'Page.getFrameTree', 'Network.enable', 'Page.getFrameTree', 'Network.enable' ] );
+} );

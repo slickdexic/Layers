@@ -330,6 +330,8 @@ jobs:
           scripts/tests/hosted-migration-witness.test.js
           scripts/tests/hosted-history-api-response.test.js
           scripts/tests/reader-freshness-diagnostics.test.js
+          scripts/tests/native-pdf-response.test.js
+          scripts/tests/native-media-admission-diagnostics.test.js
 
       - name: Create and verify independent page-owned editor fixtures
         id: seed_editor_fixtures
@@ -394,6 +396,7 @@ jobs:
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
         run: bash tests/e2e/helpers/run-hosted-provider-phase.sh archive
       - name: Cargo-only optional fields
+        id: provider_cargoonly
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
         run: bash tests/e2e/helpers/run-hosted-provider-phase.sh cargoonly
       - name: Cargo and Page Forms present (retain the real gallery owner)
@@ -431,11 +434,21 @@ jobs:
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
         run: bash tests/e2e/helpers/run-hosted-provider-phase.sh search
       - name: Verify complementary actual case outcomes and native data readback
+        id: provider_native_readback
         if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' }}
         run: |
           set -euo pipefail
           python3 scripts/verify-provider-browser-phases.py playwright-json/provider-{native,rate,archive,both,cargoonly,forms-only,neither,cargo-report,search}.json
           bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/verify-hosted-provider-sites.js
+      - name: Independent native Cargo cache comparison on the completed fixture
+        if: ${{ !cancelled() && matrix.lane == 'provider' && steps.provider_seed.outcome == 'success' && (steps.provider_cargoonly.outcome == 'success' || steps.provider_cargoonly.outcome == 'failure') && (steps.provider_native_readback.outcome == 'success' || steps.provider_native_readback.outcome == 'failure') }}
+        timeout-minutes: 5
+        env:
+          LAYERS_CARGO_CACHE_SELECTED_OUTCOME: ${{ steps.provider_cargoonly.outcome }}
+          LAYERS_CARGO_CACHE_READBACK_OUTCOME: ${{ steps.provider_native_readback.outcome }}
+        run: |
+          node --test scripts/tests/hosted-cargo-cache-guard.test.js
+          bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/qualify-hosted-cargo-cache.js
       - name: Upload synthetic provider package and native fixture witnesses
         if: ${{ always() && matrix.lane == 'provider' }}
         uses: actions/upload-artifact@v4
@@ -448,6 +461,7 @@ jobs:
             ${{ runner.temp }}/layers-provider-retained.json
             ${{ runner.temp }}/layers-provider-restored-readback.json
             ${{ runner.temp }}/layers-hosted-provider-readback.json
+            ${{ runner.temp }}/layers-hosted-cargo-cache-diagnostic.json
           retention-days: 7
           if-no-files-found: ignore
       - name: Upload sanitized actual provider browser results

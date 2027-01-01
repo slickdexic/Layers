@@ -25,6 +25,7 @@ const { test, expect } = require( '@playwright/test' );
 const { createHash } = require( 'crypto' );
 const { reportFixture, verifyReportFixture } = require( './helpers/report-fixture' );
 const { openMediaCreation } = require( './helpers/creation-overlay' );
+const { captureNativePdf } = require( './helpers/native-pdf-response' );
 
 test.afterEach( verifyReportFixture );
 test.describe.configure( { mode: 'serial' } );
@@ -274,19 +275,8 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 
 		// Capture the normal, authorized exact-source transport once. Do not spend another render
 		// allowance for an independent comparison of these already-admitted synthetic bytes.
-		const pdfAssets = [];
-		const observePdf = response => {
-			const url = new URL( response.url() );
-			if ( response.request().method() === 'GET' && url.origin === new URL( base ).origin &&
-				url.pathname.endsWith( '/layers/v0/pdf/creation' ) &&
-				url.searchParams.getAll( 'pageid' ).join( ' ' ) === String( pageId ) &&
-				url.searchParams.getAll( 'revid' ).join( ' ' ) === String( revPdfEmbed ) ) {
-				// Begin the body capture at the actual response event, before browser navigation or
-				// renderer completion can release its DevTools network identifier.
-				pdfAssets.push( { response, body: response.body().catch( () => null ) } );
-			}
-		};
-		page.on( 'response', observePdf );
+		const capture = await captureNativePdf( page, { base, pageId, revid: revPdfEmbed, size: pdf.size } );
+		let pdfBytes, assetUrl;
 		try {
 			await openMediaCreation( page, {
 				pageId, revid: revPdfEmbed, file: 'Layers migration fixture B.pdf',
@@ -296,17 +286,14 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 				const cm = window.layersEditorInstance?.canvasManager;
 				return cm && cm.backgroundImage && cm.backgroundImage.complete && cm.backgroundImage.naturalWidth > 0;
 			} );
-			await expect.poll( () => pdfAssets.length ).toBe( 1 );
+			assetUrl = await page.evaluate( () => {
+				const context = window.layersEditorInstance.config.pageOwned.pdfCreation.context;
+				return window.Layers.Editor.PageOwnedPdfBackground.exactUrl( context );
+			} );
+			pdfBytes = await capture.read( assetUrl );
 		} finally {
-			page.off( 'response', observePdf );
+			await capture.stop();
 		}
-		const [ { response: asset, body } ] = pdfAssets;
-		expect( asset.status(), 'Exact authorized PDF source' ).toBe( 200 );
-		expect( ( asset.headers()[ 'content-type' ] || '' ).split( ';' )[ 0 ] === 'application/pdf' ).toBe( true );
-		expect( pdf.size ).toBeGreaterThan( 0 );
-		expect( pdf.size ).toBeLessThan( 5 * 1024 * 1024 );
-		const pdfBytes = await body;
-		expect( Buffer.isBuffer( pdfBytes ), 'Capture of the original authorized PDF response' ).toBe( true );
 		expect( pdfBytes.length ).toBe( pdf.size );
 		expect( createHash( 'sha1' ).update( pdfBytes ).digest( 'hex' ) ).toBe( pdf.sha1 );
 		const background = await page.evaluate( async ( { bytes, assetUrl } ) => {
@@ -338,7 +325,7 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 				renderer.destroy();
 				await task.destroy();
 			}
-		}, { bytes: Array.from( pdfBytes ), assetUrl: asset.url() } );
+		}, { bytes: Array.from( pdfBytes ), assetUrl } );
 		expect( background ).toMatchObject( { page: 2, pageId, revisionId: revPdfEmbed,
 			owner: owner.replace( / /g, '_' ), pageCount: pdf.pagecount, matchesPageTwo: true, differsFromPageOne: true } );
 		expect( background.source.fileTitle.replace( /_/g, ' ' ) ).toBe( 'File:Layers migration fixture B.pdf' );

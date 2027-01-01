@@ -6,6 +6,7 @@ const { test, expect } = require( '@playwright/test' );
 const { randomBytes } = require( 'crypto' );
 const { makePng, generateMultipagePdf } = require( '../fixtures/seed-migration-fixtures' );
 const { openMediaCreation } = require( './creation-overlay' );
+const { diagnoseNativeMediaAdmission } = require( './native-media-admission-diagnostics' );
 const { hostedMode, hostedIdentity, verifyRights, mediaWitness, ownerWitness, hash } = require( './hosted-provider-site' );
 const activeHosted = new WeakMap();
 const nextFieldCase = new Map();
@@ -127,8 +128,20 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 	const errors = [];
 	page.on( 'pageerror', ( error ) => errors.push( error.message ) );
 	const open = async ( label, pdfPage, image = img ) => {
-		await page.goto( article );
-		await expect( page.locator( '#preview .layers-viewer-overlay-btn--view' ) ).toBeAttached();
+		const navigation = await page.goto( article );
+		try {
+			await expect( page.locator( '#preview .layers-viewer-overlay-btn--view' ) ).toBeAttached();
+		} catch ( error ) {
+			if ( hosted && identity.parser === 'parsoid' ) {
+				await diagnoseNativeMediaAdmission( page, navigation, { identity, lane, owner, pageId, revision: revid, media,
+					targets: [ { id: 'pump-in', file: img, page: 1, label: 'A' },
+						{ id: 'pump-out', file: history ? otherImg : img, page: 1, label: history ? 'A' : 'B' },
+						{ id: 'manual', file: pdf, page: 1, label: history ? 'A' : 'Guide' },
+						{ id: 'backup', file: pdf, page: 2, label: null },
+						{ id: 'preview', file: img, page: 1, label: 'Preview' } ] } );
+			}
+			throw error;
+		}
 		await expect( page.locator( '#preview .layers-viewer-overlay-btn--edit, #backup .layers-bound-controls' ) ).toHaveCount( 0 );
 		await openMediaCreation( page, { pageId, revid, file: pdfPage ? pdf : image, label, pdfPage } );
 		await page.waitForFunction( () => {

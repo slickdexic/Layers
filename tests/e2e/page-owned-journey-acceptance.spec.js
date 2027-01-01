@@ -9,6 +9,7 @@ const { randomBytes } = require( 'crypto' );
 const { editorJourney, verifyHistoryFixture } = require( './helpers/editor-journey' );
 const { readOwner } = require( './helpers/history-fixture' );
 const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
+const { observeHistoryNavigation } = require( './helpers/history-navigation-witness' );
 
 test.describe.configure( { mode: 'serial' } );
 test.afterEach( verifyHistoryFixture );
@@ -55,39 +56,46 @@ async function adopt( page, fixture, item ) {
 	await fixture.beginWrite();
 	const summary = 'Adopt shared layer set ' + name;
 	await page.locator( 'input[name="wpsummary"]' ).fill( summary );
-	const [ navigation ] = await Promise.all( [ page.waitForNavigation(),
-		page.getByRole( 'button', { name: 'Make it owned by the page', exact: true } ).click() ] );
-	await page.waitForFunction( expected => window.mw?.config?.get( 'wgPageName' ) === expected, owner );
-	expect( page.url().startsWith( base + '/' ) ).toBe( true );
-	const adopted = await page.evaluate( () => mw.config.get( 'wgRevisionId' ) );
-	const record = ( await api( { action: 'query', prop: 'revisions', titles: owner,
-		rvprop: 'ids|comment|content', rvslots: '*' } ) ).query.pages[ 0 ].revisions[ 0 ];
-	expect( record ).toMatchObject( { parentid: revid, comment: summary } );
-	const { surfaces } = JSON.parse( record.slots.layers.content );
-	expect( surfaces ).toHaveLength( snapshot.surfaces.length + 1 );
-	expect( surfaces ).toEqual( expect.arrayContaining( snapshot.surfaces ) );
-	const surface = surfaces.find( s => s.label === name );
-	expect( surface.kind ).toBe( kind );
-	expect( record.slots.main.content ).toBe( prefix + embed.replace( name, pageId + ':' + name ) );
-	expect( surface.layers.map( l => l.id ) ).toEqual( [ item.layer.id ] );
-	if ( file ) {
-		expect( surface.source ).toMatchObject( {
-			fileTitle: 'File:' + file.name, page: item.target.page,
-			timestamp: selection.get( 'filets' ), sha1: BigInt( '0x' + file.sha1 ).toString( 36 ).padStart( 31, '0' )
-		} );
-	}
-	expect( [ surface.canvas.width, surface.canvas.height ] ).toEqual( item.size );
-	// A confirmed exact native publication is safe to acknowledge for cleanup.
-	// The first browser navigation must independently show that same revision.
-	await fixture.accept( record.revid );
+	const history = { base, owner, pageId, key: 'journey' };
+	const watcher = await observeHistoryNavigation( page, history );
 	try {
-		expect( record.revid ).toBe( adopted );
-	} catch ( error ) {
-		await diagnoseFreshness( page, navigation, { revisionId: record.revid,
-			history: { base, owner, pageId, key: 'journey' } } );
-		throw error;
+		const [ navigation ] = await Promise.all( [ page.waitForNavigation(),
+			page.getByRole( 'button', { name: 'Make it owned by the page', exact: true } ).click() ] );
+		await page.waitForFunction( expected => window.mw?.config?.get( 'wgPageName' ) === expected, owner );
+		expect( page.url().startsWith( base + '/' ) ).toBe( true );
+		const adopted = await page.evaluate( () => mw.config.get( 'wgRevisionId' ) );
+		const record = ( await api( { action: 'query', prop: 'revisions', titles: owner,
+			rvprop: 'ids|comment|content', rvslots: '*' } ) ).query.pages[ 0 ].revisions[ 0 ];
+		expect( record ).toMatchObject( { parentid: revid, comment: summary } );
+		const { surfaces } = JSON.parse( record.slots.layers.content );
+		expect( surfaces ).toHaveLength( snapshot.surfaces.length + 1 );
+		expect( surfaces ).toEqual( expect.arrayContaining( snapshot.surfaces ) );
+		const surface = surfaces.find( s => s.label === name );
+		expect( surface.kind ).toBe( kind );
+		expect( record.slots.main.content ).toBe( prefix + embed.replace( name, pageId + ':' + name ) );
+		expect( surface.layers.map( l => l.id ) ).toEqual( [ item.layer.id ] );
+		if ( file ) {
+			expect( surface.source ).toMatchObject( {
+				fileTitle: 'File:' + file.name, page: item.target.page,
+				timestamp: selection.get( 'filets' ), sha1: BigInt( '0x' + file.sha1 ).toString( 36 ).padStart( 31, '0' )
+			} );
+		}
+		expect( [ surface.canvas.width, surface.canvas.height ] ).toEqual( item.size );
+		// A confirmed exact native publication is safe to acknowledge for cleanup.
+		// The first browser navigation must independently show that same revision.
+		await fixture.accept( record.revid );
+		try {
+			expect( record.revid ).toBe( adopted );
+		} catch ( error ) {
+			const proof = await watcher.finish();
+			await diagnoseFreshness( page, proof.navigation || navigation, { revisionId: record.revid,
+				history, network: proof.network } );
+			throw error;
+		}
+		return { surface, adopted, surfaces };
+	} finally {
+		await watcher.finish();
 	}
-	return { surface, adopted, surfaces };
 }
 
 async function edit( page, fixture, item, { surface, adopted, surfaces } ) {

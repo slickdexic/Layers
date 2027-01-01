@@ -3,6 +3,7 @@
 const { test, expect } = require( '@playwright/test' );
 const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
 const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
+const { observeHistoryNavigation } = require( './helpers/history-navigation-witness' );
 const hosted = process.env.CI === 'true' && process.env.GITHUB_ACTIONS === 'true' &&
 	process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.LAYERS_HISTORY_HOSTED === '1';
 
@@ -292,15 +293,21 @@ test( 'read-only inline bound slide renders, isolates revisions, and reloads on 
 		publicationPending = false;
 		expect( doubleRevId ).toBeGreaterThan( secondRevId );
 
-		const doubleResponse = await page.goto( `${ base }/index.php?title=${ owner }` );
+		const history = { base, owner, pageId, key: 'inline' };
+		const watcher = await observeHistoryNavigation( page, history );
 		const doubleHosts = page.locator( '.layers-bound-slide' );
+		let doubleResponse;
 		try {
+			doubleResponse = await page.goto( `${ base }/index.php?title=${ owner }` );
 			await expect( doubleHosts ).toHaveCount( 2 );
 			expect( await page.evaluate( () => mw.config.get( 'wgRevisionId' ) ) ).toBe( doubleRevId );
 		} catch ( error ) {
-			await diagnoseFreshness( page, doubleResponse, { revisionId: doubleRevId,
-				history: { base, owner, pageId, key: 'inline' } } );
+			const proof = await watcher.finish();
+			await diagnoseFreshness( page, doubleResponse || proof.navigation, { revisionId: doubleRevId,
+				history, network: proof.network } );
 			throw error;
+		} finally {
+			await watcher.finish();
 		}
 
 		const canvasA = doubleHosts.nth( 0 ).locator( 'canvas' );

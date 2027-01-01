@@ -7,6 +7,8 @@
 const { test, expect } = require( '@playwright/test' );
 const { randomBytes } = require( 'crypto' );
 const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
+const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
+const { observeHistoryNavigation } = require( './helpers/history-navigation-witness' );
 
 test.describe.configure( { mode: 'serial' } );
 test.afterEach( verifyHistoryFixture );
@@ -47,6 +49,7 @@ test( 'an editor makes a shared file drawing owned by the page, pinned to the fi
 	let sharedBefore;
 	let lastOwnedRevision = null;
 	let publicationPending = false;
+	let watcher;
 	try {
 		const saved = await api( { action: 'layerssave', filename: file.name, setname: setName, token: csrfToken,
 			data: JSON.stringify( [ { id: 'file_adopt_rect', type: 'rectangle', x: 20, y: 20,
@@ -99,6 +102,8 @@ test( 'an editor makes a shared file drawing owned by the page, pinned to the fi
 		const summary = 'Adopt test file layer set ' + setName;
 		await page.locator( 'input[name="wpsummary"]' ).fill( summary );
 		publicationPending = true;
+		const history = { base, owner, pageId: initial.pageId, key: 'fileadopt' };
+		watcher = await observeHistoryNavigation( page, history );
 		await page.getByRole( 'button', { name: 'Make it owned by the page', exact: true } ).click();
 		await page.waitForFunction( expected => window.mw?.config?.get( 'wgPageName' ) === expected, owner );
 		expect( page.url().startsWith( base + '/' ) ).toBe( true );
@@ -136,7 +141,14 @@ test( 'an editor makes a shared file drawing owned by the page, pinned to the fi
 		await expect( page.locator( '.layers-page-adopt-link' ) ).toHaveCount( 0 );
 		const binding = `v1:${ initial.pageId }:${ surface.id }`;
 		const host = page.locator( `.layers-bound-file-view.layers-bound-controls[data-layers-binding="${ binding }"][data-layers-revision="${ adopted.revision }"]` );
-		await expect( host ).toHaveCount( 1 );
+		try {
+			await expect( host ).toHaveCount( 1 );
+		} catch ( error ) {
+			const proof = await watcher.finish();
+			await diagnoseFreshness( page, proof.navigation, { revisionId: adopted.revision, history, network: proof.network } );
+			throw error;
+		}
+		await watcher.finish();
 		const canvas = host.locator( 'canvas' );
 		await expect( canvas ).toHaveCount( 1 );
 		const nativeLink = canvas.locator( 'xpath=ancestor::a[1]' );
@@ -161,6 +173,7 @@ test( 'an editor makes a shared file drawing owned by the page, pinned to the fi
 		await expect( page.getByRole( 'button', { name: 'Make it owned by the page', exact: true } ) ).toHaveCount( 0 );
 		expect( ( await latest() ).revision ).toBe( lastOwnedRevision );
 	} finally {
+		await watcher?.finish();
 		const restore = async () => {
 			if ( lastOwnedRevision === null ) {
 				return;
