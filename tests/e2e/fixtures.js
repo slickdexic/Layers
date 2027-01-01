@@ -77,7 +77,7 @@ function assertLoginPage( base, address ) {
 }
 
 /** Perform login only against the resolved test destination. */
-async function loginToWiki( page, { base, username, password } ) {
+async function loginToWiki( page, { base, username, password }, env = process.env ) {
 	const req = page.context().request;
 	const tokenRes = await req.get( `${ base }/api.php?action=query&meta=tokens&type=login&format=json&formatversion=2`, { maxRedirects: 0 } );
 	if ( !tokenRes.ok() ) {
@@ -101,7 +101,7 @@ async function loginToWiki( page, { base, username, password } ) {
 
 	// Hosted synthetic accounts must authenticate through the API. A form failure
 	// could include the filled password in a public browser report.
-	if ( process.env.GITHUB_ACTIONS === 'true' && process.env.CI === 'true' ) {
+	if ( env.GITHUB_ACTIONS === 'true' && env.CI === 'true' && env.LAYERS_E2E_DISPOSABLE === '1' ) {
 		throw new Error( 'Hosted test wiki API authentication failed' );
 	}
 

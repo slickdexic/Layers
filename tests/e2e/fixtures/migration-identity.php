@@ -19,8 +19,8 @@ if ( preg_match( '/_migration[0-9]+_[a-z0-9]+$/D', $wgDBname ) ) {
  *
  * @return string[]
  */
-function layersE2eMigrationIdentity(): array {
-	global $IP, $wgDBname, $wgDBtype, $wgScriptPath, $wgSQLiteDataDir, $wgUploadDirectory;
+function wfLayersE2eMigrationIdentity(): array {
+	global $wgDBname, $wgDBtype, $wgScriptPath, $wgSQLiteDataDir, $wgUploadDirectory;
 	$name = MediaWiki\WikiMap\WikiMap::getCurrentWikiId();
 	$root = '/tmp/' . $name;
 	$conf = realpath( MW_CONFIG_FILE );
@@ -36,7 +36,7 @@ function layersE2eMigrationIdentity(): array {
 		throw new RuntimeException( 'Wrong Layers migration fixture installation' );
 	}
 	if ( defined( 'LAYERS_E2E_HOSTED_MIGRATION' ) && LAYERS_E2E_HOSTED_MIGRATION === true ) {
-		$core = realpath( $IP );
+		$core = realpath( $GLOBALS['IP'] );
 		$layers = realpath( $root . '/Layers' );
 		if ( !$core || !$layers || $layers !== $core . '/extensions/Layers' ||
 			realpath( dirname( __DIR__, 3 ) ) !== $layers || realpath( $root ) !== $root
@@ -51,7 +51,7 @@ function layersE2eMigrationIdentity(): array {
 }
 
 $wgExtensionFunctions[] = static function () {
-	$values = layersE2eMigrationIdentity();
+	$values = wfLayersE2eMigrationIdentity();
 	if ( PHP_SAPI !== 'cli' ) {
 		header( 'X-Layers-E2E-Identity: ' . hash( 'sha256', implode( '|', $values ) ) );
 	}

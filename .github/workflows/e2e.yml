@@ -63,6 +63,7 @@ jobs:
             series: '1.44'
             parser: legacy
             php: '8.2'
+            lane: editor
             # Exact official REL1_44 commit resolved from Wikimedia's GitHub mirror.
             pdf_ref: '8e2b408aed481f189e266e21abf4e5c24d2ca3f0'
             archive_sha256: '581cc1f7ed9f8e302e38eacea74cc63ff9f2ed5d8412f3920e7d7118351832ff'
@@ -72,9 +73,19 @@ jobs:
             series: '1.47'
             parser: parsoid
             php: '8.3'
+            lane: editor
             # Exact official REL1_47 commit resolved from Wikimedia's GitHub mirror.
             pdf_ref: '89f19b7cbc35b1d17e422cfbeceb5208bdc94da4'
             archive_sha256: '9fd4405e6bd85611dbf77c54863d5fe1c41980258a436ed1770b04c862ff8a87'
+          # Independent history, role, adoption and Copy selection. Reuse the
+          # verified compatibility setup on its own disposable runner.
+          - core: '1.44.3'
+            series: '1.44'
+            parser: legacy
+            php: '8.2'
+            lane: history-copy
+            pdf_ref: '8e2b408aed481f189e266e21abf4e5c24d2ca3f0'
+            archive_sha256: '581cc1f7ed9f8e302e38eacea74cc63ff9f2ed5d8412f3920e7d7118351832ff'
     env:
       MEDIAWIKI_VERSION: ${{ matrix.core }}
       MEDIAWIKI_SERIES: ${{ matrix.series }}
@@ -91,7 +102,6 @@ jobs:
       LAYERS_ACCESSIBILITY_SURFACE: pc-accessibility
       LAYERS_VIEWPORT_OWNER: Layers_viewport_ci
       LAYERS_VIEWPORT_SURFACE: viewport-ci-slide
-      LAYERS_PDF_RESTORE_SEED: ${{ runner.temp }}/layers-pdf-restore.json
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -108,6 +118,7 @@ jobs:
           printf 'LAYERS_E2E_DB_PASSWORD=%s\n' "$db_password" >> "$GITHUB_ENV"
           printf 'MW_PASSWORD=%s\n' "$wiki_password" >> "$GITHUB_ENV"
           printf 'LAYERS_PDF_RESTORE_OWNER=Layers_pdf_restore_acceptance_%s_%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+          printf 'LAYERS_PDF_RESTORE_SEED=%s\n' "$RUNNER_TEMP/layers-pdf-restore.json" >> "$GITHUB_ENV"
           export MYSQL_ROOT_PASSWORD="$db_password" MYSQL_PASSWORD="$db_password" MYSQL_PWD="$db_password"
           docker run --name layers-ci-db --detach --publish 127.0.0.1:3306:3306 \
             --env MYSQL_ROOT_PASSWORD --env MYSQL_DATABASE=mediawiki \
@@ -308,11 +319,84 @@ jobs:
 
       - name: Create and verify independent page-owned editor fixtures
         id: seed_editor_fixtures
+        if: matrix.lane == 'editor'
         run: node tests/e2e/seed-page-owned-fixture.js
 
       - name: Install Playwright browsers
         id: install_editor_browser
         run: npx playwright install chromium --with-deps
+
+      - name: Provision separate hosted history and Copy fixtures
+        id: seed_history_copy_fixtures
+        if: ${{ matrix.lane == 'history-copy' && steps.install_editor_browser.outcome == 'success' }}
+        env:
+          LAYERS_HISTORY_HOSTED: '1'
+        run: node tests/e2e/fixtures/provision-hosted-history-copy-sites.js
+
+      - name: Respect the independent history and Copy fixture quiet interval
+        id: history_copy_quiet
+        if: ${{ !cancelled() && steps.seed_history_copy_fixtures.outcome == 'success' }}
+        timeout-minutes: 12
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const assert = require('node:assert/strict');
+          const temp = fs.realpathSync(process.env.RUNNER_TEMP);
+          const witness = JSON.parse(fs.readFileSync(path.join(temp, 'layers-hosted-history-copy-fixtures.json'), 'utf8'));
+          assert.equal(witness.commit, process.env.GITHUB_SHA);
+          assert.equal(witness.quietUntil, Number(process.env.LAYERS_HISTORY_COPY_QUIET_UNTIL));
+          assert.ok(Number.isSafeInteger(witness.quietUntil));
+          assert.deepEqual(witness.fixtures.map(r => r.lane).sort(), ['copy', 'migrated', 'shared']);
+          for (const receipt of witness.fixtures) {
+            assert.equal(path.dirname(fs.realpathSync(receipt.receipt)), temp);
+            assert.match(receipt.nativeIdentity, /^[a-f0-9]{64}$/);
+            assert.equal(receipt.server, 'http://localhost:8080/' + receipt.name);
+            assert.match(receipt.name, new RegExp('^layers_m4_history_' + receipt.lane + '_[a-z0-9_]+$'));
+          }
+          const wait = Math.max(0, witness.quietUntil - Date.now() + 1000);
+          assert.ok(wait <= 601000, 'Invalid hosted fixture quiet interval');
+          setTimeout(() => console.log('Verified history and Copy fixture quiet interval elapsed.'), wait);
+          NODE
+
+      - name: Run and verify history, role, adoption and Copy selected phase
+        if: ${{ !cancelled() && steps.history_copy_quiet.outcome == 'success' }}
+        env:
+          LAYERS_ACCEPTANCE_CONFIG: ${{ runner.temp }}/layers-unconfigured-local-acceptance.json
+          LAYERS_E2E_CASE_TIMEOUT: '240000'
+        run: |
+          bash tests/e2e/helpers/run-hosted-selected-phase.sh history-copy \
+            page-owned-workflow.spec.js page-owned-summary.spec.js \
+            page-owned-history-tools.spec.js page-owned-diff-restore.spec.js \
+            page-owned-refusal-message.spec.js page-owned-binding.spec.js \
+            page-owned-file-binding.spec.js page-owned-named-embeds.spec.js \
+            page-owned-rename.spec.js page-owned-fields.spec.js \
+            page-owned-create.spec.js page-owned-default-on.spec.js \
+            page-owned-journey-drawing-tools.spec.js page-owned-journey-layer-types.spec.js \
+            page-owned-journey-properties.spec.js page-owned-journey-move.spec.js \
+            page-owned-adoption.spec.js page-owned-file-adoption.spec.js \
+            page-owned-journey-acceptance.spec.js page-owned-copy.spec.js \
+            page-owned-copy-from-list.spec.js
+
+      - name: Verify independent hosted history and Copy site readback
+        if: ${{ !cancelled() && steps.history_copy_quiet.outcome == 'success' }}
+        run: node tests/e2e/fixtures/verify-hosted-history-copy-sites.js
+
+      - name: Upload history and Copy public synthetic receipts and sanitized browser results
+        if: ${{ !cancelled() && matrix.lane == 'history-copy' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-history-copy-results-${{ matrix.core }}
+          path: |
+            ${{ runner.temp }}/layers-e2e-runtime.txt
+            ${{ runner.temp }}/layers-hosted-history-copy-fixtures.json
+            ${{ runner.temp }}/layers_m4_history_*-seed.json
+            ${{ runner.temp }}/layers-hosted-history-copy-readback.json
+            playwright-json/history-copy.json
+            playwright-history-copy-report/
+            test-results-history-copy/
+          retention-days: 7
+          if-no-files-found: ignore
 
       # Three isolated, runner-only SQLite fixture identities are seeded before
       # editor phases so their required ten-minute quiet period can elapse.
@@ -422,7 +506,7 @@ jobs:
         run: node tests/e2e/seed-page-owned-fixture.js --verify final-hosted
 
       - name: Upload selected phase fixture and runtime receipts
-        if: always()
+        if: ${{ always() && matrix.lane == 'editor' }}
         uses: actions/upload-artifact@v4
         with:
           name: playwright-fixture-witnesses-${{ matrix.core }}
@@ -438,7 +522,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload actual selected phase Playwright reports
-        if: always()
+        if: ${{ always() && matrix.lane == 'editor' }}
         uses: actions/upload-artifact@v4
         with:
           name: playwright-editor-results-${{ matrix.core }}
@@ -453,7 +537,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload screenshots on failure
-        if: failure()
+        if: ${{ failure() && matrix.lane == 'editor' }}
         uses: actions/upload-artifact@v4
         with:
           name: playwright-screenshots-${{ matrix.core }}

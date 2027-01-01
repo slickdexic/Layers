@@ -3,6 +3,7 @@
 /** HIST-5, TYPES-3 and S4. One writable destination and a read-only, revision-pinned source. */
 const { expect, test } = require( '@playwright/test' );
 const fs = require( 'fs' );
+const { hostedMode, hostedIdentity, verifyRights } = require( './hosted-history-site' );
 const { historyFixture, readOwner } = require( './history-fixture' );
 
 async function fixture( context, key ) {
@@ -23,6 +24,10 @@ async function fixture( context, key ) {
 	for ( const name of [ key, sourceKey, 'witness' ] ) {
 		expect( receipt[ name ].title ).toBe( `Layers_browser_acceptance_${ batch }_${ name }` );
 	}
+	const hosted = hostedMode();
+	if ( hosted ) {
+		await hostedIdentity( context.request, base, 'copy', true );
+	}
 	const api = async ( fields, post = false ) => {
 		const params = { ...fields, format: 'json', formatversion: '2' };
 		const response = await context.request.fetch( base + '/api.php', {
@@ -39,6 +44,11 @@ async function fixture( context, key ) {
 	const token = ( await api( { action: 'query', meta: 'tokens', type: 'login' } ) ).query.tokens;
 	const login = await api( { action: 'login', lgname: username, lgpassword: password, lgtoken: token.logintoken }, true );
 	expect( login.login.result ).toBe( 'Success' );
+	if ( hosted ) {
+		const user = ( await api( { action: 'query', meta: 'userinfo', uiprop: 'rights|groups' } ) ).query.userinfo;
+		expect( user.name ).toBe( username );
+		verifyRights( user, [ 'read', 'edit', 'createpage', 'editlayers' ], [ 'layers-admin', 'rollback', 'suppressredirect' ] );
+	}
 	return { api, base, migrated: true, config: { username }, owner: receipt[ key ].title, source: receipt[ sourceKey ].title,
 		receipt, sourceKey };
 }

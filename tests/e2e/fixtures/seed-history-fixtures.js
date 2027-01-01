@@ -3,6 +3,7 @@
 const assert = require( 'node:assert/strict' );
 const fs = require( 'fs' );
 const { request } = require( 'playwright' );
+const { hostedMode, hostedIdentity, verifyRights } = require( '../helpers/hosted-history-site' );
 
 const keys = [
 	'draft', 'conflict', 'old', 'flags', 'lost', 'summary', 'diff', 'tools', 'refusal',
@@ -24,6 +25,7 @@ async function seed() {
 	assert( filename && !fs.existsSync( filename ), 'Choose a new receipt path' );
 	assert( env.LAYERS_SEED_USERNAME && env.LAYERS_SEED_PASSWORD );
 	const client = await request.newContext();
+	const hosted = hostedMode();
 	const api = async ( fields, write = false ) => {
 		const params = { ...fields, format: 'json', formatversion: 2 };
 		const response = await client.fetch( base + '/api.php', {
@@ -36,12 +38,20 @@ async function seed() {
 	};
 	try {
 		const site = ( await api( { action: 'query', meta: 'siteinfo' } ) ).query.general;
+		if ( hosted ) {
+			await hostedIdentity( client, base, legacy ? 'shared' : 'migrated', !legacy );
+		}
 		assert.equal( site.scriptpath, new URL( base ).pathname );
 		assert.equal( site.layerspagehistorymigrated, !legacy );
 		const token = ( type ) => api( { action: 'query', meta: 'tokens', type } );
 		const login = await api( { action: 'login', lgname: env.LAYERS_SEED_USERNAME,
 			lgpassword: env.LAYERS_SEED_PASSWORD, lgtoken: ( await token( 'login' ) ).query.tokens.logintoken }, true );
 		assert.equal( login.login.result, 'Success' );
+		if ( hosted ) {
+			const user = ( await api( { action: 'query', meta: 'userinfo', uiprop: 'rights|groups' } ) ).query.userinfo;
+			assert.equal( user.name, env.LAYERS_SEED_USERNAME );
+			verifyRights( user, [ 'edit', 'createpage', 'editlayers', 'upload' ], [ 'layers-admin', 'rollback', 'suppressredirect' ] );
+		}
 		const csrf = ( await token( 'csrf' ) ).query.tokens.csrftoken;
 		const entries = [ ...( legacy ? [ 'shared', 'adopt', 'confirm', 'fileadopt', 'journey', 'isolation' ] : keys ), 'witness' ];
 		const titleFor = ( key ) => 'Layers_browser_acceptance_' + batch + '_' + key;
@@ -55,7 +65,7 @@ async function seed() {
 			layers: [ { id: 'title', type: 'text', text: 'History acceptance',
 				x: 40, y: 60, fontSize: 20, color: '#000000', visible: true } ]
 		} ] };
-		for ( const key of entries ) {
+		for ( const [ index, key ] of entries.entries() ) {
 			const title = titleFor( key );
 			const { edit } = await api( { action: 'edit', title, createonly: 1, token: csrf,
 				text: 'Dedicated automated Layers history acceptance page.' }, true );
@@ -72,8 +82,13 @@ async function seed() {
 			assert.equal( saved.slots.main.content, 'Dedicated automated Layers history acceptance page.' );
 			assert.deepEqual( JSON.parse( saved.slots.layers.content ), snapshot );
 			receipt[ key ] = { title, pageId: page.pageid, revid: saved.revid };
+			// Protect the ordinary synthetic editor from native new-user Save
+			// quotas. Only wait after fully acknowledged publications.
+			if ( hosted && ( index + 1 ) % 10 === 0 && index + 1 < entries.length ) {
+				await new Promise( resolve => setTimeout( resolve, 61000 ) );
+			}
 		}
-		fs.writeFileSync( filename, JSON.stringify( receipt, null, 2 ) + '\n', { flag: 'wx' } );
+		fs.writeFileSync( filename, JSON.stringify( receipt, null, 2 ) + '\n', { flag: 'wx', mode: 0o600 } );
 	} finally {
 		await client.dispose();
 	}

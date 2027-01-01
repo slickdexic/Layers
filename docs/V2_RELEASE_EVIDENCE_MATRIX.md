@@ -1,5 +1,9 @@
 # Layers 2.0 release evidence matrix
 
+## Installed graph integrity and hosted validation · January 1, 2027 UTC
+
+**UI-3/4/7/10, DATA-1/3, FEAT-4/6, OPS-3/4.** The owner-approved graph deletion repair passed the complete source gate, installed 8080 replay (15 cases, exact confirmation/graph/history) and independent preserved-data/runtime verification at `9c819b46`. The reviewed equivalent public `abb1fd72` reached GitHub, but the expanded E2E workflow had a configuration validation error before any browser ran. CI and PHP lint also exposed two test-harness defects. The narrowly scoped workflow, login guard and native identity-helper corrections are recorded in `docs/V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md`. The complete stable hosted browser gate remains open.
+
 ## Hosted browser expansion approved · January 1, 2027 UTC
 
 **OPS-3/4, UI-3/4/6/7/8/10, DATA-1–3, HIST-1–8, CARGO-4.** The owner approved expanded synthetic GitHub-hosted browser qualification and a reviewed public integration candidate push. The local post-Beta1 follow-up `aa997876` passed the complete 20,696-test JavaScript gate, standalone PHP, native migration/reliability, installed reader and final keyboard replay. The full discovered browser inventory has 252 cases across 47 files. The exact previously released Beta1 hosted workflow passed 46 selected cases. The current staged expansion will report actual selected-phase results separately from complete unfiltered reconciliation. See the local qualification record `docs/V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md`.

@@ -14,6 +14,9 @@ test( 'page-owned drawing survives native move, editing, history restore, and mo
 	const { api, owner, pageId, initialMainText, initialRevId, initialSnapshot, base, csrfToken } = journey;
 	const movedTitle = owner + '_moved';
 	const rights = ( await api( { action: 'query', meta: 'userinfo', uiprop: 'rights' } ) ).query.userinfo.rights;
+	if ( process.env.LAYERS_HISTORY_HOSTED === '1' ) {
+		expect( rights ).toEqual( expect.arrayContaining( [ 'move', 'suppressredirect' ] ) );
+	}
 	test.skip( !rights.includes( 'move' ) || !rights.includes( 'suppressredirect' ),
 		'Test account requires move and suppressredirect for both moves' );
 	await journey.missing( movedTitle );

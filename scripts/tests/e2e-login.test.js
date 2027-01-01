@@ -64,3 +64,23 @@ test( 'the interactive fallback refuses a different wiki before filling credenti
 	};
 	await assert.rejects( loginToWiki( page, config ), /left the configured wiki script/ );
 } );
+
+test( 'disposable hosted browser authentication refuses the public-report password form fallback', async () => {
+	const env = { GITHUB_ACTIONS: 'true', CI: 'true', LAYERS_E2E_DISPOSABLE: '1' };
+	const page = {
+		context: () => ( { request: {
+			get: async () => ( { ok: () => true, json: async () => ( { query: { tokens: { logintoken: 'test' } } } ) } ),
+			post: async ( address, options ) => {
+				assert.equal( address, config.base + '/api.php' );
+				assert.equal( options.maxRedirects, 0 );
+				return { ok: () => true, json: async () => ( { login: { result: 'Failed' } } ) };
+			}
+		} } ),
+		goto: () => assert.fail( 'Hosted fixture must never navigate to the password form' ),
+		fill: () => assert.fail( 'Hosted fixture must never fill a password form' )
+	};
+	await assert.rejects( loginToWiki( page, config, env ), /Hosted test wiki API authentication failed/ );
+	await assert.rejects( loginToWiki( { ...page, context: () => ( { request: {
+		get: async () => ( { ok: () => true, json: async () => ( {} ) } )
+	} } ) }, config, env ), /Hosted test wiki API authentication failed/ );
+} );

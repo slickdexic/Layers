@@ -3,6 +3,7 @@
 const { test, expect } = require( '@playwright/test' );
 const fs = require( 'fs' );
 const path = require( 'path' );
+const { hostedMode, hostedIdentity, verifyRights } = require( './hosted-history-site' );
 
 const active = new WeakMap();
 const marker = 'Dedicated automated Layers history acceptance page.';
@@ -59,6 +60,10 @@ async function historyFixture( context, key, legacy = false ) {
 	}
 	const base = url.origin + ( isolated ? url.pathname : '' );
 	config.base = base;
+	const hosted = isolated && hostedMode();
+	if ( hosted ) {
+		await hostedIdentity( context.request, base, legacy ? 'shared' : 'migrated', !legacy );
+	}
 	const api = async ( data, post = false ) => {
 		const params = { ...data, format: 'json', formatversion: '2' };
 		const response = post ?
@@ -76,6 +81,17 @@ async function historyFixture( context, key, legacy = false ) {
 	const login = await api( { action: 'login', lgname: config.username, lgpassword: config.password,
 		lgtoken: token.query.tokens.logintoken }, true );
 	expect( login.login.result ).toBe( 'Success' );
+	if ( hosted ) {
+		const user = ( await api( { action: 'query', meta: 'userinfo', uiprop: 'rights|groups' } ) ).query.userinfo;
+		expect( user.name ).toBe( config.username );
+		const required = [ 'read', 'edit', 'createpage', 'editlayers' ];
+		if ( key === 'tools' ) {
+			required.push( 'rollback' );
+		} else if ( key === 'move' ) {
+			required.push( 'move', 'suppressredirect' );
+		}
+		verifyRights( user, required, [ 'layers-admin' ] );
+	}
 
 	if ( isolated ) {
 		const checkSeed = async ( row ) => {

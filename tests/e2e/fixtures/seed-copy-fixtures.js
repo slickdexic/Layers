@@ -4,6 +4,7 @@
 const assert = require( 'node:assert/strict' );
 const fs = require( 'fs' );
 const { request } = require( 'playwright' );
+const { hostedMode, hostedIdentity, verifyRights } = require( '../helpers/hosted-history-site' );
 
 async function seed() {
 	const env = process.env;
@@ -16,6 +17,7 @@ async function seed() {
 	assert( filename && !fs.existsSync( filename ), 'Choose a new receipt path' );
 	assert( env.LAYERS_SEED_USERNAME && env.LAYERS_SEED_PASSWORD );
 	const client = await request.newContext();
+	const hosted = hostedMode();
 	const api = async ( fields, write = false ) => {
 		const params = { ...fields, format: 'json', formatversion: 2 };
 		const response = await client.fetch( base + '/api.php', {
@@ -28,12 +30,20 @@ async function seed() {
 	};
 	try {
 		const site = ( await api( { action: 'query', meta: 'siteinfo' } ) ).query.general;
+		if ( hosted ) {
+			await hostedIdentity( client, base, 'copy', true );
+		}
 		assert.equal( site.scriptpath, new URL( base ).pathname );
 		assert.equal( site.layerspagehistorymigrated, true );
 		const token = ( type ) => api( { action: 'query', meta: 'tokens', type } );
 		const login = await api( { action: 'login', lgname: env.LAYERS_SEED_USERNAME,
 			lgpassword: env.LAYERS_SEED_PASSWORD, lgtoken: ( await token( 'login' ) ).query.tokens.logintoken }, true );
 		assert.equal( login.login.result, 'Success' );
+		if ( hosted ) {
+			const user = ( await api( { action: 'query', meta: 'userinfo', uiprop: 'rights|groups' } ) ).query.userinfo;
+			assert.equal( user.name, env.LAYERS_SEED_USERNAME );
+			verifyRights( user, [ 'edit', 'createpage', 'editlayers', 'upload' ], [ 'layers-admin', 'rollback', 'suppressredirect' ] );
+		}
 		const csrf = ( await token( 'csrf' ) ).query.tokens.csrftoken;
 		const entries = [ 'copy', 'picker', 'slide', 'image', 'witness' ];
 		const titleFor = ( key ) => 'Layers_browser_acceptance_' + batch + '_' + key;
@@ -81,7 +91,7 @@ async function seed() {
 			assert.deepEqual( JSON.parse( saved.slots.layers.content ), snapshot );
 			receipt[ key ] = { title, pageId: page.pageid, revid: saved.revid };
 		}
-		fs.writeFileSync( filename, JSON.stringify( receipt, null, 2 ) + '\n', { flag: 'wx' } );
+		fs.writeFileSync( filename, JSON.stringify( receipt, null, 2 ) + '\n', { flag: 'wx', mode: 0o600 } );
 	} finally {
 		await client.dispose();
 	}

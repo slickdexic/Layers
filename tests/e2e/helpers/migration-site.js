@@ -66,7 +66,7 @@ function maintenance( name, header ) {
 	const verify = () => {
 		if ( hosted ) {
 			const result = hosted.run( [ hosted.core + '/maintenance/run.php', 'eval', '--conf', conf ], {
-				encoding: 'utf8', input: 'echo "LAYERS_E2E_IDENTITY=" . implode("|", layersE2eMigrationIdentity()) . PHP_EOL;\n'
+				encoding: 'utf8', input: 'echo "LAYERS_E2E_IDENTITY=" . implode("|", wfLayersE2eMigrationIdentity()) . PHP_EOL;\n'
 			} );
 			expect( result.split( /\r?\n/ ) ).toContain( 'LAYERS_E2E_IDENTITY=' + identity );
 			return;

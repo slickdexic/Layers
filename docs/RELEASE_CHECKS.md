@@ -2,7 +2,7 @@
 
 ## Hosted synthetic matrix qualification
 
-The owner approved hosted disposable synthetic fixture expansion and the exact sanitized candidate push. The [qualification record](V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md) tracks actual coverage against the full discovery. Each targeted phase must independently prove every case in its explicitly named spec files against current unfiltered discovery. Use exactly one actual JSON report per selected phase. For example:
+Before a reviewed hosted workflow update, run the official [actionlint](https://github.com/rhysd/actionlint) semantic validator against the exact workflow and check the release checksum for the downloaded tool. The January 1 first attempt confirmed that YAML parsing and Bash syntax alone do not detect unavailable GitHub expression contexts. The owner approved hosted disposable synthetic fixture expansion and the exact sanitized candidate push. The [qualification record](V2_HOSTED_BROWSER_EXPANSION_2027_01_01.md) tracks actual coverage against the full discovery. Each targeted phase must independently prove every case in its explicitly named spec files against current unfiltered discovery. Use exactly one actual JSON report per selected phase. For example:
 
 ```bash
 python3 scripts/verify-browser-suite.py smoke-results.json --required-file smoke.spec.js --required-file modules.spec.js --required-file opacity-controls.spec.js
