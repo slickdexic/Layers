@@ -63,6 +63,30 @@ function setup() {
 	return { db, adapter, local, storage, store, key: store._recordKey( store._validateAndBuildKey( scope ), writer ) };
 }
 
+test.each( [ false, true ] )( 'reads its exact current durable writer key without changing the earlier selected source (IndexedDB %s)', async fallback => {
+	const { store, db, adapter, storage, local, key } = setup();
+	storage.quota = fallback;
+	const earlier = raw( 'earlier source' ), currentScope = { ...scope, baseRevisionId: 2 };
+	const current = JSON.stringify( { ...JSON.parse( raw( 'current work' ) ), scope: currentScope } );
+	await store.persistDurably( () => store.write( scope, earlier ) );
+	const editor = new Fallback( storage, second, true, adapter );
+	await editor.initialize( currentScope );
+	editor.selectRecovery( editor.listCandidates( scope )[ 0 ] );
+	const selected = editor._readWriterId, selectedFallback = editor.selectedFallback,
+		fallbackReader = editor.fallback._readWriterId;
+	await editor.persistDurably( () => editor.write( currentScope, current ) );
+	expect( editor.currentFallback.has( editor._recordKey( editor._validateAndBuildKey( currentScope ), second ) ) ).toBe( fallback );
+	const ownKey = editor._recordKey( editor._validateAndBuildKey( currentScope ), editor._writerId );
+	const exact = editor.readReviewedCopy( ownKey, !editor.currentFallback.has( ownKey ) );
+	expect( Store.unpack( exact ) ).toBe( current );
+	if ( fallback ) { expect( await editor.database.read( ownKey ) ).toBe( exact ); }
+	expect( editor._readWriterId ).toBe( selected );
+	expect( editor.selectedFallback ).toBe( selectedFallback );
+	expect( editor.fallback._readWriterId ).toBe( fallbackReader );
+	expect( editor.read( scope ) ).toBe( earlier );
+	expect( ( fallback ? db.records : local ).get( key ) ).toBe( earlier );
+} );
+
 test( 'ordinary and compact local backups precede IndexedDB without deleting unrelated bytes', async () => {
 	const { store, db, storage, local } = setup(); storage.quota = false; local.set( 'unrelated', 'keep' );
 	await store.persistDurably( () => store.write( scope, raw( 'normal' ) ) );

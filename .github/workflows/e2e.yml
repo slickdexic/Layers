@@ -329,6 +329,7 @@ jobs:
           scripts/tests/hosted-parser-diagnostic.test.js
           scripts/tests/hosted-migration-witness.test.js
           scripts/tests/hosted-history-api-response.test.js
+          scripts/tests/reader-freshness-diagnostics.test.js
 
       - name: Create and verify independent page-owned editor fixtures
         id: seed_editor_fixtures

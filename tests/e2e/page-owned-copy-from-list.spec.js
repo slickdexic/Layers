@@ -27,7 +27,10 @@ test( 'copy drawing from editor list of other pages (HIST-5, TYPES-3, S4)', asyn
 	};
 	const select = async ( name ) => {
 		await search.fill( prettySource );
-		const link = dialog.getByRole( 'link', { name: `anatomy (from ${ prettySource })`, exact: true } );
+		const sourceFile = surface.source.fileTitle.replace( /^File:/, '' ).replaceAll( '_', ' ' );
+		const link = dialog.getByRole( 'link', {
+			name: `anatomy (image “${ sourceFile }”) (from ${ prettySource })`, exact: true
+		} );
 		await expect( link ).toBeVisible();
 		const url = new URL( await link.getAttribute( 'href' ), base );
 		const fields = { pageid: pageId, sourcepage: sourcePage, sourcesurface: surface.id, sourcerev: sourceRevision };

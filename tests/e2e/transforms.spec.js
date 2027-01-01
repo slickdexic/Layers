@@ -130,21 +130,22 @@ describeEditor( 'Transform Operations', () => {
 
 	describeEditor( 'Arrow Endpoint Transforms', () => {
 		test( 'can move arrow endpoints via properties', async ( { page } ) => {
-			await editorPage.selectTool( 'arrow' );
-			await editorPage.drawOnCanvas( 50, 50, 250, 200 );
-			await page.waitForTimeout( 300 );
+			const arrow = await editorPage.createAndSelectArrow();
+			const current = () => page.evaluate( id => window.layersEditorInstance.stateManager.get( 'layers' )
+				.find( item => item.id === id ), arrow.id );
 
-			// Select the arrow
-			await editorPage.selectTool( 'pointer' );
-			await editorPage.clickCanvas( 150, 125 );
-			await page.waitForTimeout( 300 );
-
-			const x1Input = page.locator( '[data-prop="x1"]' );
-			await expect( x1Input ).toBeVisible();
-			await x1Input.fill( '10' );
-			await x1Input.press( 'Tab' );
-			await expect( x1Input ).toHaveValue( '10' );
-			await expect.poll( () => page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' ).find( item => item.type === 'arrow' ).x1 ) ).toBe( 10 );
+			const endpoints = { x1: Math.round( arrow.x1 ) + 11, y1: Math.round( arrow.y1 ) + 17,
+				x2: Math.round( arrow.x2 ) + 29, y2: Math.round( arrow.y2 ) + 31 };
+			for ( const [ property, value ] of Object.entries( endpoints ) ) {
+				expect( arrow[ property ] ).not.toBe( value );
+				const input = page.locator( '[data-prop="' + property + '"]' );
+				await expect( input ).toBeVisible();
+				await input.fill( String( value ) );
+				await input.press( 'Tab' );
+				await expect( input ).toHaveValue( String( value ) );
+				await expect.poll( async () => ( await current() )?.[ property ] ).toBe( value );
+			}
+			await expect.poll( current ).toMatchObject( { id: arrow.id, ...endpoints } );
 		} );
 	} );
 

@@ -55,7 +55,7 @@ async function setup( { identity = scope, kind = 'image', next = 'independent', 
 	storage.full = fallback;
 	await writer.persistDurably();
 	const tip = clone( source.base );
-	tip.surfaces[ next === 'independent' ? 1 : 0 ].layers[ 0 ].x = 162;
+	tip.surfaces[ next === 'independent' ? 1 : 0 ].layers[ 0 ].x = next === 'represented' ? 139 : 162;
 	const current = await context( kind, true, tip, 13 );
 	const { reader, editor, bridge, session, publisher } = current;
 	const authority = { pageId: 7, revisionId: 13, editUrl: '/edit', surface: tip.surfaces[ 0 ] };
@@ -90,6 +90,38 @@ test.each( [ false, true ] )( 'recovers independently with verified fallback %s 
 	expect( session.getDraft().snapshot.surfaces.map( s => s.layers[ 0 ].x ) ).toEqual( [ 139, 162 ] );
 	expect( target.bridge.editor.historyManager.undo() ).toBe( true );
 	expect( target.bridge.editor.historyManager.redo() ).toBe( true );
+	expect( publisher.publish ).not.toHaveBeenCalled();
+} );
+
+test( 'reads fresh exact local writer backup after an already represented earlier review', async () => {
+	const { dialog, session, publisher, target } = await setup( { next: 'represented' } );
+	const prior = [ ...records, ...db.records ];
+	await lifecycle.initialize();
+	expect( lifecycle.ready ).toBe( true );
+	expect( dialog.choose ).not.toHaveBeenCalled();
+	const currentScope = target.getRecoveryScope();
+	expect( session.getStatus().phase ).toBe( 'ready' );
+	expect( currentScope.baseRevisionId ).toBe( 13 );
+	const store = target.store, selected = store._readWriterId;
+	const selectedFallback = store.selectedFallback, fallbackReader = store.fallback._readWriterId;
+	expect( selected ).not.toBe( store._writerId );
+
+	const editor = target.bridge.editor, layers = editor.stateManager.get( 'layers' );
+	editor.stateManager.set( 'layers', [ { ...layers[ 0 ], x: 174 } ] );
+	editor.historyManager.saveState( 'Current edit' );
+	expect( await lifecycle.flushDurably() ).toBe( true );
+	expect( store.read( currentScope ) ).toBeNull();
+	const key = store._recordKey( store._validateAndBuildKey( currentScope ), store._writerId );
+	expect( store.currentFallback.has( key ) ).toBe( false );
+	const own = JSON.parse( Store.unpack( store.readReviewedCopy( key, !store.currentFallback.has( key ) ) ) );
+	expect( own.scope ).toEqual( currentScope );
+	expect( own.editorState.layers[ 0 ].x ).toBe( 174 );
+	expect( store._readWriterId ).toBe( selected );
+	expect( store.selectedFallback ).toBe( selectedFallback );
+	expect( store.fallback._readWriterId ).toBe( fallbackReader );
+	for ( const [ key, raw ] of prior ) {
+		expect( records.get( key ) ?? db.records.get( key ) ).toBe( raw );
+	}
 	expect( publisher.publish ).not.toHaveBeenCalled();
 } );
 

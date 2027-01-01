@@ -386,7 +386,7 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		await setInput( 'End Y', 60, 'Transform' );
 		await setInput( 'Arrow Size', 18, 'Transform' );
 		await setSlider( 'Head Scale', 120, 'Transform' );
-		await setInput( 'Tail Width', 0, 'Transform' );
+		await setInput( 'Tail Width (%)', 0, 'Transform' );
 		await setSelect( 'Arrow Ends', 'single', 'Transform' );
 		await setSelect( 'Head Type', 'chevron', 'Transform' );
 		await setColor( 'Stroke Color', '#446688', 'Appearance' );
@@ -614,7 +614,9 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		expect( arrow1.y2 ).toBe( 60 );
 		expect( arrow1.arrowSize ).toBe( 18 );
 		expect( arrow1.headScale ).toBe( 1.2 );
-		expect( arrow1.tailWidth ).toBe( 0 );
+		expect( arrow1.tailWidthPercent ).toBe( 0 );
+		expect( arrow1 ).not.toHaveProperty( 'tailWidth' );
+		expect( arrow1 ).not.toHaveProperty( 'inheritedTailPercent' );
 		expect( arrow1.arrowStyle ).toBe( 'single' );
 		expect( arrow1.arrowHeadType ).toBe( 'chevron' );
 		expect( arrow1.stroke ).toBe( '#446688' );
@@ -730,7 +732,7 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 			arrow: new Set( [
 				'id', 'type', 'x1', 'y1', 'x2', 'y2', 'stroke', 'strokeWidth',
 				'strokeOpacity', 'fill', 'fillOpacity', 'arrowSize', 'headScale',
-				'tailWidth', 'arrowStyle', 'arrowhead', 'arrowHeadType', 'opacity',
+				'tailWidthPercent', 'arrowStyle', 'arrowhead', 'arrowHeadType', 'opacity',
 				'blendMode', 'shadow', 'shadowColor', 'shadowBlur', 'shadowSpread',
 				'shadowOffsetX', 'shadowOffsetY', 'visible', 'locked'
 			] ),
@@ -819,6 +821,15 @@ test( 'properties panel changes save as set, clear gradients, and create no revi
 		await page.goto( `${ base }/index.php?${ new URLSearchParams( { title: owner } ) }` );
 		await journey.open( page, surfaceId );
 		await page.waitForFunction( () => window.layersEditorInstance.stateManager.get( 'layers' ).length === 8 );
+		await selectLayerItem( 'layer_arrow' );
+		await expect( getField( 'Tail Width (%)', 'Transform' ).locator( 'input' ).first() ).toHaveValue( '0' );
+		const reopenedTail = await page.evaluate( () => {
+			const arrow = window.layersEditorInstance.stateManager.get( 'layers' ).find( layer => layer.id === 'layer_arrow' );
+			const widths = window.Layers.ArrowGeometry.widths( arrow );
+			return { percent: arrow.tailWidthPercent, totalWidth: widths.shaftWidth + widths.tailWidth };
+		} );
+		expect( reopenedTail.percent ).toBe( 0 );
+		expect( reopenedTail.totalWidth ).toBeCloseTo( 0 );
 
 		await selectLayerItem( 'layer_rect' );
 		await expect( gradSelect ).toHaveValue( 'solid' );

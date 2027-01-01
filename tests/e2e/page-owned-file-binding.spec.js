@@ -87,12 +87,23 @@ test( 'a bound file embed shows the page-owned drawing over its exact file versi
 		} );
 		expect( bundle.source.url ).toContain( encodeURIComponent( file.name ).replace( /%20/g, '_' ).split( '.' )[ 0 ] );
 
-		// The canvas replaces core's image inside the same file link, at the same display width.
-		const host = page.locator( `a .layers-bound-file-view[data-layers-binding="${ binding }"][data-layers-revision="${ lastOwnedRevision }"]` );
+		// The canvas keeps core's exact file link and its original display width.
+		const host = page.locator( `.layers-bound-file-view.layers-bound-controls[data-layers-binding="${ binding }"][data-layers-revision="${ lastOwnedRevision }"]` );
 		await expect( host ).toHaveCount( 1 );
 		await expect( page.locator( 'img.layers-bound-file' ) ).toHaveCount( 0 );
 		expect( await host.evaluate( ( el ) => el.style.width ) ).toBe( '300px' );
 		const canvas = host.locator( 'canvas' );
+		await expect( canvas ).toHaveCount( 1 );
+		const nativeLink = canvas.locator( 'xpath=ancestor::a[1]' );
+		await expect( nativeLink ).toHaveCount( 1 );
+		const expectedLink = await page.evaluate( title => new URL( mw.util.getUrl( title ), location.href ).href,
+			'File:' + file.name );
+		expect( new URL( await nativeLink.getAttribute( 'href' ), page.url() ).href ).toBe( expectedLink );
+		expect( await canvas.evaluate( node => {
+			const link = node.closest( 'a' );
+			const wrapper = node.closest( '.layers-bound-file-view' );
+			return ( wrapper.contains( link ) || link.contains( wrapper ) ) && wrapper.closest( 'figure' ) === link.closest( 'figure' );
+		} ) ).toBe( true );
 		await expect( canvas ).toHaveAttribute( 'width', String( file.width ) );
 		await expect( canvas ).toHaveAttribute( 'role', 'img' );
 		await expect.poll( () => canvas.evaluate( ( element ) =>

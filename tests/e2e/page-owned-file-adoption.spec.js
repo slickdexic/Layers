@@ -134,11 +134,23 @@ test( 'an editor makes a shared file drawing owned by the page, pinned to the fi
 
 		// The page now draws its own copy over the pinned version and no longer offers adoption.
 		await expect( page.locator( '.layers-page-adopt-link' ) ).toHaveCount( 0 );
-		const host = page.locator( 'a .layers-bound-file-view' );
-		await expect( host ).toHaveAttribute( 'data-layers-binding', `v1:${ initial.pageId }:${ surface.id }` );
-		await expect( host ).toHaveAttribute( 'data-layers-revision', String( adopted.revision ) );
+		const binding = `v1:${ initial.pageId }:${ surface.id }`;
+		const host = page.locator( `.layers-bound-file-view.layers-bound-controls[data-layers-binding="${ binding }"][data-layers-revision="${ adopted.revision }"]` );
+		await expect( host ).toHaveCount( 1 );
 		const canvas = host.locator( 'canvas' );
 		await expect( canvas ).toHaveCount( 1 );
+		const nativeLink = canvas.locator( 'xpath=ancestor::a[1]' );
+		await expect( nativeLink ).toHaveCount( 1 );
+		const expectedLink = await page.evaluate( title => new URL( mw.util.getUrl( title ), location.href ).href,
+			'File:' + file.name );
+		expect( new URL( await nativeLink.getAttribute( 'href' ), page.url() ).href ).toBe( expectedLink );
+		expect( await canvas.evaluate( node => {
+			const link = node.closest( 'a' );
+			const wrapper = node.closest( '.layers-bound-file-view' );
+			return ( wrapper.contains( link ) || link.contains( wrapper ) ) && wrapper.closest( 'figure' ) === link.closest( 'figure' );
+		} ) ).toBe( true );
+		await expect( canvas ).toHaveAttribute( 'width', String( file.width ) );
+		await expect( canvas ).toHaveAttribute( 'height', String( file.height ) );
 		await expect.poll( () => canvas.evaluate( ( element ) =>
 			Array.from( element.getContext( '2d' ).getImageData( 30, 30, 1, 1 ).data ) ) ).toEqual( [ 0, 192, 0, 255 ] );
 		expect( ( await sharedSet() ).layerset ).toEqual( sharedBefore );

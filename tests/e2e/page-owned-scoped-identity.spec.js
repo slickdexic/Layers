@@ -525,6 +525,7 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 		const draftMain = renamedMain + '\nJ112C2 independent draft recovery checkpoint.';
 		await publish( destination, await read( destination ), draftMain, 'J112C2 establish a fresh draft base' );
 		const draftRevision = destination.lastOwnedRevision;
+		const draftSnapshot = await read( destination, draftRevision );
 		const drafts = [];
 		for ( const [ id, note, size ] of [ [ 'c2_pdf_one', 'Destination page one', 44 ],
 			[ 'c2_pdf_two', 'Destination page two', 46 ] ] ) {
@@ -532,21 +533,40 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 			await editFont( note, size );
 			// The live property changes before its history transaction commits.
 			// Observe the production backup instead of forcing a premature flush.
-			const readBackup = () => page.evaluate( () => {
+			const readBackup = () => page.evaluate( async () => {
 				const controller = window.layersEditorInstance.apiManager.pageOwnedDrafts.controller;
-				const draft = controller.bridge.session.getDraft();
-				const scope = { wiki: controller.wiki, user: controller.user, owner: draft.owner,
-					baseRevisionId: draft.baseRevisionId, surfaceId: draft.surfaceId };
-				return { scope, writer: controller.store._writerId, raw: controller.store.read( scope ) };
+				const store = controller.store, scope = controller.getRecoveryScope(), writer = store._writerId;
+				const key = store._recordKey( store._validateAndBuildKey( scope ), writer );
+				const fallback = store.currentFallback?.has( key ) === true;
+				// Recovery inspection can retain an earlier writer. Read this editor's exact durable key.
+				const stored = store.readReviewedCopy( key, !fallback );
+				const verified = fallback ? await store.database.read( key ) === stored : true;
+				return { scope, writer, raw: stored != null && verified ?
+					window.Layers.Editor.PageOwnedDraftStore.unpack( stored ) : null };
 			} );
 			await expect.poll( async () => {
 				const { raw } = await readBackup();
 				return raw && JSON.parse( raw ).editorState.layers.find( layer => layer.text === note )?.fontSize;
 			} ).toBe( size );
 			const stored = await readBackup();
+			expect( stored.writer ).toMatch( /^[a-f0-9]{32}$/ );
+			expect( stored.scope.owner.replace( /_/g, ' ' ) ).toBe( destination.owner.replace( /_/g, ' ' ) );
 			expect( stored.scope.surfaceId ).toBe( id );
 			expect( stored.scope.baseRevisionId ).toBe( draftRevision );
-			expect( JSON.parse( stored.raw ).editorState.layers.find( ( layer ) => layer.text === note ).fontSize ).toBe( size );
+			const envelope = JSON.parse( stored.raw );
+			expect( envelope.scope ).toEqual( stored.scope );
+			expect( envelope.editorState.layers.find( ( layer ) => layer.text === note ).fontSize ).toBe( size );
+			const pdfSession = envelope.wholePdfImportDraft?.session;
+			const identity = pdfSession?.scope || { owner: envelope.pdfDraft?.owner, pageId: envelope.pdfDraft?.pdf?.pageId,
+				baseRevisionId: envelope.pdfDraft?.baseRevisionId, surfaceId: envelope.pdfDraft?.surfaceId };
+			expect( identity ).toMatchObject( { owner: stored.scope.owner, pageId: destination.pageId,
+				baseRevisionId: draftRevision, surfaceId: id } );
+			const backedSnapshot = pdfSession?.snapshot || envelope.pdfDraft?.snapshot;
+			expect( backedSnapshot?.surfaces ).toBeDefined();
+			const backedSurface = backedSnapshot.surfaces.find( item => item.id === id );
+			expect( backedSurface ).toBeDefined();
+			expect( backedSurface.source ).toEqual( draftSnapshot.surfaces.find( item => item.id === id ).source );
+			expect( backedSurface.layers.find( layer => layer.text === note ).fontSize ).toBe( size );
 			drafts.push( { ...stored, id, note, size } );
 		}
 		expect( drafts[ 0 ].scope.surfaceId ).not.toBe( drafts[ 1 ].scope.surfaceId );

@@ -4,6 +4,7 @@
 
 const { test, expect } = require( '@playwright/test' );
 const { setup, base, verifyFieldFixture } = require( './helpers/page-owned-fields' );
+const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
 
 test.afterEach( verifyFieldFixture );
 
@@ -26,12 +27,17 @@ async function observeArticle( page ) {
 	return async ( url, left, right, revisionId, latestRevisionId = revisionId, pdf = true ) => {
 		const response = await page.goto( url );
 		expect( response?.ok(), 'Native article navigation' ).toBe( true );
-		await expect.poll( () => page.evaluate( () => ( {
-			displayed: window.mw?.config?.get( 'wgRevisionId' ) ?? null,
-			latest: window.mw?.config?.get( 'wgCurRevisionId' ) ?? null
-		} ) ), { message: 'Native article revision identity' } ).toEqual( {
-			displayed: revisionId, latest: latestRevisionId
-		} );
+		try {
+			await expect.poll( () => page.evaluate( () => ( {
+				displayed: window.mw?.config?.get( 'wgRevisionId' ) ?? null,
+				latest: window.mw?.config?.get( 'wgCurRevisionId' ) ?? null
+			} ) ), { message: 'Native article revision identity' } ).toEqual( {
+				displayed: revisionId, latest: latestRevisionId
+			} );
+		} catch ( error ) {
+			await diagnoseFreshness( page, response, { revisionId, latestRevisionId } );
+			throw error;
+		}
 		await expect.poll( () => page.evaluate( () => window.fieldPaints ) ).toEqual( {
 			'pump-in': left, 'pump-out': right, ...( pdf ? { manual: left } : {} )
 		} );

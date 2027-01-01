@@ -573,6 +573,24 @@ class LayersEditorPage {
 		await this.page.waitForTimeout( 300 );
 	}
 
+	/** Draw a new arrow and select its exact row for endpoint property tests. */
+	async createAndSelectArrow() {
+		const existing = await this.page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' )
+			.map( layer => layer.id ) );
+		await this.selectTool( 'arrow' );
+		await this.drawOnCanvas( 50, 50, 250, 200 );
+		const created = () => this.page.evaluate( ids => window.layersEditorInstance.stateManager.get( 'layers' )
+			.filter( layer => !ids.includes( layer.id ) ), existing );
+		await expect.poll( created ).toHaveLength( 1 );
+		const [ arrow ] = await created();
+		expect( arrow.type ).toBe( 'arrow' );
+		await this.selectTool( 'pointer' );
+		await this.page.locator( '.layer-item[data-layer-id="' + arrow.id + '"] .layer-grab-area' ).click();
+		await expect.poll( () => this.page.evaluate( () => window.layersEditorInstance.getSelectedLayerIds() ) ).toEqual( [ arrow.id ] );
+		await expect.poll( async () => ( await created() ).map( layer => layer.id ) ).toEqual( [ arrow.id ] );
+		return arrow;
+	}
+
 	/**
 	 * Drag a layer from one position to another
 	 * @param {number} fromX - Start X on canvas

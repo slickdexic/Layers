@@ -91,11 +91,11 @@ test( 'an embed can start a new drawing: Create link, empty editor, first save a
 		await expect( other ).toHaveCount( 1 );
 		await expect( other.locator( '.layers-bound-controls, [data-layers-creation], canvas, ' + edit ) ).toHaveCount( 0 );
 	};
-	const showEdit = async ( host ) => {
+	const showEdit = async ( host, hover = host ) => {
 		const button = host.locator( edit );
 		await expect( button ).toBeAttached( { timeout: 30000 } );
 		await page.mouse.move( 0, 0 );
-		await host.hover();
+		await hover.hover();
 		await expect( button ).toBeVisible();
 		return button;
 	};
@@ -176,7 +176,9 @@ test( 'an embed can start a new drawing: Create link, empty editor, first save a
 			JSON.stringify( [ pageId, rev1, 'slide', null, 'created slide' ] ) );
 		await expect( imageHost ).toHaveAttribute( 'data-layers-creation',
 			JSON.stringify( [ pageId, rev1, 'image', fileTitle, 'created notes' ] ) );
-		await showEdit( imageHost.locator( '..' ) );
+		const imageControls = imageHost.locator( 'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " layers-bound-controls ")][1]' );
+		await expect( imageControls ).toHaveCount( 1 );
+		await showEdit( imageControls, imageHost );
 		const createSlide = await showEdit( slideHost );
 		await checkForeign();
 		await expect( page.locator( '#create-slide canvas, #create-notes canvas' ) ).toHaveCount( 0 );

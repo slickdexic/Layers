@@ -281,7 +281,9 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 				url.pathname.endsWith( '/layers/v0/pdf/creation' ) &&
 				url.searchParams.getAll( 'pageid' ).join( ' ' ) === String( pageId ) &&
 				url.searchParams.getAll( 'revid' ).join( ' ' ) === String( revPdfEmbed ) ) {
-				pdfAssets.push( response );
+				// Begin the body capture at the actual response event, before browser navigation or
+				// renderer completion can release its DevTools network identifier.
+				pdfAssets.push( { response, body: response.body().catch( () => null ) } );
 			}
 		};
 		page.on( 'response', observePdf );
@@ -298,12 +300,13 @@ test( 'search, PDF pages and galleries after migration (TYPES-2, TYPES-4, HIST-8
 		} finally {
 			page.off( 'response', observePdf );
 		}
-		const [ asset ] = pdfAssets;
+		const [ { response: asset, body } ] = pdfAssets;
 		expect( asset.status(), 'Exact authorized PDF source' ).toBe( 200 );
 		expect( ( asset.headers()[ 'content-type' ] || '' ).split( ';' )[ 0 ] === 'application/pdf' ).toBe( true );
 		expect( pdf.size ).toBeGreaterThan( 0 );
 		expect( pdf.size ).toBeLessThan( 5 * 1024 * 1024 );
-		const pdfBytes = await asset.body();
+		const pdfBytes = await body;
+		expect( Buffer.isBuffer( pdfBytes ), 'Capture of the original authorized PDF response' ).toBe( true );
 		expect( pdfBytes.length ).toBe( pdf.size );
 		expect( createHash( 'sha1' ).update( pdfBytes ).digest( 'hex' ) ).toBe( pdf.sha1 );
 		const background = await page.evaluate( async ( { bytes, assetUrl } ) => {

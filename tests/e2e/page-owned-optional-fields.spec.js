@@ -4,6 +4,7 @@
 
 const { test, expect } = require( '@playwright/test' );
 const { setup, base, verifyFieldFixture } = require( './helpers/page-owned-fields' );
+const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
 const { hostedMode, hostedIdentity } = require( './helpers/hosted-provider-site' );
 
 test.afterEach( verifyFieldFixture );
@@ -107,17 +108,24 @@ test( 'Cargo gallery choices follow each row and keep live and revision fields s
 		};
 		const cards = page.locator( '#cards .gallerybox' );
 		const read = async () => {
-			await page.goto( url );
-			await expect( cards ).toHaveCount( 4 );
-			for ( const [ index, label ] of order.entries() ) {
-				await cards.nth( index ).scrollIntoViewIfNeeded();
-				await painted( 'card' + index, label );
+			const response = await page.goto( url );
+			try {
+				await expect( cards ).toHaveCount( 4 );
+				for ( const [ index, label ] of order.entries() ) {
+					await cards.nth( index ).scrollIntoViewIfNeeded();
+					await painted( 'card' + index, label );
+				}
+				for ( const [ name, label ] of [ [ 'pump-in', 'A' ], [ 'pump-out', 'B' ], [ 'manual', 'Guide' ] ] ) {
+					await page.locator( '#' + name ).scrollIntoViewIfNeeded();
+					await painted( name, label );
+				}
+				await expect( page.locator( '#backup .layers-bound-controls, #backup canvas' ) ).toHaveCount( 0 );
+			} catch ( error ) {
+				const target = data.surfaces.find( surface => surface.label === 'A' && surface.source.page === 1 );
+				await diagnoseFreshness( page, response, { revisionId: history ? rev.newrevid : id,
+					fields: [ { drawing: target.id, name: 'reading', value: history ? null : value } ] } );
+				throw error;
 			}
-			for ( const [ name, label ] of [ [ 'pump-in', 'A' ], [ 'pump-out', 'B' ], [ 'manual', 'Guide' ] ] ) {
-				await page.locator( '#' + name ).scrollIntoViewIfNeeded();
-				await painted( name, label );
-			}
-			await expect( page.locator( '#backup .layers-bound-controls, #backup canvas' ) ).toHaveCount( 0 );
 		};
 		await read();
 		if ( !actions ) {
@@ -485,25 +493,32 @@ test( 'a removed Cargo row, explicit blank and unknown token remain distinct on 
 		const response = await page.goto( article );
 		expect( response?.ok(), 'Fresh native reader navigation' ).toBe( true );
 		// Distinguish the server-generated native field tuple from the actual reader paint.
-		await expect.poll( () => page.evaluate( ( { id, revision, value, painted } ) => {
-			const entries = Object.keys( window.mw?.config?.get( 'wgLayersDrawingFields' ) || {} ).flatMap( key => {
-				try {
-					const parts = JSON.parse( key );
-					return Array.isArray( parts ) && parts[ 0 ] === id ? [ parts ] : [];
-				} catch { return []; }
+		try {
+			await expect.poll( () => page.evaluate( ( { id, revision, value, painted } ) => {
+				const entries = Object.keys( window.mw?.config?.get( 'wgLayersDrawingFields' ) || {} ).flatMap( key => {
+					try {
+						const parts = JSON.parse( key );
+						return Array.isArray( parts ) && parts[ 0 ] === id ? [ parts ] : [];
+					} catch { return []; }
+				} );
+				const reading = entries.filter( entry => entry[ 1 ] === 'reading' );
+				const blank = entries.filter( entry => entry[ 1 ] === 'blank' );
+				const words = [ ...new Set( window.readings ) ].sort();
+				return { currentRevision: window.mw?.config?.get( 'wgRevisionId' ) === revision,
+					reading: reading.length === 1 && reading[ 0 ][ 2 ] === value,
+					blank: blank.length === 1 && blank[ 0 ][ 2 ] === '',
+					unknownAbsent: !entries.some( entry => entry[ 1 ] === 'unknown' ),
+					paint: words.length === 2 && words[ 0 ] === '12 bar' && words[ 1 ] === painted };
+			}, { id: surface.id, revision: layerRevision.newrevid, value: value || 'No row', painted: expected } ),
+			{ message: 'Native field configuration and actual reader paint' } ).toEqual( {
+				currentRevision: true, reading: true, blank: true, unknownAbsent: true, paint: true
 			} );
-			const reading = entries.filter( entry => entry[ 1 ] === 'reading' );
-			const blank = entries.filter( entry => entry[ 1 ] === 'blank' );
-			const words = [ ...new Set( window.readings ) ].sort();
-			return { currentRevision: window.mw?.config?.get( 'wgRevisionId' ) === revision,
-				reading: reading.length === 1 && reading[ 0 ][ 2 ] === value,
-				blank: blank.length === 1 && blank[ 0 ][ 2 ] === '',
-				unknownAbsent: !entries.some( entry => entry[ 1 ] === 'unknown' ),
-				paint: words.length === 2 && words[ 0 ] === '12 bar' && words[ 1 ] === painted };
-		}, { id: surface.id, revision: layerRevision.newrevid, value: value || 'No row', painted: expected } ),
-		{ message: 'Native field configuration and actual reader paint' } ).toEqual( {
-			currentRevision: true, reading: true, blank: true, unknownAbsent: true, paint: true
-		} );
+		} catch ( error ) {
+			await diagnoseFreshness( page, response, { revisionId: layerRevision.newrevid,
+				fields: [ { drawing: surface.id, name: 'reading', value: value || 'No row' },
+					{ drawing: surface.id, name: 'blank', value: '' }, { drawing: surface.id, name: 'unknown', value: null } ] } );
+			throw error;
+		}
 	};
 	await check( '17 psi' );
 	const removed = ( await api( { action: 'edit', title, token, baserevid: original.newrevid, text: 'No stored row' }, true ) ).edit;

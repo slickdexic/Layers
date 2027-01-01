@@ -375,6 +375,15 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 		const publishedCallout = publishedLayers1.find( ( l ) => l.type === 'callout' );
 		expect( publishedCallout ).toBeDefined();
 		expect( publishedCallout.text || '' ).toBe( '' );
+		expect( [ publishedCallout.rotation || 0, publishedCallout.tailDirection ] ).toEqual( [ 0, 'bottom' ] );
+		expect( publishedCallout.width ).toBeGreaterThan( 20 );
+		expect( publishedCallout.height ).toBeGreaterThan( 20 );
+		expect( publishedCallout.tailTipY ?? publishedCallout.height / 2 ).toBeGreaterThanOrEqual( publishedCallout.height / 2 );
+		const calloutOutline = [
+			[ publishedCallout.x + publishedCallout.width / 2, publishedCallout.y ],
+			[ publishedCallout.x, publishedCallout.y + publishedCallout.height / 2 ],
+			[ publishedCallout.x + publishedCallout.width, publishedCallout.y + publishedCallout.height / 2 ]
+		];
 
 		// Verify dimension has symmetric tolerance with typed value
 		const publishedDimension = publishedLayers1.find( ( l ) => l.type === 'dimension' );
@@ -399,7 +408,7 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 		const sampleDrawingPixels = async ( canvasLocator ) => {
 			await expect( canvasLocator ).toBeVisible();
 
-			const samples = await canvasLocator.evaluate( ( c, { outlines, textbox } ) => {
+			const samples = await canvasLocator.evaluate( ( c, { outlines, textbox, callout } ) => {
 				const ctx = c.getContext( '2d' );
 				const samplePixel = ( x, y ) => Array.from( ctx.getImageData( x, y, 1, 1 ).data );
 
@@ -433,11 +442,12 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 					textInk: checkInkInBox( 60, 480, 50, 30 ),
 					textboxInk: checkInkInBox( ...interior ),
 					redTextInk: checkInkInBox( ...interior, true ),
-					calloutInk: checkInkInBox( 320, 170, 50, 50 ),
+					// The three uninterrupted sides come from the saved model geometry.
+					calloutInk: callout.map( ( [ x, y ] ) => checkInkInBox( x - 3, y - 3, 7, 7 ) ),
 					dimInk: checkInkInBox( 50, 320, 50, 15 ),
 					angleDimInk: checkInkInBox( 435, 345, 20, 20 )
 				};
-			}, { outlines: shapeOutlines, textbox: publishedTextBox } );
+			}, { outlines: shapeOutlines, textbox: publishedTextBox, callout: calloutOutline } );
 
 			// Each shape's stroke is drawn where its geometry puts it; the default fill leaves the inside white.
 			for ( const [ type, ink ] of Object.entries( samples.outlineInk ) ) {
@@ -452,7 +462,9 @@ test( 'every drawing tool and text formatting through page-owned editor saves, r
 			expect( samples.textInk ).toBeGreaterThan( 0 );
 			expect( samples.redTextInk ).toBeGreaterThan( 0 );
 			expect( samples.textboxInk ).toBeGreaterThan( samples.redTextInk );
-			expect( samples.calloutInk ).toBeGreaterThan( 0 );
+			for ( const ink of samples.calloutInk ) {
+				expect( ink, 'saved callout outline' ).toBeGreaterThanOrEqual( 5 );
+			}
 			expect( samples.dimInk ).toBeGreaterThan( 0 );
 			expect( samples.angleDimInk ).toBeGreaterThan( 0 );
 		};

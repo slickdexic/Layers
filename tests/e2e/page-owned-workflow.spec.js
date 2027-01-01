@@ -187,10 +187,24 @@ test( 'two editors reject conflicting saves and retain the unsaved drawing durin
 			posts++;
 		}
 	} );
-	// The deliberate check may read, but must neither merge conflicting changes nor publish.
-	await other.locator( '.layers-page-revision-check-button' ).click();
-	await expect( other.locator( '.layers-page-revision-check-status' ) ).toHaveText(
-		await other.evaluate( () => mw.msg( 'layers-page-revision-check-conflict' ) ) );
+	// The automatic comparison presents the current conflict review while both
+	// background actions are locked. Reviewing and canceling must retain the draft.
+	const conflict = other.getByRole( 'dialog', { name: 'Editing conflict', exact: true } );
+	const revisionCheck = other.locator( '.layers-page-revision-check-button' );
+	await expect( conflict ).toBeVisible();
+	await expect( revisionCheck ).toBeDisabled();
+	await expect( other.locator( '.save-button' ) ).toBeDisabled();
+	await conflict.getByRole( 'button', { name: 'Review changes', exact: true } ).click();
+	await expect( conflict.getByRole( 'radio' ) ).toHaveCount( 2 );
+	await expect( conflict.getByRole( 'radio', { name: /Use mine/ } ) ).not.toBeChecked();
+	await expect( conflict.getByRole( 'radio', { name: /Use saved/ } ) ).not.toBeChecked();
+	await expect( conflict.getByRole( 'button', { name: 'Apply choices', exact: true } ) ).toBeDisabled();
+	await conflict.getByRole( 'button', { name: 'Cancel', exact: true } ).click();
+	await expect( conflict ).toHaveCount( 0 );
+	await expect( revisionCheck ).toBeEnabled();
+	await expect( other.locator( '.save-button' ) ).toBeDisabled();
+	await expect( other.locator( '.layers-page-revision-check-status' ) ).toContainText(
+		await other.evaluate( () => mw.msg( 'layers-conflict-notice' ) ) );
 	expect( ( await status() ).phase ).toBe( 'conflict' );
 	expect( await other.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' ) ) ).toEqual( local );
 	expect( posts ).toBe( 0 );
@@ -550,21 +564,11 @@ test( 'lost publication response enters uncertain phase and continues editing af
 		expect( await page.evaluate( () => window.layersEditorInstance.stateManager.get( 'layers' ) ) ).toEqual( editedLayers );
 		expect( publicationCount ).toBe( 1 );
 
-		// Trigger another Save through UI and verify it is blocked without another publication request
-		// Observe completion of this specific click, not an already-idle flag.
-		await page.evaluate( () => {
-			const editor = window.layersEditorInstance;
-			const save = editor.save;
-			window.layersAcceptanceSaveCompleted = false;
-			editor.save = function ( ...args ) {
-				editor.save = save;
-				return Promise.resolve( save.apply( this, args ) ).finally( () => {
-					window.layersAcceptanceSaveCompleted = true;
-				} );
-			};
-		} );
-		await page.locator( '.save-button' ).click();
-		await page.waitForFunction( () => window.layersAcceptanceSaveCompleted === true );
+		// Uncertain publication disables Save and exposes the deliberate check.
+		await expect( page.locator( '.save-button' ) ).toBeDisabled();
+		await expect( page.locator( '.layers-page-revision-check-button' ) ).toBeEnabled();
+		await expect( page.locator( '.layers-page-revision-check-status' ) ).toHaveText(
+			await page.evaluate( () => mw.msg( 'layers-publication-failed' ) ) );
 		await page.waitForFunction( () => !window.layersEditorInstance.apiManager.pageOwnedBridge.saving );
 		await expect( page.locator( '.layers-spinner' ) ).toHaveCount( 0 );
 		expect( ( await status() ).phase ).toBe( 'uncertain' );

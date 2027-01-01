@@ -162,21 +162,13 @@ describeEditor( 'Property Panel', () => {
 
 	describeEditor( 'Arrow Properties', () => {
 		test( 'has endpoint inputs instead of position', async ( { page } ) => {
-			await editorPage.selectTool( 'arrow' );
-			await editorPage.drawOnCanvas( 50, 50, 250, 200 );
-			await page.waitForTimeout( 300 );
-			await editorPage.selectTool( 'pointer' );
-			await editorPage.clickCanvas( 150, 125 );
-			await page.waitForTimeout( 300 );
-
-			const x1 = await page.$( '[data-prop="x1"]' );
-			const y1 = await page.$( '[data-prop="y1"]' );
-			const x2 = await page.$( '[data-prop="x2"]' );
-			const y2 = await page.$( '[data-prop="y2"]' );
-			expect( x1 ).not.toBeNull();
-			expect( y1 ).not.toBeNull();
-			expect( x2 ).not.toBeNull();
-			expect( y2 ).not.toBeNull();
+			const arrow = await editorPage.createAndSelectArrow();
+			for ( const property of [ 'x1', 'y1', 'x2', 'y2' ] ) {
+				const input = page.locator( '[data-prop="' + property + '"]' );
+				await expect( input ).toBeVisible();
+				await expect( input ).toHaveValue( String( Math.round( arrow[ property ] ) ) );
+			}
+			await expect( page.locator( '[data-prop="x"], [data-prop="y"]' ) ).toHaveCount( 0 );
 		} );
 	} );
 

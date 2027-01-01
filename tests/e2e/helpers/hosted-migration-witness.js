@@ -95,14 +95,33 @@ async function pageWitness( api, lane ) {
 	// MediaWiki's multiple-title revision query returns one current head per
 	// title. An explicit rvlimit selects enumeration and is invalid here.
 	const titles = pagesByLane[ lane ];
+	const projectAlias = 'Project:Layers migration fixture';
+	let projectTitle;
+	if ( titles.includes( projectAlias ) ) {
+		// The installer assigns namespace 4 the wiki's own project name.
+		// Preserve the canonical alias in the request and prove the exact native
+		// display title and namespace ID on the returned revision owner.
+		const site = await api( { action: 'query', meta: 'siteinfo', siprop: 'namespaces', formatversion: 2 } );
+		assert( !site.error && !site.continue );
+		const project = site.query.namespaces[ 4 ];
+		assert.equal( project.id, 4 );
+		assert.equal( project.canonical, 'Project' );
+		assert.equal( typeof project.name, 'string' );
+		assert.match( project.name, /^[^:\r\n]+$/ );
+		projectTitle = project.name + ':Layers migration fixture';
+	}
 	const response = await api( { action: 'query', titles: titles.join( '|' ), prop: 'revisions',
 		formatversion: 2, rvslots: '*', rvprop: 'ids|timestamp|user|content' } );
 	assert( !response.error && !response.continue );
 	const pages = response.query.pages;
 	const normalize = title => title.replaceAll( '_', ' ' );
-	assert.deepEqual( pages.map( page => normalize( page.title ) ).sort(), titles.map( normalize ).sort() );
+	const expected = titles.map( title => normalize( title === projectAlias ? projectTitle : title ) );
+	assert.deepEqual( pages.map( page => normalize( page.title ) ).sort(), expected.sort() );
 	const result = pages.map( page => {
 		assert( page.pageid > 0 && page.revisions?.length === 1 && page.revisions[ 0 ].revid > 0 );
+		if ( projectTitle && normalize( page.title ) === normalize( projectTitle ) ) {
+			assert.equal( page.ns, 4 );
+		}
 		return { title: page.title, pageId: page.pageid, revision: page.revisions[ 0 ] };
 	} );
 	return result.sort( ( a, b ) => a.title.localeCompare( b.title ) );
