@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 'use strict';
 
-const { scopedRestorePlan } = require( '../e2e/helpers/scoped-identity-receipt.js' );
+const { scopedRestorePlan, verifyDraftDeparture } = require( '../e2e/helpers/scoped-identity-receipt.js' );
 
 function receiptFixture() {
 	const baselines = [
@@ -83,5 +83,32 @@ describe( 'Scoped acceptance cleanup receipts', () => {
 			}
 		} ).toThrow();
 		expect( write ).not.toHaveBeenCalled();
+	} );
+} );
+
+describe( 'Scoped acceptance final departure backup', () => {
+	const envelope = savedAt => ( { version: 1, scope: { owner: 'Page', baseRevisionId: 21, surfaceId: 'pdf-one' },
+		savedAt, phase: 'ready', editorState: { layers: [ { id: 'note', fontSize: 44 } ] },
+		wholePdfImportDraft: { session: { scope: { pageId: 6 }, snapshot: { surfaces: [ { source: { page: 1 } } ] } },
+			history: { timelines: [ { page: 1, timeline: { historyIndex: 1, history: [ 36, 44 ] } } ] } } } );
+	const original = JSON.stringify( envelope( 1000 ) );
+	test.each( [ 1000, 1960 ] )( 'permits only a monotonic savedAt refresh (%s)', timestamp => {
+		expect( verifyDraftDeparture( original, JSON.stringify( envelope( timestamp ) ) ) )
+			.toEqual( { beforeSavedAt: 1000, departedSavedAt: timestamp } );
+	} );
+	test.each( [
+		[ 'backwards timestamp', value => { value.savedAt = 999; } ],
+		[ 'invalid timestamp', value => { value.savedAt = '1960'; } ],
+		[ 'changed scope', value => { value.scope.surfaceId = 'pdf-two'; } ],
+		[ 'changed content', value => { value.editorState.layers[ 0 ].fontSize = 46; } ],
+		[ 'changed source', value => { value.wholePdfImportDraft.session.snapshot.surfaces[ 0 ].source.page = 2; } ],
+		[ 'changed history', value => { value.wholePdfImportDraft.history.timelines[ 0 ].timeline.historyIndex = 0; } ]
+	] )( 'rejects %s', ( name, change ) => {
+		const value = envelope( 1960 );
+		change( value );
+		expect( () => verifyDraftDeparture( original, JSON.stringify( value ) ) ).toThrow();
+	} );
+	test( 'rejects byte differences even if the parsed values agree', () => {
+		expect( () => verifyDraftDeparture( original, JSON.stringify( envelope( 1960 ), null, 2 ) ) ).toThrow();
 	} );
 } );

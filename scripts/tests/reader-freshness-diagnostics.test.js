@@ -84,3 +84,68 @@ test( 'compares a failed first browser read with only two bounded independent na
 	assert.deepEqual( JSON.parse( logs[ 1 ] ), { diagnostic: 'provider-freshness', expected: { displayed: 9, latest: 9 },
 		unavailable: true } );
 } );
+
+for ( const [ key, lane, prefix ] of [ [ 'inline', 'migrated', 'LAYERS_HISTORY_' ], [ 'journey', 'shared', 'LAYERS_HISTORY_SHARED_' ] ] ) {
+	test( 'history freshness independently identifies only the exact ' + key + ' fixture and native revision', async t => {
+		const batch = 'abcdef123456';
+		const base = 'http://localhost:8080/layers_m4_history_' + lane + '_123456_1_abcdef123456';
+		const owner = 'Layers_browser_acceptance_' + batch + '_' + key;
+		const url = base + '/index.php?title=' + owner;
+		const history = { key, base, owner, pageId: 12 };
+		const digest = 'a'.repeat( 64 );
+		const env = { GITHUB_ACTIONS: 'true', CI: 'true', LAYERS_E2E_DISPOSABLE: '1', LAYERS_HISTORY_HOSTED: '1',
+			LAYERS_HISTORY_BATCH: batch, [ prefix + 'SERVER' ]: base, [ prefix + 'IDENTITY' ]: digest };
+		const previous = Object.fromEntries( Object.keys( env ).map( name => [ name, process.env[ name ] ] ) );
+		Object.assign( process.env, env );
+		t.after( () => {
+			for ( const [ name, value ] of Object.entries( previous ) ) {
+				if ( value === undefined ) { delete process.env[ name ]; } else { process.env[ name ] = value; }
+			}
+		} );
+		const calls = [];
+		const logs = [];
+		t.mock.method( console, 'log', value => logs.push( value ) );
+		let documentIdentity = digest;
+		let queryPageId = 12;
+		const page = { url: () => url, evaluate: async () => ( { wgArticleId: 12, wgRevisionId: 48, wgCurRevisionId: 48 } ), request: {
+			get: async ( target, options ) => {
+				calls.push( { target, options } );
+				if ( target === url ) {
+					return { ok: () => true, status: () => 200, url: () => url,
+						headers: () => ( { 'x-layers-e2e-history-identity': documentIdentity } ),
+						body: async () => Buffer.from( 'RLCONF={"wgArticleId":12,"wgRevisionId":49,"wgCurRevisionId":49};' ) };
+				}
+				return { ok: () => true, headers: () => ( { 'x-layers-e2e-history-identity': digest, 'content-type': 'application/json' } ),
+					json: async () => ( { query: { pages: [ { title: owner.replaceAll( '_', ' ' ), pageid: queryPageId,
+						revisions: [ { revid: 49 } ] } ] } } ) };
+			}
+		} };
+		await diagnoseFreshness( page, null, { revisionId: 49, history } );
+		assert.equal( calls.length, 2 );
+		assert( calls.every( call => call.options.timeout === 6000 && call.options.maxRedirects === 0 ) );
+		const proof = JSON.parse( logs.at( -1 ) );
+		assert.equal( proof.diagnostic, 'history-freshness' );
+		assert.equal( proof.browser.displayed, 48 );
+		assert.equal( proof.independentConfig.displayed, 49 );
+		assert.equal( proof.apiLatestRevision, 49 );
+		assert.equal( proof.nativeIdentityExact, true );
+		assert.deepEqual( [ proof.expectedPageId, proof.browserPageId, proof.independentPageId, proof.apiPageId ], [ 12, 12, 12, 12 ] );
+		for ( const sensitive of [ digest, base, owner ] ) { assert( !logs.at( -1 ).includes( sensitive ) ); }
+
+		await diagnoseFreshness( page, null, { revisionId: 49, history: { ...history, owner: owner + '_other' } } );
+		assert.equal( calls.length, 2 );
+		assert.equal( JSON.parse( logs.at( -1 ) ).unavailable, true );
+
+		documentIdentity = 'b'.repeat( 64 );
+		await diagnoseFreshness( page, null, { revisionId: 49, history } );
+		assert.equal( calls.length, 3 );
+		assert.equal( JSON.parse( logs.at( -1 ) ).unavailable, true );
+
+		documentIdentity = digest;
+		queryPageId = 99;
+		await diagnoseFreshness( page, null, { revisionId: 49, history } );
+		assert.equal( calls.length, 5 );
+		assert.equal( JSON.parse( logs.at( -1 ) ).nativeIdentityExact, false );
+		assert.equal( JSON.parse( logs.at( -1 ) ).apiLatestRevision, null );
+	} );
+}

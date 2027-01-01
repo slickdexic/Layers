@@ -154,6 +154,8 @@ REQUIRED = {
 # Require the installed default parser's native media, exact source and cache
 # regressions independently of the older-core Cargo-free baseline.
 REQUIRED_PARSOID = {
+    ('ParsoidCreationOverlayTest', 'testScriptedNativeRenditionCreationRequiresExactVerifiedSource'),
+    ('ParsoidCreationOverlayTest', 'testScriptedNativeRenditionRequiresConfiguredLocalScript'),
     ('ParsoidCreationOverlayTest', 'testQueryFormDirectCreationControlsRequireExactCurrentOwnerSourceAndRights'),
     ('ParsoidCreationOverlayTest', 'testQueryFormNativeMultiMediaTemplateGroupRequiresUniqueOccurrenceProof'),
     ('ParsoidMediaEditingTest', 'testQueryFormNativeGeneratedGalleryHelperPreservesExactOccurrenceOrder'),

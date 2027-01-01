@@ -189,8 +189,15 @@ async function copyFixture( context, page, key ) {
 		for ( const [ field, value ] of Object.entries( fields ) ) {
 			await expect( form.locator( `input[name="${ field }"]` ) ).toHaveValue( String( value ) );
 		}
-		await expect( page.locator( '#mw-content-text' ) ).toContainText(
-			`“${ name }” from ${ prettySource } (revision ${ sourceRevision }) into ${ prettyOwner }` );
+		const destination = `from ${ prettySource } (revision ${ sourceRevision }) into ${ prettyOwner }`;
+		const content = page.locator( '#mw-content-text' );
+		if ( key === 'picker' ) {
+			const sourceFile = surface.source.fileTitle.replace( /^File:/, '' ).replaceAll( '_', ' ' );
+			await expect( content ).toContainText(
+				`“${ surface.label }” (image “${ sourceFile }”) ${ destination }. The new layer set will be named “${ name }”.` );
+		} else {
+			await expect( content ).toContainText( `“${ name }” ${ destination }` );
+		}
 		await expect( submit ).toBeVisible();
 		await unchanged();
 	};

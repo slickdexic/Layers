@@ -53,16 +53,42 @@ function responseSummary( response ) {
 		etagPresent: Boolean( headers.etag ), lastModifiedPresent: Boolean( headers[ 'last-modified' ] ) };
 }
 
+/** Permit independent reads only on the two disposable history owners under investigation. */
+function historyAdmission( url, history, expected ) {
+	const env = process.env;
+	const lanes = { inline: [ 'migrated', 'LAYERS_HISTORY_' ], journey: [ 'shared', 'LAYERS_HISTORY_SHARED_' ] };
+	const target = Object.hasOwn( lanes, history.key ) ? lanes[ history.key ] : null;
+	if ( !target || env.GITHUB_ACTIONS !== 'true' || env.CI !== 'true' || env.LAYERS_HISTORY_HOSTED !== '1' ||
+		!expected.displayed || expected.displayed !== expected.latest || !Number.isInteger( history.pageId ) || history.pageId < 1 ) {
+		throw new Error( 'Native history freshness source refused' );
+	}
+	const [ lane, prefix ] = target;
+	const base = new URL( history.base );
+	const digest = env[ prefix + 'IDENTITY' ];
+	if ( history.base !== env[ prefix + 'SERVER' ] || history.base !== base.origin + base.pathname ||
+		base.origin !== 'http://localhost:8080' || !new RegExp( '^/layers_m4_history_' + lane + '_[0-9]+_[0-9]+_[a-f0-9]{12}$' ).test( base.pathname ) ||
+		!/^[a-f0-9]{64}$/.test( digest || '' ) || !/^[a-z0-9]+$/.test( env.LAYERS_HISTORY_BATCH || '' ) ||
+		history.owner !== 'Layers_browser_acceptance_' + env.LAYERS_HISTORY_BATCH + '_' + history.key ||
+		url.origin !== base.origin || url.pathname !== base.pathname + '/index.php' || url.username || url.password || url.hash ||
+		[ ...url.searchParams.keys() ].length !== 1 || url.searchParams.get( 'title' )?.replaceAll( ' ', '_' ) !== history.owner ) {
+		throw new Error( 'Native history freshness owner refused' );
+	}
+	return digest;
+}
+
 /** Only after a failure, distinguish our first browser document from an independent native read. */
-async function diagnoseFreshness( page, navigation, { revisionId, latestRevisionId = revisionId, fields = [] } ) {
+async function diagnoseFreshness( page, navigation, { revisionId, latestRevisionId = revisionId, fields = [], history = null } ) {
 	const expected = { displayed: numeric( revisionId ), latest: numeric( latestRevisionId ) };
+	const diagnostic = history ? 'history-freshness' : 'provider-freshness';
 	try {
 		const url = new URL( page.url() );
 		if ( process.env.LAYERS_E2E_DISPOSABLE !== '1' || url.origin !== 'http://localhost:8080' ||
-			!/^\/layers_m44_[a-z0-9_]+\/index\.php$/.test( url.pathname ) || !url.searchParams.get( 'title' ) ) {
+			( !history && !/^\/layers_m44_[a-z0-9_]+\/index\.php$/.test( url.pathname ) ) || !url.searchParams.get( 'title' ) ) {
 			throw new Error( 'Native freshness source refused' );
 		}
+		const historyIdentity = history ? historyAdmission( url, history, expected ) : null;
 		const browser = await page.evaluate( () => ( {
+			wgArticleId: window.mw?.config?.get( 'wgArticleId' ),
 			wgRevisionId: window.mw?.config?.get( 'wgRevisionId' ),
 			wgCurRevisionId: window.mw?.config?.get( 'wgCurRevisionId' ),
 			wgLayersDrawingFields: window.mw?.config?.get( 'wgLayersDrawingFields' )
@@ -70,6 +96,9 @@ async function diagnoseFreshness( page, navigation, { revisionId, latestRevision
 		const requestHeaders = navigation?.request().headers() || {};
 		const fresh = await page.request.get( url.href, { maxRedirects: 0, timeout: DIAGNOSTIC_TIMEOUT_MS,
 			headers: { 'Cache-Control': 'no-cache' } } );
+		if ( historyIdentity && fresh.headers()[ 'x-layers-e2e-history-identity' ] !== historyIdentity ) {
+			throw new Error( 'Native history freshness document refused' );
+		}
 		const independent = responseSummary( fresh );
 		let server = null;
 		if ( fresh.ok() && fresh.url() === url.href ) {
@@ -79,22 +108,36 @@ async function diagnoseFreshness( page, navigation, { revisionId, latestRevision
 			} catch { /* Keep the native response status and cache categories. */ }
 		}
 		let latest = null;
+		let nativePageId = null;
+		let nativeIdentityExact = false;
 		try {
 			const query = await page.request.get( new URL( './api.php', url ).href, { maxRedirects: 0,
 				timeout: DIAGNOSTIC_TIMEOUT_MS, params: { action: 'query', titles: url.searchParams.get( 'title' ), prop: 'revisions', rvprop: 'ids',
 					format: 'json', formatversion: 2 } } );
-			if ( query.ok() ) { latest = numeric( ( await query.json() ).query?.pages?.[ 0 ]?.revisions?.[ 0 ]?.revid ); }
+			if ( query.ok() && ( !historyIdentity || ( query.headers()[ 'x-layers-e2e-history-identity' ] === historyIdentity &&
+				/^application\/json(?:\s*;|$)/i.test( query.headers()[ 'content-type' ] || '' ) ) ) ) {
+				const pages = ( await query.json() ).query?.pages;
+				const record = pages?.[ 0 ];
+				if ( !historyIdentity || ( pages?.length === 1 && record.pageid === history.pageId &&
+					record.title?.replaceAll( ' ', '_' ) === history.owner ) ) {
+					latest = numeric( record?.revisions?.[ 0 ]?.revid );
+					nativePageId = numeric( record?.pageid );
+					nativeIdentityExact = true;
+				}
+			}
 		} catch { /* Keep the independent native document identity. */ }
 		// Report only fixed cache categories, numeric identities and expected synthetic field matches.
 		// eslint-disable-next-line no-console
-		console.log( JSON.stringify( { diagnostic: 'provider-freshness', expected, browser: configSummary( browser, fields ),
+		console.log( JSON.stringify( { diagnostic, expected, browser: configSummary( browser, fields ),
 			firstResponse: { ...responseSummary( navigation ), conditionalRequest: Boolean( requestHeaders[ 'if-none-match' ] ||
 				requestHeaders[ 'if-modified-since' ] ), serviceWorker: navigation?.fromServiceWorker() === true },
-			independentResponse: independent, independentConfig: configSummary( server, fields ), apiLatestRevision: latest } ) );
+			independentResponse: independent, independentConfig: configSummary( server, fields ), apiLatestRevision: latest,
+			...( history ? { nativeIdentityExact, expectedPageId: history.pageId, browserPageId: numeric( browser.wgArticleId ),
+				independentPageId: numeric( server?.wgArticleId ), apiPageId: nativePageId } : {} ) } ) );
 	} catch {
 		// Keep the primary browser assertion even if best-effort diagnostics are unavailable.
 		// eslint-disable-next-line no-console
-		console.log( JSON.stringify( { diagnostic: 'provider-freshness', expected, unavailable: true } ) );
+		console.log( JSON.stringify( { diagnostic, expected, unavailable: true } ) );
 	}
 }
 

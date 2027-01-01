@@ -8,6 +8,7 @@ const { test, expect } = require( '@playwright/test' );
 const { randomBytes } = require( 'crypto' );
 const { editorJourney, verifyHistoryFixture } = require( './helpers/editor-journey' );
 const { readOwner } = require( './helpers/history-fixture' );
+const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
 
 test.describe.configure( { mode: 'serial' } );
 test.afterEach( verifyHistoryFixture );
@@ -54,14 +55,14 @@ async function adopt( page, fixture, item ) {
 	await fixture.beginWrite();
 	const summary = 'Adopt shared layer set ' + name;
 	await page.locator( 'input[name="wpsummary"]' ).fill( summary );
-	await page.getByRole( 'button', { name: 'Make it owned by the page', exact: true } ).click();
+	const [ navigation ] = await Promise.all( [ page.waitForNavigation(),
+		page.getByRole( 'button', { name: 'Make it owned by the page', exact: true } ).click() ] );
 	await page.waitForFunction( expected => window.mw?.config?.get( 'wgPageName' ) === expected, owner );
 	expect( page.url().startsWith( base + '/' ) ).toBe( true );
 	const adopted = await page.evaluate( () => mw.config.get( 'wgRevisionId' ) );
 	const record = ( await api( { action: 'query', prop: 'revisions', titles: owner,
 		rvprop: 'ids|comment|content', rvslots: '*' } ) ).query.pages[ 0 ].revisions[ 0 ];
-	expect( record ).toMatchObject( { revid: adopted, parentid: revid, comment: summary } );
-	await fixture.accept( adopted );
+	expect( record ).toMatchObject( { parentid: revid, comment: summary } );
 	const { surfaces } = JSON.parse( record.slots.layers.content );
 	expect( surfaces ).toHaveLength( snapshot.surfaces.length + 1 );
 	expect( surfaces ).toEqual( expect.arrayContaining( snapshot.surfaces ) );
@@ -76,6 +77,16 @@ async function adopt( page, fixture, item ) {
 		} );
 	}
 	expect( [ surface.canvas.width, surface.canvas.height ] ).toEqual( item.size );
+	// A confirmed exact native publication is safe to acknowledge for cleanup.
+	// The first browser navigation must independently show that same revision.
+	await fixture.accept( record.revid );
+	try {
+		expect( record.revid ).toBe( adopted );
+	} catch ( error ) {
+		await diagnoseFreshness( page, navigation, { revisionId: record.revid,
+			history: { base, owner, pageId, key: 'journey' } } );
+		throw error;
+	}
 	return { surface, adopted, surfaces };
 }
 

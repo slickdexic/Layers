@@ -4,13 +4,14 @@
 const { expect } = require( '@playwright/test' );
 
 /**
- * Click the first-Save control belonging to one exact file occurrence.
+ * Reveal the first-Save control belonging to one exact file occurrence.
  * A neighbouring upload, saved set or PDF page must never satisfy this check.
  *
  * @param {Object} page Playwright page
  * @param {Object} expected Owner, revision, file, layer set and optional PDF page
+ * @return {Promise<Object>} The mounted Edit layers button
  */
-async function openMediaCreation( page, { pageId, revid, file, label, pdfPage } ) {
+async function mediaCreationControl( page, { pageId, revid, file, label, pdfPage } ) {
 	const kind = pdfPage ? 'pdf' : 'image';
 	const identity = [ pageId, revid, kind, 'File:' + file, label.toLowerCase() ];
 	if ( pdfPage ) {
@@ -35,6 +36,13 @@ async function openMediaCreation( page, { pageId, revid, file, label, pdfPage } 
 	await page.mouse.move( 0, 0 );
 	await image.hover();
 	await expect( edit ).toBeVisible();
+	return edit;
+}
+
+/** Open the editor for the exact creation occurrence and verify its initial state. */
+async function openMediaCreation( page, expected ) {
+	const { label, pdfPage } = expected;
+	const edit = await mediaCreationControl( page, expected );
 	await edit.click();
 	await expect( page.locator( '.layers-canvas' ) ).toBeVisible();
 	if ( pdfPage ) {
@@ -51,4 +59,4 @@ async function openMediaCreation( page, { pageId, revid, file, label, pdfPage } 
 	}
 }
 
-module.exports = { openMediaCreation };
+module.exports = { openMediaCreation, mediaCreationControl };

@@ -64,9 +64,11 @@ final class MediaDecoration {
 			if ( $file->getMimeType() === 'application/pdf' &&
 				( !is_int( $count ) || $count < $options->requestedPage ) ) {
 				// Core may emit a deferred local image even when the authored page cannot
-				// exist in this upload. Only the private archive reader may replace it.
+				// exist in this upload. Core can clamp the native rendition to the last current page.
+				// Only the independently authorized archive reader may replace that preview.
 				if ( is_int( $count ) && $count > 0 &&
-					MediaSourceLookup::hasLocalRendition( $file, $image['src'] ?? null ) ) {
+					MediaSourceLookup::hasLocalRendition(
+						$file, $image['src'] ?? null, $image['width'] ?? null, $count ) ) {
 					$this->decoratePdfPreview( $file, $options, $gallery, $image );
 				}
 				return;
@@ -81,7 +83,8 @@ final class MediaDecoration {
 			if ( $onlyOccurrence && $this->decorateBinding( $file, $page, $selection, $options, $image ) ) {
 				return;
 			}
-			if ( MediaSourceLookup::hasLocalRendition( $file, $image['src'] ?? null ) ) {
+			if ( MediaSourceLookup::hasLocalRendition(
+				$file, $image['src'] ?? null, $image['width'] ?? null, $page ) ) {
 				if ( !$onlyOccurrence && LegacySourceCapture::supportsMime( $file ) &&
 					$this->decorateBinding( $file, $page, $selection, $options, $image, false, true ) ) {
 					return;
@@ -102,7 +105,7 @@ final class MediaDecoration {
 		$explicit = LegacyRowSelection::isExplicit( $selection );
 		$privateSource = ( $explicit ? LegacyRowSelection::id( $selection ) !== null : !$onlyOccurrence ) &&
 			LegacySourceCapture::supportsMime( $file ) &&
-			MediaSourceLookup::hasLocalRendition( $file, $image['src'] ?? null );
+			MediaSourceLookup::hasLocalRendition( $file, $image['src'] ?? null, $image['width'] ?? null, $page );
 		if ( $privateSource || $onlyOccurrence ) {
 			if ( $privateSource ) {
 				// Exact IDs read their retained upload. A named repeat privately replaces

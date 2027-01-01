@@ -101,17 +101,19 @@
 			};
 			await controller.revalidateRecovery( handle );
 			guard();
-			const match = store.listCandidates( scope ).some( writer => {
-				try {
-					controller.selectRecovery( writer );
-					return store.read( scope ) === raw;
-				} catch ( ignored ) { return false; }
-			} );
-			requireProof( match && session._revisionId === this.scope.baseRevisionId && session._phase === 'ready' );
 			const latest = JSON.parse( session._savedJson );
 			const previous = { _snapshot: session._snapshot, _savedJson: session._savedJson, _revisionId: session._revisionId };
+			const selected = controller._selectedLegacy ?? store._readWriterId ?? null;
+			const fallbackReader = store.fallback?._readWriterId ?? null;
 			let plan, applied = false;
 			try {
+				const match = store.listCandidates( scope ).some( writer => {
+					try {
+						controller.selectRecovery( writer );
+						return store.read( scope ) === raw;
+					} catch ( ignored ) { return false; }
+				} );
+				requireProof( match && session._revisionId === this.scope.baseRevisionId && session._phase === 'ready' );
 				// Preserve the loaded display during preflight. The native recovery transaction owns all visible changes.
 				this.base = base;
 				this.original = original;
@@ -162,13 +164,19 @@
 				this.live = null;
 				this.lifecycle.review = this;
 			} finally {
-				if ( plan ) {
-					if ( pdf ) { controller.releaseWholePdfDraftRecovery( plan ); }
-					else { bridge.releaseWorkingCopyDraftRecovery( plan ); }
-				}
-				if ( !applied ) {
-					reviews.delete( this.api );
-					if ( !bridge.disposed ) { Object.assign( session, previous ); }
+				try {
+					if ( plan ) {
+						if ( pdf ) { controller.releaseWholePdfDraftRecovery( plan ); }
+						else { bridge.releaseWorkingCopyDraftRecovery( plan ); }
+					}
+				} finally {
+					if ( !applied ) {
+						reviews.delete( this.api );
+						if ( !bridge.disposed ) { Object.assign( session, previous ); }
+						// Preview may select both the opaque record and its underlying fallback reader.
+						controller.selectRecovery( selected );
+						store.fallback?.selectRecovery( fallbackReader );
+					}
 				}
 			}
 		}

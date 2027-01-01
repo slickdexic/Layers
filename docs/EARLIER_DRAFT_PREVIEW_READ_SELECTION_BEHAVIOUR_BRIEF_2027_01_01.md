@@ -1,10 +1,10 @@
 # Earlier draft preview and read selection
 
-**January 1, 2027 UTC. Proposed for project owner approval.**
+**January 1, 2027 UTC. Behavior approved by the project owner. Implement and qualify the exact earlier-draft preview read-selection repair.**
 
 **UI-4/7/10, DATA-1/3, HIST-1/2.** Earlier recovery review preserves independent editor writers. An isolated test using the actual earlier-draft review, editor lifecycle, controller and fallback store reproduced a remaining initialization failure when an older IndexedDB backup's edits were already represented in the current saved revision. Review selected the older backup's opaque read token before proving whether it contained recoverable changes. After declining to offer that record, initialization attempted to inspect the current revision through the older token. The fallback store correctly refused the mismatched key with `layers-draft-storage-failed`; the editor could not reach its ready state. The isolated localStorage variant reached ready and wrote its exact independent current backup successfully. No publication or earlier record modification occurred. Protected reproduction and test output are in `tmp/v2-stable-qualification/ninth-earlier-draft-fallback-brief/evidence/`.
 
-## Proposed behaviour
+## Approved behaviour
 
 Keep earlier-draft discovery and preview scoped to the backup being inspected. Once an earlier candidate preview completes without applying an explicit recovery, restore the read selection that was active before that inspection, including the opaque IndexedDB candidate and its exact underlying fallback selection. This also applies when source/revision/permission validation fails or the earlier changes are already present in the newly saved revision. An editor opened on the admitted saved revision can then become ready if there is no eligible backup to offer. Existing earlier and current backups remain available under their exact keys.
 
@@ -13,3 +13,7 @@ When the user explicitly chooses a valid earlier draft, retain its selected reco
 ## Acceptance
 
 Reproduce the current failure against the actual fallback store and lifecycle with an exact earlier already-represented source. Verify the corrected lifecycle reaches ready on the current saved base, earlier backup bytes are preserved, and no publication occurs. Cover localStorage, packed and IndexedDB-backed drafts, absence of an eligible earlier record, and refused candidates after a read selection was established. Exercise explicit earlier recovery acceptance, keeping saved work, cancellation, failures during preview, and exact source/revision/permission changes. Verify the former selected record or fallback token is restored after preview without application, and that accepted recovery retains the chosen source while current durable writes remain independent. The separate hosted scoped draft witness should identify the exact current writer's durable key directly, independently of which earlier read source the editor has reviewed.
+
+## Focused verification
+
+The actual review, lifecycle, controller and storage classes pass 255 tests across six focused Jest suites. The corrected initializer reaches ready with a previously represented earlier copy in ordinary localStorage, quota-packed localStorage and IndexedDB. Direct reads and independent durable writer keys agree. The regression also exercises duplicate discovery with an existing opaque fallback selection, empty candidate matches, failed enumeration, preparation, release and commit, and explicitly accepted recovery with exact earlier writer identity and Undo/Redo history. Stored earlier bytes and the native saved base remain intact where recovery is declined or refused. No publication is performed. Installed browser verification is tracked separately in the stable qualification record.

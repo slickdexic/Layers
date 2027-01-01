@@ -2,7 +2,7 @@
 /** HIST-4/8, SEARCH. Exercise bare names with the ordinary post-migration editor. */
 const { test, expect } = require( '@playwright/test' );
 const { migrationSite } = require( './helpers/migration-site' );
-const { openMediaCreation } = require( './helpers/creation-overlay' );
+const { openMediaCreation, mediaCreationControl } = require( './helpers/creation-overlay' );
 const { LayersEditorPage } = require( './fixtures' );
 
 test( 'bare names mean page-owned drawings after migration (HIST-4, HIST-8)', async ( { page, context } ) => {
@@ -101,7 +101,7 @@ test( 'bare names mean page-owned drawings after migration (HIST-4, HIST-8)', as
 		const image = page.locator( 'img.layers-creation-image' );
 		await expect( image ).toHaveAttribute( 'data-layers-creation',
 			JSON.stringify( [ pageId, seed.revid, 'image', 'File:' + file, notes.toLowerCase() ] ) );
-		await hover( image.locator( '..' ) );
+		await mediaCreationControl( page, { pageId, revid: seed.revid, file, label: notes } );
 		await ( await hover( slide ) ).click();
 		await assertEditor( label, seed.revid );
 		await rectangle();

@@ -84,4 +84,19 @@ function scopedRestorePlan( receipt ) {
 	return Array.from( plans.values() );
 }
 
-module.exports = { scopedRestorePlan };
+/** Final departure may refresh the backup timestamp, but must preserve every other serialized byte. */
+function verifyDraftDeparture( before, departed ) {
+	const envelope = raw => {
+		assert( typeof raw === 'string', 'A complete durable backup is required' );
+		const value = JSON.parse( raw );
+		assert( value && positiveId( value.savedAt ) && JSON.stringify( value ) === raw,
+			'Expected exact serialized draft with a valid timestamp' );
+		return { savedAt: value.savedAt, payload: JSON.stringify( { ...value, savedAt: 0 } ) };
+	};
+	const original = envelope( before ), final = envelope( departed );
+	assert( final.savedAt >= original.savedAt, 'Final departure backup timestamp moved backwards' );
+	assert( final.payload === original.payload, 'Final departure changed the draft payload' );
+	return { beforeSavedAt: original.savedAt, departedSavedAt: final.savedAt };
+}
+
+module.exports = { scopedRestorePlan, verifyDraftDeparture };

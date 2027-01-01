@@ -2,6 +2,7 @@
 /** HIST-4/6, DATA-1, UI-10: inline slide identity and exact revision editing. */
 const { test, expect } = require( '@playwright/test' );
 const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
+const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
 const hosted = process.env.CI === 'true' && process.env.GITHUB_ACTIONS === 'true' &&
 	process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.LAYERS_HISTORY_HOSTED === '1';
 
@@ -291,9 +292,16 @@ test( 'read-only inline bound slide renders, isolates revisions, and reloads on 
 		publicationPending = false;
 		expect( doubleRevId ).toBeGreaterThan( secondRevId );
 
-		await page.goto( `${ base }/index.php?title=${ owner }` );
+		const doubleResponse = await page.goto( `${ base }/index.php?title=${ owner }` );
 		const doubleHosts = page.locator( '.layers-bound-slide' );
-		await expect( doubleHosts ).toHaveCount( 2 );
+		try {
+			await expect( doubleHosts ).toHaveCount( 2 );
+			expect( await page.evaluate( () => mw.config.get( 'wgRevisionId' ) ) ).toBe( doubleRevId );
+		} catch ( error ) {
+			await diagnoseFreshness( page, doubleResponse, { revisionId: doubleRevId,
+				history: { base, owner, pageId, key: 'inline' } } );
+			throw error;
+		}
 
 		const canvasA = doubleHosts.nth( 0 ).locator( 'canvas' );
 		const canvasB = doubleHosts.nth( 1 ).locator( 'canvas' );

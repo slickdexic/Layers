@@ -62,7 +62,7 @@ trait IsolatedLocalRepoFixture {
 		$this->assertSame( $timestamp, $repo->newFile( $title )->getTimestamp() );
 	}
 
-	protected function setUpIsolatedLocalRepoFixture(): void {
+	protected function setUpIsolatedLocalRepoFixture( ?string $thumbScriptUrl = null ): void {
 		$directory = $this->getNewTempDirectory();
 		$root = realpath( wfTempDir() );
 		if ( !$root || !str_starts_with( $directory, $root . '/' ) ) {
@@ -108,7 +108,11 @@ trait IsolatedLocalRepoFixture {
 				return $path;
 			}
 		};
-		$repo = new LocalRepo( [ 'name' => 'layers-native-fixture', 'backend' => $backend, 'url' => '/test-files' ] );
+		$repoOptions = [ 'name' => 'layers-native-fixture', 'backend' => $backend, 'url' => '/test-files' ];
+		if ( $thumbScriptUrl !== null ) {
+			$repoOptions['thumbScriptUrl'] = $thumbScriptUrl;
+		}
+		$repo = new LocalRepo( $repoOptions );
 		$physical = self::guardIsolatedFixtureRepository( $repo );
 		$repos = $this->createMock( RepoGroup::class );
 		$repos->method( 'getLocalRepo' )->willReturn( $repo );

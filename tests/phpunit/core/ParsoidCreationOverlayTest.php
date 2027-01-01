@@ -16,6 +16,7 @@ use MediaWiki\Extension\Layers\Api\ApiLayersPublish;
 use MediaWiki\Extension\Layers\Hooks\BoundSlideHooks;
 use MediaWiki\Extension\Layers\Migration\MigrationState;
 use MediaWiki\Extension\Layers\Parsoid\MediaPostProcessor;
+use MediaWiki\Extension\Layers\Parsoid\MediaSourceLookup;
 use MediaWiki\Extension\Layers\Rest\CreationPdfHandler;
 use MediaWiki\Extension\Layers\Rest\PinnedPdfResponseHeaders;
 use MediaWiki\Extension\Layers\Revision\CreationOverlayControls;
@@ -77,6 +78,13 @@ class ParsoidCreationOverlayTest extends \MediaWikiIntegrationTestCase {
 			$services = $this->getServiceContainer();
 			$services->resetServiceForTesting( 'ParsoidSiteConfig' );
 			$this->assertSame( './index.php?title=', $services->getParsoidSiteConfig()->relativeLinkPrefix() );
+		}
+		if ( $this->getName( false ) === 'testScriptedNativeRenditionCreationRequiresExactVerifiedSource' ) {
+			$this->overrideConfigValues( [ 'ScriptPath' => '/layers-query-fixture',
+				'ArticlePath' => '/layers-query-fixture/index.php?title=$1',
+				'ThumbnailScriptPath' => '/layers-query-fixture/thumb.php', 'GenerateThumbnailOnParse' => false ] );
+			$this->getServiceContainer()->resetServiceForTesting( 'ParsoidSiteConfig' );
+			$this->setUpIsolatedLocalRepoFixture( '/layers-query-fixture/thumb.php' );
 		}
 		$this->overrideConfigValues( [ 'LayersPageDrawingNamespaces' => null, 'LayersSlidesEnable' => true,
 			'RateLimits' => [] ] );
@@ -206,6 +214,183 @@ class ParsoidCreationOverlayTest extends \MediaWikiIntegrationTestCase {
 	private function identity( RevisionRecord $revision, File $file, string $name, ?int $page = null ): string {
 		return CreationOverlayControls::identity( $revision->getPageId(), $revision->getId(),
 			$page === null ? 'image' : 'pdf', 'File:' . $file->getName(), $name, $page );
+	}
+
+	public function testScriptedNativeRenditionCreationRequiresExactVerifiedSource(): void {
+		$this->requirePdf();
+		$editor = $this->editor();
+		$reader = $this->getTestUser()->getUser();
+		$this->overrideUserPermissions( $reader, [ 'read' ] );
+		$image = $this->file( 'scripted-image', 'test-standalone-image.png' );
+		$pdf = $this->file( 'scripted-pdf', 'test-multipage.pdf' );
+		$source = implode( "\n", [
+			$this->embed( $image, '|First named image|layerset=Picture' ),
+			$this->embed( $image, '|View-only repeat|layerset=Picture|noedit' ),
+			$this->embed( $pdf, '|page=2|Guide page two|layerset=Guide' ),
+			$this->embed( $pdf, '|page=1|Guide page one|layerset=Guide' ),
+		] );
+		$revision = $this->saveSource( $source );
+		$before = $this->snapshot( $revision );
+		$parsed = $this->render( $revision, $editor );
+		$hosts = $this->xpath( $parsed )->query( '//img' );
+		$this->assertCount( 4, $hosts );
+		$services = $this->getServiceContainer();
+		$urls = $services->getUrlUtils();
+		$expected = [
+			[ $image, 1, 'Picture', false ], [ $image, 1, 'Picture', true ],
+			[ $pdf, 2, 'Guide', false ], [ $pdf, 1, 'Guide', false ],
+		];
+		$witnesses = [];
+		$actual = [];
+		$identities = [];
+		foreach ( $hosts as $i => $host ) {
+			[ $file, $page, $label, $noEdit ] = $expected[$i];
+			$script = $file->getRepo()->getThumbScriptUrl();
+			$this->assertSame( '/layers-query-fixture/thumb.php', $script );
+			$width = (int)$host->getAttribute( 'width' );
+			$this->assertGreaterThan( 0, $width );
+			$transform = $file->getHandler()->getScriptedTransform( $file,
+				wfAppendQuery( $script, [ 'f' => $file->getName() ] ), [ 'width' => $width, 'page' => $page ] );
+			$this->assertNotFalse( $transform );
+			$expectedUrl = $urls->expand( $transform->getUrl(), PROTO_CURRENT );
+			$nativeUrl = $urls->expand( $host->getAttribute( 'src' ), PROTO_CURRENT );
+			$pdfPage = $file->getMimeType() === 'application/pdf' ? $page : null;
+			$identity = $this->identity( $revision, $file, $label, $pdfPage );
+			$identities[] = $identity;
+			$actual[] = $host->getAttribute( 'data-layers-creation' );
+			$witnesses[] = [ 'file' => $file->getName(), 'requestedPage' => $page, 'width' => $width,
+				'expectedNativeUrl' => $expectedUrl, 'actualNativeUrl' => $nativeUrl,
+				'admitted' => $host->hasAttribute( 'data-layers-creation' ),
+				'expectedIdentity' => $identity, 'actualIdentity' => end( $actual ),
+				'localRendition' => MediaSourceLookup::hasLocalRendition(
+					$file, $host->getAttribute( 'src' ), (string)$width, $page ),
+				'noEdit' => $host->hasAttribute( 'data-layers-noedit' ), 'expectedNoEdit' => $noEdit,
+			];
+		}
+		$fixture = getenv( 'LAYERS_ISOLATED_FIXTURE_WITNESS' );
+		if ( $fixture ) {
+			file_put_contents( dirname( $fixture ) . '/native-scripted-rendition-witness.json', json_encode( [
+				'source' => $source, 'prefix' => $services->getParsoidSiteConfig()->relativeLinkPrefix(),
+				'media' => $witnesses,
+				'controls' => array_keys( $this->output( $revision, $parsed, $editor )[self::CONTROLS] ?? [] ),
+				'mainUnchanged' => $before === $this->snapshot( $revision ),
+			], JSON_THROW_ON_ERROR ) );
+		}
+		$this->assertSame( $before, $this->snapshot( $revision ) );
+		foreach ( $witnesses as $witness ) {
+			$this->assertSame( $witness['expectedNativeUrl'], $witness['actualNativeUrl'] );
+			$this->assertTrue( $witness['localRendition'] );
+		}
+		$this->assertSame( $identities, $actual,
+			'Authorized exact native scripted rendition must retain its creation control' );
+		$controls = $this->output( $revision, $parsed, $editor )[self::CONTROLS];
+		$this->assertEqualsCanonicalizing( array_values( array_unique( $identities ) ), array_keys( $controls ) );
+		foreach ( $hosts as $i => $host ) {
+			$this->assertSame( $expected[$i][3], $host->hasAttribute( 'data-layers-noedit' ) );
+		}
+		foreach ( $controls as $control ) {
+			$this->assertTrue( $control['exactSource'] );
+		}
+		$readerControls = $this->output( $revision, $parsed, $reader )[self::CONTROLS];
+		$this->assertEqualsCanonicalizing( array_keys( $controls ), array_keys( $readerControls ) );
+		foreach ( $readerControls as $control ) {
+			$this->assertArrayNotHasKey( 'editUrl', $control );
+		}
+		$denied = $this->createMock( Authority::class );
+		$denied->method( 'getUser' )->willReturn( $reader );
+		$denied->method( 'definitelyCan' )->willReturn( false );
+		$denied->method( 'authorizeRead' )->willReturn( false );
+		$this->assertArrayNotHasKey( self::CONTROLS, $this->output( $revision, $parsed, $denied ) );
+		$pdfUrl = $witnesses[2]['actualNativeUrl'];
+		$pdfWidth = (string)$witnesses[2]['width'];
+		foreach ( [ $pdfUrl . '&other=1', $pdfUrl . '&width=100', str_replace( '/thumb.php?', '/other.php?', $pdfUrl ),
+			preg_replace( '#^https?://[^/]+#', 'https://foreign.invalid', $pdfUrl ) ] as $wrongUrl ) {
+			$this->assertFalse( MediaSourceLookup::hasLocalRendition( $pdf, $wrongUrl, $pdfWidth, 2 ) );
+		}
+		$this->assertFalse( MediaSourceLookup::hasLocalRendition( $image, $pdfUrl, $pdfWidth, 2 ) );
+		$this->assertFalse( MediaSourceLookup::hasLocalRendition( $pdf, $pdfUrl, $pdfWidth, 1 ) );
+		$this->assertFalse( MediaSourceLookup::hasLocalRendition( $pdf, $pdfUrl, $pdfWidth, 0 ) );
+		$this->assertFalse( MediaSourceLookup::hasLocalRendition( $pdf, $pdfUrl, $pdfWidth, 3 ) );
+		$this->assertFalse( MediaSourceLookup::hasLocalRendition( $pdf, $pdfUrl, (string)( (int)$pdfWidth - 1 ), 2 ) );
+		foreach ( [ null, '', '0', '-100', '100px', '99999999999999999999', (string)PHP_INT_MAX ] as $badWidth ) {
+			$this->assertFalse( MediaSourceLookup::hasLocalRendition( $pdf, $pdfUrl, $badWidth, 2 ) );
+		}
+		$otherRepoFile = $this->createMock( File::class );
+		$otherRepoFile->method( 'getRepo' )->willReturn( $this->createMock( \MediaWiki\FileRepo\FileRepo::class ) );
+		$this->assertFalse( MediaSourceLookup::hasLocalRendition( $otherRepoFile, $pdfUrl, $pdfWidth, 2 ) );
+
+		// The script location does not authorize original bytes or carry a trusted upload version.
+		// Existing private creation source and exact native first Save must still supply the pin.
+		$imageReader = new PageMissingImageViewerReadService( $services, $this->pilot->getScope() );
+		$pdfReader = new PageMissingPdfViewerReadService( $services, $this->pilot->getScope() );
+		$imageQuery = $this->exactAssetQuery( $controls[$identities[0]]['preview']['imageUrl'], 'image' );
+		$pdfQuery = $this->exactAssetQuery( $controls[$identities[2]]['preview']['viewer']['source']['url'], 'pdf' );
+		foreach ( [ [ $imageReader, $imageQuery, 'image', 'test-standalone-image.png' ],
+			[ $pdfReader, $pdfQuery, 'pdf', 'test-multipage.pdf' ] ] as [ $service, $query, $kind, $asset ] ) {
+			$response = $this->exactCreationResponse( $service, $query, $kind, $reader );
+			$this->assertSame( 200, $response->getStatusCode() );
+			$this->assertSame( file_get_contents( __DIR__ . '/../../fixtures/assets/' . $asset ),
+				$response->getBody()->getContents() );
+			$response->getBody()->close();
+			$response = $this->exactCreationResponse( $service, $query, $kind, $denied );
+			$this->assertSame( 404, $response->getStatusCode() );
+			$response->getBody()->close();
+		}
+		parse_str( (string)parse_url( $controls[$identities[2]]['editUrl'], PHP_URL_QUERY ), $selection );
+		$this->assertMatchesRegularExpression( '/\A[0-9a-f]{64}\z/', $selection['sourcekey'] );
+		$entry = $this->pilot->prepareBoundEditorEntry( $revision->getPageId(), $revision->getId(),
+			(int)$selection['start'], $selection['expected'], $editor, $selection['sourcekey'] );
+		$surface = $entry['pageOwned']['newSurface'];
+		$this->assertSame( $pdf->getSha1(), $surface['source']['sha1'] );
+		$this->assertSame( 2, $surface['source']['page'] );
+		$surface['layers'][] = [ 'id' => 'note', 'type' => 'text', 'x' => 1, 'y' => 1,
+			'text' => 'Private scripted archive' ];
+		$savedId = $this->publishExactCreation( $revision, $selection, [ $surface ], $editor );
+		$saved = $services->getRevisionLookup()->getRevisionById( $savedId, IDBAccessObject::READ_LATEST );
+		$this->assertSame( $revision->getId(), $saved->getParentId() );
+		$this->assertSame( $source, $this->snapshot( $saved )[2] );
+		$binding = 'v1:' . $saved->getPageId() . ':' . $surface['id'];
+		$savedHtml = $this->render( $saved, $reader )->getContentHolderText();
+		$this->assertStringContainsString( 'data-layers-binding="' . $binding . '"', $savedHtml );
+		$this->assertArrayNotHasKey( self::CONTROLS, $this->output( $revision, $parsed, $editor ) );
+		$this->assertStringNotContainsString( 'data-layers-creation=',
+			$this->render( $revision, $reader )->getContentHolderText() );
+
+		// A replacement with one PDF page leaves the exact earlier page readable only through its authorized archive.
+		$currentFile = $this->upload( $pdf->getName(), 'test-multipage-replacement.pdf', '20260907120000' );
+		$this->assertFixtureReplacement( $pdf->getName(), '20260907120000' );
+		$this->assertSame( 1, $currentFile->pageCount() );
+		$archived = $this->render( $saved, $reader )->getContentHolderText();
+		$this->assertStringContainsString( 'data-layers-binding="' . $binding . '"', $archived );
+		$this->assertStringContainsString( 'data-layers-archive-source="1"', $archived );
+		$this->assertStringNotContainsString( $surface['source']['sha1'], $archived );
+		$this->assertStringNotContainsString( 'Private scripted archive', $archived );
+		$readerService = TestingAccessWrapper::newFromObject( $this->pilot )->reader;
+		$owner = Title::newFromPageIdentity( $saved->getPage() );
+		$bundle = $readerService->readBoundSurfaces( $owner, $savedId, [ $binding ], $reader, true )[$binding];
+		$this->assertSame( $surface['source'], $bundle['surface']['source'] );
+		$this->assertTrue( $bundle['source']['archived'] );
+		$this->assertTrue( $bundle['source']['exactVersion'] );
+		$this->assertSame( [], $readerService->readBoundSurfaces( $owner, $savedId, [ $binding ], $denied, true ) );
+		$this->getDb()->newUpdateQueryBuilder()->update( 'oldimage' )->set( [ 'oi_deleted' => File::DELETED_FILE ] )
+			->where( [ 'oi_name' => $pdf->getName(), 'oi_timestamp' => $surface['source']['timestamp'] ] )
+			->caller( __METHOD__ )->execute();
+		$currentFile->purgeCache();
+		$this->assertSame( [], $readerService->readBoundSurfaces( $owner, $savedId, [ $binding ], $reader, true ) );
+		$this->assertStringNotContainsString( 'data-layers-binding="' . $binding . '"',
+			$this->render( $saved, $reader )->getContentHolderText() );
+		$this->assertSame( $source, $this->snapshot( $saved )[2] );
+		$this->assertSame( $surface['source'], $this->surfaces( $saved )[0]['source'] );
+	}
+
+	public function testScriptedNativeRenditionRequiresConfiguredLocalScript(): void {
+		$image = $this->file( 'ordinary-native-image', 'test-standalone-image.png' );
+		$this->assertFalse( (bool)$image->getRepo()->getThumbScriptUrl() );
+		$url = wfAppendQuery( '/layers-query-fixture/thumb.php', [ 'f' => $image->getName(), 'width' => 100 ] );
+		$this->assertFalse( MediaSourceLookup::hasLocalRendition( $image, $url, '100' ) );
+		$this->assertTrue( MediaSourceLookup::hasLocalRendition( $image, $image->getUrl() ) );
+		$thumb = $image->getThumbUrl( '100px-' . $image->getName() );
+		$this->assertTrue( MediaSourceLookup::hasLocalRendition( $image, $thumb ) );
 	}
 
 	public function testDirectCreationControlsRequireExactCurrentOwnerSourceAndRights(): void {

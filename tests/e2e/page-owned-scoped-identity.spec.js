@@ -3,7 +3,8 @@
 const { test, expect } = require( '@playwright/test' );
 const fs = require( 'fs' );
 const path = require( 'path' );
-const { scopedRestorePlan } = require( './helpers/scoped-identity-receipt.js' );
+const { createHash } = require( 'node:crypto' );
+const { scopedRestorePlan, verifyDraftDeparture } = require( './helpers/scoped-identity-receipt.js' );
 const { hostedMode, hostedReceipt, authenticatedActor, ownerWitness, mediaWitness } = require( './helpers/hosted-reader-site' );
 
 test.describe.configure( { mode: 'serial' } );
@@ -527,23 +528,25 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 		const draftRevision = destination.lastOwnedRevision;
 		const draftSnapshot = await read( destination, draftRevision );
 		const drafts = [];
+		const readBackup = ( original = null ) => page.evaluate( async reference => {
+			const controller = window.layersEditorInstance.apiManager.pageOwnedDrafts.controller;
+			const store = controller.store, scope = controller.getRecoveryScope(), writer = reference ? reference.writer : store._writerId;
+			if ( reference && JSON.stringify( reference.scope ) !== JSON.stringify( scope ) ) {
+				throw new Error( 'Draft recovery scope changed' );
+			}
+			const key = store._recordKey( store._validateAndBuildKey( scope ), writer );
+			const fallback = reference ? reference.fallback : store.currentFallback?.has( key ) === true;
+			const stored = store.readReviewedCopy( key, !fallback );
+			const verified = fallback ? await store.database.read( key ) === stored : true;
+			return { scope, writer, fallback, raw: stored != null && verified ?
+				window.Layers.Editor.PageOwnedDraftStore.unpack( stored ) : null };
+		}, original );
 		for ( const [ id, note, size ] of [ [ 'c2_pdf_one', 'Destination page one', 44 ],
 			[ 'c2_pdf_two', 'Destination page two', 46 ] ] ) {
 			await openEditor( destination, id, note );
 			await editFont( note, size );
 			// The live property changes before its history transaction commits.
 			// Observe the production backup instead of forcing a premature flush.
-			const readBackup = () => page.evaluate( async () => {
-				const controller = window.layersEditorInstance.apiManager.pageOwnedDrafts.controller;
-				const store = controller.store, scope = controller.getRecoveryScope(), writer = store._writerId;
-				const key = store._recordKey( store._validateAndBuildKey( scope ), writer );
-				const fallback = store.currentFallback?.has( key ) === true;
-				// Recovery inspection can retain an earlier writer. Read this editor's exact durable key.
-				const stored = store.readReviewedCopy( key, !fallback );
-				const verified = fallback ? await store.database.read( key ) === stored : true;
-				return { scope, writer, raw: stored != null && verified ?
-					window.Layers.Editor.PageOwnedDraftStore.unpack( stored ) : null };
-			} );
 			await expect.poll( async () => {
 				const { raw } = await readBackup();
 				return raw && JSON.parse( raw ).editorState.layers.find( layer => layer.text === note )?.fontSize;
@@ -571,6 +574,10 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 		}
 		expect( drafts[ 0 ].scope.surfaceId ).not.toBe( drafts[ 1 ].scope.surfaceId );
 		expect( drafts[ 0 ].writer ).not.toBe( drafts[ 1 ].writer );
+		evidence.drafts = drafts;
+		evidence.draftDepartures = [];
+		const hashBackup = raw => createHash( 'sha256' ).update( raw ).digest( 'hex' );
+		saveEvidence();
 		for ( const draft of drafts ) {
 			await page.goto( `${ base }/index.php?title=Special:EditLayersPage&owner=${ encodeURIComponent( destination.owner ) }` +
 				`&revid=${ draftRevision }&surface=${ draft.id }` );
@@ -578,22 +585,30 @@ test( 'J112C2 scoped editor, PDF rename, copy and draft acceptance', async ( { p
 			await expect( recovery ).toBeVisible();
 			await screenshot( draft.id + '_recovery_offer' );
 			await expect( recovery.getByRole( 'heading', { name: 'Recover unsaved changes?', exact: true } ) ).toBeVisible();
+			const reference = { scope: draft.scope, writer: draft.writer, fallback: draft.fallback };
+			const departed = await readBackup( reference );
+			expect( departed.scope ).toEqual( draft.scope );
+			expect( departed.writer ).toBe( draft.writer );
+			// The original editor's pagehide backup can refresh savedAt after the first durable receipt.
+			const departure = { id: draft.id, ...verifyDraftDeparture( draft.raw, departed.raw ),
+				beforeSha256: hashBackup( draft.raw ), departedSha256: hashBackup( departed.raw ) };
+			evidence.draftDepartures.push( departure );
+			saveEvidence();
 			await recovery.getByRole( 'button', { name: 'Recover changes', exact: true } ).click( { timeout: 10000 } );
 			await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready === true,
 				null, { timeout: 60000 } );
 			expect( await page.evaluate( ( note ) => window.layersEditorInstance.stateManager.get( 'layers' )
 				.find( ( layer ) => layer.text === note ).fontSize, draft.note ) ).toBe( draft.size );
 			expect( await page.evaluate( () => window.layersEditorInstance.hasUnsavedChanges() ) ).toBe( true );
-			const preserved = await page.evaluate( ( original ) => {
-				const store = window.layersEditorInstance.apiManager.pageOwnedDrafts.controller.store;
-				store.selectRecovery( original.writer );
-				return store.read( original.scope );
-			}, draft );
-			expect( preserved ).toBe( draft.raw );
+			const preserved = await readBackup( reference );
+			expect( preserved.scope ).toEqual( draft.scope );
+			expect( preserved.writer ).toBe( draft.writer );
+			expect( preserved.raw === departed.raw, 'Final departure backup changed during recovery' ).toBe( true );
+			departure.preservedSha256 = hashBackup( preserved.raw );
+			saveEvidence();
 			await screenshot( draft.id + '_recovered' );
 			expect( ( await current( destination.owner ) ).revisions[ 0 ].revid ).toBe( draftRevision );
 		}
-		evidence.drafts = drafts;
 		const beforeConflict = await read( destination );
 		await publish( destination, beforeConflict, draftMain + '\nJ112C2 concurrent main-slot checkpoint.',
 			'J112C2 advance owner while recovered editor remains stale' );

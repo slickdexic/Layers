@@ -76,9 +76,12 @@ final class MediaSourceLookup {
 	 * Establish only the native repository and resource. A thumbnail URL is not an upload witness.
 	 * An independent private read must supply the exact saved source before replacing this rendition.
 	 */
-	public static function hasLocalRendition( File $file, ?string $src ): bool {
+	public static function hasLocalRendition( File $file, ?string $src, ?string $nativeWidth = null,
+		int $page = 1
+	): bool {
 		$services = MediaWikiServices::getInstance();
-		if ( $src === null || $src === '' || $file->getRepo() !== $services->getRepoGroup()->getLocalRepo() ) {
+		$repo = $file->getRepo();
+		if ( $src === null || $src === '' || $repo !== $services->getRepoGroup()->getLocalRepo() ) {
 			return false;
 		}
 		$urls = $services->getUrlUtils();
@@ -92,14 +95,47 @@ final class MediaSourceLookup {
 		}
 		$thumb = $file->getThumbUrl();
 		$thumb = is_string( $thumb ) ? $urls->expand( $thumb, PROTO_CURRENT ) : null;
-		if ( !is_string( $thumb ) || !str_starts_with( $actual, rtrim( $thumb, '/' ) . '/' ) ) {
+		if ( is_string( $thumb ) && str_starts_with( $actual, rtrim( $thumb, '/' ) . '/' ) ) {
+			// Compare the native thumbnail folder and one encoded leaf, without interpreting a
+			// size, PDF page, archive date or upload version from its filename.
+			$leaf = rawurldecode( substr( $actual, strlen( rtrim( $thumb, '/' ) ) + 1 ) );
+			if ( $leaf !== '' && $leaf !== '.' && $leaf !== '..' && strpbrk( $leaf, "/\\?#\r\n" ) === false ) {
+				return true;
+			}
+		}
+		$script = $repo->getThumbScriptUrl();
+		$width = (int)$nativeWidth;
+		if ( !is_string( $script ) || $script === '' || $width < 1 || (string)$width !== $nativeWidth || $page < 1 ) {
 			return false;
 		}
-		// Compare the native thumbnail folder and one encoded leaf, without interpreting a
-		// size, PDF page, archive date or upload version from its filename.
-		$leaf = rawurldecode( substr( $actual, strlen( rtrim( $thumb, '/' ) ) + 1 ) );
-		return $leaf !== '' && $leaf !== '.' && $leaf !== '..' &&
-			strpbrk( $leaf, "/\\?#\r\n" ) === false;
+		// Rebuild the URL using the same trusted repository, known file and native handler as File::transform.
+		// No source, page or parameter is inferred from the rendered URL, and no transform is requested.
+		try {
+			$pageCount = $file->getMimeType() === 'application/pdf' ? $file->pageCount() : 1;
+			if ( !is_int( $pageCount ) || $page > $pageCount ) {
+				return false;
+			}
+			$sourceWidth = $file->getWidth( $page );
+			$sourceHeight = $file->getHeight( $page );
+			// Keep File::scaleHeight's source-height by destination-width multiplication representable.
+			if ( !is_int( $sourceWidth ) || $sourceWidth < 1 || !is_int( $sourceHeight ) || $sourceHeight < 1 ||
+				$width > intdiv( PHP_INT_MAX, $sourceHeight ) ) {
+				return false;
+			}
+			$handler = $file->getHandler();
+			if ( !$handler ) {
+				return false;
+			}
+			$rendition = $handler->getScriptedTransform( $file,
+				wfAppendQuery( $script, [ 'f' => $file->getName() ] ), [ 'width' => $width, 'page' => $page ] );
+			if ( !$rendition || $rendition->isError() || $rendition->getWidth() !== $width ) {
+				return false;
+			}
+			$expected = $rendition->getUrl();
+			return is_string( $expected ) && $actual === $urls->expand( $expected, PROTO_CURRENT );
+		} catch ( \Throwable ) {
+			return false;
+		}
 	}
 
 	public static function title( string $resource ): ?Title {

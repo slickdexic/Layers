@@ -29,7 +29,9 @@ beforeEach( () => {
 		get length() { return records.size; },
 		setItem( key, value ) {
 			if ( this.fail ) { throw new Error(); }
-			if ( this.full ) { throw Object.assign( new Error(), { name: 'QuotaExceededError' } ); }
+			if ( this.full && ( this.full !== 'packed' || !value.startsWith( 'layers-packed-draft-v1:' ) ) ) {
+				throw Object.assign( new Error(), { name: 'QuotaExceededError' } );
+			}
 			records.set( key, value );
 		}
 	};
@@ -51,11 +53,13 @@ async function setup( { identity = scope, kind = 'image', next = 'independent', 
 	const source = await context( kind, true );
 	const writer = controller( source, 'a' );
 	source.store.state.layers = [ { ...source.store.state.layers[ 0 ], x: 139 } ];
+	if ( fallback === 'packed' ) { source.store.state.layers[ 0 ].text = 'long text '.repeat( 450 ); }
 	source.history.saveState( 'Move text' );
 	storage.full = fallback;
 	await writer.persistDurably();
 	const tip = clone( source.base );
 	tip.surfaces[ next === 'independent' ? 1 : 0 ].layers[ 0 ].x = next === 'represented' ? 139 : 162;
+	if ( fallback === 'packed' && next === 'represented' ) { tip.surfaces[ 0 ].layers[ 0 ].text = source.store.state.layers[ 0 ].text; }
 	const current = await context( kind, true, tip, 13 );
 	const { reader, editor, bridge, session, publisher } = current;
 	const authority = { pageId: 7, revisionId: 13, editUrl: '/edit', surface: tip.surfaces[ 0 ] };
@@ -75,8 +79,21 @@ async function setup( { identity = scope, kind = 'image', next = 'independent', 
 	return { dialog, authority, reader, session, publisher, target, source, ui, tip, actions };
 }
 
-test.each( [ false, true ] )( 'recovers independently with verified fallback %s and preserves Undo', async fallback => {
+function readSelection( store ) {
+	return [ store._readWriterId, store.selectedFallback, store.fallback._readWriterId ];
+}
+
+function expectSelection( store, previous ) {
+	readSelection( store ).forEach( ( value, index ) => expect( value ).toBe( previous[ index ] ) );
+}
+
+test.each( [ false, true, 'packed' ] )( 'recovers independently with verified fallback %s and preserves Undo', async fallback => {
 	const { dialog, reader, session, publisher, target } = await setup( { fallback } );
+	const store = target.store, previous = readSelection( store );
+	dialog.choose.mockImplementation( () => {
+		expectSelection( store, previous );
+		return 0;
+	} );
 	await lifecycle.initialize();
 	expect( dialog.choose ).toHaveBeenCalledTimes( 1 );
 	expect( reader.api.get ).toHaveBeenCalledWith( expect.objectContaining( {
@@ -84,6 +101,12 @@ test.each( [ false, true ] )( 'recovers independently with verified fallback %s 
 	} ) );
 	expect( session.getStatus().phase ).toBe( 'conflict' );
 	expect( session.getDraft().baseRevisionId ).toBe( 12 );
+	expect( store._writerId ).toBe( 'b'.repeat( 32 ) );
+	if ( fallback === true ) {
+		expect( store.selectedFallback.writer ).toBe( 'a'.repeat( 32 ) );
+	} else {
+		expect( store._readWriterId ).toBe( 'a'.repeat( 32 ) );
+	}
 	await expect( lifecycle.save() ).rejects.toThrow();
 	const result = await lifecycle.reconcile( async () => 13 );
 	expect( result.draftPersisted ).toBe( true );
@@ -93,43 +116,106 @@ test.each( [ false, true ] )( 'recovers independently with verified fallback %s 
 	expect( publisher.publish ).not.toHaveBeenCalled();
 } );
 
-test( 'reads fresh exact local writer backup after an already represented earlier review', async () => {
-	const { dialog, session, publisher, target } = await setup( { next: 'represented' } );
+test.each( [ false, true, 'packed' ] )( 'reads fresh exact own backup after an already represented earlier review (%s)', async fallback => {
+	const { dialog, session, publisher, target } = await setup( { next: 'represented', fallback } );
 	const prior = [ ...records, ...db.records ];
+	expect( prior ).toHaveLength( 1 );
+	if ( fallback === 'packed' ) { expect( prior[ 0 ][ 1 ] ).toMatch( /^layers-packed-draft-v1:/ ); }
+	const store = target.store, previous = readSelection( store );
 	await lifecycle.initialize();
 	expect( lifecycle.ready ).toBe( true );
 	expect( dialog.choose ).not.toHaveBeenCalled();
 	const currentScope = target.getRecoveryScope();
 	expect( session.getStatus().phase ).toBe( 'ready' );
 	expect( currentScope.baseRevisionId ).toBe( 13 );
-	const store = target.store, selected = store._readWriterId;
-	const selectedFallback = store.selectedFallback, fallbackReader = store.fallback._readWriterId;
-	expect( selected ).not.toBe( store._writerId );
+	expectSelection( store, previous );
 
 	const editor = target.bridge.editor, layers = editor.stateManager.get( 'layers' );
 	editor.stateManager.set( 'layers', [ { ...layers[ 0 ], x: 174 } ] );
 	editor.historyManager.saveState( 'Current edit' );
 	expect( await lifecycle.flushDurably() ).toBe( true );
-	expect( store.read( currentScope ) ).toBeNull();
 	const key = store._recordKey( store._validateAndBuildKey( currentScope ), store._writerId );
-	expect( store.currentFallback.has( key ) ).toBe( false );
-	const own = JSON.parse( Store.unpack( store.readReviewedCopy( key, !store.currentFallback.has( key ) ) ) );
+	expect( store.currentFallback.has( key ) ).toBe( fallback === true );
+	const durable = store.readReviewedCopy( key, fallback !== true );
+	if ( fallback === true ) { expect( await store.database.read( key ) ).toBe( durable ); }
+	if ( fallback === 'packed' ) { expect( durable ).toMatch( /^layers-packed-draft-v1:/ ); }
+	const own = JSON.parse( Store.unpack( durable ) );
+	expect( store.read( currentScope ) ).toBe( JSON.stringify( own ) );
 	expect( own.scope ).toEqual( currentScope );
 	expect( own.editorState.layers[ 0 ].x ).toBe( 174 );
-	expect( store._readWriterId ).toBe( selected );
-	expect( store.selectedFallback ).toBe( selectedFallback );
-	expect( store.fallback._readWriterId ).toBe( fallbackReader );
+	expectSelection( store, previous );
 	for ( const [ key, raw ] of prior ) {
 		expect( records.get( key ) ?? db.records.get( key ) ).toBe( raw );
 	}
 	expect( publisher.publish ).not.toHaveBeenCalled();
 } );
 
+test.each( [ 'preview', 'no match', 'enumeration failure', 'plan refusal', 'release failure', 'commit refusal' ] )(
+	'restores an existing opaque IndexedDB selection after %s', async outcome => {
+		const { source, target, session, publisher } = await setup( { fallback: true } );
+		source.store.state.layers = [ { ...source.store.state.layers[ 0 ], x: 141 } ];
+		source.history.saveState( 'Second earlier edit' );
+		await controller( source, 'c' ).persistDurably();
+		const store = target.store, scopeNow = target.getRecoveryScope();
+		const earlier = { ...scopeNow, baseRevisionId: 12 };
+		await store.initialize( scopeNow );
+		store.selectRecovery( store.listCandidates( earlier )[ 0 ] );
+		expect( store.selectedFallback.writer ).toBe( 'a'.repeat( 32 ) );
+		const previous = readSelection( store );
+		const duplicateKey = store._recordKey( store._validateAndBuildKey( earlier ), 'c'.repeat( 32 ) );
+		// Duplicate discovery really changes the inner reader before it returns or throws.
+		records.set( duplicateKey, db.records.get( duplicateKey ) );
+		const handle = store.listEarlierCreationCandidates( scopeNow, false, true ).find( item =>
+			store.inspectEarlierCreationCandidate( item ).writerId === 'c'.repeat( 32 ) );
+		const review = new Review( lifecycle );
+		review.live = JSON.stringify( target.bridge.getLiveState() );
+		const list = store.listCandidates.bind( store );
+		let enumerated;
+		if ( [ 'no match', 'enumeration failure' ].includes( outcome ) ) {
+			jest.spyOn( store, 'listCandidates' ).mockImplementationOnce( scopeToList => {
+				list( scopeToList );
+				enumerated = store.fallback._readWriterId;
+				if ( outcome === 'enumeration failure' ) { throw new Error( 'Enumeration failed' ); }
+				return [ 'd'.repeat( 32 ) ];
+			} );
+		} else if ( outcome === 'plan refusal' ) {
+			jest.spyOn( target.bridge, 'prepareWorkingCopyDraftRecovery' ).mockImplementationOnce( () => {
+				throw new Error( 'Invalid preview plan' );
+			} );
+		} else if ( outcome === 'release failure' ) {
+			const release = target.bridge.releaseWorkingCopyDraftRecovery.bind( target.bridge );
+			jest.spyOn( target.bridge, 'releaseWorkingCopyDraftRecovery' ).mockImplementationOnce( plan => {
+				release( plan );
+				throw new Error( 'Preview release failed' );
+			} );
+		} else if ( outcome === 'commit refusal' ) {
+			jest.spyOn( target.bridge, 'commitWorkingCopyDraftRecovery' ).mockImplementationOnce( () => {
+				throw new Error( 'Recovery commit refused' );
+			} );
+		}
+		const before = [ ...records, ...db.records ];
+		if ( outcome === 'preview' ) {
+			const preview = await review.open( handle, false );
+			expect( preview.editorState.layers[ 0 ].x ).toBe( 141 );
+		} else {
+			await expect( review.open( handle, outcome === 'commit refusal' ) ).rejects.toThrow();
+		}
+		if ( [ 'no match', 'enumeration failure' ].includes( outcome ) ) { expect( enumerated ).toBe( 'c'.repeat( 32 ) ); }
+		expectSelection( store, previous );
+		expect( JSON.parse( store.read( earlier ) ).editorState.layers[ 0 ].x ).toBe( 139 );
+		expect( session.getDraft().baseRevisionId ).toBe( 13 );
+		expect( JSON.stringify( target.bridge.getLiveState() ) ).toBe( review.live );
+		expect( [ ...records, ...db.records ] ).toEqual( before );
+		expect( publisher.publish ).not.toHaveBeenCalled();
+	}
+);
+
 test.each( [ 'page', 'pin', 'rights', 'hidden', 'user', 'wiki', 'malformed', 'invalid time' ] )(
 	'withholds ineligible earlier work for %s', async reason => {
 		const identity = { ...scope };
 		if ( [ 'user', 'wiki' ].includes( reason ) ) { identity[ reason ] = 'different'; }
-		const { dialog, authority, reader, session, publisher } = await setup( { identity } );
+		const { dialog, authority, reader, session, publisher, target } = await setup( { identity } );
+		const previous = readSelection( target.store );
 		if ( reason === 'page' ) { authority.pageId++; }
 		if ( reason === 'pin' ) { authority.surface.source.sha1 = 'replacement'; }
 		if ( reason === 'rights' ) { authority.editUrl = null; }
@@ -144,6 +230,7 @@ test.each( [ 'page', 'pin', 'rights', 'hidden', 'user', 'wiki', 'malformed', 'in
 		await lifecycle.initialize();
 		expect( dialog.choose ).not.toHaveBeenCalled();
 		expect( session.getDraft().baseRevisionId ).toBe( 13 );
+		expectSelection( target.store, previous );
 		expect( Array.from( records ) ).toEqual( before );
 		expect( publisher.publish ).not.toHaveBeenCalled();
 	}
@@ -193,7 +280,8 @@ test( 'a failed replacement backup preserves the source and publication hold', a
 } );
 
 test.each( [ 'saved', null ] )( 'keeping the earlier draft with %s never publishes', async choice => {
-	const { dialog, source, session, publisher, actions } = await setup();
+	const { dialog, source, session, publisher, actions, target } = await setup();
+	const previous = readSelection( target.store );
 	source.store.state.layers[ 0 ].x = 140;
 	controller( source, 'c' ).persist();
 	const original = Array.from( records );
@@ -202,13 +290,15 @@ test.each( [ 'saved', null ] )( 'keeping the earlier draft with %s never publish
 	expect( actions.cancel ).toHaveBeenCalledTimes( choice === null ? 1 : 0 );
 	expect( dialog.choose.mock.calls[ 0 ][ 0 ].map( item => item.base ) ).toEqual( [ 12, 12 ] );
 	expect( session.getDraft().baseRevisionId ).toBe( 13 );
+	expectSelection( target.store, previous );
 	expect( Array.from( records ) ).toEqual( original );
 	expect( publisher.publish ).not.toHaveBeenCalled();
 	expect( Review.forPage( source.reader.api, 12 ) ).toBeNull();
 } );
 
 test.each( [ false, true ] )( 'a backup changed during selection cannot be opened (IndexedDB %s)', async fallback => {
-	const { dialog, session, publisher, ui } = await setup( { fallback } );
+	const { dialog, session, publisher, ui, target } = await setup( { fallback } );
+	const previous = readSelection( target.store );
 	const table = fallback ? db.records : records;
 	dialog.choose.mockImplementation( () => {
 		const [ key ] = table.keys();
@@ -218,6 +308,7 @@ test.each( [ false, true ] )( 'a backup changed during selection cannot be opene
 	await lifecycle.initialize();
 	expect( ui.notifyEarlierFailure ).toHaveBeenCalledTimes( 1 );
 	expect( session.getDraft().baseRevisionId ).toBe( 13 );
+	expectSelection( target.store, previous );
 	expect( publisher.publish ).not.toHaveBeenCalled();
 } );
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify native Parsoid media rendered through the configured local on-demand thumbnail script using the exact core handler and existing authorized file, owner, revision and upload-source witnesses.
+- Restore the prior read selection when reviewing an earlier draft without applying it, including the exact IndexedDB fallback selection. Preserve an explicitly selected recovery source and independent editor writes.
 - Synchronize reused folder disclosure state and its existing accessible name, title and icons. Settle a pending property edit before an admitted editor Undo/Redo so the preceding layer and its Redo remain correct. Cancel obsolete number-input previews when committing the value so a delayed callback cannot overwrite its restored history.
 - Support MediaWiki’s configured native query-form Parsoid article-path prefix with the existing exact file, owner, revision and source checks, preserving native media links, captions and template proof.
 - Confirm nonempty-folder deletion through every existing command route. Keep reciprocal folder membership when keeping nested children or deleting a child, collect mixed-selection decisions before making changes, and record each confirmed deletion as one Undo/Redo action.
