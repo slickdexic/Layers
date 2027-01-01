@@ -11,6 +11,7 @@ const os = require( 'node:os' );
 const path = require( 'node:path' );
 const { randomBytes } = require( 'node:crypto' );
 const { execFileSync } = require( 'node:child_process' );
+const { migrationSiteInfo } = require( '../helpers/hosted-migration-witness' );
 
 const env = process.env;
 const lanes = [ 'shown', 'bare', 'migration' ];
@@ -131,10 +132,7 @@ async function seedLane( host, lane ) {
 	assert( !fs.existsSync( root + '/enable-owner-namespaces' ) );
 	runPhp( host.core, conf, [ host.core + '/maintenance/run.php', 'update', '--quick', '--conf', conf ] );
 	prepareEntryPoints( host.core, name, root, conf );
-	const result = await fetch( server + '/api.php?action=query&meta=siteinfo&siprop=general|extensions&format=json&formatversion=2',
-		{ redirect: 'error' } );
-	assert( result.ok );
-	const site = ( await result.json() ).query;
+	const { site, identity } = await migrationSiteInfo( server, lane );
 	assert.equal( site.general.wikiid, name );
 	assert.equal( site.general.scriptpath, '/' + name );
 	assert.equal( site.general.generator, 'MediaWiki 1.44.3' );
@@ -142,8 +140,7 @@ async function seedLane( host, lane ) {
 	assert( site.extensions.some( extension => extension.name === 'PDF Handler' ),
 		'Native migration fixture requires the registered PDF Handler extension' );
 	assert( !site.extensions.some( extension => extension.name === 'Cargo' ) );
-	const headers = result.headers.get( 'x-layers-e2e-identity' );
-	assert.match( headers, /^[a-f0-9]{64}$/ );
+	assert.match( identity, /^[a-f0-9]{64}$/ );
 	// Use the existing native seeder, exact fixture identities and guarded
 	// maintenance path; no browser operation receives a command string.
 	execFileSync( process.execPath, [ path.join( env.GITHUB_WORKSPACE, 'tests/e2e/fixtures/seed-migration-sites.js' ), lane, server ], {
@@ -154,15 +151,12 @@ async function seedLane( host, lane ) {
 	assert.equal( seeded.base, server );
 	fs.appendFileSync( host.envFile, prefix + 'SEED=' + receipt + '\n' +
 		prefix + 'USERNAME=' + username + '\n' + prefix + 'PASSWORD=' + password + '\n' );
-	return { lane, wikiId: name, scriptpath: '/' + name, receipt, nativeIdentity: headers };
+	return { lane, wikiId: name, scriptpath: '/' + name, receipt, nativeIdentity: identity };
 }
 
 ( async () => {
 	const host = verifyHosted();
-	const root = await fetch( base + '/api.php?action=query&meta=siteinfo&siprop=general|extensions&format=json&formatversion=2',
-		{ redirect: 'error' } );
-	assert( root.ok );
-	const rootSite = ( await root.json() ).query;
+	const { site: rootSite } = await migrationSiteInfo( base, 'root' );
 	assert.equal( rootSite.general.wikiid, 'mediawiki' );
 	assert.equal( rootSite.general.scriptpath, '' );
 	assert.equal( rootSite.general.generator, 'MediaWiki 1.44.3' );

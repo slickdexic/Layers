@@ -24,8 +24,8 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 		expect( owner ).toMatch( /^Layers_pdf_restore_acceptance_/ );
 		const api = async ( fields, post = false ) => {
 			const data = { ...fields, format: 'json', formatversion: 2 };
-			const response = post ? await context.request.post( base + '/api.php', { form: data, maxRedirects: 0 } ) :
-				await context.request.get( base + '/api.php', { params: data, maxRedirects: 0 } );
+			const response = post ? await context.request.post( base + '/api.php', { form: data, maxRedirects: 0, timeout: 15000 } ) :
+				await context.request.get( base + '/api.php', { params: data, maxRedirects: 0, timeout: 15000 } );
 			expect( response.ok() ).toBe( true );
 			const result = await response.json(); expect( result.error ).toBeUndefined(); return result;
 		};
@@ -85,22 +85,59 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 			expect( JSON.parse( current.slots.layers.content ) ).toEqual( doc );
 			owned = current.revid; return owned;
 		};
+		let stage = 'initial saved PDF';
+		const mark = value => {
+			stage = value;
+			if ( hosted ) {
+				console.log( 'PDF restore fixture stage: ' + value );
+			}
+		};
 		const download = async name => {
-			await page.goto( base + '/index.php?title=' + encodeURIComponent( owner ) );
+			mark( name + ' navigate to exact owner' );
+			await page.goto( base + '/index.php?title=' + encodeURIComponent( owner ), { timeout: 30000 } );
 			const binding = 'v1:' + pageId + ':' + first.id;
 			const host = page.locator( '.layers-bound-file-view.layers-bound-controls[data-layers-binding="' + binding +
 				'"][data-layers-revision="' + owned + '"]' );
 			await expect( host ).toHaveCount( 1 );
-			await host.scrollIntoViewIfNeeded(); await host.hover();
-			await host.getByRole( 'button', { name: 'View full size', exact: true } ).click();
+			mark( name + ' exact linked PDF occurrence' );
+			const nativeMedia = host.getByRole( 'img' );
+			await expect( nativeMedia ).toHaveCount( 1 );
+			const nativeLink = nativeMedia.locator( 'xpath=ancestor::a[1]' );
+			await expect( nativeLink ).toHaveCount( 1 );
+			const href = new URL( await nativeLink.getAttribute( 'href', { timeout: 15000 } ), base + '/' );
+			expect( href.origin ).toBe( new URL( base ).origin );
+			const pathname = decodeURIComponent( href.pathname );
+			const fileStart = pathname.indexOf( '/File:' );
+			const linkTitle = href.searchParams.get( 'title' ) || ( fileStart >= 0 ? pathname.slice( fileStart + 1 ) : '' );
+			expect( linkTitle.replaceAll( '_', ' ' ) ).toBe( first.source.fileTitle.replaceAll( '_', ' ' ) );
+			// Native media links and action controls may be separate DOM branches.
+			// Resolve the single exact figure containing this binding and revision.
+			const figure = host.locator( 'xpath=ancestor::figure[1]' );
+			await expect( figure ).toHaveCount( 1 );
+			const toolbar = figure.getByRole( 'toolbar', { name: 'Layer actions', exact: true } );
+			await expect( toolbar ).toHaveCount( 1 );
+			mark( name + ' independently scoped View full size control' );
+			await page.mouse.move( 0, 0 );
+			await nativeMedia.hover( { timeout: 15000 } );
+			const view = toolbar.getByRole( 'button', { name: 'View full size', exact: true } );
+			await expect( view ).toBeVisible();
+			await view.click( { timeout: 15000 } );
+			mark( name + ' download control ready' );
 			const button = page.getByRole( 'button', { name: 'Download PDF', exact: true } );
 			await expect( button ).toBeEnabled();
-			const pending = page.waitForEvent( 'download' ); await button.click();
-			const output = testInfo.outputPath( name ); await ( await pending ).saveAs( output );
+			mark( name + ' native download event' );
+			const [ pending ] = await Promise.all( [
+				page.waitForEvent( 'download', { timeout: 30000 } ), button.click( { timeout: 15000 } )
+			] );
+			const output = testInfo.outputPath( name ); await pending.saveAs( output );
 			const bytes = fs.readFileSync( output ); expect( bytes.subarray( 0, 5 ).toString() ).toBe( '%PDF-' );
-			await page.getByRole( 'button', { name: 'Close', exact: true } ).click(); return bytes;
+			mark( name + ' downloaded exact PDF bytes' );
+			await page.getByRole( 'button', { name: 'Close', exact: true } ).click( { timeout: 15000 } );
+			return bytes;
 		};
+		let primaryFailure;
 		try {
+			mark( 'publish two annotated PDF pages' );
 			const saved = structuredClone( original ), second = structuredClone( first );
 			second.id = 'restore-pdf-second'; second.source.page = 2;
 			second.canvas.width = 208; second.canvas.height = 416;
@@ -109,25 +146,27 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 			saved.surfaces.push( second );
 			const historical = await publish( saved, 'PDF restore acceptance: saved two pages' );
 			const reference = await download( 'historical-annotated.pdf' );
+			mark( 'remove second PDF member' );
 			const rolledBack = structuredClone( original );
 			rolledBack.surfaces.find( s => s.kind === 'slide' ).layers[ 0 ].text = 'Keep later unrelated work';
 			const reverted = await publish( rolledBack, 'PDF restore acceptance: remove second page layers' );
-			await page.goto( base + '/index.php?title=' + encodeURIComponent( owner ) + '&action=history' );
+			mark( 'open historical PDF layers and restore' );
+			await page.goto( base + '/index.php?title=' + encodeURIComponent( owner ) + '&action=history', { timeout: 30000 } );
 			const link = page.locator( `.layers-history-view-link[href*="revid=${ historical }&"]` )
 				.filter( { hasText: first.label } );
-			await expect( link ).toHaveCount( 1 ); const href = await link.getAttribute( 'href' ); await link.click();
+			await expect( link ).toHaveCount( 1 ); const href = await link.getAttribute( 'href' ); await link.click( { timeout: 15000 } );
 			await expect( page.locator( '#layers-history-container canvas' ) ).toBeVisible();
 			const restore = page.getByRole( 'button', { name: 'Restore this version', exact: true } );
-			await expect( restore ).toBeVisible(); await restore.scrollIntoViewIfNeeded();
+			await expect( restore ).toBeVisible(); await restore.scrollIntoViewIfNeeded( { timeout: 15000 } );
 			await page.screenshot( { path: testInfo.outputPath( 'pdf-restore-offer.png' ) } );
 			await expect( page.locator( 'input[name="wpbase"]' ) ).toHaveValue( String( reverted ) );
 			await Promise.all( [
 				page.waitForURL( url => url.origin === new URL( base ).origin && !url.searchParams.has( 'revid' ) &&
 					( url.searchParams.get( 'title' )?.replace( / /g, '_' ) === owner ||
-					decodeURIComponent( url.pathname ).replace( / /g, '_' ).endsWith( '/' + owner ) ) ),
-				restore.click()
+					decodeURIComponent( url.pathname ).replace( / /g, '_' ).endsWith( '/' + owner ) ), { timeout: 30000 } ),
+				restore.click( { timeout: 15000 } )
 			] );
-			await page.waitForFunction( expected => window.mw?.config?.get( 'wgPageName' ) === expected, owner );
+			await page.waitForFunction( expected => window.mw?.config?.get( 'wgPageName' ) === expected, owner, { timeout: 30000 } );
 			const current = await latest();
 			expect( current.revid ).toBeGreaterThan( reverted );
 			expect( current.parentid ).toBe( reverted );
@@ -145,18 +184,29 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 			expect( history.map( r => r.revid ) ).toEqual( [ owned, reverted ] );
 			const restoredPdf = await download( 'restored-annotated.pdf' );
 			expect( restoredPdf.equals( reference ) ).toBe( true );
-			await page.goto( new URL( href, base + '/' ).href );
+			mark( 'historical and anonymous Restore refusal' );
+			await page.goto( new URL( href, base + '/' ).href, { timeout: 30000 } );
 			await expect( restore ).toHaveCount( 0 );
 			expect( ( await latest() ).revid ).toBe( owned );
 			const anonymous = await context.browser().newContext(), reader = await anonymous.newPage();
 			try {
-				await reader.goto( new URL( href, base + '/' ).href );
+				await reader.goto( new URL( href, base + '/' ).href, { timeout: 30000 } );
 				await expect( reader.getByRole( 'button', { name: 'Restore this version', exact: true } ) ).toHaveCount( 0 );
 			} finally { await anonymous.close(); }
 			expect( errors ).toEqual( [] );
-		} finally {
+		} catch ( error ) {
+			primaryFailure = error;
+			if ( hosted ) {
+				console.log( 'PDF restore primary failure at ' + stage );
+			}
+		}
+		let cleanupHeadVerified = false, cleanupRestoreAttempted = false;
+		try {
+			mark( 'independent exact-head cleanup' );
 			const current = await latest(); expect( current.revid, 'Do not overwrite a newer or unconfirmed revision' ).toBe( owned );
+			cleanupHeadVerified = true;
 			if ( owned !== baseline.revid ) {
+				cleanupRestoreAttempted = true;
 				await publish( original, 'PDF restore acceptance: restore exact baseline' );
 			}
 			const restored = await latest();
@@ -167,7 +217,7 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 				const independent = await context.browser().newContext();
 				try {
 					const request = await independent.request.get( base + '/api.php', {
-						maxRedirects: 0, params: { action: 'query', titles: owner, prop: 'revisions',
+						maxRedirects: 0, timeout: 15000, params: { action: 'query', titles: owner, prop: 'revisions',
 							rvslots: '*', rvprop: 'ids|content', format: 'json', formatversion: 2 }
 					} );
 					expect( request.ok() ).toBe( true );
@@ -177,7 +227,7 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 					expect( record.revisions[ 0 ].slots.main.content ).toBe( main );
 					expect( JSON.parse( record.revisions[ 0 ].slots.layers.content ) ).toEqual( original );
 					const source = await independent.request.get( base + '/api.php', {
-						maxRedirects: 0, params: { action: 'query', titles: receipt.media.title, prop: 'imageinfo',
+						maxRedirects: 0, timeout: 15000, params: { action: 'query', titles: receipt.media.title, prop: 'imageinfo',
 							iiprop: 'timestamp|sha1|size|mime', iilimit: 2, format: 'json', formatversion: 2 }
 					} );
 					expect( source.ok() ).toBe( true );
@@ -185,7 +235,7 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 					expect( media.pageid ).toBe( receipt.media.pageId );
 					expect( media.imageinfo ).toEqual( [ receipt.media.info ] );
 					const historical = await independent.request.get( base + '/api.php', {
-						maxRedirects: 0, params: { action: 'query', revids: baseline.revid, prop: 'revisions',
+						maxRedirects: 0, timeout: 15000, params: { action: 'query', revids: baseline.revid, prop: 'revisions',
 							rvslots: '*', rvprop: 'ids|content', format: 'json', formatversion: 2 }
 					} );
 					expect( historical.ok() ).toBe( true );
@@ -201,5 +251,18 @@ test( 'historical Restore recovers the complete PDF after a page member was remo
 					} );
 				} finally { await independent.close(); }
 			}
+			mark( 'independent exact cleanup proved' );
+		} catch ( cleanupFailure ) {
+			if ( hosted ) {
+				console.log( 'PDF restore exact cleanup proof failed: ' + JSON.stringify( {
+					headVerified: cleanupHeadVerified, restoreAttempted: cleanupRestoreAttempted, savedSlotsExact: false
+				} ) );
+			}
+			if ( !primaryFailure ) {
+				throw cleanupFailure;
+			}
+		}
+		if ( primaryFailure ) {
+			throw primaryFailure;
 		}
 	} );

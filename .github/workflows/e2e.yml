@@ -62,7 +62,7 @@ jobs:
             core: '1.44.3'
             series: '1.44'
             parser: legacy
-            php: '8.2'
+            php: '8.3'
             pdf_ref: '8e2b408aed481f189e266e21abf4e5c24d2ca3f0'
             archive_sha256: '581cc1f7ed9f8e302e38eacea74cc63ff9f2ed5d8412f3920e7d7118351832ff'
             cargo_ref: '3dc65263537bfaf2ee24f3147926876daf25b86e'
@@ -79,9 +79,9 @@ jobs:
 
           # Independent FreeBSD ports digest for the official 1.44 archive:
           # https://github.com/freebsd/freebsd-ports/blob/d9f4c33dff0731922e0feb8c4d0dba02349ac7e8/www/mediawiki144/distinfo
-          # The 1.44 full editor uses maintained PHP 8.3 after verified
-          # PHP 8.2 SIGSEGV failures. Independent 1.44 specialized lanes
-          # retain their exact PHP 8.2 configuration for comparison.
+          # The historical 1.44 hosted browser lanes use maintained PHP 8.3.
+          # The recorded PHP 8.2 SIGSEGV failures remain qualification
+          # evidence independently of these maintained-PHP runs.
           - core: '1.44.3'
             series: '1.44'
             parser: legacy
@@ -104,7 +104,7 @@ jobs:
           - core: '1.44.3'
             series: '1.44'
             parser: legacy
-            php: '8.2'
+            php: '8.3'
             lane: reader-qualification
             pdf_ref: '8e2b408aed481f189e266e21abf4e5c24d2ca3f0'
             archive_sha256: '581cc1f7ed9f8e302e38eacea74cc63ff9f2ed5d8412f3920e7d7118351832ff'
@@ -113,7 +113,7 @@ jobs:
           - core: '1.44.3'
             series: '1.44'
             parser: legacy
-            php: '8.2'
+            php: '8.3'
             lane: history-copy
             pdf_ref: '8e2b408aed481f189e266e21abf4e5c24d2ca3f0'
             archive_sha256: '581cc1f7ed9f8e302e38eacea74cc63ff9f2ed5d8412f3920e7d7118351832ff'

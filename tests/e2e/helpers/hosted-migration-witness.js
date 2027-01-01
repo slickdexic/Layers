@@ -23,6 +23,43 @@ const pagesByLane = {
 	]
 };
 
+/** A single-read identity probe. Never share a keepalive connection across native installations. */
+async function migrationSiteInfo( server, lane, load = fetch ) {
+	assert( [ 'root', 'shown', 'bare', 'migration' ].includes( lane ) );
+	const url = new URL( server );
+	assert.equal( url.origin, 'http://localhost:8080' );
+	assert.equal( url.username + url.password + url.search + url.hash, '' );
+	if ( lane === 'root' ) {
+		assert.equal( server, url.origin );
+	} else {
+		assert.match( url.pathname, new RegExp( '^/layers_m4_mig[a-z0-9]+_' + lane + '[0-9]+_[a-z0-9]+$' ) );
+		assert.equal( server, url.origin + url.pathname );
+	}
+	const label = 'Native migration ' + lane + ' identity';
+	let response;
+	try {
+		response = await load( server + '/api.php?action=query&meta=siteinfo&siprop=general|extensions&format=json&formatversion=2', {
+			redirect: 'error', headers: { Connection: 'close' }, signal: AbortSignal.timeout( 15000 )
+		} );
+	} catch ( error ) {
+		const codes = [ 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT',
+			'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'ABORT_ERR' ];
+		const code = codes.includes( error?.cause?.code ) ? error.cause.code :
+			( [ 'TimeoutError', 'AbortError' ].includes( error?.name ) ? error.name : 'transport-failed' );
+		throw new Error( label + ' read failed (' + code + ')' );
+	}
+	assert( response.ok, label + ' HTTP ' + response.status );
+	assert( /^application\/json(?:\s*;|$)/i.test( response.headers.get( 'content-type' ) || '' ), label + ' expected JSON' );
+	let result;
+	try {
+		result = await response.json();
+	} catch {
+		throw new Error( label + ' returned invalid JSON' );
+	}
+	assert( !result.error && result.query, label + ' API response refused' );
+	return { site: result.query, identity: response.headers.get( 'x-layers-e2e-identity' ) };
+}
+
 async function mediaWitness( api, base, lane ) {
 	assert( Object.hasOwn( filesByLane, lane ) );
 	const site = new URL( base );
@@ -71,4 +108,4 @@ async function pageWitness( api, lane ) {
 	return result.sort( ( a, b ) => a.title.localeCompare( b.title ) );
 }
 
-module.exports = { mediaWitness, pageWitness };
+module.exports = { mediaWitness, pageWitness, migrationSiteInfo };
