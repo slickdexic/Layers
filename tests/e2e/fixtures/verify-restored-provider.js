@@ -7,6 +7,8 @@ const path = require( 'node:path' );
 const { chromium } = require( 'playwright' );
 const { assertHost } = require( './provision-hosted-provider-sites' );
 const { apiClient, hostedIdentity, ownerWitness, mediaWitness } = require( '../helpers/hosted-provider-site' );
+const { installFinalCanvasText } = require( '../helpers/final-canvas-text' );
+const { verifyRestoredProviderPaint } = require( '../helpers/restored-provider-paint' );
 
 async function verify() {
 	const host = assertHost();
@@ -28,37 +30,16 @@ async function verify() {
 		const page = await browser.newPage( { viewport: { width: 1540, height: 1024 } } );
 		const errors = [];
 		page.on( 'pageerror', error => errors.push( error.message ) );
-		await page.addInitScript( () => {
-			window.values = {};
-			const paint = CanvasRenderingContext2D.prototype.fillText;
-			CanvasRenderingContext2D.prototype.fillText = function ( text, ...args ) {
-				const zone = this.canvas.closest( '#pump-in,#pump-out,#manual,.layers-lightbox-overlay' );
-				if ( zone ) { ( window.values[ zone.id || 'large' ] ??= [] ).push( text ); }
-				return paint.call( this, text, ...args );
-			};
-		} );
+		await page.addInitScript( installFinalCanvasText );
+		const article = site + '/index.php?title=' + encodeURIComponent( receipt.owner );
 		const readbacks = [];
 		for ( const phase of [ 'first', 'repeat', 'fresh' ] ) {
 			if ( phase === 'fresh' ) {
 				const result = await native.api( { action: 'purge', titles: receipt.owner }, true );
-				assert( Object.hasOwn( result.purge[ 0 ], 'purged' ) );
+				assert( Object.hasOwn( result.purge[ 0 ], 'purged' ), 'Restored provider fresh / native purge refused' );
 			}
-			await page.goto( site + '/index.php?title=' + encodeURIComponent( receipt.owner ) );
-			assert.equal( await page.evaluate( () => mw.config.get( 'wgRevisionId' ) ), receipt.revision );
-			for ( const id of [ 'pump-in', 'pump-out', 'manual' ] ) {
-				await page.locator( '#' + id ).scrollIntoViewIfNeeded();
-				await page.waitForFunction( key => window.values[ key ]?.length >= 2, id );
-			}
-			await page.locator( '#manual canvas' ).first().hover();
-			await page.locator( '#manual .layers-viewer-overlay-btn--view' ).click();
-			await page.waitForFunction( () => window.values.large?.length >= 2 );
-			const paints = await page.evaluate( () => Object.fromEntries( Object.entries( window.values )
-				.map( ( [ key, words ] ) => [ key, [ ...new Set( words ) ].sort() ] ) ) );
-			assert.deepEqual( paints, { 'pump-in': [ '12 bar', '51 psi' ], 'pump-out': [ '26 psi', '8 bar' ],
-				manual: [ '12 bar', '34 psi' ], large: [ '12 bar', '34 psi' ] } );
-			await page.locator( '.layers-lightbox-page-next' ).click();
-			await page.waitForFunction( () => window.values.large.includes( '8 bar' ) );
-			readbacks.push( { phase, paints } );
+			readbacks.push( await verifyRestoredProviderPaint( page, { article, phase, owner: receipt.owner,
+				pageId: receipt.pageId, revision: receipt.revision } ) );
 		}
 		assert.deepEqual( errors, [] );
 		assert.deepEqual( await ownerWitness( native.api, receipt.owner ), before );
