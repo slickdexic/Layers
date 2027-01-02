@@ -134,6 +134,16 @@ test( 'aggregate restored readback requires exact three ordinary visits and comp
 		counts: { 'article|GET|image|200|none': 3, 'article|GET|pdf|200|none': 3 }
 	} };
 	assertRestoredReadback( restored, retained );
+	// A legacy native rendition can paint exact image/preview bytes without a pinned image REST GET.
+	const legacy = structuredClone( restored );
+	legacy.readbacks.forEach( ( item, i ) => {
+		item.rateWindow.beforeWindow = state( i );
+		item.rateWindow.afterWindow = state( i );
+		item.rateWindow.afterRead = state( i + 1 );
+	} );
+	legacy.rateTraffic.observations = legacy.rateTraffic.observations.filter( record => record.route === 'pdf' );
+	legacy.rateTraffic.counts = { 'article|GET|pdf|200|none': 3 };
+	assertRestoredReadback( legacy, retained );
 	const completedPaint = structuredClone( restored );
 	completedPaint.rateTraffic.observations[ 2 ].failed = true;
 	assertRestoredReadback( completedPaint, retained );
