@@ -506,6 +506,10 @@
 					}
 				}
 			}
+			if ( previous && result ) {
+				// This is the actual Save path, independent of a conflict flow's read-only Check.
+				this.bridge.editor?.noteConfirmedPageOwnedPublication?.( previous.baseRevisionId, result );
+			}
 			return result;
 		}
 

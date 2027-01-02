@@ -3,6 +3,7 @@
 const { test, expect } = require( '@playwright/test' );
 const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
 const { beforeNativeHistoryToolPublication } = require( './helpers/native-history-tools-second' );
+const { assertConfirmedReturn } = require( './helpers/history-navigation-witness' );
 
 test.describe.configure( { mode: 'serial' } );
 test.afterEach( verifyHistoryFixture );
@@ -194,7 +195,8 @@ test( 'page history undo links, feeds and permissions for drawing edits (HIST-2)
 		expect( titleXBefore ).toBe( initialX + 50 );
 
 		// Submit the restore form
-		await Promise.all( [ page.waitForURL( url => url.searchParams.get( 'title' ) === owner ), restoreButton.click() ] );
+		const [ restoredNavigation ] = await Promise.all( [ page.waitForNavigation(),
+			page.waitForURL( url => url.searchParams.get( 'title' ) === owner ), restoreButton.click() ] );
 		await page.waitForLoadState( 'networkidle' );
 
 		// Redirected back to owner page
@@ -203,6 +205,8 @@ test( 'page history undo links, feeds and permissions for drawing edits (HIST-2)
 		const revRestored = await acknowledge(
 			`Restored the layer set “Welcome Slide” from revision ${ revBeforeModified.toLocaleString( 'en-US' ) }`
 		);
+		const restoreProof = await assertConfirmedReturn( page, { base, owner, pageId, revisionId: revRestored.revid, navigation: restoredNavigation } );
+		await test.info().attach( 'confirmed-restore-return', { contentType: 'application/json', body: JSON.stringify( restoreProof ) } );
 		await expectTag( revRestored.revid );
 		expect( revRestored.slots.main.content ).toBe( initialMainText );
 
@@ -374,10 +378,13 @@ test( 'page history undo links, feeds and permissions for drawing edits (HIST-2)
 		const confirm = page.getByRole( 'button', { name: 'Undo first save', exact: true } );
 		await expect( confirm ).toBeVisible();
 		expect( ( await latest() ).revid ).toBe( revAddedDrawing );
-		await Promise.all( [ page.waitForURL( url => url.searchParams.get( 'title' ) === owner ), confirm.click() ] );
+		const [ removedNavigation ] = await Promise.all( [ page.waitForNavigation(),
+			page.waitForURL( url => url.searchParams.get( 'title' ) === owner ), confirm.click() ] );
 		const removed = await acknowledge(
 			`Undid the first save of layer set “New Slide” from revision ${ revAddedDrawing.toLocaleString( 'en-US' ) }`
 		);
+		const undoProof = await assertConfirmedReturn( page, { base, owner, pageId, revisionId: removed.revid, navigation: removedNavigation } );
+		await test.info().attach( 'confirmed-first-undo-return', { contentType: 'application/json', body: JSON.stringify( undoProof ) } );
 		await expectTag( removed.revid );
 		expect( removed.slots.main.content ).toBe( textOnlyContent );
 		const read = await api( { action: 'layersread', owner, revid: String( removed.revid ) } );

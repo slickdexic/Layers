@@ -43,6 +43,7 @@ class SpecialEditLayersPageTest extends \MediaWiki\Tests\Api\ApiTestCase {
 				'expected' => '[[File:Unrelated_image.png|layerset=ABC]]',
 			],
 		];
+		$markers = [];
 		foreach ( $routes as $method => $params ) {
 			$pilot = $this->createMock( PageOwnedPilot::class );
 			$pilot->expects( $this->once() )->method( $method )->willReturn( $init );
@@ -51,6 +52,7 @@ class SpecialEditLayersPageTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			}
 			$context = $this->newPageContext( $actor, $params + [
 				'returnto' => 'https://external.invalid/redirect',
+				'layerspostsave' => str_repeat( 'a', 32 ),
 			] );
 			$entry = new SpecialEditLayersPage( $pilot );
 			$entry->setContext( $context );
@@ -59,7 +61,16 @@ class SpecialEditLayersPageTest extends \MediaWiki\Tests\Api\ApiTestCase {
 			$this->assertArrayHasKey( 'wgLayersEditorInit', $config, $method );
 			$this->assertSame( $init, $config['wgLayersEditorInit'], $method );
 			$this->assertSame( $title->getLocalURL(), $config['wgLayersReturnToUrl'], $method );
+			$return = $config['wgLayersPostSaveReturnToUrl'];
+			parse_str( parse_url( $return, PHP_URL_QUERY ) ?? '', $query );
+			$marker = $query['layerspostsave'] ?? null;
+			$this->assertIsString( $marker );
+			$this->assertMatchesRegularExpression( '/^[a-f0-9]{32}$/D', $marker );
+			$this->assertNotSame( str_repeat( 'a', 32 ), $marker );
+			$this->assertSame( $title->getLocalURL( [ 'layerspostsave' => $marker ] ), $return, $method );
+			$markers[] = $marker;
 		}
+		$this->assertSameSize( $routes, array_unique( $markers ) );
 	}
 
 	public function testDeniedEntryDoesNotEmitReturnPage(): void {
@@ -76,6 +87,7 @@ class SpecialEditLayersPageTest extends \MediaWiki\Tests\Api\ApiTestCase {
 		$config = $context->getOutput()->getJsConfigVars();
 		$this->assertArrayNotHasKey( 'wgLayersEditorInit', $config );
 		$this->assertArrayNotHasKey( 'wgLayersReturnToUrl', $config );
+		$this->assertArrayNotHasKey( 'wgLayersPostSaveReturnToUrl', $config );
 		$this->assertNotContains( 'ext.layers.editor', $context->getOutput()->getModules() );
 	}
 

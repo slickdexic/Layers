@@ -1,5 +1,5 @@
 {
-	"totalLimit": 126547,
+	"totalLimit": 126574,
 	"largeFiles": {
 		"resources/ext.layers/viewer/ViewerOverlay.js": 1004,
 		"resources/ext.layers/viewer/LayersLightbox.js": 2762,
@@ -16,7 +16,7 @@
 		"resources/ext.layers.editor/DraftManager.js": 2216,
 		"resources/ext.layers.editor/HistoryManager.js": 1572,
 		"resources/ext.layers.editor/LayerPanel.js": 2226,
-		"resources/ext.layers.editor/LayersEditor.js": 2650,
+		"resources/ext.layers.editor/LayersEditor.js": 2664,
 		"resources/ext.layers.editor/PageOwnedEditorSession.js": 2375,
 		"resources/ext.layers.editor/PageOwnedPdfCreationHost.js": 1086,
 		"resources/ext.layers.editor/PageOwnedWholePdfImportApplication.js": 1035,

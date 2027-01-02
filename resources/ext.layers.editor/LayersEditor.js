@@ -53,6 +53,7 @@
 		const creation = api && api.pageOwnedCreation;
 		return creation && !creation.transferred ? creation : api && api.pageOwnedBridge && api.pageOwnedBridge.pdfCoordinator;
 	}
+	const confirmedPageOwnedPublications = new WeakSet();
 
 	// Resolve commonly used classes
 	const EventTracker = getClass( 'Utils.EventTracker', 'EventTracker' );
@@ -1981,6 +1982,21 @@ class LayersEditor {
 	}
 
 	/**
+	 * Remember a newer actual native Save after its durable result is confirmed.
+	 * Reconciliation alone must never call this method. Later uncommitted edits
+	 * do not invalidate an earlier acknowledged publication.
+	 * @param {number} baseRevisionId The exact base of the actual Save
+	 * @param {Object} result Confirmed publication and local draft status
+	 */
+	noteConfirmedPageOwnedPublication ( baseRevisionId, result ) {
+		if ( this.config?.pageOwned && !this.isDestroyed && Number.isInteger( baseRevisionId ) && baseRevisionId > 0 &&
+			Number.isInteger( result?.revisionId ) && result.revisionId > baseRevisionId && result.revisionId <= 2147483647 &&
+			result.phase === 'ready' && result.editorStateValid === true && result.draftPersisted === true ) {
+			confirmedPageOwnedPublications.add( this );
+		}
+	}
+
+	/**
 	 * Navigate back to file page with specific filename
 	 * @param {string} filename The filename to navigate to
 	 * @private
@@ -2002,7 +2018,9 @@ class LayersEditor {
 			// Check for returnto URL (editor-return mode)
 			const returnToUrl = mw && mw.config && mw.config.get( 'wgLayersReturnToUrl' );
 			if ( returnToUrl ) {
-				window.location.href = returnToUrl;
+				const postSaveReturn = !isModalMode && this._closeCompleted && confirmedPageOwnedPublications.has( this ) &&
+					mw.config.get( 'wgLayersPostSaveReturnToUrl' );
+				window.location.href = postSaveReturn || returnToUrl;
 				return;
 			}
 

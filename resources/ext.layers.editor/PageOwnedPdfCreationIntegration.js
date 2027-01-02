@@ -190,10 +190,15 @@
 			this.alive(); if ( !this.loaded || this.operation ) throw unavailable(); this.operation = 'save';
 			const summary = this.manager.pageOwnedSummaryField; let result;
 			try {
+				const baseRevisionId = this.host.getStatus().baseRevisionId;
 				result = await this.lifecycle.save( summary ? summary.getValue() : '' );
 				if ( summary ) summary.clear();
 				if ( !result.hostReady ) return { ...result, dirty: true, editorStateValid: false };
-				return { ...result, ...await this.handoff() };
+				const completed = { ...result, ...await this.handoff() };
+				if ( completed.revisionId === result.revisionId ) {
+					this.editor.noteConfirmedPageOwnedPublication?.( baseRevisionId, completed );
+				}
+				return completed;
 			} catch ( error ) {
 				if ( result ) { this.notify( 'layers-page-draft-failed' ); return { ...result, dirty: true, editorStateValid: false, draftPersisted: false }; }
 				if ( error?.code === 'layers-pdf-save-rate-limited' ) {

@@ -529,6 +529,23 @@ describe( 'PageOwnedDraftLifecycle', () => {
 		expect( ui.notifyFailure ).toHaveBeenCalledWith( true );
 	} );
 
+	it( 'reports the exact actual Save result and prior base, never a read-only Check', async () => {
+		controller._scope = jest.fn().mockReturnValue( { baseRevisionId: 12 } );
+		bridge.editor.noteConfirmedPageOwnedPublication = jest.fn();
+		bridge.save.mockImplementation( async ( summary, persist ) => {
+			await persist();
+			return { phase: 'ready', revisionId: 13, dirty: false, editorStateValid: true };
+		} );
+		await lifecycle.initialize();
+		const actual = await lifecycle.save( 'Native save' );
+		expect( actual ).toMatchObject( { revisionId: 13, phase: 'ready', editorStateValid: true, draftPersisted: true } );
+		expect( bridge.editor.noteConfirmedPageOwnedPublication ).toHaveBeenCalledWith( 12, actual );
+		controller._scope.mockReturnValue( { baseRevisionId: 13 } );
+		bridge.reconcile.mockResolvedValue( { phase: 'ready', revisionId: 14, dirty: false, editorStateValid: true } );
+		await lifecycle.reconcile( async () => 14 );
+		expect( bridge.editor.noteConfirmedPageOwnedPublication ).toHaveBeenCalledTimes( 1 );
+	} );
+
 	it( 'does not apply an async recovery decision after disposal', async () => {
 		controller.inspectRecovery.mockReturnValue( { editorState: {}, publicationBlocked: false } );
 		let resolve;

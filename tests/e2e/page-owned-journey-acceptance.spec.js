@@ -9,7 +9,7 @@ const { randomBytes } = require( 'crypto' );
 const { editorJourney, verifyHistoryFixture } = require( './helpers/editor-journey' );
 const { readOwner } = require( './helpers/history-fixture' );
 const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
-const { observeHistoryNavigation, assertConfirmedReturn } = require( './helpers/history-navigation-witness' );
+const { observeHistoryNavigation, assertConfirmedReturn, preparedSaveCloseTarget, assertConfirmedSaveClose } = require( './helpers/history-navigation-witness' );
 
 test.describe.configure( { mode: 'serial' } );
 test.afterEach( verifyHistoryFixture );
@@ -130,11 +130,14 @@ async function edit( page, fixture, item, { surface, adopted, surfaces, returnUr
 	const history = { base, owner, pageId, key: 'journey' };
 	const watcher = await observeHistoryNavigation( page, history );
 	try {
-		await fixture.close( page );
+		const prepared = await preparedSaveCloseTarget( page );
+		const [ navigation ] = await Promise.all( [ page.waitForNavigation(), fixture.close( page ) ] );
 		// Use the first completed Close return itself for the current paint proof.
 		const returned = await page.evaluate( () => [ mw.config.get( 'wgArticleId' ),
 			mw.config.get( 'wgRevisionId' ), mw.config.get( 'wgCurRevisionId' ) ] );
 		expect( returned ).toEqual( [ pageId, saved, saved ] );
+		const closeProof = await assertConfirmedSaveClose( page, { base, owner, pageId, revisionId: saved, prepared, navigation } );
+		await test.info().attach( 'confirmed-save-close', { contentType: 'application/json', body: JSON.stringify( closeProof ) } );
 	} catch ( error ) {
 		const proof = await watcher.finish();
 		await diagnoseFreshness( page, proof.navigation, { revisionId: saved, history, network: proof.network } );

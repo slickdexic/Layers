@@ -13,6 +13,7 @@ use MediaWiki\Request\FauxRequest;
 use MediaWiki\Title\Title;
 use MediaWiki\User\User;
 use MediaWikiIntegrationTestCase;
+use ReflectionMethod;
 use Wikimedia\Rdbms\IDBAccessObject;
 
 require_once __DIR__ . '/TestingAdmissionRegistration.php';
@@ -97,7 +98,7 @@ class PageSurfaceRestoreTest extends MediaWikiIntegrationTestCase {
 	}
 
 	private function visit( User $user, Title $title, int $revisionId, bool $posted = false,
-		array $extra = []
+		array $extra = [], bool $validToken = true
 	): RequestContext {
 		$request = new FauxRequest( [ 'owner' => $title->getPrefixedText(), 'revid' => (string)$revisionId,
 			'surface' => 'presentation' ] + $extra, $posted );
@@ -107,7 +108,8 @@ class PageSurfaceRestoreTest extends MediaWikiIntegrationTestCase {
 		$context->setTitle( SpecialViewLayersPage::getTitleFor( 'ViewLayersPage' ) );
 		$context->setLanguage( 'qqx' );
 		if ( $posted ) {
-			$request->setVal( 'wpEditToken', $context->getCsrfTokenSet()->getToken()->toString() );
+			$request->setVal( 'wpEditToken', $validToken ? $context->getCsrfTokenSet()->getToken()->toString() :
+				'invalid-token' );
 		}
 		/** @var PageOwnedPilot $pilot */
 		$pilot = $this->getServiceContainer()->getService( 'LayersPageOwnedPilot' );
@@ -115,6 +117,15 @@ class PageSurfaceRestoreTest extends MediaWikiIntegrationTestCase {
 		$special->setContext( $context );
 		$special->execute( null );
 		return $context;
+	}
+
+	private function assertFreshRestoreReturn( Title $owner, string $url ): string {
+		parse_str( parse_url( $url, PHP_URL_QUERY ) ?? '', $query );
+		$marker = $query['layerspostsave'] ?? null;
+		$this->assertIsString( $marker );
+		$this->assertMatchesRegularExpression( '/^[a-f0-9]{32}$/D', $marker );
+		$this->assertSame( $owner->getFullURL( [ 'layerspostsave' => $marker ] ), $url );
+		return $marker;
 	}
 
 	public function testViewerOffersRestoreToEditorsAndSavesOnConfirmation(): void {
@@ -126,9 +137,12 @@ class PageSurfaceRestoreTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringNotContainsString( 'layers-page-restore-submit',
 			$this->visit( $editor, $title, $second )->getOutput()->getHTML() );
 		$this->assertSame( $second, $title->getLatestRevID( IDBAccessObject::READ_LATEST ) );
+		$invalid = $this->visit( $editor, $title, $first, true, [ 'wpbase' => (string)$second ], false )->getOutput();
+		$this->assertSame( '', $invalid->getRedirect() );
+		$this->assertSame( $second, $title->getLatestRevID( IDBAccessObject::READ_LATEST ) );
 
 		$done = $this->visit( $editor, $title, $first, true, [ 'wpbase' => (string)$second ] )->getOutput();
-		$this->assertSame( $title->getFullURL(), $done->getRedirect() );
+		$this->assertFreshRestoreReturn( $title, $done->getRedirect() );
 		$latest = $title->getLatestRevID( IDBAccessObject::READ_LATEST );
 		$this->assertSame( [ 'Text two', [ 'presentation' => 'Drawing one', 'notes' => 'Notes two' ] ],
 			$this->surfaces( $latest ) );
@@ -139,10 +153,12 @@ class PageSurfaceRestoreTest extends MediaWikiIntegrationTestCase {
 		$again = $this->visit( $editor, $title, $first, true, [ 'wpbase' => (string)$second ] )->getOutput();
 		$this->assertStringContainsString( '(layers-page-restore-conflict: ' . $title->getPrefixedText() . ')',
 			$again->getHTML() );
+		$this->assertSame( '', $again->getRedirect() );
 		$this->assertSame( $latest, $title->getLatestRevID( IDBAccessObject::READ_LATEST ) );
 		// A form for the current revision whose version is no longer offered cannot be restored.
 		$current = $this->visit( $editor, $title, $first, true, [ 'wpbase' => (string)$latest ] )->getOutput();
 		$this->assertStringContainsString( '(layers-page-restore-unavailable)', $current->getHTML() );
+		$this->assertSame( '', $current->getRedirect() );
 	}
 
 	public function testFirstSaveFormPreservesItsIntentAndRefusesChangedSetsAndStaleSubmissions(): void {
@@ -152,19 +168,45 @@ class PageSurfaceRestoreTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringContainsString( '(layers-page-undo-first-unavailable)', $unavailable );
 		$this->assertStringNotContainsString( '(layers-page-undo-first-submit)', $unavailable );
 		// Return only the selected set to its initial content. The other set retains its later edit.
-		$this->visit( $editor, $title, $first, true, [ 'wpbase' => (string)$second ] );
+		$restored = $this->visit( $editor, $title, $first, true, [ 'wpbase' => (string)$second ] );
+		$restoreMarker = $this->assertFreshRestoreReturn( $title, $restored->getOutput()->getRedirect() );
 		$current = $title->getLatestRevID( IDBAccessObject::READ_LATEST );
 		$html = $this->visit( $editor, $title, $first, false, $undo )->getOutput()->getHTML();
 		$this->assertStringContainsString( 'undoFirst=1', $html );
 		$this->assertStringContainsString( '(layers-page-undo-first-submit)', $html );
 		$stale = $this->visit( $editor, $title, $first, true, $undo + [ 'wpbase' => (string)$second ] );
 		$this->assertStringContainsString( 'layers-page-restore-conflict', $stale->getOutput()->getHTML() );
+		$this->assertSame( '', $stale->getOutput()->getRedirect() );
 		$this->assertSame( $current, $title->getLatestRevID( IDBAccessObject::READ_LATEST ) );
 		$done = $this->visit( $editor, $title, $first, true, $undo + [ 'wpbase' => (string)$current ] );
-		$this->assertSame( $title->getFullURL(), $done->getOutput()->getRedirect() );
+		$this->assertNotSame( $restoreMarker,
+			$this->assertFreshRestoreReturn( $title, $done->getOutput()->getRedirect() ) );
 		$latest = $title->getLatestRevID( IDBAccessObject::READ_LATEST );
 		$this->assertSame( [ 'Text two', [ 'notes' => 'Notes two' ] ], $this->surfaces( $latest ) );
 		$this->assertSame( $current, $this->getServiceContainer()->getRevisionLookup()
 			->getRevisionById( $latest )->getParentId() );
+	}
+
+	public function testRestoreReturnUrlFailureCannotPublish(): void {
+		[ $title, $first, $second, $editor ] = $this->owner();
+		$owner = $this->createMock( Title::class );
+		$owner->expects( $this->once() )->method( 'getFullURL' )
+			->with( $this->callback( static fn ( array $query ) =>
+				isset( $query['layerspostsave'] ) && preg_match( '/^[a-f0-9]{32}$/D', $query['layerspostsave'] ) ) )
+			->willThrowException( new \RuntimeException( 'Synthetic restore return URL failure' ) );
+		$pilot = $this->getServiceContainer()->getService( 'LayersPageOwnedPilot' );
+		$special = new SpecialViewLayersPage( $pilot );
+		$context = new RequestContext();
+		$context->setUser( $editor );
+		$context->setTitle( SpecialViewLayersPage::getTitleFor( 'ViewLayersPage' ) );
+		$context->setRequest( new FauxRequest( [], true ) );
+		$special->setContext( $context );
+		$returnUrl = null;
+		$submit = new ReflectionMethod( $special, 'submitRestore' );
+		$status = $submit->invokeArgs( $special, [ $pilot->newSurfaceRestore(), $owner, 'Welcome Slide',
+			$title->getPrefixedText(), $first, 'presentation', $second, false, &$returnUrl ] );
+		$this->assertFalse( $status->isGood() );
+		$this->assertNull( $returnUrl );
+		$this->assertSame( $second, $title->getLatestRevID( IDBAccessObject::READ_LATEST ) );
 	}
 }

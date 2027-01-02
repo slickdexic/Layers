@@ -443,4 +443,328 @@ class ParsoidDefaultParserIntegrationTest extends MediaWikiIntegrationTestCase {
 		$this->assertContains( $owner->getTitle()->getPrefixedDBkey(), $hits( 'defaultparsercurrentwitness' ) );
 		$this->assertNotContains( $owner->getTitle()->getPrefixedDBkey(), $hits( 'defaultparseroldwitness' ) );
 	}
+
+	public static function provideArchiveCacheSelectors(): iterable {
+		yield 'named current PDF occurrence' => [ false ];
+		yield 'explicit current PDF occurrence' => [ true ];
+	}
+
+	/** @dataProvider provideArchiveCacheSelectors */
+	public function testRestoredArchiveRecoversFromOrdinaryParserCache( bool $explicit ): void {
+		$this->requirePdf();
+		MigrationState::markComplete( $this->getDb() );
+		$services = $this->getServiceContainer();
+		$operator = $this->actor;
+		$this->overrideUserPermissions( $operator, [ 'read', 'edit', 'upload', 'reupload', 'deleterevision' ] );
+		$reader = $services->getUserFactory()->newAnonymous();
+		$this->assertTrue( $reader->isAnon() );
+		$editor = $this->editor();
+		$image = $this->file( 'archive-sibling' );
+		$pdf = $this->file( 'archive-recovery', 'test-multipage.pdf' );
+		$imageName = $image->getName();
+		$pdfName = $pdf->getName();
+		$owner = $this->getExistingTestPage( 'Layers default archive ' . wfRandomString( 8 ) );
+		$ownerTitle = $owner->getTitle();
+		$prefix = 'v1:' . $owner->getId() . ':';
+		$pdfBinding = $prefix . 'archive-page-one';
+		$imageBinding = $prefix . 'independent-image';
+		$selector = $explicit ? 'layersbinding=' . $pdfBinding : 'layerset=Guide';
+		$source = '<div id="pump-in">[[File:' . $imageName .
+			'|thumb|layerset=Independent|Sibling caption]]</div>' . "\n" .
+			'<div id="manual">[[File:' . $pdfName . '|thumb|320px|page=1|' .
+			$selector . '|Original caption]]</div>' . "\n" .
+			'<div id="backup">[[File:' . $pdfName . '|thumb|100px|page=2|link=|Replacement caption]]</div>';
+		$first = $this->pinnedSurface( $pdf, 'archive-page-one', 'Guide', 1 );
+		$second = $this->pinnedSurface( $pdf, 'archive-page-two', 'Guide', 2 );
+		$firstOnly = $this->pinnedSurface( $pdf, 'archive-first-only', 'First only', 1 );
+		$independent = $this->pinnedSurface( $image, 'independent-image', 'Independent' );
+		$document = [ 'schemaVersion' => 1, 'surfaces' => [ $first, $second, $firstOnly, $independent ] ];
+		$revision = $this->publish( $owner, $editor, $document, $source );
+		$this->assertTrue( $reader->authorizeRead( 'read', $ownerTitle ) );
+		$this->assertTrue( $reader->authorizeRead( 'read', $pdf->getTitle() ) );
+		$expectedRevision = $revision->getId();
+		$slotBefore = $revision->getContent( SlotRecord::MAIN )->getText();
+		$layerSlotBefore = $revision->getContent( 'layers' )->getText();
+		$this->assertSame( 2, $pdf->pageCount() );
+		// Both uploads have two pages. The harmless synthetic comment makes the new bytes distinct.
+		$replacement = $this->getNewTempFile();
+		file_put_contents( $replacement, file_get_contents( __DIR__ . '/../../fixtures/assets/test-multipage.pdf' ) .
+			"\n% Layers archive-recovery synthetic replacement\n" );
+		$repo = $services->getRepoGroup()->getLocalRepo();
+		self::guardIsolatedFixtureRepository( $repo );
+		$current = $repo->newFile( $pdf->getTitle() );
+		$replacementTime = '20260907120000';
+		$this->assertStatusGood( $current->upload( $replacement, 'Synthetic PDF replacement', '', 0, false,
+			$replacementTime, $operator ) );
+		$this->assertFixtureReplacement( $pdfName, $replacementTime );
+		$this->assertSame( 2, $current->pageCount() );
+		$this->assertNotSame( $first['source']['sha1'], $current->getSha1() );
+		$currentHash = $current->getSha1();
+		$archiveName = $this->getDb()->newSelectQueryBuilder()->select( 'oi_archive_name' )->from( 'oldimage' )
+			->where( [ 'oi_name' => $pdfName, 'oi_timestamp' => $first['source']['timestamp'],
+				'oi_sha1' => $first['source']['sha1'] ] )->caller( __METHOD__ )->fetchField();
+		$this->assertIsString( $archiveName );
+		$archiveId = explode( '!', $archiveName, 2 )[0];
+		$this->assertSame( $archiveId . '!' . $pdfName, $archiveName );
+		$this->assertMatchesRegularExpression( '/\A[0-9]{14}\z/', $archiveId );
+		$oldLookup = static fn () => $repo->findFile( $current->getTitle(), [ 'time' => $first['source']['timestamp'],
+			'latest' => true, 'ignoreRedirect' => true ] );
+		$archive = $oldLookup();
+		$this->assertInstanceOf( \MediaWiki\FileRepo\File\OldLocalFile::class, $archive );
+		$this->assertSame( $first['source']['sha1'], $archive->getSha1() );
+		\MediaWiki\Deferred\DeferredUpdates::doUpdates();
+
+		// Isolate cache metadata and actual ordinary current-page parsing from request-local memoization.
+		$cacheRead = function () use ( $services, $ownerTitle, $expectedRevision ): array {
+			$access = $services->getParserOutputAccess();
+			$options = ParserOptions::newFromAnon();
+			$this->assertTrue( $options->getUseParsoid() );
+			$page = $services->getWikiPageFactory()->newFromTitle( $ownerTitle );
+			$this->assertSame( $expectedRevision, $page->getLatest() );
+			$clearLocal = static function () use ( $access, $options, $page ): void {
+				$access->clearLocalCache();
+				$access->getPrimaryCache( $options )->clearProcessCache( $page );
+			};
+			$clearLocal();
+			$cached = $access->getCachedParserOutput( $page, $options );
+			$clearLocal();
+			$result = $page->getParserOutput( $options );
+			$this->assertInstanceOf( ParserOutput::class, $result );
+			$this->assertNotNull( $result->getExtensionData( 'core:parsoid-version' ) );
+			$this->assertTrue( $result->getExtensionData( MediaPostProcessor::CACHE_KEY ) );
+			$this->assertSame( $expectedRevision, $result->getCacheRevisionId() );
+			return [ $cached, $result, $page->getTouched() ];
+		};
+		$purge = function () use ( $services, $ownerTitle ): void {
+			$purgePage = $services->getWikiPageFactory()->newFromTitle( $ownerTitle );
+			$this->assertTrue( $purgePage->doPurge() );
+			\MediaWiki\Deferred\DeferredUpdates::doUpdates();
+		};
+		$purge();
+		[ , $initial, $initialTouched ] = $cacheRead();
+		$initialShape = $this->archiveCacheObservation( $initial );
+		$this->assertSame( $pdfBinding, $initialShape['manual']['binding'] );
+		$this->assertSame( '1', $initialShape['manual']['archive'] );
+		$this->assertSame( $imageBinding, $initialShape['pump-in']['binding'] );
+		$this->assertSame( '', $initialShape['backup']['binding'] );
+		$this->assertTrue( BoundSlideHooks::acceptCachedPins( $initial ) );
+		$pilot = $services->getService( 'LayersPageOwnedPilot' );
+		$bundles = $pilot->prepareBoundViewers( $ownerTitle, $expectedRevision,
+			[ $imageBinding, $pdfBinding ], $reader, true, true );
+		$this->assertTrue( $bundles[$pdfBinding]['source']['archived'] );
+		$full = static fn () => $pilot->prepareFullSizeViewer( $ownerTitle, $expectedRevision, $pdfBinding,
+			$reader, 1, true );
+		$initialViewer = $full();
+		$this->assertSame( 2, $initialViewer['pageCount'] );
+		$this->assertTrue( $initialViewer['source']['exactVersion'] );
+		$this->assertSame( [ 1, 2 ], array_column( $initialViewer['pages'], 'page' ) );
+		foreach ( $initialViewer['pages'] as $member ) {
+			$this->assertSame( $first['source']['sha1'], $member['surface']['source']['sha1'] );
+		}
+		$url = $initialViewer['source']['url'];
+		$this->assertStringContainsString( '/layers/v0/pdf?', $url );
+		$this->assertArchiveRecoverySourceBytes( $url, $reader );
+
+		$context = new RequestContext();
+		$context->setUser( $operator );
+		$context->setTitle( $current->getTitle() );
+		$context->setRequest( new FauxRequest() );
+		$caller = __METHOD__;
+		$visibility = function ( bool $hidden ) use ( $context, $current, $archiveId, $pdfName, $archiveName,
+			$currentHash, $first, $oldLookup, $caller ): void {
+			$list = \RevisionDeleter::createList( 'oldimage', $context, $current->getTitle(), [ $archiveId ] );
+			$this->assertStatusGood( $list->setVisibility( [ 'value' => [ File::DELETED_FILE => $hidden ? 1 : 0 ],
+				'comment' => 'Synthetic archived PDF recovery fixture' ] ) );
+			\MediaWiki\Deferred\DeferredUpdates::doUpdates();
+			$row = $this->getDb()->newSelectQueryBuilder()->select( [ 'oi_archive_name', 'oi_timestamp',
+				'oi_sha1', 'oi_deleted' ] )->from( 'oldimage' )->where( [ 'oi_name' => $pdfName,
+				'oi_archive_name' => $archiveName ] )->caller( $caller )->fetchRow();
+			$this->assertSame( $archiveName, $row->oi_archive_name );
+			$this->assertSame( $first['source']['timestamp'], $row->oi_timestamp );
+			$this->assertSame( $first['source']['sha1'], $row->oi_sha1 );
+			$this->assertSame( $hidden ? File::DELETED_FILE : 0, (int)$row->oi_deleted );
+			$this->assertSame( $currentHash, $this->getServiceContainer()->getRepoGroup()->getLocalRepo()
+				->newFile( $current->getTitle() )->getSha1() );
+			if ( !$hidden ) {
+				$file = $oldLookup();
+				$this->assertInstanceOf( \MediaWiki\FileRepo\File\OldLocalFile::class, $file );
+				$this->assertTrue( $file->isVisible() );
+				$this->assertSame( $first['source']['sha1'], $file->getSha1() );
+			}
+		};
+		$visibility( true );
+		try {
+			$hiddenBundles = $pilot->prepareBoundViewers( $ownerTitle, $expectedRevision,
+				[ $imageBinding, $pdfBinding ], $reader, true, true );
+			$this->assertSame( [ $imageBinding ], array_keys( $hiddenBundles ) );
+			try {
+				$full();
+				$this->fail( 'A hidden archived PDF must not retain its full-size authorization.' );
+			} catch ( \DomainException $error ) {
+				$this->assertContains( $error->getMessage(),
+					[ 'layers-source-unavailable', 'layers-revision-unavailable' ] );
+			}
+			foreach ( [ 'GET', 'HEAD' ] as $method ) {
+				$refused = $this->archiveRecoverySourceResponse( $url, $reader, $method );
+				$this->assertSame( 404, $refused->getStatusCode() );
+				$this->assertStringContainsString( 'no-store', $refused->getHeaderLine( 'Cache-Control' ) );
+			}
+			// Invalid native selections do not acquire the retry marker solely because another saved pin is hidden.
+			foreach ( [ [ 'layersbinding=' . $pdfBinding, 2 ], [ 'layerset=First only', 2 ],
+				[ 'layerset=Unknown', 1 ], [ 'layersbinding=' . $imageBinding, 1 ] ] as [ $option, $page ] ) {
+				$options = \MediaWiki\Extension\Layers\Parsoid\MediaOptions::fromNative( [
+					[ 'ak' => $option, 'ck' => 'bogus' ], [ 'ak' => 'page=' . $page, 'ck' => 'page' ],
+				], false, static fn ( string $unused ): bool => false );
+				$negative = new ParserOutput();
+				$native = new \MediaWiki\Extension\Layers\Parsoid\MediaDecoration(
+					$ownerTitle, $revision, $negative, true );
+				$decorate = new \ReflectionMethod( $native, 'decorateBinding' );
+				$imageAttributes = [];
+				$this->assertFalse( $decorate->invokeArgs( $native, [ $current, $page, $options->selection,
+					$options, &$imageAttributes, true ] ) );
+				$this->assertSame( [], $imageAttributes );
+				$this->assertTrue( BoundSlideHooks::acceptCachedPins( $negative ) );
+			}
+			// A genuinely later ordinary purge prevents an earlier positive parse obscuring the hidden parse.
+			$deadline = microtime( true ) + 4;
+			while ( wfTimestampNow() <= $initial->getCacheTime() && microtime( true ) < $deadline ) {
+				usleep( 100000 );
+			}
+			$this->assertGreaterThan( $initial->getCacheTime(), wfTimestampNow() );
+			$purge();
+			[ $hiddenBefore, $hidden, $hiddenTouched ] = $cacheRead();
+			$hiddenShape = $this->archiveCacheObservation( $hidden );
+			$this->assertSame( '', $hiddenShape['manual']['binding'] );
+			$this->assertSame( '', $hiddenShape['manual']['archive'] );
+			$this->assertSame( $imageBinding, $hiddenShape['pump-in']['binding'] );
+			$this->assertSame( $initialShape['manual']['src'], $hiddenShape['manual']['src'] );
+			$this->assertSame( $initialShape['backup'], $hiddenShape['backup'] );
+			$this->assertSame( $initialShape['pump-in'], $hiddenShape['pump-in'] );
+			$this->assertStringNotContainsString( $first['source']['sha1'], $hidden->getContentHolderText() );
+			$this->assertStringNotContainsString( '/archive/', $hidden->getContentHolderText() );
+		} finally {
+			$visibility( false );
+		}
+
+		// No owner purge, alternate URL, cache reset, or forced regeneration after restoration.
+		[ $cachedAfterRestore, $restored, $restoredTouched ] = $cacheRead();
+		$restoredShape = $this->archiveCacheObservation( $restored );
+		$restoredViewer = $full();
+		$this->assertSame( $initialViewer['pages'], $restoredViewer['pages'] );
+		$this->assertSame( 2, $restoredViewer['pageCount'] );
+		$this->assertArchiveRecoverySourceBytes( $url, $reader );
+		$exactRevision = $services->getRevisionLookup()->getRevisionByTitle( $ownerTitle );
+		$this->assertNotNull( $exactRevision );
+		$this->assertSame( $expectedRevision, $exactRevision->getId() );
+		$this->assertSame( $slotBefore, $exactRevision->getContent( SlotRecord::MAIN )->getText() );
+		$this->assertSame( $layerSlotBefore, $exactRevision->getContent( 'layers' )->getText() );
+		$witness = getenv( 'LAYERS_ISOLATED_FIXTURE_WITNESS' );
+		if ( $witness ) {
+			$mode = $explicit ? 'explicit' : 'named';
+			file_put_contents( dirname( $witness ) . '/archive-cache-recovery-' . $mode . '.json',
+				json_encode( [ 'mode' => $mode, 'ownerRevision' => $expectedRevision,
+					'initial' => $initialShape, 'initialTouched' => $initialTouched,
+					'hidden' => $hiddenShape, 'hiddenTouched' => $hiddenTouched,
+					'hiddenCachedBefore' => $hiddenBefore ? $this->archiveCacheObservation( $hiddenBefore ) : null,
+					'cachedAfterRestore' => $cachedAfterRestore ?
+						$this->archiveCacheObservation( $cachedAfterRestore ) : null,
+					'firstAfterRestore' => $restoredShape, 'restoredTouched' => $restoredTouched,
+					'nativeVisibilityExact' => true, 'restoredPrivateOriginalExact' => true,
+					'hiddenPrivateRefused' => true, 'beforeAfterSavedSlotsExact' => true,
+				], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT ) );
+		}
+		$this->assertFalse( BoundSlideHooks::acceptCachedPins( $hidden ),
+			'Unavailable exact archived source must not poison subsequent ordinary native parses.' );
+		$this->assertNull( $cachedAfterRestore, 'The hidden cached parse is rejected at the ordinary read boundary.' );
+		$this->assertSame( $initialShape['manual'], $restoredShape['manual'],
+			'First ordinary native navigation restores the exact authorized historical source.' );
+		$this->assertSame( $initialShape['backup'], $restoredShape['backup'] );
+		$this->assertSame( $initialShape['pump-in'], $restoredShape['pump-in'] );
+	}
+
+	public function testMalformedOrCurrentVersionPinDoesNotMarkArchiveRetry(): void {
+		$this->requirePdf();
+		$file = $this->file( 'archive-retry-invalid', 'test-multipage.pdf' );
+		$owner = $this->getExistingTestPage( 'Layers malformed archive ' . wfRandomString( 8 ) );
+		$valid = $this->pinnedSurface( $file, 'pin', 'Guide', 1 );
+		$missingTime = $valid;
+		unset( $missingTime['source']['timestamp'] );
+		$missingSha1 = $valid;
+		unset( $missingSha1['source']['sha1'] );
+		$invalidTime = $valid;
+		$invalidTime['source']['timestamp'] = 'not-a-version';
+		$invalidSha1 = $valid;
+		$invalidSha1['source']['sha1'] = 'wrong';
+		$wrongCurrentHash = $valid;
+		$wrongCurrentHash['source']['sha1'] = str_repeat( '0', 31 );
+		$this->assertNotSame( $file->getSha1(), $wrongCurrentHash['source']['sha1'] );
+		foreach ( [ $missingTime, $missingSha1, $invalidTime, $invalidSha1, $wrongCurrentHash, $valid ] as $surface ) {
+			$output = new ParserOutput();
+			$native = new \MediaWiki\Extension\Layers\Parsoid\MediaDecoration(
+				$owner->getTitle(), null, $output, true );
+			$decoration = TestingAccessWrapper::newFromObject( $native );
+			$this->assertFalse( $decoration->matchesPin( $file, $surface, true, true ) );
+			$this->assertNull( $output->getExtensionData( 'layers-pdf-pin-unavailable' ) );
+			$this->assertTrue( BoundSlideHooks::acceptCachedPins( $output ) );
+		}
+	}
+
+	private function archiveCacheObservation( ParserOutput $output ): array {
+		$html = $output->getContentHolderText();
+		$xpath = $this->xpath( $html );
+		$record = [ 'cacheTime' => $output->getCacheTime(), 'cacheExpiry' => $output->getCacheExpiry(),
+			'cacheRevision' => $output->getCacheRevisionId(),
+			'negativeMarker' => $output->getExtensionData( 'layers-pdf-pin-unavailable' ),
+			'acceptCachedPins' => BoundSlideHooks::acceptCachedPins( $output ),
+			'htmlSha256' => hash( 'sha256', $html ) ];
+		foreach ( [ 'manual', 'backup', 'pump-in' ] as $id ) {
+			$nodes = $xpath->query( '//*[@id="' . $id . '"]//img' );
+			$this->assertCount( 1, $nodes );
+			$node = $nodes->item( 0 );
+			$record[$id] = [ 'src' => $node->getAttribute( 'src' ),
+				'resource' => $node->getAttribute( 'resource' ),
+				'binding' => $node->getAttribute( 'data-layers-binding' ),
+				'revision' => $node->getAttribute( 'data-layers-revision' ),
+				'archive' => $node->getAttribute( 'data-layers-archive-source' ),
+				'link' => $node->parentNode->getAttribute( 'href' ) ];
+		}
+		return $record;
+	}
+
+	private function archiveRecoverySourceResponse( string $url, Authority $reader, string $method
+	): \MediaWiki\Rest\Response {
+		$services = $this->getServiceContainer();
+		$limiter = $this->createMock( \MediaWiki\Extension\Layers\Security\RateLimiter::class );
+		$limiter->method( 'checkRateLimit' )->willReturn( true );
+		$handler = new \MediaWiki\Extension\Layers\Rest\PinnedPdfHandler(
+			$services->getService( 'LayersPinnedPdfSource' ), $services->getTitleFactory(),
+			$services->getUserFactory(), $limiter );
+		$handler->initContext( $this->createMock( \MediaWiki\Rest\Module\Module::class ), '/layers/v0/pdf', [] );
+		$session = $this->createMock( \MediaWiki\Session\Session::class );
+		$session->method( 'isPersistent' )->willReturn( true );
+		parse_str( (string)parse_url( $url, PHP_URL_QUERY ), $query );
+		RestHandlerTestInitialization::forRequest( $handler, $services, $reader, $session,
+			new \MediaWiki\Rest\RequestData( [ 'method' => $method, 'queryParams' => $query ] ) );
+		$response = $handler->execute();
+		$handler->applyCacheControl( $response );
+		return $response;
+	}
+
+	private function assertArchiveRecoverySourceBytes( string $url, Authority $reader ): void {
+		$response = $this->archiveRecoverySourceResponse( $url, $reader, 'GET' );
+		$this->assertSame( 200, $response->getStatusCode() );
+		$this->assertStringContainsString( 'no-store', $response->getHeaderLine( 'Cache-Control' ) );
+		$this->assertSame( 'application/pdf', $response->getHeaderLine( 'Content-Type' ) );
+		$sink = fopen( 'php://temp', 'w+b' );
+		try {
+			$response->getBody()->copyToStream( $sink );
+			rewind( $sink );
+			$this->assertSame( file_get_contents( __DIR__ . '/../../fixtures/assets/test-multipage.pdf' ),
+				stream_get_contents( $sink ) );
+		} finally {
+			fclose( $sink );
+			$response->getBody()->close();
+		}
+	}
+
 }

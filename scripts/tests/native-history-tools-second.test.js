@@ -3,7 +3,7 @@
 
 const assert = require( 'node:assert/strict' );
 const { test } = require( 'node:test' );
-const { beforeNativeHistoryToolPublication } = require( '../../tests/e2e/helpers/native-history-tools-second' );
+const { beforeNativeHistoryToolPublication, beforeNativeInlinePublication } = require( '../../tests/e2e/helpers/native-history-tools-second' );
 
 const name = 'layers_m4_history_migrated_12345_1_abcdef123456';
 const base = 'http://localhost:8080/' + name;
@@ -38,12 +38,12 @@ function history( address = url, validator = 'Fri, 01 Jan 2027 12:00:01 GMT', id
 }
 
 function native( { head = revisionId, parent = 73, touched = 0, timestamp = touched, now = 1, user = actor,
-	identity = digest, id = pageId, rights = [ 'read', 'edit', 'createpage', 'editlayers', 'rollback' ] } = {} ) {
+	identity = digest, id = pageId, title = owner, rights = [ 'read', 'edit', 'createpage', 'editlayers', 'rollback' ] } = {} ) {
 	return { ok: () => true, headers: () => ( { 'content-type': 'application/json; charset=utf-8',
 		'x-layers-e2e-history-identity': identity } ), json: async () => ( { curtimestamp: date( now ),
 		query: { general: { wikiid: name, scriptpath: '/' + name, generator: 'MediaWiki 1.44.3',
 			layerspagehistorymigrated: true }, userinfo: { id: 9, name: user, rights },
-		pages: [ { pageid: id, title: owner.replaceAll( '_', ' ' ), touched: date( touched ), revisions: [ {
+		pages: [ { pageid: id, title: title.replaceAll( '_', ' ' ), touched: date( touched ), revisions: [ {
 			revid: head, parentid: parent, timestamp: date( timestamp )
 		} ] } ] } } ) };
 }
@@ -130,5 +130,70 @@ test( 'nonhosted history files keep their prior workflow without a timestamp req
 	configure( t, { LAYERS_HISTORY_HOSTED: '0' } );
 	const { page, input, calls } = fixture( [] );
 	assert.equal( await beforeNativeHistoryToolPublication( page, input ), null );
+	assert.equal( await beforeNativeInlinePublication( page, input ), null );
 	assert.equal( calls.length, 0 );
+} );
+
+const inlineOwner = 'Layers_browser_acceptance_abcdef_inline';
+const inlineActor = 'History Editor';
+const inlineUrl = base + '/index.php?title=' + encodeURIComponent( inlineOwner );
+const inlineRights = [ 'read', 'edit', 'createpage', 'editlayers' ];
+const inlineNative = ( changes = {} ) => native( { title: inlineOwner, user: inlineActor, rights: inlineRights, ...changes } );
+
+function inlineFixture( responses, previousResponse = history( inlineUrl ), previousRevision = revisionId ) {
+	const result = fixture( responses, previousResponse );
+	result.input.owner = inlineOwner;
+	result.input.revisionId = previousRevision;
+	result.page.evaluate = async () => ( { owner: inlineOwner, pageId, revisionId: previousRevision, latest: previousRevision, action: 'view' } );
+	return result;
+}
+
+test( 'two independent inline publications require the prior exact current document and real later native seconds', async t => {
+	configure( t, { LAYERS_HISTORY_USERNAME: inlineActor } );
+	const first = inlineFixture( [ inlineNative(), inlineNative( { now: 2 } ),
+		inlineNative( { head: 75, parent: 74, touched: 2, now: 2 } ) ] );
+	const second = inlineFixture( [ inlineNative( { head: 75, touched: 2, now: 2 } ),
+		inlineNative( { head: 75, touched: 2, now: 3 } ), inlineNative( { head: 76, parent: 75, touched: 3, now: 3 } ) ],
+	history( inlineUrl, 'Fri, 01 Jan 2027 12:00:02 GMT' ), 75 );
+	const firstProof = await ( await beforeNativeInlinePublication( first.page, first.input ) ).confirm( 75 );
+	const secondProof = await ( await beforeNativeInlinePublication( second.page, second.input ) ).confirm( 76 );
+	assert( firstProof.nativeIdentityExact && secondProof.nativeIdentityExact && firstProof.previousValidatorPresent && secondProof.previousValidatorPresent );
+	assert.equal( firstProof.revision, secondProof.previousRevision );
+	assert.equal( firstProof.advanced, '2027-01-01T12:00:02.000Z' );
+	assert.equal( secondProof.advanced, '2027-01-01T12:00:03.000Z' );
+	for ( const calls of [ first.calls, second.calls ] ) {
+		assert.equal( calls.length, 3 );
+		assert.ok( calls.every( call => call.address === base + '/api.php' && call.options.params.action === 'query' &&
+			call.options.params.titles === inlineOwner && call.options.maxRedirects === 0 ) );
+	}
+} );
+
+test( 'inline native timing refuses historical, marker, tools or stale browser sources and unexpected actor rights', async t => {
+	configure( t, { LAYERS_HISTORY_USERNAME: inlineActor } );
+	const empty = inlineFixture( [] );
+	for ( const change of [ { owner }, { previousResponse: history( inlineUrl + '&action=history' ) },
+		{ previousResponse: history( inlineUrl + '&oldid=74' ) }, { previousResponse: history( inlineUrl + '&layerspostsave=123' ) },
+		{ previousResponse: history( url ) }, { previousResponse: history( inlineUrl, 'invalid' ) },
+		{ previousResponse: history( inlineUrl, undefined, 'b'.repeat( 64 ) ) } ] ) {
+		await assert.rejects( beforeNativeInlinePublication( empty.page, { ...empty.input, ...change } ) );
+	}
+	empty.page.evaluate = async () => ( { owner: inlineOwner, pageId, revisionId: revisionId - 1, latest: revisionId, action: 'view' } );
+	await assert.rejects( beforeNativeInlinePublication( empty.page, empty.input ), /preceding native current inline document/ );
+	assert.equal( empty.calls.length, 0 );
+	for ( const unexpected of [ inlineNative( { user: actor } ), inlineNative( { rights: [ ...inlineRights, 'rollback' ] } ),
+		inlineNative( { rights: [ 'read' ] } ), inlineNative( { title: owner } ), inlineNative( { head: 75 } ) ] ) {
+		const mismatch = inlineFixture( [ unexpected ] );
+		await assert.rejects( beforeNativeInlinePublication( mismatch.page, mismatch.input ) );
+		assert.equal( mismatch.calls.length, 1 );
+	}
+} );
+
+test( 'inline confirmation retains strict later timestamp and supports an absent previous HTTP validator', async t => {
+	configure( t, { LAYERS_HISTORY_USERNAME: inlineActor } );
+	const absent = inlineFixture( [ inlineNative(), inlineNative( { now: 2 } ),
+		inlineNative( { head: 75, parent: 74, touched: 2, now: 2 } ) ], history( inlineUrl, null ) );
+	assert.equal( ( await ( await beforeNativeInlinePublication( absent.page, absent.input ) ).confirm( 75 ) ).previousValidatorPresent, false );
+	const stale = inlineFixture( [ inlineNative(), inlineNative( { now: 2 } ),
+		inlineNative( { head: 75, parent: 74, touched: 1, now: 2 } ) ] );
+	await assert.rejects( ( await beforeNativeInlinePublication( stale.page, stale.input ) ).confirm( 75 ), /did not advance/ );
 } );

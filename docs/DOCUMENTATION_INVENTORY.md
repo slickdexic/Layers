@@ -34,11 +34,13 @@ retested. See [review scope and evidence](DOCUMENTATION_1_8_AUDIT.md).
 | [docs/ACCESSIBILITY.md](../docs/ACCESSIBILITY.md) | Maintained reference / policy / attribution |
 | [docs/API.md](../docs/API.md) | Maintained reference / policy / attribution |
 | [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) | Maintained reference / policy / attribution |
+| [docs/ARCHIVED_PDF_CACHE_RECOVERY_BEHAVIOUR_BRIEF_2027_01_02.md](../docs/ARCHIVED_PDF_CACHE_RECOVERY_BEHAVIOUR_BRIEF_2027_01_02.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/ASYNC_SAVE_NOTIFICATION_BEHAVIOUR_BRIEF.md](../docs/ASYNC_SAVE_NOTIFICATION_BEHAVIOUR_BRIEF.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/CHECKPOINT_ACCEPTANCE_EVIDENCE_2026-10-04.md](../docs/CHECKPOINT_ACCEPTANCE_EVIDENCE_2026-10-04.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/CODEBASE_AUDIT_2026_10_29_TRIAGE.md](../docs/CODEBASE_AUDIT_2026_10_29_TRIAGE.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/CODEBASE_AUDIT_TRIAGE.md](../docs/CODEBASE_AUDIT_TRIAGE.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/CODE_GROWTH_POLICY.md](../docs/CODE_GROWTH_POLICY.md) | Maintained reference / policy / attribution |
+| [docs/CONFIRMED_SAVE_CLOSE_RESTORE_RETURN_BEHAVIOUR_BRIEF_2027_01_02.md](../docs/CONFIRMED_SAVE_CLOSE_RESTORE_RETURN_BEHAVIOUR_BRIEF_2027_01_02.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/CREATION_DRAFT_READ_API_CONTRACT.md](../docs/CREATION_DRAFT_READ_API_CONTRACT.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/CSP_GUIDE.md](../docs/CSP_GUIDE.md) | Maintained reference / policy / attribution |
 | [docs/CURRENT_STATUS.md](../docs/CURRENT_STATUS.md) | Maintained reference / policy / attribution |
@@ -113,6 +115,7 @@ retested. See [review scope and evidence](DOCUMENTATION_1_8_AUDIT.md).
 | [docs/MISSING_PDF_CREATION_TRANSACTION.md](../docs/MISSING_PDF_CREATION_TRANSACTION.md) | Maintained reference / policy / attribution |
 | [docs/MISSING_PDF_EDITOR_READ.md](../docs/MISSING_PDF_EDITOR_READ.md) | Maintained reference / policy / attribution |
 | [docs/NAMED_LAYER_SETS.md](../docs/NAMED_LAYER_SETS.md) | Maintained reference / policy / attribution |
+| [docs/NATIVE_DEPENDENCY_QUALIFICATION_2027_01_02.md](../docs/NATIVE_DEPENDENCY_QUALIFICATION_2027_01_02.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/NATIVE_REGRESSION_TESTING.md](../docs/NATIVE_REGRESSION_TESTING.md) | Maintained reference / policy / attribution |
 | [docs/PAGE_HISTORY_PERFORMANCE.md](../docs/PAGE_HISTORY_PERFORMANCE.md) | Scoped design, policy or dated evidence; current release status takes precedence |
 | [docs/PAGE_HISTORY_RELEASE_EVIDENCE.md](../docs/PAGE_HISTORY_RELEASE_EVIDENCE.md) | Scoped design, policy or dated evidence; current release status takes precedence |

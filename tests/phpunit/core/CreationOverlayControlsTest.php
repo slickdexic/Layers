@@ -771,6 +771,12 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 			$this->assertSame( 'Default', $config['wgLayersEditorInit']['pageOwned']['newSurface']['label'] );
 			$this->assertSame( [], $config['wgLayersEditorInit']['pageOwned']['newSurface']['layers'] );
 			$this->assertSame( $page->getTitle()->getLocalURL(), $config['wgLayersReturnToUrl'] );
+			$return = $config['wgLayersPostSaveReturnToUrl'];
+			parse_str( parse_url( $return, PHP_URL_QUERY ) ?? '', $query );
+			$this->assertIsString( $query['layerspostsave'] ?? null );
+			$this->assertMatchesRegularExpression( '/^[a-f0-9]{32}$/D', $query['layerspostsave'] );
+			$this->assertSame( $page->getTitle()->getLocalURL( [ 'layerspostsave' => $query['layerspostsave'] ] ),
+				$return );
 		} finally {
 			$after = $this->witness();
 			$this->assertSame( $before, $after );
@@ -807,6 +813,13 @@ class CreationOverlayControlsTest extends RealAssetTestCase {
 		$special->execute( '' );
 		$config = $context->getOutput()->getJsConfigVars();
 		$this->assertSame( $fixture['page']->getTitle()->getLocalURL(), $config['wgLayersReturnToUrl'] );
+		$return = $config['wgLayersPostSaveReturnToUrl'];
+		parse_str( parse_url( $return, PHP_URL_QUERY ) ?? '', $query );
+		$this->assertIsString( $query['layerspostsave'] ?? null );
+		$this->assertMatchesRegularExpression( '/^[a-f0-9]{32}$/D', $query['layerspostsave'] );
+		$this->assertSame( $fixture['page']->getTitle()->getLocalURL( [
+			'layerspostsave' => $query['layerspostsave']
+		] ), $return );
 		$first = $config['wgLayersPageFields']['sources'];
 		$this->assertSame( '12', $first[1]['fields'][0]['value'] );
 		$this->assertSame( '8', $first[2]['fields'][0]['value'] );

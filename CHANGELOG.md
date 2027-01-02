@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Return a completed page-owned editor Close after a confirmed newer native Save, and successful Restore or Undo first save, to a fresh native current owner page. Preserve the existing draft protection, ordinary no-write return and native history.
+- Recover the exact authorized original PDF and its saved layers on the first ordinary native reader visit after archive restoration, through the existing unavailable-pin cache retry. Keep hidden archived originals inaccessible and existing captions, links and sibling media intact.
 - Return confirmed Adoption and Copy publications to their exact current native article through a fresh non-secret query marker, preventing reuse of an older conditional article response after the successful native write.
 - Verify native Parsoid media rendered through the configured local on-demand thumbnail script using the exact core handler and existing authorized file, owner, revision and upload-source witnesses.
 - Restore the prior read selection when reviewing an earlier draft without applying it, including the exact IndexedDB fallback selection. Preserve an explicitly selected recovery source and independent editor writes.

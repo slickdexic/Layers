@@ -4,6 +4,7 @@ const { test, expect } = require( '@playwright/test' );
 const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
 const { diagnoseFreshness } = require( './helpers/reader-freshness-diagnostics' );
 const { observeHistoryNavigation } = require( './helpers/history-navigation-witness' );
+const { beforeNativeInlinePublication } = require( './helpers/native-history-tools-second' );
 const hosted = process.env.CI === 'true' && process.env.GITHUB_ACTIONS === 'true' &&
 	process.env.LAYERS_E2E_DISPOSABLE === '1' && process.env.LAYERS_HISTORY_HOSTED === '1';
 
@@ -28,6 +29,7 @@ test( 'read-only inline bound slide renders, isolates revisions, and reloads on 
 	const pageId = pageData.pageid;
 	expect( typeof pageId ).toBe( 'number' );
 	expect( pageId ).toBeGreaterThan( 0 );
+	const history = { base, owner, pageId, key: 'inline' };
 
 	const initialRevId = pageData.revisions[ 0 ].revid;
 	const initialMainText = pageData.revisions[ 0 ].slots.main.content;
@@ -217,6 +219,8 @@ test( 'read-only inline bound slide renders, isolates revisions, and reloads on 
 			]
 		};
 
+		const secondStage = await beforeNativeInlinePublication( page, { base, owner, pageId,
+			revisionId: firstRevId, previousResponse: response1 } );
 		publicationPending = true;
 		const pub2 = await api( {
 			action: 'layerspublish',
@@ -234,6 +238,10 @@ test( 'read-only inline bound slide renders, isolates revisions, and reloads on 
 		lastOwnedRevision = secondRevId;
 		publicationPending = false;
 		expect( secondRevId ).toBeGreaterThan( firstRevId );
+		if ( secondStage ) {
+			await test.info().attach( 'inline-native-publication-second', { contentType: 'application/json',
+				body: JSON.stringify( await secondStage.confirm( secondRevId ) ) } );
+		}
 
 		// Visit the first page revision with native oldid
 		const oldBoundSlides = ( await visitBound( `${ base }/index.php?title=${ owner }&oldid=${ firstRevId }` ) )
@@ -246,13 +254,25 @@ test( 'read-only inline bound slide renders, isolates revisions, and reloads on 
 		expect( oldBoundSlides[ firstBinding ].surface.layers[ 0 ].x ).toBe( 50 );
 
 		// Verify current page displays the second layer set revision
-		const currentBoundSlides = ( await visitBound( `${ base }/index.php?title=${ owner }` ) ).bindings;
-		await assertPaintedColor( [ 0, 0, 255 ] );
-		expect( currentBoundSlides[ firstBinding ] ).toBeDefined();
-		expect( currentBoundSlides[ firstBinding ].revisionId ).toBe( secondRevId );
-		expect( currentBoundSlides[ firstBinding ].surface.layers[ 0 ].fill ).toBe( '#0000ff' );
-		expect( currentBoundSlides[ firstBinding ].surface.layers[ 1 ].text ).toBe( 'Revision Two Updated Note' );
-		expect( currentBoundSlides[ firstBinding ].surface.layers[ 0 ].x ).toBe( 100 );
+		const currentWatcher = await observeHistoryNavigation( page, history );
+		let currentVisit;
+		try {
+			currentVisit = await visitBound( `${ base }/index.php?title=${ owner }` );
+			const currentBoundSlides = currentVisit.bindings;
+			await assertPaintedColor( [ 0, 0, 255 ] );
+			expect( currentBoundSlides[ firstBinding ] ).toBeDefined();
+			expect( currentBoundSlides[ firstBinding ].revisionId ).toBe( secondRevId );
+			expect( currentBoundSlides[ firstBinding ].surface.layers[ 0 ].fill ).toBe( '#0000ff' );
+			expect( currentBoundSlides[ firstBinding ].surface.layers[ 1 ].text ).toBe( 'Revision Two Updated Note' );
+			expect( currentBoundSlides[ firstBinding ].surface.layers[ 0 ].x ).toBe( 100 );
+		} catch ( error ) {
+			const proof = await currentWatcher.finish();
+			await diagnoseFreshness( page, currentVisit?.response || proof.navigation, { revisionId: secondRevId,
+				history, network: proof.network } );
+			throw error;
+		} finally {
+			await currentWatcher.finish();
+		}
 
 		// Reload both URLs to exercise parser-cache reuse; old revision must never receive newer layers
 		// Let the first visit's read finish, or the reload discards it while it is being awaited.
@@ -264,7 +284,8 @@ test( 'read-only inline bound slide renders, isolates revisions, and reloads on 
 		expect( reloadedOldBoundSlides[ firstBinding ].surface.layers[ 1 ].text ).toBe( 'Revision One Note' );
 
 		await visitBound( `${ base }/index.php?title=${ owner }` );
-		const reloadedCurrentBoundSlides = ( await visitBound( null, true ) ).bindings;
+		const reloadedCurrentVisit = await visitBound( null, true );
+		const reloadedCurrentBoundSlides = reloadedCurrentVisit.bindings;
 		await assertPaintedColor( [ 0, 0, 255 ] );
 		expect( reloadedCurrentBoundSlides[ firstBinding ].revisionId ).toBe( secondRevId );
 		expect( reloadedCurrentBoundSlides[ firstBinding ].surface.layers[ 0 ].fill ).toBe( '#0000ff' );
@@ -275,6 +296,8 @@ test( 'read-only inline bound slide renders, isolates revisions, and reloads on 
 			`{{#Slide:WelcomePresentation|layersbinding=${ firstBinding }}}\n\n` +
 			`{{#Slide:WelcomePresentation|layersbinding=${ firstBinding }}}`;
 
+		const doubleStage = await beforeNativeInlinePublication( page, { base, owner, pageId,
+			revisionId: secondRevId, previousResponse: reloadedCurrentVisit.response } );
 		publicationPending = true;
 		const pub3 = await api( {
 			action: 'layerspublish',
@@ -292,8 +315,11 @@ test( 'read-only inline bound slide renders, isolates revisions, and reloads on 
 		lastOwnedRevision = doubleRevId;
 		publicationPending = false;
 		expect( doubleRevId ).toBeGreaterThan( secondRevId );
+		if ( doubleStage ) {
+			await test.info().attach( 'inline-native-publication-second', { contentType: 'application/json',
+				body: JSON.stringify( await doubleStage.confirm( doubleRevId ) ) } );
+		}
 
-		const history = { base, owner, pageId, key: 'inline' };
 		const watcher = await observeHistoryNavigation( page, history );
 		const doubleHosts = page.locator( '.layers-bound-slide' );
 		let doubleResponse;

@@ -9,7 +9,8 @@ const { makePng, generateMultipagePdf } = require( '../fixtures/seed-migration-f
 const { openMediaCreation, mediaCreationImage, scrollCreationImage } = require( './creation-overlay' );
 const { diagnoseNativeMediaAdmission } = require( './native-media-admission-diagnostics' );
 const { hostedMode, hostedIdentity, verifyRights, mediaWitness, ownerWitness, hash } = require( './hosted-provider-site' );
-const { remainingQuietTime, recordQuietDeadline, publicationQuietTime, savedDeliveryQuietTime } = require( './hosted-provider-quiet' );
+const { remainingQuietTime, recordQuietDeadline, publicationQuietTime,
+	savedDeliveryQuietTime, matchesSavedGalleryArticle } = require( './hosted-provider-quiet' );
 const { providerRateTraffic } = require( './hosted-provider-rate-traffic' );
 const activeHosted = new WeakMap();
 
@@ -227,7 +228,7 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 		return state;
 	};
 	const savedReadHead = async revision => {
-		expect( page.url() ).toBe( article );
+		expect( matchesSavedGalleryArticle( page.url(), base, owner ), 'Exact native current gallery article' ).toBe( true );
 		await expect( page.locator( '.layers-lightbox-overlay, .layers-print-frame' ) ).toHaveCount( 0 );
 		await expect.poll( () => page.evaluate( () => ( {
 			owner: window.mw?.config?.get( 'wgPageName' ), pageId: window.mw?.config?.get( 'wgArticleId' ),
@@ -237,7 +238,7 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 		expect( await hostedIdentity( page.request, base, lane ) ).toEqual( identity );
 		const native = ( await api( { action: 'query', titles: owner, prop: 'revisions', rvprop: 'ids' } ) ).query.pages[ 0 ];
 		expect( native.pageid ).toBe( pageId );
-		expect( native.title ).toBe( owner );
+		expect( native.title.replaceAll( ' ', '_' ) ).toBe( owner.replaceAll( ' ', '_' ) );
 		expect( native.revisions[ 0 ].revid ).toBe( revision );
 		return native.revisions[ 0 ].revid;
 	};

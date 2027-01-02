@@ -7,8 +7,25 @@ const fs = require( 'node:fs' );
 const os = require( 'node:os' );
 const path = require( 'node:path' );
 const { test } = require( 'node:test' );
+const { matchesSavedGalleryArticle } = require( '../../tests/e2e/helpers/hosted-provider-quiet' );
 
 const helper = require.resolve( '../../tests/e2e/helpers/hosted-provider-quiet' );
+
+test( 'native current saved gallery accepts only the exact ordinary synthetic title or its DBkey', () => {
+	const base = 'http://localhost:8080/layers_m44_both_123_2_abcdef123456';
+	const owner = 'LayersM44a41b727bdd87 SOP', current = base + '/index.php?title=';
+	const text = current + encodeURIComponent( owner ), dbkey = current + owner.replaceAll( ' ', '_' );
+	assert( matchesSavedGalleryArticle( text, base, owner ) );
+	assert( matchesSavedGalleryArticle( dbkey, base, owner ) );
+	for ( const invalid of [ dbkey + '&oldid=4', dbkey + '&action=view', dbkey + '&title=' + owner,
+		dbkey + '&layerspostsave=' + 'a'.repeat( 32 ), dbkey + '#part', text.replace( 'localhost:8080', 'localhost:8081' ),
+		text.replace( 'localhost:8080', 'user@localhost:8080' ), text.replace( 'both_', 'cargoonly_' ),
+		text.replace( 'index.php', 'api.php' ), text.replace( 'a41b727bdd87', 'b41b727bdd87' ) ] ) {
+		assert.equal( matchesSavedGalleryArticle( invalid, base, owner ), false );
+	}
+	assert.equal( matchesSavedGalleryArticle( text, base, owner + '2' ), false );
+	assert.equal( matchesSavedGalleryArticle( text, 'http://localhost:8080', owner ), false );
+} );
 
 test( 'synthetic provider quiet deadline survives a failed worker and stays exact to its event and site', ( t ) => {
 	const temp = fs.mkdtempSync( path.join( os.tmpdir(), 'layers-provider-quiet-test-' ) );

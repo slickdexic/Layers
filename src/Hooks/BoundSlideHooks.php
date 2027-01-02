@@ -162,6 +162,11 @@ class BoundSlideHooks {
 		return [ 'pageId' => $named['pageId'], 'surfaceId' => $surfaceId ];
 	}
 
+	/** Mark a temporarily unavailable saved PDF for the existing parser-cache retry policy. */
+	public static function markUnavailablePdfPin( ParserOutput $output ): void {
+		$output->setExtensionData( self::UNAVAILABLE_PIN, true );
+	}
+
 	/** Retry unavailable archived PDF pins and older missing-slide geometry metadata. */
 	public static function acceptCachedPins( ParserOutput $output ): bool {
 		return !$output->getExtensionData( self::UNAVAILABLE_PIN ) &&
@@ -178,7 +183,7 @@ class BoundSlideHooks {
 				$services->getRepoGroup()->getLocalRepo(), $services->getTitleFactory() );
 		} catch ( \DomainException $e ) {
 			// Restoring the archived upload need not change the owning page's revision.
-			$output->setExtensionData( self::UNAVAILABLE_PIN, true );
+			self::markUnavailablePdfPin( $output );
 			throw $e;
 		}
 	}

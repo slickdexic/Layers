@@ -68,6 +68,25 @@ async function assertConfirmedReturn( page, { base, owner, pageId, revisionId, r
 	if ( !seen ) { seen = new Set(); successfulReturns.set( page, seen ); }
 	assert.ok( !seen.has( marker ), 'Confirmed-success marker was reused' );
 	seen.add( marker );
+	return { pageId, revisionId, nativeCurrentExact: true, markerUnique: true, ...( redirect ? { formRedirect: 302 } : {} ) };
+}
+
+/** Observe the private owner-local return address prepared when opening the editor. */
+function preparedSaveCloseTarget( page ) {
+	return page.evaluate( () => {
+		const target = window.mw?.config?.get( 'wgLayersPostSaveReturnToUrl' );
+		return typeof target === 'string' && target ? new URL( target, window.location.href ).href : null;
+	} );
+}
+
+/** Editor Close is a direct native GET using the already prepared exact owner URL. */
+async function assertConfirmedSaveClose( page, { base, owner, pageId, revisionId, prepared, navigation } ) {
+	const request = navigation?.request();
+	assert.ok( prepared && navigation?.status() === 200 && navigation.url() === prepared && page.url() === prepared &&
+		request?.method() === 'GET' && request.isNavigationRequest() && request.frame() === page.mainFrame() &&
+		!request.redirectedFrom(), 'Confirmed editor Close did not make the prepared direct native current article request' );
+	const proof = await assertConfirmedReturn( page, { base, owner, pageId, revisionId } );
+	return { ...proof, directNativeGet: 200, preparedTargetExact: true };
 }
 
 const lanes = {
@@ -224,4 +243,4 @@ function upstreamHistoryCacheState( history ) {
 }
 
 module.exports = { historyTarget, matchesHistoryArticle, observeHistoryNavigation, upstreamHistoryCacheState,
-	confirmedReturnMarker, assertConfirmedReturn };
+	confirmedReturnMarker, assertConfirmedReturn, preparedSaveCloseTarget, assertConfirmedSaveClose };

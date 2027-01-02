@@ -235,8 +235,8 @@ final class MediaDecoration {
 				}
 				$matches = array_values( array_filter( $surfaces,
 					static fn ( array $surface ): bool => $surface['id'] === $identity['surfaceId'] ) );
-				if ( count( $matches ) !== 1 || !$this->matchesPin( $file, $matches[0], $pdf, $archive ) ||
-					( $pdf && $matches[0]['source']['page'] !== $page ) ) {
+				if ( count( $matches ) !== 1 || ( $pdf && ( $matches[0]['source']['page'] ?? null ) !== $page ) ||
+					!$this->matchesPin( $file, $matches[0], $pdf, $archive ) ) {
 					return false;
 				}
 				$bound = BoundFileHooks::resolveForRevision( $this->owner, $this->revision, $this->output,
@@ -300,12 +300,22 @@ final class MediaDecoration {
 			return ( $source['timestamp'] ?? null ) === $file->getTimestamp() &&
 				( $source['sha1'] ?? null ) === $file->getSha1();
 		}
+		$timestamp = $source['timestamp'] ?? null;
+		$sha1 = $source['sha1'] ?? null;
+		if ( !is_string( $timestamp ) || !preg_match( '/^[0-9]{14}$/D', $timestamp ) ||
+			!is_string( $sha1 ) || !preg_match( '/^[0-9a-z]{31}$/D', $sha1 ) ) {
+			return false;
+		}
 		$services = MediaWikiServices::getInstance();
 		$this->sources ??= new SourceVersionResolver( $services->getRepoGroup()->getLocalRepo(),
 			$services->getTitleFactory() );
 		$key = json_encode( [ $surface['kind'], $source ], JSON_THROW_ON_ERROR );
-		$this->archivePins[$key] ??= $this->sources->hasVisiblePin( $surface, null, true );
-		return $this->archivePins[$key];
+		$visible = $this->archivePins[$key] ??= $this->sources->hasVisiblePin( $surface, null, true );
+		if ( !$visible && $pdf && $timestamp !== $file->getTimestamp() ) {
+			// A restored archive can become readable without a new owner revision.
+			BoundSlideHooks::markUnavailablePdfPin( $this->output );
+		}
+		return $visible;
 	}
 
 	private function hasNamedPin( File $file, array $surfaces, string $name, bool $pdf, ?int $archivePage,
@@ -313,22 +323,26 @@ final class MediaDecoration {
 	): bool {
 		$fileTitle = 'File:' . $file->getName();
 		$key = DrawingName::key( $name );
-		$matches = 0;
-		$archivedPageExists = false;
-		foreach ( $surfaces as $surface ) {
-			if ( ( $surface['source']['fileTitle'] ?? null ) !== $fileTitle ||
-				DrawingName::key( $surface['label'] ) !== $key ) {
-				continue;
+		$matches = array_filter( $surfaces, static fn ( array $surface ): bool =>
+			( $surface['source']['fileTitle'] ?? null ) === $fileTitle &&
+			DrawingName::key( $surface['label'] ) === $key );
+		if ( !$matches || ( !$pdf && count( $matches ) !== 1 ) ) {
+			return false;
+		}
+		if ( $pdf && $archivePage !== null && !$allowEmpty ) {
+			$pages = array_column( array_column( $matches, 'source' ), 'page' );
+			if ( !in_array( $archivePage, $pages, true ) ) {
+				return false;
 			}
+		}
+		// An empty-page preview can use a saved anchor only after every possible
+		// member is proven to use the same exact rendered upload.
+		foreach ( $matches as $surface ) {
 			if ( !$this->matchesPin( $file, $surface, $pdf, $archivePage !== null ) ) {
 				return false;
 			}
-			$archivedPageExists = $archivedPageExists || $surface['source']['page'] === $archivePage;
-			$matches++;
 		}
-		// The native resolver can use another member as an empty PDF page anchor only
-		// after every possible member is proven to use this exact rendered upload.
-		return $pdf ? ( $archivePage === null || $allowEmpty ? $matches > 0 : $archivedPageExists ) : $matches === 1;
+		return true;
 	}
 
 	private function ownedSelection( File $file, ?string $selection, MediaOptions $options, array $surfaces ): ?string {

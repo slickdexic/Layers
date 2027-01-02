@@ -15,6 +15,7 @@
  */
 const { test, expect } = require( '@playwright/test' );
 const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
+const { assertConfirmedReturn } = require( './helpers/history-navigation-witness' );
 
 test.describe.configure( { mode: 'serial' } );
 test.afterEach( verifyHistoryFixture );
@@ -262,7 +263,7 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		await expect( staleRestoreButton ).toBeVisible();
 
 		// Press Restore this version on the primary page
-		await Promise.all( [
+		const [ restoredNavigation ] = await Promise.all( [
 			page.waitForNavigation(),
 			restoreButton.click()
 		] );
@@ -286,6 +287,8 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 		expect( latestRevData.comment.replace( /,/g, '' ) ).toContain( String( revA ) );
 		expect( latestRevData.slots.main.content ).toBe( mainTextC );
 		lastOwnedRevision = revD;
+		const restoreProof = await assertConfirmedReturn( page, { base, owner, pageId, revisionId: revD, navigation: restoredNavigation } );
+		await test.info().attach( 'confirmed-diff-restore-return', { contentType: 'application/json', body: JSON.stringify( restoreProof ) } );
 		await expect.poll( async () => {
 			const result = await latest();
 			const revision = result.revisions[ 0 ];
@@ -331,6 +334,7 @@ test( 'diff pages show drawing changes, text-only diffs omit them, and viewer re
 			rvprop: 'ids'
 		} );
 		expect( revCheckAfterRepeat.query.pages[ 0 ].revisions[ 0 ].revid ).toBe( revD );
+		expect( new URL( staleFormPage.url() ).searchParams.has( 'layerspostsave' ) ).toBe( false );
 
 		// Check the notice displayed on the stale form page
 		const stalePageContent = await staleFormPage.locator( '#mw-content-text' ).textContent();

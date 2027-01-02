@@ -74,4 +74,18 @@ function savedDeliveryQuietTime( identity, lane, stage, revision, confirmedRevis
 	return remainingQuietTime( identity, lane );
 }
 
-module.exports = { remainingQuietTime, recordQuietDeadline, publicationQuietTime, savedDeliveryQuietTime };
+/** A native editor return may spell the same synthetic current title as a DBkey. */
+function matchesSavedGalleryArticle( address, base, owner ) {
+	try {
+		const actual = new URL( address ), site = new URL( base );
+		const titles = actual.searchParams.getAll( 'title' );
+		return /^LayersM44[a-f0-9]{12} SOP$/.test( owner ) && base === site.origin + site.pathname &&
+			site.origin === 'http://localhost:8080' &&
+			/^\/layers_m44_(?:both|cargoonly)_\d+_\d+_[a-f0-9]{12}$/.test( site.pathname ) &&
+			actual.origin === site.origin && actual.pathname === site.pathname + '/index.php' &&
+			!actual.username && !actual.password && !actual.hash && [ ...actual.searchParams.keys() ].length === 1 &&
+			titles.length === 1 && [ owner, owner.replaceAll( ' ', '_' ) ].includes( titles[ 0 ] );
+	} catch { return false; }
+}
+
+module.exports = { remainingQuietTime, recordQuietDeadline, publicationQuietTime, savedDeliveryQuietTime, matchesSavedGalleryArticle };

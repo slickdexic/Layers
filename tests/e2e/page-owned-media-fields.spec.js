@@ -939,7 +939,7 @@ test( 'history identifies equally named sets on an image, PDF and template slide
 			pageId: draft.pdf.pageId, initialPage: draft.pdf.initialPage, page: editor.page,
 			baseSurfaces: draft.pdf.baseSnapshot.surfaces };
 	} );
-	const savedPageOne = { owner, revision: pdfRevision, surface: pdfPageOne[ 0 ].id, pageId,
+	const savedPageOne = { owner: owner.replaceAll( ' ', '_' ), revision: pdfRevision, surface: pdfPageOne[ 0 ].id, pageId,
 		initialPage: 1, page: 1, baseSurfaces: pdfSaved };
 	await expect.poll( exactPageOne ).toEqual( savedPageOne );
 	if ( await recovery.isVisible() ) {

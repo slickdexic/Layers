@@ -93,6 +93,9 @@ class ParsoidFunctionMetadataTest extends MediaWikiIntegrationTestCase {
 		$media = clone $unrelated;
 		$media->addImage( 'Synthetic-cache-witness.png' );
 		$this->assertFalse( WikitextHooks::acceptCachedExactReferences( $media ) );
+		// A v16 native media parse could retain a hidden archived PDF refusal.
+		$media->setExtensionData( 'layers-parsoid-media-v16', true );
+		$this->assertFalse( WikitextHooks::acceptCachedExactReferences( $media ) );
 		$media->setExtensionData( MediaPostProcessor::CACHE_KEY, true );
 		$this->assertTrue( WikitextHooks::acceptCachedExactReferences( $media ) );
 

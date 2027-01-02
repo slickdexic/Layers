@@ -21,6 +21,7 @@
       <file>core/SharedLayerHistoryTest.php</file>
       <file>core/HistoryUndoToolsTest.php</file>
       <file>core/PageSurfaceRestoreTest.php</file>
+      <file>core/SpecialEditLayersPageTest.php</file>
       <file>core/WholePdfHistoryRestoreTest.php</file>
       <file>core/PageOwnedCargoStoreTest.php</file>
       <file>core/PageFieldMediaTest.php</file>

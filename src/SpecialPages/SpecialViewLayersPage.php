@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace MediaWiki\Extension\Layers\SpecialPages;
 
 use MediaWiki\Extension\Layers\Revision\PageOwnedPilot;
+use MediaWiki\Extension\Layers\Revision\PageSurfaceRestore;
 use MediaWiki\Extension\Layers\Revision\PublicationException;
 use MediaWiki\Extension\Layers\Security\RateLimiter;
 use MediaWiki\Html\Html;
@@ -119,36 +120,59 @@ class SpecialViewLayersPage extends SpecialPage {
 		$form = HTMLForm::factory( 'codex', [
 			'base' => [ 'type' => 'hidden', 'default' => (string)$offer['baseRevisionId'] ]
 		], $this->getContext() );
+		$returnUrl = null;
 		$form->setMethod( 'post' )
 			->setAction( $this->getPageTitle()->getLocalURL( $action ) )
 			->setPreHtml( $intro->parseAsBlock() )
 			->setSubmitTextMsg( $undoFirst ? 'layers-page-undo-first-submit' : 'layers-page-restore-submit' )
 			->setSubmitCallback( function ( array $data ) use (
-				$restore, $offer, $owner, $revisionId, $surfaceId, $undoFirst
+				$restore, $offer, $owner, $revisionId, $surfaceId, $undoFirst, &$returnUrl
 			) {
-				if ( $this->getUser()->pingLimiter( 'editlayers-save' ) ) {
-					return Status::newFatal( 'actionthrottledtext' );
-				}
-				try {
-					// No automatic retry: a stale form fails the base-revision check.
-					$summaryKey = $undoFirst ? 'layers-page-undo-first-summary' : 'layers-page-restore-summary';
-					$summary = $this->msg( $summaryKey )
-						->plaintextParams( $offer['label'] )->numParams( $revisionId )->inContentLanguage()->text();
-					$restore->restore( $owner, $revisionId, $surfaceId, (int)$data['base'], $this->getAuthority(),
-						$summary, $undoFirst );
-				} catch ( PublicationException $e ) {
-					return Status::newFatal(
-						self::RESTORE_ERRORS[$e->getMessage()] ?? 'layers-page-restore-unavailable',
-						$offer['owner']->getPrefixedText() );
-				} catch ( \Throwable $e ) {
-					LoggerFactory::getInstance( 'Layers' )->error( 'Page-owned drawing restore failed.',
-						[ 'exception' => $e ] );
-					return Status::newFatal( 'layers-page-restore-unavailable' );
-				}
-				return true;
+				return $this->submitRestore( $restore, $offer['owner'], $offer['label'], $owner, $revisionId,
+					$surfaceId, (int)$data['base'], $undoFirst, $returnUrl );
 			} );
-		if ( $form->show() === true ) {
-			$out->redirect( $ownerTitle->getFullURL() );
+		if ( $form->show() === true && $returnUrl !== null ) {
+			$out->redirect( $returnUrl );
 		}
+	}
+
+	/**
+	 * @param PageSurfaceRestore $restore
+	 * @param Title $ownerTitle Admitted current owner
+	 * @param string $label
+	 * @param string $owner
+	 * @param int $revisionId
+	 * @param string $surfaceId
+	 * @param int $baseRevisionId
+	 * @param bool $undoFirst
+	 * @param string|null &$returnUrl Set only after native publication succeeds
+	 * @return Status|true
+	 */
+	private function submitRestore( PageSurfaceRestore $restore, Title $ownerTitle, string $label, string $owner,
+		int $revisionId, string $surfaceId, int $baseRevisionId, bool $undoFirst, ?string &$returnUrl
+	) {
+		if ( $this->getUser()->pingLimiter( 'editlayers-save' ) ) {
+			return Status::newFatal( 'actionthrottledtext' );
+		}
+		try {
+			// Prepare the native returns before publication so URL or entropy failure cannot follow a save.
+			$preparedReturn = $ownerTitle->getFullURL( [ 'layerspostsave' => bin2hex( random_bytes( 16 ) ) ] );
+			$ordinaryReturn = $ownerTitle->getFullURL();
+			// No automatic retry: a stale form fails the base-revision check.
+			$summaryKey = $undoFirst ? 'layers-page-undo-first-summary' : 'layers-page-restore-summary';
+			$summary = $this->msg( $summaryKey )
+				->plaintextParams( $label )->numParams( $revisionId )->inContentLanguage()->text();
+			$savedRevision = $restore->restore( $owner, $revisionId, $surfaceId, $baseRevisionId,
+				$this->getAuthority(), $summary, $undoFirst );
+		} catch ( PublicationException $e ) {
+			return Status::newFatal( self::RESTORE_ERRORS[$e->getMessage()] ?? 'layers-page-restore-unavailable',
+				$ownerTitle->getPrefixedText() );
+		} catch ( \Throwable $e ) {
+			LoggerFactory::getInstance( 'Layers' )->error( 'Page-owned drawing restore failed.',
+				[ 'exception' => $e ] );
+			return Status::newFatal( 'layers-page-restore-unavailable' );
+		}
+		$returnUrl = $savedRevision > $baseRevisionId ? $preparedReturn : $ordinaryReturn;
+		return true;
 	}
 }

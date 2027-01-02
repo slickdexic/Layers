@@ -167,11 +167,14 @@ it.each( [ 'loadRevisionById', 'loadLayersBySetName', 'savePageLayers', 'deleteL
 	} );
 it.each( [ true, false ] )( 'first Save installs real saved ownership, complete drafts and per-page history (layers slot %s)', async slot => {
 	const work = make( slot );
+	work.editor.noteConfirmedPageOwnedPublication = jest.fn();
 	try {
 		await work.manager.loadLayers(); work.edit( 'Two saved' ); await work.manager.pageOwnedCreation.turn( 1 ); work.edit( 'One saved' );
 		await work.manager.pageOwnedCreation.turn( 2 ); const summary = work.manager.pageOwnedSummaryField; summary.input.value = 'First PDF layer set';
 		const result = await work.manager.saveLayers();
 		expect( result ).toMatchObject( { revisionId: 13, dirty: false, editorStateValid: true, draftPersisted: true } );
+		expect( work.editor.noteConfirmedPageOwnedPublication ).toHaveBeenCalledTimes( 1 );
+		expect( work.editor.noteConfirmedPageOwnedPublication ).toHaveBeenCalledWith( 12, result );
 		expect( work.manager.pageOwnedCreation.transferred ).toBe( true ); expect( work.manager.pageOwnedDrafts.ready ).toBe( true );
 		expect( work.editor.config.pageOwned.pdfCreation ).toBeUndefined(); expect( work.manager.pageOwnedBridge.session.getDraft().baseRevisionId ).toBe( 13 );
 		expect( work.api.postWithToken ).toHaveBeenCalledTimes( 1 );
@@ -270,16 +273,19 @@ it( 'refuses a stale first Save without changing work, Undo markers or publicati
 } );
 it( 'keeps an unknown Save held, and explicit Check never publishes again', async () => {
 	const work = make();
+	work.editor.noteConfirmedPageOwnedPublication = jest.fn();
 	try {
 		await work.manager.loadLayers(); work.edit( 'Sent' ); work.api.postWithToken.mockRejectedValueOnce( new Error( 'lost' ) );
 		await expect( work.manager.saveLayers() ).rejects.toMatchObject( { code: 'layers-publication-outcome-unknown' } );
 		const before = work.api.postWithToken.mock.calls.length; const result = await work.manager.checkPageOwnedRevision();
 		expect( result ).toMatchObject( { phase: 'ready', revisionId: 12, dirty: true, editorStateValid: true, draftPersisted: true } );
 		expect( work.api.postWithToken ).toHaveBeenCalledTimes( before ); expect( work.manager.pageOwnedCreation.finalizeClose( true ) ).toBe( false );
+		expect( work.editor.noteConfirmedPageOwnedPublication ).not.toHaveBeenCalled();
 	} finally { work.close(); }
 } );
 it( 'keeps a known saved revision when saved-session admission later fails', async () => {
 	const work = make();
+	work.editor.noteConfirmedPageOwnedPublication = jest.fn();
 	try {
 		await work.manager.loadLayers(); work.edit( 'Saved' ); work.api.get.mockRejectedValueOnce( new Error( 'unavailable' ) );
 		expect( await work.manager.saveLayers() ).toMatchObject( { revisionId: 13, dirty: true, editorStateValid: false, draftPersisted: false } );
@@ -287,6 +293,7 @@ it( 'keeps a known saved revision when saved-session admission later fails', asy
 		expect( work.manager.pageOwnedCreation.transferred ).toBe( false );
 		expect( await work.manager.checkPageOwnedRevision() ).toMatchObject( { revisionId: 13, editorStateValid: true } );
 		expect( work.api.postWithToken ).toHaveBeenCalledTimes( 1 );
+		expect( work.editor.noteConfirmedPageOwnedPublication ).not.toHaveBeenCalled();
 	} finally { work.close(); }
 } );
 it( 'Cancel leaves recovery for the owning page without deleting the source backup', async () => {

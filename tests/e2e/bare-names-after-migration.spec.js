@@ -5,6 +5,7 @@ const { test, expect } = require( '@playwright/test' );
 const { migrationSite } = require( './helpers/migration-site' );
 const { openMediaCreation, mediaCreationControl } = require( './helpers/creation-overlay' );
 const { LayersEditorPage } = require( './fixtures' );
+const { preparedSaveCloseTarget, assertConfirmedSaveClose } = require( './helpers/history-navigation-witness' );
 
 test( 'bare names mean page-owned drawings after migration (HIST-4, HIST-8)', async ( { page, context } ) => {
 	test.setTimeout( 240000 );
@@ -70,8 +71,12 @@ test( 'bare names mean page-owned drawings after migration (HIST-4, HIST-8)', as
 		expect( rev.slots.main.content ).toBe( text( name ) );
 		const saved = JSON.parse( rev.slots.layers.content ).surfaces;
 		expect( saved[ 0 ] ).toEqual( initialSnapshot.surfaces[ 0 ] );
-		await page.getByRole( 'button', { name: 'Close', exact: true } ).click();
+		const prepared = await preparedSaveCloseTarget( page );
+		const [ navigation ] = await Promise.all( [ page.waitForNavigation(),
+			page.getByRole( 'button', { name: 'Close', exact: true } ).click() ] );
 		await page.waitForFunction( title => window.mw?.config?.get( 'wgPageName' ) === title, owner );
+		const closeProof = await assertConfirmedSaveClose( page, { base, owner, pageId, revisionId: rev.revid, prepared, navigation } );
+		await test.info().attach( 'confirmed-save-close', { contentType: 'application/json', body: JSON.stringify( closeProof ) } );
 		return { rev, saved };
 	};
 	const bound = async ( revision, id ) => {

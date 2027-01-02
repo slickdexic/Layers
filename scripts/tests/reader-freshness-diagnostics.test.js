@@ -151,7 +151,7 @@ for ( const [ key, lane, prefix ] of [ [ 'inline', 'migrated', 'LAYERS_HISTORY_'
 }
 
 const { EventEmitter } = require( 'node:events' );
-const { observeHistoryNavigation, historyTarget, matchesHistoryArticle, confirmedReturnMarker, assertConfirmedReturn } =
+const { observeHistoryNavigation, historyTarget, matchesHistoryArticle, confirmedReturnMarker, assertConfirmedReturn, assertConfirmedSaveClose } =
 	require( '../../tests/e2e/helpers/history-navigation-witness' );
 
 test( 'confirmed success admits one exact current article marker and no historical or foreign address', () => {
@@ -186,7 +186,8 @@ test( 'confirmed native browser revision and redirect prove each distinct succes
 	const response = { request: () => ( { method: () => 'POST' } ), status: () => 302,
 		headers: () => ( { location } ), url: () => base + '/index.php?title=Special:CopyLayersDrawing' };
 	const info = { base, owner, pageId: 7, revisionId: 8, redirect: response };
-	await assertConfirmedReturn( page, info );
+	assert.deepEqual( await assertConfirmedReturn( page, info ), { pageId: 7, revisionId: 8,
+		nativeCurrentExact: true, markerUnique: true, formRedirect: 302 } );
 	await assert.rejects( assertConfirmedReturn( page, info ), /marker was reused/ );
 	actual = currentUrl + '&layerspostsave=' + 'b'.repeat( 32 );
 	await assert.rejects( assertConfirmedReturn( page, info ), /redirect and returned marker differ/ );
@@ -197,6 +198,42 @@ test( 'confirmed native browser revision and redirect prove each distinct succes
 	await assert.rejects( assertConfirmedReturn( page, { ...info, revisionId: 9 } ), /canonical link/ );
 	canonical = [];
 	await assertConfirmedReturn( page, { ...info, revisionId: 9 } );
+} );
+
+test( 'confirmed Save then Close uses the prepared exact marked current article as one direct native GET', async () => {
+	const base = 'http://localhost:8080/wiki', owner = 'Synthetic_owner';
+	const currentUrl = base + '/index.php?title=' + owner;
+	let actual = currentUrl + '&layerspostsave=' + 'c'.repeat( 32 );
+	let status = 200, method = 'GET', redirect = null, navigationRequest = true, revision = 8;
+	const main = {}, sibling = {};
+	let frame = main;
+	const page = { waitForFunction: async () => {}, url: () => actual, mainFrame: () => main, evaluate: async () => ( {
+		currentUrl, owner, pageId: 7, revisionId: revision, currentRevisionId: revision, canonical: [ currentUrl ]
+	} ) };
+	const navigation = { status: () => status, url: () => actual, request: () => ( {
+		method: () => method, redirectedFrom: () => redirect, isNavigationRequest: () => navigationRequest, frame: () => frame
+	} ) };
+	const witness = prepared => assertConfirmedSaveClose( page, { base, owner, pageId: 7, revisionId: 8, prepared, navigation } );
+	await assert.rejects( witness( currentUrl ), /prepared direct native current article request/ );
+	status = 304;
+	await assert.rejects( witness( actual ) );
+	status = 200; method = 'POST';
+	await assert.rejects( witness( actual ) );
+	method = 'GET'; redirect = {};
+	await assert.rejects( witness( actual ) );
+	redirect = null; navigationRequest = false;
+	await assert.rejects( witness( actual ) );
+	navigationRequest = true; frame = sibling;
+	await assert.rejects( witness( actual ) );
+	frame = main; revision = 7;
+	await assert.rejects( witness( actual ) );
+	revision = 8;
+	actual = currentUrl + '&layerspostsave=' + 'c'.repeat( 32 ) + '&oldid=7';
+	await assert.rejects( witness( actual ), /confirmed-success current article marker/ );
+	actual = currentUrl + '&layerspostsave=' + 'c'.repeat( 32 );
+	assert.deepEqual( await witness( actual ), { pageId: 7, revisionId: 8, nativeCurrentExact: true, markerUnique: true,
+		directNativeGet: 200, preparedTargetExact: true } );
+	await assert.rejects( witness( actual ), /marker was reused/ );
 } );
 
 test( 'passively records only the exact top-frame document and distinguishes revalidation', async t => {

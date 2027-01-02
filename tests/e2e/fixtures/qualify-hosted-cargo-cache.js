@@ -13,6 +13,7 @@ const { assertHost, identity } = require( './provision-hosted-provider-sites' );
 const { hostedIdentity, apiClient, verifyRights, ownerWitness } = require( '../helpers/hosted-provider-site' );
 const { nativeConfig } = require( '../helpers/reader-freshness-diagnostics' );
 const { cargoCacheSite, cargoCacheFailure, cargoCacheNativeResponse } = require( './hosted-cargo-cache-guard' );
+const { classifyCargoCache } = require( './cargo-cache-classification' );
 
 const env = process.env;
 const scope = 'cargo_cache_probe';
@@ -92,13 +93,15 @@ async function run() {
 	const host = assertHost();
 	const fixture = JSON.parse( fs.readFileSync( path.join( host.temp, 'layers-hosted-provider-fixtures.json' ), 'utf8' ) );
 	const site = cargoCacheSite( env, fixture );
-	for ( const file of [ 'tests/e2e/fixtures/qualify-hosted-cargo-cache.js', 'tests/e2e/fixtures/hosted-cargo-cache-guard.js' ] ) {
+	for ( const file of [ 'tests/e2e/fixtures/qualify-hosted-cargo-cache.js', 'tests/e2e/fixtures/hosted-cargo-cache-guard.js',
+		'tests/e2e/fixtures/cargo-cache-classification.js' ] ) {
 		assert( fs.readFileSync( path.join( host.layers, file ) ).equals( execFileSync( 'git', [ '-C', host.workspace, 'show', env.GITHUB_SHA + ':' + file ] ) ) );
 	}
 	assert.equal( identity( host, site ), site.digest );
 	const receiptPath = path.join( host.temp, 'layers-hosted-cargo-cache-diagnostic.json' );
 	assert( !fs.existsSync( receiptPath ) );
 	const receipt = { commit: env.GITHUB_SHA, core: fixture.core, parser: fixture.parser, lane: 'cargoonly',
+		cargoVersion: fixture.providers.Cargo.version, cargoCommit: fixture.providers.Cargo.commit,
 		selectedOutcome: env.LAYERS_CARGO_CACHE_SELECTED_OUTCOME, readbackOutcome: env.LAYERS_CARGO_CACHE_READBACK_OUTCOME,
 		nativeIdentityExact: true, observations: [], complete: false, cleanupExact: false };
 	let stage = 'identity';
@@ -296,6 +299,7 @@ async function run() {
 		receipt.cacheEvidenceComplete = reads.every( read => read.native.currentCache.available || read.native.outdatedCache.available );
 		receipt.allReadsFresh = reads.every( read => read.sqlMatches && read.stockMatches && read.tupleMatches && read.revisionMatches ) &&
 			receipt.historical.exactHistoricalRevision && receipt.historical.literalOnly;
+		receipt.layersCompatibility = classifyCargoCache( receipt );
 	} catch ( error ) {
 		// Preserve uncertain synthetic data, never retry or overwrite a write with unknown outcome.
 		receipt.refusedStage = stage;
@@ -307,8 +311,9 @@ async function run() {
 	// eslint-disable-next-line no-console
 	console.log( JSON.stringify( { diagnostic: 'native-cargo-cache', complete: receipt.complete,
 		cleanupExact: receipt.cleanupExact, cacheEvidenceComplete: Boolean( receipt.cacheEvidenceComplete ),
-		allReadsFresh: Boolean( receipt.allReadsFresh ), observations: receipt.observations.length } ) );
-	return receipt.complete && receipt.cleanupExact && receipt.cacheEvidenceComplete && receipt.allReadsFresh;
+		allReadsFresh: Boolean( receipt.allReadsFresh ), layersCompatibility: receipt.layersCompatibility || null,
+		observations: receipt.observations.length } ) );
+	return receipt.complete && receipt.cleanupExact && receipt.cacheEvidenceComplete && receipt.layersCompatibility?.qualified === true;
 }
 
 run().then( complete => { if ( !complete ) { process.exitCode = 1; } } ).catch( () => {

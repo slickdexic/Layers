@@ -8,7 +8,13 @@ Before a reviewed hosted workflow update, run the official [actionlint](https://
 python3 scripts/verify-browser-suite.py smoke-results.json --required-file smoke.spec.js --required-file modules.spec.js --required-file opacity-controls.spec.js
 ```
 
-This selected-phase gate refuses missing/extra cases, any skip in a required spec, a retry, an unsuccessful result and invalid runner totals. Its output states the selected count against the complete inventory. It does not satisfy the full release gate. That gate still uses the normal `scripts/verify-browser-suite.py FIRST.json SECOND.json ...` with complete unfiltered complementary reports, proven site/fixture identity, provider/ownership conditions and data cleanup. The retired local recipes below are prior evidence; provision the reviewed new fixture configurations only on disposable hosted runners.
+This selected-phase gate refuses missing/extra cases, any skip in a required spec, a retry, an unsuccessful result and invalid runner totals. Its output states the selected count against the complete inventory. One selected phase is partial qualification. The owner-approved hosted fixture matrix can establish complete sharded browser case coverage by verifying all 36 actual required phases and comparing their complete pass union with fresh unfiltered discovery. After downloading the complete artifacts for the exact reviewed GitHub event, run:
+
+```sh
+python3 scripts/verify-hosted-browser-matrix.py DOWNLOADED_ARTIFACTS --commit PUBLIC_COMMIT --receipt COMPLETE_MATRIX_RECEIPT.json
+```
+
+The complete-matrix gate requires all fixture-conditioned cases in each appropriate legacy, Parsoid, reader, history and provider phase, all exact browser IDs/files/projects from current unfiltered discovery, all native lane runtime receipts and the exact offline smoke commit, zero unexpected/retried/flaky results, and the same reviewed runtime source or its locally available documentation-only equivalent. Even a full case union fails if an applicable required phase is missing or unsuccessful. The normal `scripts/verify-browser-suite.py FIRST.json SECOND.json ...` remains available for complete unfiltered complementary reports. Both coverage paths still require independent actual fixture identity, source/owner/revision, provider/ownership conditions, migration and saved-data cleanup proof, the applicable native dependency qualification and the other release gates. The retired local recipes below are prior evidence; provision the reviewed new fixture configurations only on disposable hosted runners.
 
 ## Post-Beta1 stable acceptance
 

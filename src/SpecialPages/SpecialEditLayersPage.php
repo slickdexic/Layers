@@ -143,6 +143,11 @@ class SpecialEditLayersPage extends SpecialPage {
 				throw new \DomainException( 'layers-editor-unavailable' );
 			}
 			$returnToUrl = $returnTitle->getLocalURL();
+			// This private editor entry can complete Close only once. Prepare its fresh success
+			// return now, before any editing or publication, and keep the ordinary return available.
+			$postSaveReturnToUrl = $returnTitle->getLocalURL( [
+				'layerspostsave' => bin2hex( random_bytes( 16 ) )
+			] );
 		} catch ( \DomainException $e ) {
 			$out->addWikiMsg( 'layers-editor-unavailable' );
 			return;
@@ -172,6 +177,7 @@ class SpecialEditLayersPage extends SpecialPage {
 			'wgLayersContentDirection' => $returnTitle->getPageLanguage()->getDir(),
 			'wgLayersEditorInit' => $init,
 			'wgLayersReturnToUrl' => $returnToUrl,
+			'wgLayersPostSaveReturnToUrl' => $postSaveReturnToUrl,
 		] );
 		$out->addModules( [ 'ext.layers.editor', 'ext.layers.editor.pageOwned' ] );
 		$out->addHTML( '<div id="layers-editor-container"></div>' );

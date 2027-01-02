@@ -707,6 +707,87 @@ describe('LayersEditor navigation methods', () => {
         expect(window.mw.config.get).toHaveBeenCalledWith('wgLayersReturnToUrl');
     });
 
+    describe( 'confirmed page-owned publication return', () => {
+        let editor, hash;
+        const result = { phase: 'ready', revisionId: 13, editorStateValid: true, draftPersisted: true, dirty: false };
+        beforeEach( () => {
+            hash = window.location.hash;
+            window.location.hash = '#editing';
+            editor = Object.create( LayersEditor.prototype );
+            editor.config = { pageOwned: { owner: 'Owner' } };
+            editor.filename = 'File.png';
+            editor.stateManager = { set: jest.fn(), get: jest.fn() };
+            editor.uiManager = { destroy: jest.fn() };
+            editor.hasUnsavedChanges = jest.fn().mockReturnValue( false );
+            window.mw.config.get = jest.fn( key => ( {
+                wgLayersReturnToUrl: '#ordinary', wgLayersPostSaveReturnToUrl: '#confirmed'
+            } )[ key ] || null );
+        } );
+        afterEach( () => { window.location.hash = hash; } );
+
+        test.each( [
+            [ 'no Save', null ], [ 'equal revision', { ...result, revisionId: 12 } ],
+            [ 'uncertain', { ...result, phase: 'uncertain' } ], [ 'invalid editor', { ...result, editorStateValid: false } ],
+            [ 'failed draft persistence', { ...result, draftPersisted: false } ], [ 'unacknowledged revision', { ...result, revisionId: null } ]
+        ] )( '%s keeps the ordinary completed Close return', ( _description, saveResult ) => {
+            if ( saveResult ) { editor.noteConfirmedPageOwnedPublication( 12, saveResult ); }
+            editor.cancel( true );
+            expect( editor.uiManager.destroy ).toHaveBeenCalledTimes( 1 );
+            expect( window.location.hash ).toBe( '#ordinary' );
+        } );
+
+        test( 'a newer actual Save uses the prepared return only at completed Close', () => {
+            editor.noteConfirmedPageOwnedPublication( 12, result );
+            editor.navigateBackToFileWithName( 'File.png' );
+            expect( window.location.hash ).toBe( '#ordinary' );
+            editor.cancel( true );
+            expect( editor.uiManager.destroy ).toHaveBeenCalledTimes( 1 );
+            expect( window.location.hash ).toBe( '#confirmed' );
+            editor.cancel( true );
+            expect( editor.uiManager.destroy ).toHaveBeenCalledTimes( 1 );
+        } );
+
+        test.each( [ 'discard', 'cancel' ] )( 'earlier actual Save followed by later %s preserves the existing close choice', async choice => {
+            editor.noteConfirmedPageOwnedPublication( 12, { ...result, dirty: true } );
+            editor.noteConfirmedPageOwnedPublication( 13, { ...result, phase: 'uncertain', revisionId: 14 } );
+            editor.hasUnsavedChanges.mockReturnValue( true );
+            editor.unsavedChangesMessage = () => 'Unsaved work';
+            editor.dialogManager = { showSaveDiscardDialog: jest.fn().mockResolvedValue( choice ) };
+            editor.cancel( true );
+            await Promise.resolve();
+            expect( editor.uiManager.destroy ).toHaveBeenCalledTimes( choice === 'discard' ? 1 : 0 );
+            expect( window.location.hash ).toBe( choice === 'discard' ? '#confirmed' : '#editing' );
+        } );
+
+        test( 'a separate editor visit or legacy editor never inherits the confirmed return', () => {
+            editor.noteConfirmedPageOwnedPublication( 12, result );
+            const next = Object.create( LayersEditor.prototype );
+            next.stateManager = editor.stateManager;
+            next._closeCompleted = true;
+            next.noteConfirmedPageOwnedPublication( 12, result );
+            next.navigateBackToFileWithName( 'File.png' );
+            expect( window.location.hash ).toBe( '#ordinary' );
+        } );
+
+        test( 'a modal editor retains its existing parent notification instead of a marked navigation', () => {
+            const parent = window.parent;
+            const notify = jest.fn();
+            Object.defineProperty( window, 'parent', { value: { postMessage: notify }, configurable: true } );
+            try {
+                window.mw.config.get = jest.fn( key => ( {
+                    wgLayersIsModalMode: true, wgLayersReturnToUrl: '#ordinary', wgLayersPostSaveReturnToUrl: '#confirmed'
+                } )[ key ] || null );
+                editor.noteConfirmedPageOwnedPublication( 12, result );
+                editor.cancel( true );
+                expect( notify ).toHaveBeenCalledWith( { type: 'layers-editor-close', saved: true, filename: 'File.png' },
+                    window.location.origin );
+                expect( window.location.hash ).toBe( '#editing' );
+            } finally {
+                Object.defineProperty( window, 'parent', { value: parent, configurable: true } );
+            }
+        } );
+    } );
+
     test('navigateBackToFileWithName should postMessage in modal mode', () => {
         const editorInstance = Object.create(LayersEditor.prototype);
         editorInstance.stateManager = { get: jest.fn().mockReturnValue(false) };
