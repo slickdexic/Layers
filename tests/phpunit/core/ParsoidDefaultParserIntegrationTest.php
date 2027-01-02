@@ -485,36 +485,8 @@ class ParsoidDefaultParserIntegrationTest extends MediaWikiIntegrationTestCase {
 		$expectedRevision = $revision->getId();
 		$slotBefore = $revision->getContent( SlotRecord::MAIN )->getText();
 		$layerSlotBefore = $revision->getContent( 'layers' )->getText();
-		$this->assertSame( 2, $pdf->pageCount() );
-		// Both uploads have two pages. The harmless synthetic comment makes the new bytes distinct.
-		$replacement = $this->getNewTempFile();
-		file_put_contents( $replacement, file_get_contents( __DIR__ . '/../../fixtures/assets/test-multipage.pdf' ) .
-			"\n% Layers archive-recovery synthetic replacement\n" );
-		$repo = $services->getRepoGroup()->getLocalRepo();
-		self::guardIsolatedFixtureRepository( $repo );
-		$current = $repo->newFile( $pdf->getTitle() );
-		$replacementTime = '20260907120000';
-		$this->assertStatusGood( $current->upload( $replacement, 'Synthetic PDF replacement', '', 0, false,
-			$replacementTime, $operator ) );
-		$this->assertFixtureReplacement( $pdfName, $replacementTime );
-		$this->assertSame( 2, $current->pageCount() );
-		$this->assertNotSame( $first['source']['sha1'], $current->getSha1() );
-		$currentHash = $current->getSha1();
-		$archiveName = $this->getDb()->newSelectQueryBuilder()->select( 'oi_archive_name' )->from( 'oldimage' )
-			->where( [ 'oi_name' => $pdfName, 'oi_timestamp' => $first['source']['timestamp'],
-				'oi_sha1' => $first['source']['sha1'] ] )->caller( __METHOD__ )->fetchField();
-		$this->assertIsString( $archiveName );
-		$archiveId = explode( '!', $archiveName, 2 )[0];
-		$this->assertSame( $archiveId . '!' . $pdfName, $archiveName );
-		$this->assertMatchesRegularExpression( '/\A[0-9]{14}\z/', $archiveId );
-		$oldLookup = static fn () => $repo->findFile( $current->getTitle(), [ 'time' => $first['source']['timestamp'],
-			'latest' => true, 'ignoreRedirect' => true ] );
-		$archive = $oldLookup();
-		$this->assertInstanceOf( \MediaWiki\FileRepo\File\OldLocalFile::class, $archive );
-		$this->assertSame( $first['source']['sha1'], $archive->getSha1() );
-		\MediaWiki\Deferred\DeferredUpdates::doUpdates();
 
-		// Isolate cache metadata and actual ordinary current-page parsing from request-local memoization.
+		// Read the real ordinary current parser cache, independent of request-local memoization.
 		$cacheRead = function () use ( $services, $ownerTitle, $expectedRevision ): array {
 			$access = $services->getParserOutputAccess();
 			$options = ParserOptions::newFromAnon();
@@ -540,13 +512,91 @@ class ParsoidDefaultParserIntegrationTest extends MediaWikiIntegrationTestCase {
 			$this->assertTrue( $purgePage->doPurge() );
 			\MediaWiki\Deferred\DeferredUpdates::doUpdates();
 		};
+		\MediaWiki\Deferred\DeferredUpdates::doUpdates();
+		[ , $beforeReplacement, $beforeReplacementTouched ] = $cacheRead();
+		$beforeReplacementShape = $this->archiveCacheObservation( $beforeReplacement );
+		[ $currentCached, $repeatCurrent ] = $cacheRead();
+		$this->assertInstanceOf( ParserOutput::class, $currentCached );
+		$this->assertSame( $beforeReplacementShape, $this->archiveCacheObservation( $currentCached ) );
+		$this->assertSame( $beforeReplacementShape, $this->archiveCacheObservation( $repeatCurrent ) );
+		$this->assertMatchesRegularExpression( '/\A[0-9]{14}\z/', $beforeReplacement->getCacheTime() );
+		$this->assertGreaterThanOrEqual( $beforeReplacementTouched, $beforeReplacement->getCacheTime() );
+		$this->assertSame( $pdfBinding, $beforeReplacementShape['manual']['binding'] );
+		$this->assertSame( '', $beforeReplacementShape['manual']['archive'] );
+		$this->assertSame( $imageBinding, $beforeReplacementShape['pump-in']['binding'] );
+		$this->assertSame( '', $beforeReplacementShape['backup']['binding'] );
+		$this->assertTrue( BoundSlideHooks::acceptCachedPins( $beforeReplacement ) );
+		// The original fixture's first PDF page is landscape and the second is portrait.
+		$this->assertGreaterThan( 0, $beforeReplacementShape['manual']['height'] );
+		$this->assertGreaterThan( $beforeReplacementShape['manual']['height'],
+			$beforeReplacementShape['manual']['width'] );
+		$this->assertGreaterThan( 0, $beforeReplacementShape['backup']['width'] );
+		$this->assertGreaterThan( $beforeReplacementShape['backup']['width'],
+			$beforeReplacementShape['backup']['height'] );
+		$this->assertSame( 2, $pdf->pageCount() );
+		// Both uploads have two pages. The harmless synthetic comment makes the new bytes distinct.
+		$replacement = $this->getNewTempFile();
+		file_put_contents( $replacement, file_get_contents( __DIR__ . '/../../fixtures/assets/test-multipage.pdf' ) .
+			"\n% Layers archive-recovery synthetic replacement\n" );
+		$repo = $services->getRepoGroup()->getLocalRepo();
+		self::guardIsolatedFixtureRepository( $repo );
+		$current = $repo->newFile( $pdf->getTitle() );
+		$this->assertSame( $first['source']['timestamp'], $current->getTimestamp() );
+		$this->assertSame( $first['source']['sha1'], $current->getSha1() );
+		$replacementTime = '20260907120000';
+		$this->assertStatusGood( $current->upload( $replacement, 'Synthetic PDF replacement', '', 0, false,
+			$replacementTime, $operator ) );
+		$this->assertFixtureReplacement( $pdfName, $replacementTime );
+		$this->assertSame( 2, $current->pageCount() );
+		$this->assertNotSame( $first['source']['sha1'], $current->getSha1() );
+		$currentHash = $current->getSha1();
+		$archiveName = $this->getDb()->newSelectQueryBuilder()->select( 'oi_archive_name' )->from( 'oldimage' )
+			->where( [ 'oi_name' => $pdfName, 'oi_timestamp' => $first['source']['timestamp'],
+				'oi_sha1' => $first['source']['sha1'] ] )->caller( __METHOD__ )->fetchField();
+		$this->assertIsString( $archiveName );
+		$archiveId = explode( '!', $archiveName, 2 )[0];
+		$this->assertSame( $archiveId . '!' . $pdfName, $archiveName );
+		$this->assertMatchesRegularExpression( '/\A[0-9]{14}\z/', $archiveId );
+		$oldLookup = static fn () => $repo->findFile( $current->getTitle(), [ 'time' => $first['source']['timestamp'],
+			'latest' => true, 'ignoreRedirect' => true ] );
+		$archive = $oldLookup();
+		$this->assertInstanceOf( \MediaWiki\FileRepo\File\OldLocalFile::class, $archive );
+		$this->assertSame( $first['source']['sha1'], $archive->getSha1() );
+		\MediaWiki\Deferred\DeferredUpdates::doUpdates();
+
+		// Establish the archived-source setup in a real later native second. Core can accept the
+		// preceding parser cache when a purge's whole-second touched timestamp equals cacheTime.
+		// This is the existing setup purge; the actual hidden/restore observation below stays ordinary.
+		$setupBoundary = max( $beforeReplacement->getCacheTime(), wfTimestampNow() );
+		$setupDeadline = microtime( true ) + 4;
+		while ( wfTimestampNow() <= $setupBoundary && microtime( true ) < $setupDeadline ) {
+			usleep( 100000 );
+		}
+		$this->assertGreaterThan( $setupBoundary, wfTimestampNow(),
+			'Initial archive setup requires a real later second' );
 		$purge();
-		[ , $initial, $initialTouched ] = $cacheRead();
+		[ $initialCached, $initial, $initialTouched ] = $cacheRead();
 		$initialShape = $this->archiveCacheObservation( $initial );
+		$setupProof = json_encode( [ 'ownerRevision' => $expectedRevision,
+			'beforeReplacementCacheTime' => $beforeReplacement->getCacheTime(),
+			'beforeReplacementTouched' => $beforeReplacementTouched, 'setupBoundary' => $setupBoundary,
+			'initialTouched' => $initialTouched, 'initialCachedTime' => $initialCached?->getCacheTime(),
+			'initialCacheTime' => $initial->getCacheTime(), 'initialArchive' => $initialShape['manual']['archive'],
+			'initialBindingExact' => $initialShape['manual']['binding'] === $pdfBinding ], JSON_THROW_ON_ERROR );
+		$this->assertGreaterThan( $setupBoundary, $initialTouched, $setupProof );
+		$this->assertGreaterThan( $setupBoundary, $initial->getCacheTime(), $setupProof );
+		if ( $initialCached !== null ) {
+			$this->assertGreaterThan( $setupBoundary, $initialCached->getCacheTime(), $setupProof );
+			$this->assertSame( $initialShape, $this->archiveCacheObservation( $initialCached ), $setupProof );
+		}
 		$this->assertSame( $pdfBinding, $initialShape['manual']['binding'] );
-		$this->assertSame( '1', $initialShape['manual']['archive'] );
+		$this->assertSame( '1', $initialShape['manual']['archive'], $setupProof );
 		$this->assertSame( $imageBinding, $initialShape['pump-in']['binding'] );
 		$this->assertSame( '', $initialShape['backup']['binding'] );
+		foreach ( [ 'manual', 'backup', 'pump-in' ] as $id ) {
+			$this->assertSame( $beforeReplacementShape[$id]['width'], $initialShape[$id]['width'], $setupProof );
+			$this->assertSame( $beforeReplacementShape[$id]['height'], $initialShape[$id]['height'], $setupProof );
+		}
 		$this->assertTrue( BoundSlideHooks::acceptCachedPins( $initial ) );
 		$pilot = $services->getService( 'LayersPageOwnedPilot' );
 		$bundles = $pilot->prepareBoundViewers( $ownerTitle, $expectedRevision,
@@ -663,6 +713,9 @@ class ParsoidDefaultParserIntegrationTest extends MediaWikiIntegrationTestCase {
 			$mode = $explicit ? 'explicit' : 'named';
 			file_put_contents( dirname( $witness ) . '/archive-cache-recovery-' . $mode . '.json',
 				json_encode( [ 'mode' => $mode, 'ownerRevision' => $expectedRevision,
+					'beforeReplacement' => $beforeReplacementShape,
+					'beforeReplacementTouched' => $beforeReplacementTouched,
+					'initialSetupBoundary' => $setupBoundary,
 					'initial' => $initialShape, 'initialTouched' => $initialTouched,
 					'hidden' => $hiddenShape, 'hiddenTouched' => $hiddenTouched,
 					'hiddenCachedBefore' => $hiddenBefore ? $this->archiveCacheObservation( $hiddenBefore ) : null,
@@ -722,6 +775,7 @@ class ParsoidDefaultParserIntegrationTest extends MediaWikiIntegrationTestCase {
 			$this->assertCount( 1, $nodes );
 			$node = $nodes->item( 0 );
 			$record[$id] = [ 'src' => $node->getAttribute( 'src' ),
+				'width' => (int)$node->getAttribute( 'width' ), 'height' => (int)$node->getAttribute( 'height' ),
 				'resource' => $node->getAttribute( 'resource' ),
 				'binding' => $node->getAttribute( 'data-layers-binding' ),
 				'revision' => $node->getAttribute( 'data-layers-revision' ),
