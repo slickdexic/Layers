@@ -11,14 +11,18 @@ const quietPeriod = 61000;
 const savedDeliveryStages = [ 'current-gallery-actions', 'reordered-gallery', 'current-report-actions' ];
 
 /** Retain the verified synthetic site's quiet interval across failed Playwright workers. */
-function quietFile( identity, lane ) {
+function quietFile( identity, lane, scope = 'field' ) {
 	const env = process.env;
 	assert( hostedMode() && [ 'native', 'archive', 'both', 'cargoonly' ].includes( lane ) );
+	assert( scope === 'field' || ( scope === 'restored' && lane === 'both' &&
+		env.LAYERS_PROVIDER_BOTH_CARGO === '1' && env.LAYERS_PROVIDER_BOTH_FORMS === '1' ) );
+	const server = scope === 'restored' ? env.LAYERS_PROVIDER_BOTH_SERVER : env.LAYERS_FIELD_TEST_SERVER;
+	const digest = scope === 'restored' ? env.LAYERS_PROVIDER_BOTH_IDENTITY : env.LAYERS_FIELD_TEST_IDENTITY;
 	assert( /^[a-f0-9]{40}$/.test( env.GITHUB_SHA ) && /^\d+$/.test( env.GITHUB_RUN_ID ) &&
 		/^\d+$/.test( env.GITHUB_RUN_ATTEMPT ), 'Expected exact hosted event' );
-	assert( identity.name === siteName( env.LAYERS_FIELD_TEST_SERVER, lane ) &&
+	assert( identity.name === siteName( server, lane ) &&
 		new RegExp( `^layers_m44_${lane}_${env.GITHUB_RUN_ID}_${env.GITHUB_RUN_ATTEMPT}_[a-f0-9]{12}$` ).test( identity.name ) &&
-		identity.digest === env.LAYERS_FIELD_TEST_IDENTITY && /^[a-f0-9]{64}$/.test( identity.digest ) &&
+		identity.digest === digest && /^[a-f0-9]{64}$/.test( identity.digest ) &&
 		identity.core === 'MediaWiki ' + env.LAYERS_E2E_CORE && identity.parser === env.LAYERS_E2E_PARSER,
 		'Expected exact verified provider fixture' );
 	assert( path.isAbsolute( env.RUNNER_TEMP ) && fs.statSync( env.RUNNER_TEMP ).isDirectory() );
@@ -26,8 +30,8 @@ function quietFile( identity, lane ) {
 	return path.join( root, `layers-provider-quiet-${env.GITHUB_SHA}-${identity.name}-${identity.digest}.json` );
 }
 
-function remainingQuietTime( identity, lane ) {
-	const file = quietFile( identity, lane );
+function remainingQuietTime( identity, lane, scope = 'field' ) {
+	const file = quietFile( identity, lane, scope );
 	let deadline;
 	try {
 		const stat = fs.lstatSync( file );
@@ -43,8 +47,8 @@ function remainingQuietTime( identity, lane ) {
 	return waiting;
 }
 
-function recordQuietDeadline( identity, lane ) {
-	const file = quietFile( identity, lane );
+function recordQuietDeadline( identity, lane, scope = 'field' ) {
+	const file = quietFile( identity, lane, scope );
 	const temporary = file + '.' + randomBytes( 8 ).toString( 'hex' );
 	fs.writeFileSync( temporary, JSON.stringify( Date.now() + quietPeriod ), { mode: 0o600, flag: 'wx' } );
 	fs.renameSync( temporary, file );
@@ -74,6 +78,28 @@ function savedDeliveryQuietTime( identity, lane, stage, revision, confirmedRevis
 	return remainingQuietTime( identity, lane );
 }
 
+/** Supplementary first/repeat/fresh visits have independent native source-read allowances. */
+function restoredReaderQuietTime( identity, { receipt, current, phase, previous } ) {
+	const env = process.env, stages = [ 'first', 'repeat', 'fresh' ], index = stages.indexOf( phase );
+	const deadline = Number( env.LAYERS_PROVIDER_BOTH_NOT_BEFORE );
+	assert( index >= 0 && receipt.commit === env.GITHUB_SHA && receipt.site === identity.name &&
+		receipt.base === env.LAYERS_PROVIDER_BOTH_SERVER && /^LayersM44[a-f0-9]{12} SOP$/.test( receipt.owner ) &&
+		Number.isSafeInteger( receipt.pageId ) && receipt.pageId > 0 && Number.isSafeInteger( receipt.revision ) &&
+		receipt.revision > 0 && String( receipt.revision ) === env.LAYERS_TEST_RETAINED_REVISION &&
+		current.pageId === receipt.pageId && current.title === receipt.owner && current.latest?.revid === receipt.revision &&
+		Number.isSafeInteger( deadline ) && deadline > 0 && deadline - Date.now() <= quietPeriod &&
+		( index === 0 ? previous === null : previous?.phase === stages[ index - 1 ] &&
+			previous.revision === receipt.revision && previous.completed === true ),
+	'Expected the next independently completed restored owner reader visit' );
+	assert.deepEqual( current.revisions, receipt.readback.revisionChain );
+	assert.deepEqual( receipt.transitions.map( step => step.action ), [ 'forms-only', 'neither', 'restore' ] );
+	assert( receipt.transitions.every( step => step.sameNativeRevisionAndMedia === true ) );
+	const restored = receipt.transitions[ 2 ].after;
+	assert( restored.cargo === true && restored.forms === true && restored.digest === identity.digest );
+	recordQuietDeadline( identity, 'both', 'restored' );
+	return remainingQuietTime( identity, 'both', 'restored' );
+}
+
 /** A native editor return may spell the same synthetic current title as a DBkey. */
 function matchesSavedGalleryArticle( address, base, owner ) {
 	try {
@@ -88,4 +114,5 @@ function matchesSavedGalleryArticle( address, base, owner ) {
 	} catch { return false; }
 }
 
-module.exports = { remainingQuietTime, recordQuietDeadline, publicationQuietTime, savedDeliveryQuietTime, matchesSavedGalleryArticle };
+module.exports = { remainingQuietTime, recordQuietDeadline, publicationQuietTime, savedDeliveryQuietTime,
+	restoredReaderQuietTime, matchesSavedGalleryArticle };

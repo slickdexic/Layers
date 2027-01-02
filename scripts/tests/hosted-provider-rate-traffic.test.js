@@ -61,3 +61,33 @@ test( 'passive provider rate evidence counts exact synthetic routes and API refu
 	assert.equal( page.listenerCount( 'request' ), 0 );
 	assert.equal( page.listenerCount( 'requestfinished' ), 0 );
 } );
+
+test( 'restored provider passive reader traffic uses only the exact restored event/site and counts real refusals', async ( t ) => {
+	const name = 'layers_m44_both_123_1_abcdef123456', owner = 'LayersM44abcdef123456 SOP';
+	const base = 'http://localhost:8080/' + name, digest = 'a'.repeat( 64 );
+	const identity = { name, digest, core: 'MediaWiki 1.47.2', parser: 'parsoid' };
+	const environment = { LAYERS_PROVIDER_HOSTED: '1', GITHUB_ACTIONS: 'true', CI: 'true', LAYERS_E2E_DISPOSABLE: '1',
+		GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1', LAYERS_E2E_CORE: '1.47.2', LAYERS_E2E_PARSER: 'parsoid',
+		LAYERS_PROVIDER_BOTH_SERVER: base, LAYERS_PROVIDER_BOTH_IDENTITY: digest, LAYERS_PROVIDER_BOTH_CARGO: '1',
+		LAYERS_PROVIDER_BOTH_FORMS: '1', LAYERS_FIELD_TEST_IDENTITY: 'b'.repeat( 64 ) };
+	const original = Object.fromEntries( Object.keys( environment ).map( key => [ key, process.env[ key ] ] ) );
+	Object.assign( process.env, environment );
+	t.after( () => { for ( const [ key, value ] of Object.entries( original ) ) {
+		if ( value === undefined ) { delete process.env[ key ]; } else { process.env[ key ] = value; }
+	} } );
+	const page = new EventEmitter();
+	page.url = () => base + '/index.php?title=' + encodeURIComponent( owner );
+	assert.throws( () => providerRateTraffic( page, base, identity, 'both', owner ) );
+	assert.throws( () => providerRateTraffic( page, base, { ...identity, digest: 'b'.repeat( 64 ) }, 'both', owner, 'restored' ) );
+	assert.throws( () => providerRateTraffic( page, base.replace( '_123_', '_124_' ), identity, 'both', owner, 'restored' ) );
+	const traffic = providerRateTraffic( page, base, identity, 'both', owner, 'restored' );
+	const denied = { url: () => base + '/rest.php/layers/v0/pdf', method: () => 'GET' };
+	page.emit( 'request', denied );
+	page.emit( 'response', { request: () => denied, status: () => 429 } );
+	page.emit( 'requestfinished', denied );
+	assert.deepEqual( traffic.savedDeliveryState(), { issued: 1, pending: 0, refused: 1, dropped: 0 } );
+	assert.deepEqual( traffic.savedDeliveryResults(), [ { route: 'pdf', method: 'GET', status: 429, failed: false } ] );
+	const evidence = await traffic.finish();
+	assert.equal( evidence.counts['article|GET|pdf|429|none'], 1 );
+	assert( !JSON.stringify( evidence ).includes( base ) );
+} );

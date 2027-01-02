@@ -6,6 +6,7 @@ const fs = require( 'node:fs' );
 const path = require( 'node:path' );
 const { assertHost, identity: cliIdentity, providerPins } = require( './provision-hosted-provider-sites' );
 const { hostedIdentity, apiClient, ownerWitness, mediaWitness, hash, verifyRights } = require( '../helpers/hosted-provider-site' );
+const { assertRestoredReadback } = require( '../helpers/restored-provider-paint' );
 
 const env = process.env;
 const phases = [ 'native', 'rate', 'archive', 'both', 'cargoonly', 'forms-only', 'neither', 'cargo-report', 'search' ];
@@ -58,6 +59,7 @@ async function verify() {
 	assert.equal( restored.owner, retained.owner );
 	assert.equal( restored.exactSameOwnerAndMedia, true );
 	assert.deepEqual( restored.readbacks.map( item => item.phase ), [ 'first', 'repeat', 'fresh' ] );
+	assertRestoredReadback( restored, retained );
 	const sites = new Map( fixture.sites.map( site => [ site.lane, site ] ) );
 	assert.equal( sites.size, 7 );
 	const final = [], uniqueOwners = new Set(), checkedSites = new Set();

@@ -34,15 +34,19 @@ async function mediaCreationImage( scope, { pageId, revid, file, label, pdfPage 
 
 /** Scroll the exact current occurrence without retaining a replaceable image handle. */
 async function scrollCreationImage( image ) {
-	const count = await image.evaluateAll( nodes => {
-		// Private native media may replace its image during Playwright's stability wait.
-		// Resolve uniqueness and scroll the connected DOM node within this single task.
-		if ( nodes.length !== 1 ) { return nodes.length; }
-		if ( !nodes[ 0 ].isConnected ) { return 0; }
-		nodes[ 0 ].scrollIntoView( { block: 'nearest', inline: 'nearest', behavior: 'instant' } );
-		return 1;
-	} );
-	expect( count, 'unique connected first-Save target before scroll' ).toBe( 1 );
+	await expect.poll( async () => {
+		const count = await image.evaluateAll( nodes => {
+			// A private rendition can briefly replace the already verified exact marker.
+			// Resolve uniqueness and scroll the connected DOM node within this single task.
+			if ( nodes.length !== 1 ) { return nodes.length; }
+			if ( !nodes[ 0 ].isConnected ) { return 0; }
+			nodes[ 0 ].scrollIntoView( { block: 'nearest', inline: 'nearest', behavior: 'instant' } );
+			return 1;
+		} );
+		// Only an absent marker may be awaited. Multiple matches fail immediately.
+		expect( count, 'duplicate first-Save target before scroll' ).toBeLessThanOrEqual( 1 );
+		return count;
+	}, { timeout: 5000, message: 'unique connected first-Save target before scroll' } ).toBe( 1 );
 }
 
 /** Reveal the Edit layers control belonging to a uniquely verified occurrence. */

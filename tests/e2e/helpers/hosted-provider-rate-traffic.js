@@ -35,9 +35,17 @@ function documentKind( page, base, owner ) {
 }
 
 /** Passive, bounded fixture evidence. No request, source token or response text enters the receipt. */
-function providerRateTraffic( page, base, identity, lane, owner ) {
+function providerRateTraffic( page, base, identity, lane, owner, scope = 'field' ) {
+	const env = process.env;
+	assert( scope === 'field' || ( scope === 'restored' && lane === 'both' && base === env.LAYERS_PROVIDER_BOTH_SERVER &&
+		env.LAYERS_PROVIDER_BOTH_CARGO === '1' && env.LAYERS_PROVIDER_BOTH_FORMS === '1' &&
+		/^\d+$/.test( env.GITHUB_RUN_ID || '' ) && /^\d+$/.test( env.GITHUB_RUN_ATTEMPT || '' ) &&
+		new RegExp( '^layers_m44_both_' + env.GITHUB_RUN_ID + '_' + env.GITHUB_RUN_ATTEMPT + '_[a-f0-9]{12}$' )
+			.test( identity.name ) && identity.core === 'MediaWiki ' + env.LAYERS_E2E_CORE &&
+		identity.parser === env.LAYERS_E2E_PARSER ) );
+	const digest = scope === 'restored' ? env.LAYERS_PROVIDER_BOTH_IDENTITY : env.LAYERS_FIELD_TEST_IDENTITY;
 	assert( hostedMode() && lane !== 'rate' && siteName( base, lane ) === identity.name &&
-		identity.digest === process.env.LAYERS_FIELD_TEST_IDENTITY && /^[a-f0-9]{64}$/.test( identity.digest ) &&
+		identity.digest === digest && /^[a-f0-9]{64}$/.test( identity.digest ) &&
 		/^LayersM44[a-f0-9]{12} SOP$/.test( owner ) );
 	const records = [], requests = new WeakMap(), targets = new Map(), pending = new Set(), pendingSaved = new Set();
 	let dropped = 0;
@@ -80,6 +88,8 @@ function providerRateTraffic( page, base, identity, lane, owner ) {
 		const saved = records.filter( record => savedRoutes.has( record.route ) );
 		return { issued: saved.length, pending: pendingSaved.size, refused: saved.filter( record => record.status === 429 ).length, dropped };
 	};
+	const savedDeliveryResults = () => records.filter( record => savedRoutes.has( record.route ) )
+		.map( ( { route, method, status, failed } ) => ( { route, method, status, failed } ) );
 	const finish = async () => {
 		page.off( 'request', onRequest ); page.off( 'response', onResponse );
 		page.off( 'requestfinished', onFinished ); page.off( 'requestfailed', onFailure );
@@ -94,7 +104,7 @@ function providerRateTraffic( page, base, identity, lane, owner ) {
 		}
 		return { scope: 'hosted provider browser requests', dropped, counts, observations };
 	};
-	return { finish, savedDeliveryState };
+	return { finish, savedDeliveryState, savedDeliveryResults };
 }
 
 module.exports = { providerRateTraffic };

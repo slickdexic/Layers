@@ -88,4 +88,29 @@ test( 'synthetic provider quiet deadline survives a failed worker and stays exac
 	assert.throws( () => saved( first.stage, 42, 42, null, 'both', { LAYERS_TEST_CARGO: '0' } ) );
 	assert.throws( () => saved( first.stage, 42, 42, null, 'both', { LAYERS_FIELD_TEST_IDENTITY: other.digest } ) );
 	assert.throws( () => saved( first.stage, 42, 42, null, 'both', { LAYERS_E2E_PARSER: 'legacy' }, { ...gallery, parser: 'legacy' } ) );
+	const restoredEnv = { LAYERS_PROVIDER_BOTH_SERVER: 'http://localhost:8080/' + gallery.name,
+		LAYERS_PROVIDER_BOTH_IDENTITY: gallery.digest, LAYERS_PROVIDER_BOTH_CARGO: '1', LAYERS_PROVIDER_BOTH_FORMS: '1',
+		LAYERS_TEST_RETAINED_REVISION: '43', LAYERS_PROVIDER_BOTH_NOT_BEFORE: String( Date.now() + 61000 ) };
+	const currentOwner = { title: 'LayersM44a41b727bdd87 SOP', pageId: 7, latest: { revid: 43 }, revisions: [ 43, 42 ] };
+	const receipt = { commit: env.GITHUB_SHA, base: restoredEnv.LAYERS_PROVIDER_BOTH_SERVER, site: gallery.name,
+		owner: currentOwner.title, pageId: currentOwner.pageId, revision: 43, readback: { revisionChain: currentOwner.revisions },
+		transitions: [ 'forms-only', 'neither', 'restore' ].map( action => ( { action, sameNativeRevisionAndMedia: true,
+			after: { cargo: true, forms: true, digest: gallery.digest } } ) ) };
+	const restored = ( phase, previous, changes = {}, current = currentOwner, fixture = receipt ) => Number( run(
+		'console.log(guard.restoredReaderQuietTime(fixture,' + JSON.stringify( { receipt: fixture, current, phase, previous } ) + '));',
+		{ ...restoredEnv, ...changes }, gallery ) );
+	const completedFirst = { phase: 'first', revision: 43, completed: true };
+	const completedRepeat = { phase: 'repeat', revision: 43, completed: true };
+	for ( const interval of [ restored( 'first', null ), restored( 'repeat', completedFirst ), restored( 'fresh', completedRepeat ) ] ) {
+		assert( interval > 50000 && interval <= 61000 );
+	}
+	assert.throws( () => restored( 'repeat', null ) );
+	assert.throws( () => restored( 'fresh', completedFirst ) );
+	assert.throws( () => restored( 'repeat', { ...completedFirst, completed: false } ) );
+	assert.throws( () => restored( 'first', null, {}, { ...currentOwner, latest: { revid: 44 } } ) );
+	assert.throws( () => restored( 'first', null, {}, { ...currentOwner, revisions: [ 43 ] } ) );
+	assert.throws( () => restored( 'first', null, { LAYERS_PROVIDER_BOTH_IDENTITY: other.digest } ) );
+	assert.throws( () => restored( 'first', null, { LAYERS_PROVIDER_BOTH_CARGO: '0' } ) );
+	assert.throws( () => restored( 'first', null, { LAYERS_PROVIDER_BOTH_NOT_BEFORE: String( Date.now() + 120000 ) } ) );
+	assert.throws( () => restored( 'first', null, {}, currentOwner, { ...receipt, commit: 'c'.repeat( 40 ) } ) );
 } );

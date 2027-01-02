@@ -30,7 +30,10 @@ async function observeFailure( page ) {
 async function verifyRestoredProviderPaint( page, { article, phase, owner, pageId, revision } ) {
 	let stage = 'ordinary current navigation';
 	try {
-		await page.goto( article );
+		const navigation = await page.goto( article );
+		const nativeDocumentStatus = navigation?.status();
+		assert( nativeDocumentStatus === 200 || ( phase !== 'first' && nativeDocumentStatus === 304 ),
+			'Expected the ordinary native article response' );
 		stage = 'native current document';
 		assert.deepEqual( await page.evaluate( () => ( { owner: mw.config.get( 'wgPageName' ),
 			pageId: mw.config.get( 'wgArticleId' ), revision: mw.config.get( 'wgRevisionId' ),
@@ -53,7 +56,7 @@ async function verifyRestoredProviderPaint( page, { article, phase, owner, pageI
 		stage = 'full-size PDF next page';
 		await page.locator( '.layers-lightbox-page-next' ).click();
 		await page.waitForFunction( selector => window.layersFinalCanvasText( selector ).includes( '8 bar' ), selectors.large );
-		return { phase, paints };
+		return { phase, paints, nativeDocumentStatus };
 	} catch ( error ) {
 		const proof = await observeFailure( page );
 		const category = error instanceof assert.AssertionError ? 'assertion failed' :
@@ -63,4 +66,54 @@ async function verifyRestoredProviderPaint( page, { article, phase, owner, pageI
 	}
 }
 
-module.exports = { verifyRestoredProviderPaint };
+function assertSavedRestoredDelivery( stage ) {
+	// The exact pinned private GET/HEAD handlers intentionally deliver full-body HTTP200 only.
+	// A browser may subsequently cancel already painted response work; retain that flag as evidence.
+	assert( stage.every( record => [ 'GET', 'HEAD' ].includes( record.method ) && record.status === 200 && typeof record.failed === 'boolean' ),
+		'Incomplete native saved-source delivery' );
+	assert( [ 'image', 'pdf' ].every( route => stage.some( record => record.route === route && record.method === 'GET' ) ),
+		'Expected actual image and PDF source deliveries' );
+}
+
+/** Reconcile the retained successful visits and their actual saved-source allowance receipts. */
+function assertRestoredReadback( restored, retained ) {
+	assert.equal( restored.pageId, retained.pageId );
+	assert.equal( restored.revision, retained.revision );
+	assert.equal( restored.owner, retained.owner );
+	assert.deepEqual( restored.readbacks.map( item => item.phase ), [ 'first', 'repeat', 'fresh' ] );
+	let issued = 0;
+	const ranges = [];
+	const checkState = state => assert( Number.isSafeInteger( state.issued ) && state.issued >= 0 &&
+		state.pending === 0 && state.refused === 0 && state.dropped === 0 );
+	for ( const item of restored.readbacks ) {
+		assert( item.nativeDocumentStatus === 200 || ( item.phase !== 'first' && item.nativeDocumentStatus === 304 ) );
+		assert.deepEqual( item.paints, expected );
+		const window = item.rateWindow;
+		assert( window.nativeHeadExact === true && window.pageId === retained.pageId && window.revision === retained.revision &&
+			Number.isSafeInteger( window.waiting ) && window.waiting >= 60000 && window.waiting <= 61000 &&
+			Number.isSafeInteger( window.elapsed ) && window.elapsed >= window.waiting );
+		checkState( window.beforeWindow ); checkState( window.afterWindow ); checkState( window.afterRead );
+		assert.equal( window.beforeWindow.issued, issued );
+		assert.deepEqual( window.beforeWindow, window.afterWindow );
+		assert( window.afterRead.issued > issued );
+		ranges.push( [ issued, window.afterRead.issued ] );
+		issued = window.afterRead.issued;
+	}
+	const traffic = restored.rateTraffic;
+	assert.equal( traffic.scope, 'hosted provider browser requests' );
+	assert.equal( traffic.dropped, 0 );
+	assert( Array.isArray( traffic.observations ) && traffic.observations.length <= 256 );
+	const saved = traffic.observations.filter( record => [ 'image', 'pdf', 'legacy-source' ].includes( record.route ) );
+	assert.equal( saved.length, issued );
+	for ( const [ start, end ] of ranges ) {
+		assertSavedRestoredDelivery( saved.slice( start, end ) );
+	}
+	const counts = {};
+	for ( const record of traffic.observations ) {
+		const key = [ record.document, record.method, record.route, record.status ?? 'no-response', record.apiOutcome ?? 'none' ].join( '|' );
+		counts[ key ] = ( counts[ key ] || 0 ) + 1;
+	}
+	assert.deepEqual( traffic.counts, counts );
+}
+
+module.exports = { verifyRestoredProviderPaint, assertRestoredReadback, assertSavedRestoredDelivery };

@@ -5,7 +5,7 @@ const assert = require( 'node:assert/strict' );
 const { test } = require( 'node:test' );
 const vm = require( 'node:vm' );
 const { installFinalCanvasText } = require( '../../tests/e2e/helpers/final-canvas-text' );
-const { verifyRestoredProviderPaint } = require( '../../tests/e2e/helpers/restored-provider-paint' );
+const { verifyRestoredProviderPaint, assertRestoredReadback } = require( '../../tests/e2e/helpers/restored-provider-paint' );
 
 test( 'detached exact canvas paint is recognized only on the connected final canvas and cleared generations are discarded', () => {
 	class Context {
@@ -72,7 +72,7 @@ function restoredProviderPage( options = {} ) {
 		return JSON.parse( JSON.stringify( vm.runInNewContext( '(' + callback.toString() + ')(input)', sandbox ) ) );
 	};
 	const page = {
-		goto: async url => { calls.push( [ 'goto', url ] ); }, evaluate,
+		goto: async url => { calls.push( [ 'goto', url ] ); return { status: () => options.httpStatus || 200 }; }, evaluate,
 		waitForFunction: async ( callback, input ) => {
 			if ( !evaluate( callback, input ) ) { throw Object.assign( new Error(), { name: 'TimeoutError' } ); }
 		},
@@ -97,13 +97,18 @@ test( 'restored provider records staged final inline and large PDF canvases on e
 	for ( const phase of [ 'first', 'repeat', 'fresh' ] ) {
 		const { page, calls, zones, input } = restoredProviderPage();
 		input.phase = phase;
-		assert.deepEqual( await verifyRestoredProviderPaint( page, input ), { phase, paints: zones } );
+		assert.deepEqual( await verifyRestoredProviderPaint( page, input ), { phase, paints: zones, nativeDocumentStatus: 200 } );
 		assert.deepEqual( calls, [ [ 'goto', input.article ] ] );
 	}
+	const { page, input } = restoredProviderPage( { httpStatus: 304 } );
+	input.phase = 'repeat';
+	assert.equal( ( await verifyRestoredProviderPaint( page, input ) ).nativeDocumentStatus, 304 );
 } );
 
 test( 'restored provider refuses stale identity, ambiguous inline paint, wrong exact words and wrong next PDF page', async () => {
 	for ( const [ options, failure ] of [
+		[ { httpStatus: 429 }, /first \/ ordinary current navigation/ ],
+		[ { httpStatus: 304 }, /first \/ ordinary current navigation/ ],
 		[ { stale: true }, /first \/ native current document/ ],
 		[ { ambiguous: 'pump-in' }, /first \/ inline pump-in: timed out[\s\S]*"pump-in":\{"canvases":2/ ],
 		[ { wrong: 'manual' }, /first \/ exact inline and full-size page 1 words[\s\S]*"other":1/ ],
@@ -111,5 +116,41 @@ test( 'restored provider refuses stale identity, ambiguous inline paint, wrong e
 	] ) {
 		const { page, input } = restoredProviderPage( options );
 		await assert.rejects( verifyRestoredProviderPaint( page, input ), failure );
+	}
+} );
+
+test( 'aggregate restored readback requires exact three ordinary visits and complete independent saved-source allowance evidence', () => {
+	const state = issued => ( { issued, pending: 0, refused: 0, dropped: 0 } );
+	const retained = { owner: 'Synthetic SOP', revision: 16, pageId: 7 };
+	const { zones } = restoredProviderPage();
+	const restored = { ...retained, readbacks: [ 'first', 'repeat', 'fresh' ].map( ( phase, i ) => ( {
+		phase, paints: zones, nativeDocumentStatus: 200, rateWindow: {
+			waiting: 60999, elapsed: 61100, nativeHeadExact: true, pageId: 7, revision: 16,
+			beforeWindow: state( i * 2 ), afterWindow: state( i * 2 ), afterRead: state( ( i + 1 ) * 2 )
+		}
+	} ) ), rateTraffic: { scope: 'hosted provider browser requests', dropped: 0,
+		observations: Array.from( { length: 6 }, ( _, i ) => ( { document: 'article', method: 'GET',
+			route: i % 2 ? 'pdf' : 'image', status: 200, failed: false } ) ),
+		counts: { 'article|GET|image|200|none': 3, 'article|GET|pdf|200|none': 3 }
+	} };
+	assertRestoredReadback( restored, retained );
+	const completedPaint = structuredClone( restored );
+	completedPaint.rateTraffic.observations[ 2 ].failed = true;
+	assertRestoredReadback( completedPaint, retained );
+	for ( const corrupt of [
+		value => { value.pageId++; },
+		value => { value.readbacks[ 1 ].rateWindow.elapsed = 1000; },
+		value => { value.readbacks[ 1 ].rateWindow.afterWindow.issued++; },
+		value => { value.readbacks[ 2 ].rateWindow.afterRead.refused++; },
+		value => { value.readbacks[ 0 ].nativeDocumentStatus = 304; },
+		value => { value.rateTraffic.observations[ 2 ].status = 429; },
+		value => { value.rateTraffic.observations[ 2 ].status = 206; },
+		value => { value.rateTraffic.observations[ 2 ].status = null; },
+		value => { value.rateTraffic.counts[ 'article|GET|image|200|none' ]--; },
+		value => { value.rateTraffic.dropped++; }
+	] ) {
+		const wrong = structuredClone( restored );
+		corrupt( wrong );
+		assert.throws( () => assertRestoredReadback( wrong, retained ) );
 	}
 } );
