@@ -2,6 +2,7 @@
 /** HIST-2, HIST-4, DATA-1: native Undo, first Save, feed tags and exact restoration. */
 const { test, expect } = require( '@playwright/test' );
 const { historyFixture, verifyHistoryFixture } = require( './helpers/history-fixture' );
+const { beforeNativeHistoryToolPublication } = require( './helpers/native-history-tools-second' );
 
 test.describe.configure( { mode: 'serial' } );
 test.afterEach( verifyHistoryFixture );
@@ -83,6 +84,12 @@ test( 'page history undo links, feeds and permissions for drawing edits (HIST-2)
 			return current.tags;
 		} ).toContain( 'layers-page-drawing' );
 	};
+	const confirmHistoryPublication = async ( witness, revision ) => {
+		if ( witness ) {
+			await test.info().attach( 'native-history-second', { contentType: 'application/json',
+				body: JSON.stringify( await witness.confirm( revision ) ) } );
+		}
+	};
 	const checkTarget = async ( link, revision, surface, first ) => {
 		const url = new URL( await link.getAttribute( 'href' ), base );
 		expect( url.origin + url.pathname ).toBe( base + '/index.php' );
@@ -142,7 +149,7 @@ test( 'page history undo links, feeds and permissions for drawing edits (HIST-2)
 		}
 
 		// Open action=history in the browser
-		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }&action=history` );
+		let previousHistoryResponse = await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }&action=history` );
 		await page.waitForLoadState( 'networkidle' );
 
 		// Find the history line for revModifiedDrawing
@@ -211,6 +218,8 @@ test( 'page history undo links, feeds and permissions for drawing edits (HIST-2)
 		// =========================================================================
 		const textOnlyContent = `${ initialMainText }\n\nText only edit for J101.`;
 		const textOnlySummary = 'J101 test: wikitext edit only';
+		const textOnlyWitness = await beforeNativeHistoryToolPublication( page, { base, owner, pageId,
+			revisionId: lastOwnedRevision, previousResponse: previousHistoryResponse } );
 		const pubTextOnly = await api( {
 			action: 'layerspublish',
 			owner,
@@ -223,8 +232,9 @@ test( 'page history undo links, feeds and permissions for drawing edits (HIST-2)
 		expect( pubTextOnly.layerspublish?.result ).toBe( 'Success' );
 		const revTextOnly = pubTextOnly.layerspublish.revid;
 		await acknowledge( textOnlySummary, revTextOnly );
+		await confirmHistoryPublication( textOnlyWitness, revTextOnly );
 
-		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }&action=history` );
+		previousHistoryResponse = await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }&action=history` );
 		await page.waitForLoadState( 'networkidle' );
 
 		const textOnlyTools = page.locator( `li[data-mw-revid="${ revTextOnly }"]` ).locator( '.mw-pager-tools' );
@@ -267,6 +277,8 @@ test( 'page history undo links, feeds and permissions for drawing edits (HIST-2)
 		} );
 
 		const addDrawingSummary = 'J101 test: add New Slide';
+		const addDrawingWitness = await beforeNativeHistoryToolPublication( page, { base, owner, pageId,
+			revisionId: lastOwnedRevision, previousResponse: previousHistoryResponse } );
 		const pubAddedDrawing = await api( {
 			action: 'layerspublish',
 			owner,
@@ -279,6 +291,7 @@ test( 'page history undo links, feeds and permissions for drawing edits (HIST-2)
 		expect( pubAddedDrawing.layerspublish?.result ).toBe( 'Success' );
 		const revAddedDrawing = pubAddedDrawing.layerspublish.revid;
 		await acknowledge( addDrawingSummary, revAddedDrawing );
+		await confirmHistoryPublication( addDrawingWitness, revAddedDrawing );
 
 		await page.goto( `${ base }/index.php?title=${ encodeURIComponent( owner ) }&action=history` );
 		await page.waitForLoadState( 'networkidle' );

@@ -31,6 +31,15 @@ function passedAttachments( report ) {
 	} ) );
 }
 
+/** Match the valid native Cargo field alias used by the selected reporting fixture. */
+function emptyCargoReportQueries( batch ) {
+	assert( typeof batch === 'string' && /^[a-f0-9]{12}$/.test( batch ), 'Expected exact synthetic Cargo report batch' );
+	return [
+		{ action: 'cargoquery', tables: 'Layers_cargo_acceptance_hold_' + batch, fields: '_pageID=owner,surface_id' },
+		{ action: 'cargoquery', tables: 'Layers_cargo_layer_rows_acceptance_hold_' + batch, fields: '_pageID=owner,layer' }
+	];
+}
+
 async function verify() {
 	const host = assertHost();
 	const fixture = JSON.parse( fs.readFileSync( path.join( host.temp, 'layers-hosted-provider-fixtures.json' ), 'utf8' ) );
@@ -97,9 +106,8 @@ async function verify() {
 				verifyRights( await session.login( username, env.LAYERS_CARGO_ACCEPTANCE_PASSWORD ),
 					[ 'runcargoqueries', 'recreatecargodata' ], [ 'layers-admin', 'noratelimit', 'deleterevision' ] );
 				const batch = JSON.parse( env.LAYERS_CARGO_ACCEPTANCE ).batch;
-				for ( const [ tables, fields ] of [ [ 'Layers_cargo_acceptance_hold_', '_pageID,surface_id' ],
-					[ 'Layers_cargo_layer_rows_acceptance_hold_', '_pageID,layer' ] ] ) {
-					assert.deepEqual( ( await session.api( { action: 'cargoquery', tables: tables + batch, fields } ) ).cargoquery, [] );
+				for ( const query of emptyCargoReportQueries( batch ) ) {
+					assert.deepEqual( ( await session.api( query ) ).cargoquery, [] );
 				}
 			}
 		} finally { await session.client.dispose(); }
@@ -112,7 +120,10 @@ async function verify() {
 	}, null, 2 ) + '\n', { flag: 'wx', mode: 0o600 } );
 }
 
-verify().catch( error => {
-	// eslint-disable-next-line no-console
-	console.error( error.message ); process.exitCode = 1;
-} );
+module.exports = { emptyCargoReportQueries };
+if ( require.main === module ) {
+	verify().catch( error => {
+		// eslint-disable-next-line no-console
+		console.error( error.message ); process.exitCode = 1;
+	} );
+}

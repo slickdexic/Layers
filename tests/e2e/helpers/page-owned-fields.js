@@ -4,11 +4,12 @@
 
 const { test, expect } = require( '@playwright/test' );
 const { randomBytes } = require( 'crypto' );
+const { performance } = require( 'node:perf_hooks' );
 const { makePng, generateMultipagePdf } = require( '../fixtures/seed-migration-fixtures' );
 const { openMediaCreation, mediaCreationImage, scrollCreationImage } = require( './creation-overlay' );
 const { diagnoseNativeMediaAdmission } = require( './native-media-admission-diagnostics' );
 const { hostedMode, hostedIdentity, verifyRights, mediaWitness, ownerWitness, hash } = require( './hosted-provider-site' );
-const { remainingQuietTime, recordQuietDeadline, publicationQuietTime } = require( './hosted-provider-quiet' );
+const { remainingQuietTime, recordQuietDeadline, publicationQuietTime, savedDeliveryQuietTime } = require( './hosted-provider-quiet' );
 const { providerRateTraffic } = require( './hosted-provider-rate-traffic' );
 const activeHosted = new WeakMap();
 
@@ -114,13 +115,14 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 	const initial = ( await create( owner, source ) ).edit;
 	const pageId = initial.pageid;
 	let revid = initial.newrevid;
+	let rateTraffic = null;
 	if ( hosted ) {
 		const original = await ownerWitness( api, owner );
 		expect( original.pageId ).toBe( pageId );
 		expect( original.revisions ).toHaveLength( 1 );
 		expect( original.latest.revid ).toBe( revid );
 		expect( original.latest.slots.main.content ).toBe( source );
-		const rateTraffic = lane === 'rate' ? null : providerRateTraffic( page, base, identity, lane, owner );
+		rateTraffic = lane === 'rate' ? null : providerRateTraffic( page, base, identity, lane, owner );
 		activeHosted.set( page, { api, identity, lane, original, media, owner, pdf, rateTraffic } );
 	}
 	const article = base + '/index.php?title=' + encodeURIComponent( owner );
@@ -215,6 +217,58 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 		await page.waitForTimeout( waiting );
 		expect( remainingQuietTime( identity, lane ), 'Real native allowance window expired' ).toBe( 0 );
 	};
+	let previousSavedReadStage = null;
+	const savedReadState = async () => {
+		await expect.poll( () => rateTraffic.savedDeliveryState().pending, { timeout: 20000 } ).toBe( 0 );
+		const state = rateTraffic.savedDeliveryState();
+		expect( state.refused, 'An actual saved-source rate refusal must fail this ordinary gallery stage' ).toBe( 0 );
+		expect( state.dropped, 'Complete passive saved-source request evidence' ).toBe( 0 );
+		expect( state.pending ).toBe( 0 );
+		return state;
+	};
+	const savedReadHead = async revision => {
+		expect( page.url() ).toBe( article );
+		await expect( page.locator( '.layers-lightbox-overlay, .layers-print-frame' ) ).toHaveCount( 0 );
+		await expect.poll( () => page.evaluate( () => ( {
+			owner: window.mw?.config?.get( 'wgPageName' ), pageId: window.mw?.config?.get( 'wgArticleId' ),
+			revision: window.mw?.config?.get( 'wgRevisionId' ), latest: window.mw?.config?.get( 'wgCurRevisionId' ),
+			action: window.mw?.config?.get( 'wgAction' )
+		} ) ) ).toEqual( { owner: owner.replaceAll( ' ', '_' ), pageId, revision, latest: revision, action: 'view' } );
+		expect( await hostedIdentity( page.request, base, lane ) ).toEqual( identity );
+		const native = ( await api( { action: 'query', titles: owner, prop: 'revisions', rvprop: 'ids' } ) ).query.pages[ 0 ];
+		expect( native.pageid ).toBe( pageId );
+		expect( native.title ).toBe( owner );
+		expect( native.revisions[ 0 ].revid ).toBe( revision );
+		return native.revisions[ 0 ].revid;
+	};
+	const savedReadAllowanceWindow = async ( stage, revision ) => {
+		if ( !hosted || identity.parser !== 'parsoid' ) { return; }
+		expect( secondPdf && [ 'both', 'cargoonly' ].includes( lane ) && Boolean( rateTraffic ) ).toBe( true );
+		const confirmedRevision = await savedReadHead( revision );
+		const before = await savedReadState();
+		expect( before.issued ).toBeGreaterThan( previousSavedReadStage?.issued || 0 );
+		const waiting = savedDeliveryQuietTime( identity, lane, stage, revision, confirmedRevision, previousSavedReadStage );
+		expect( waiting ).toBeGreaterThanOrEqual( 60000 );
+		test.setTimeout( test.info().timeout + waiting + 1000 );
+		const started = performance.now();
+		await page.waitForTimeout( waiting + 100 );
+		const elapsed = Math.floor( performance.now() - started );
+		expect( elapsed ).toBeGreaterThanOrEqual( waiting );
+		expect( remainingQuietTime( identity, lane ), 'Real native saved-delivery allowance window expired' ).toBe( 0 );
+		await savedReadHead( revision );
+		const after = await savedReadState();
+		expect( after ).toEqual( before );
+		previousSavedReadStage = { stage, revision, issued: after.issued };
+		await test.info().attach( 'hosted-provider-saved-read-window', { contentType: 'application/json', body: JSON.stringify( {
+			stage, pageId, revision, nativeHeadExact: true, waiting, elapsed, before, after
+		} ) } );
+	};
+	const verifySavedReadCompletion = async () => {
+		if ( !hosted || identity.parser !== 'parsoid' ) { return; }
+		expect( previousSavedReadStage?.stage ).toBe( 'current-report-actions' );
+		const state = await savedReadState();
+		expect( state.issued ).toBeGreaterThan( previousSavedReadStage.issued );
+	};
 	const turn = async ( number, expected ) => {
 		const button = page.locator( number === 2 ? '.page-next-button' : '.page-prev-button' );
 		await expect( button ).toBeEnabled();
@@ -235,7 +289,7 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 	};
 
 	return { api, token, owner, pageId, img, otherImg, pdf, source, inlet, outlet, article, current: () => revid,
-		button, picker, search, errors, open, place, publish, turn, allowanceWindow };
+		button, picker, search, errors, open, place, publish, turn, allowanceWindow, savedReadAllowanceWindow, verifySavedReadCompletion };
 }
 
 // Every successful synthetic field case has an independent server readback. Do
@@ -249,7 +303,7 @@ async function verifyFieldFixture( { page }, testInfo ) {
 		if ( rateTraffic ) {
 			try {
 				await testInfo.attach( 'hosted-provider-rate-traffic', { contentType: 'application/json',
-					body: JSON.stringify( await rateTraffic() ) } );
+					body: JSON.stringify( await rateTraffic.finish() ) } );
 			} catch { /* The passive witness must not obscure the selected test result. */ }
 		}
 		if ( testInfo.status !== 'passed' ) { return; }

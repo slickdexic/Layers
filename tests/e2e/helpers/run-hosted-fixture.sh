@@ -9,7 +9,7 @@ case "$1" in
   tests/e2e/seed-page-owned-fixture.js|tests/e2e/helpers/verify-hosted-import.js|\
   tests/e2e/fixtures/provision-hosted-provider-sites.js|tests/e2e/fixtures/transition-hosted-provider-site.js|\
   tests/e2e/fixtures/verify-restored-provider.js|tests/e2e/fixtures/verify-hosted-provider-sites.js|\
-  tests/e2e/fixtures/qualify-hosted-cargo-cache.js|\
+  tests/e2e/fixtures/qualify-hosted-cargo-cache.js|tests/e2e/fixtures/diagnose-hosted-native-validator.js|\
   tests/e2e/fixtures/provision-hosted-history-copy-sites.js|tests/e2e/fixtures/verify-hosted-history-copy-sites.js|\
   tests/e2e/fixtures/provision-hosted-reader-sites.js|tests/e2e/fixtures/verify-hosted-reader-sites.js|\
   tests/e2e/fixtures/provision-hosted-migration-sites.js|tests/e2e/fixtures/seed-pdf-restore.js|\

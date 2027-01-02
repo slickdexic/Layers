@@ -56,8 +56,9 @@ source versions and false/zero/null values. Do not infer PDF dimensions from a
 JPEG's rounded natural dimensions or substitute another stored PDF member.
 
 Metadata reads consume the existing `editlayers-info` quota. Source-render
-preparation retains `editlayers-render`. GET and HEAD on `/layers/v0/pdf`
-share [a separate saved PDF quota](../wiki/Configuration-Reference.md#saved-pdf-views)
+preparation retains `editlayers-render`. GET and HEAD on `/layers/v0/pdf`,
+`/layers/v0/image` and `/layers/v0/legacy-source`
+share [the saved exact-source quota](../wiki/Configuration-Reference.md#saved-pdf-views)
 called `editlayers-pdf-view`. The `/layers/v0/pdf/creation` and
 `/layers/v0/image/creation` routes share `editlayers-render`. A limited
 creation response is private HTTP 429. MediaWiki

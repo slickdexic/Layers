@@ -893,7 +893,7 @@ async function editRotatedFields( page, testInfo, target ) {
 }
 
 test( 'history identifies equally named sets on an image, PDF and template slides', async ( { page }, testInfo ) => {
-	const { open, turn, place, publish, current, article, errors, api, owner, img, otherImg, pdf, allowanceWindow } = await setup( page, { slide: true, history: true } );
+	const { open, turn, place, publish, current, article, errors, api, owner, pageId, img, otherImg, pdf, allowanceWindow } = await setup( page, { slide: true, history: true } );
 	const revisions = [];
 	const added = 'Added layer set “A”';
 	const edited = 'Edited layer set “A” on PDF pages 1–2';
@@ -910,7 +910,10 @@ test( 'history identifies equally named sets on an image, PDF and template slide
 	expect( await place( '12 bar' ) ).toBe( first );
 	await turn( 2, [] );
 	await place( '8 bar', true );
-	await publish();
+	const pdfSaved = await publish();
+	const pdfPageOne = pdfSaved.filter( s => s.kind === 'pdf' && s.label === 'A' &&
+		s.source.fileTitle === 'File:' + pdf && s.source.page === 1 );
+	expect( pdfPageOne ).toHaveLength( 1 );
 	const pdfRevision = current();
 	const pdfParent = '(PDF “' + pdf + '”)';
 	revisions.push( [ pdfRevision, pdfParent ] );
@@ -925,7 +928,32 @@ test( 'history identifies equally named sets on an image, PDF and template slide
 		return editor?.apiManager?.pageOwnedDrafts?.ready && editor.page === number &&
 			!editor.pendingPdfPage && !editor.stateManager.get( 'isLoading' );
 	}, n );
+	const recovery = page.locator( 'dialog.layers-page-recovery' );
+	await page.waitForFunction( () => window.layersEditorInstance?.apiManager?.pageOwnedDrafts?.ready ||
+		document.querySelector( 'dialog.layers-page-recovery[open]' ) );
+	const exactPageOne = () => page.evaluate( () => {
+		const editor = window.layersEditorInstance;
+		const session = editor.apiManager.pageOwnedBridge.session;
+		const draft = session.getDraft();
+		return { owner: draft.owner, revision: draft.baseRevisionId, surface: draft.surfaceId,
+			pageId: draft.pdf.pageId, initialPage: draft.pdf.initialPage, page: editor.page,
+			baseSurfaces: draft.pdf.baseSnapshot.surfaces };
+	} );
+	const savedPageOne = { owner, revision: pdfRevision, surface: pdfPageOne[ 0 ].id, pageId,
+		initialPage: 1, page: 1, baseSurfaces: pdfSaved };
+	await expect.poll( exactPageOne ).toEqual( savedPageOne );
+	if ( await recovery.isVisible() ) {
+		await expect( recovery.getByRole( 'heading', { name: 'Restore editing history?', exact: true } ) ).toBeVisible();
+		await expect( recovery.getByText( /Your changes to “A” are saved/ ) ).toBeVisible();
+		await expect( recovery.locator( 'pre' ) ).toHaveText( '8 bar' );
+		await recovery.getByRole( 'button', { name: 'Restore history', exact: true } ).click( { timeout: 10000 } );
+		await expect( recovery ).toHaveCount( 0 );
+	}
 	await ready( 1 );
+	await expect.poll( exactPageOne ).toEqual( savedPageOne );
+	const stillSaved = ( await api( { action: 'query', titles: owner, prop: 'revisions', rvprop: 'ids' } ) ).query.pages[ 0 ];
+	expect( stillSaved.pageid ).toBe( pageId );
+	expect( stillSaved.revisions[ 0 ].revid ).toBe( pdfRevision );
 	await place( '8 bar', false, 0.65 );
 	await page.locator( '.page-next-button' ).click();
 	await ready( 2 );

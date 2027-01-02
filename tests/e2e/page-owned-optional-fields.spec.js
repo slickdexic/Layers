@@ -29,7 +29,8 @@ function observePrintFrame() {
 
 test( 'Cargo gallery choices follow each row and keep live and revision fields separate', async ( { page }, testInfo ) => {
 	test.skip( process.env.LAYERS_TEST_CARGO !== '1', 'Requires the M44Sop Cargo fixture' );
-	const { api, token, owner, img, pdf, source, inlet, outlet, article, current, errors, open, place, publish, turn, allowanceWindow } =
+	const { api, token, owner, img, pdf, source, inlet, outlet, article, current, errors, open, place, publish, turn,
+		allowanceWindow, savedReadAllowanceWindow, verifySavedReadCompletion } =
 		await setup( page, { secondPdf: true } );
 	test.setTimeout( 240000 );
 	const batch = img.slice( 0, -4 );
@@ -208,11 +209,13 @@ test( 'Cargo gallery choices follow each row and keep live and revision fields s
 	};
 	await freshCargoRender( api, owner, rev.newrevid );
 	await verify( article, labels, '17 psi', rev.newrevid, true );
+	await savedReadAllowanceWindow( 'current-gallery-actions', rev.newrevid );
 	const desc = [ ...labels ].reverse();
 	const update = ( await api( { action: 'edit', title: owner, token, baserevid: rev.newrevid,
 		text: gallery( 'DESC' ) + stock + maps + source.replace( inlet + outlet, outlet + inlet ) }, true ) ).edit;
 	await freshCargoRender( api, owner, update.newrevid );
 	await verify( article, desc, '17 psi', update.newrevid );
+	await savedReadAllowanceWindow( 'reordered-gallery', update.newrevid );
 	await api( { action: 'edit', title: readings, token, baserevid: initial.newrevid, text: rows( '51 psi' ) }, true );
 	await checkRows( '51 psi' );
 	// The separate stock/native cache diagnostic retains the immediate stale response.
@@ -220,7 +223,9 @@ test( 'Cargo gallery choices follow each row and keep live and revision fields s
 	await freshCargoRender( api, owner, update.newrevid );
 	await verify( article, desc, '51 psi', update.newrevid, true );
 	await testInfo.attach( 'retained-revision', { body: String( update.newrevid ), contentType: 'text/plain' } );
+	await savedReadAllowanceWindow( 'current-report-actions', update.newrevid );
 	await verify( article + '&oldid=' + rev.newrevid, labels, '', 'history', true );
+	await verifySavedReadCompletion();
 	await checkRows( '51 psi' );
 	const final = ( await api( { action: 'layersread', owner, revid: update.newrevid } ) ).layersread.snapshot;
 	expect( final.surfaces ).toEqual( data.surfaces );

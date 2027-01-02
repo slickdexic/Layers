@@ -51,4 +51,24 @@ test( 'synthetic provider quiet deadline survives a failed worker and stays exac
 	assert.throws( () => run( 'guard.publicationQuietTime(fixture,"native",42,42,42);' ) );
 	assert.throws( () => run( 'guard.publicationQuietTime(fixture,"rate",42,42,41);' ) );
 	assert.throws( () => run( publication, { LAYERS_E2E_PARSER: 'legacy' }, { ...identity, parser: 'legacy' } ) );
+	const gallery = { ...identity, name: 'layers_m44_both_123_2_abcdef123456' };
+	const cargoEnv = { LAYERS_TEST_CARGO: '1', LAYERS_FIELD_TEST_SERVER: 'http://localhost:8080/' + gallery.name };
+	const saved = ( stage, revision, confirmed, previous, lane = 'both', changes = {}, fixture = gallery ) => Number( run(
+		`console.log(guard.savedDeliveryQuietTime(fixture,${JSON.stringify( lane )},${JSON.stringify( stage )},${revision},${confirmed},${JSON.stringify( previous )}));`,
+		{ ...cargoEnv, ...changes }, fixture ) );
+	const first = { stage: 'current-gallery-actions', revision: 42 };
+	const second = { stage: 'reordered-gallery', revision: 43 };
+	for ( const interval of [ saved( first.stage, 42, 42, null ), saved( second.stage, 43, 43, first ),
+		saved( 'current-report-actions', 43, 43, second ) ] ) {
+		assert( interval > 50000 && interval <= 61000 );
+	}
+	assert.throws( () => saved( first.stage, 42, 41, null ) );
+	assert.throws( () => saved( first.stage, 42, 42, first ) );
+	assert.throws( () => saved( second.stage, 42, 42, first ) );
+	assert.throws( () => saved( 'current-report-actions', 43, 43, first ) );
+	assert.throws( () => saved( 'current-report-actions', 44, 44, second ) );
+	assert.throws( () => saved( first.stage, 42, 42, null, 'rate' ) );
+	assert.throws( () => saved( first.stage, 42, 42, null, 'both', { LAYERS_TEST_CARGO: '0' } ) );
+	assert.throws( () => saved( first.stage, 42, 42, null, 'both', { LAYERS_FIELD_TEST_IDENTITY: other.digest } ) );
+	assert.throws( () => saved( first.stage, 42, 42, null, 'both', { LAYERS_E2E_PARSER: 'legacy' }, { ...gallery, parser: 'legacy' } ) );
 } );

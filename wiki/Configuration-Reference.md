@@ -136,7 +136,7 @@ effective policy. Examples identify the operation using each budget.
 | `editlayers-list` | 30 | 60 | 120 | 30 | 120 | `layerslist`, `layersdrawings`, PDF Import catalogue |
 | `editlayers-image-view-anon` | — | 120 | — | — | — | Anonymous saved wiki images per address |
 | `editlayers-image-view` | — | 240 | 480 | 120 | 240 | Full saved wiki images |
-| `editlayers-pdf-view` | 60 | 30 | 60 | 15 | 30 | Saved PDF file delivery |
+| `editlayers-pdf-view` | 60 | 30 | 60 | 15 | 30 | Saved exact-source delivery (image, PDF and legacy source) |
 | `editlayers-render` | 5 | 15 | 30 | 5 | 15 | `layerspdfcreationread`, creation file delivery, PDF Import preparation and legacy export |
 | `editlayers-save` | 20 | 60 | 120 | 15 | 60 | Save and Restore of an earlier shared version |
 | `editlayers-create` | 10 | 40 | 80 | 10 | 40 | Creation checks |
@@ -145,7 +145,7 @@ effective policy. Examples identify the operation using each budget.
 
 ### Saved wiki images
 
-Each full image request for a saved layer counts, including repeated uses of
+Each full wiki-image request for an image layer counts, including repeated uses of
 the same upload. Anonymous readers at one address share the first allowance.
 MediaWiki also applies the second action's address and subnet limits to
 anonymous and unconfirmed readers. Established accounts have their own limit.
@@ -155,15 +155,18 @@ cross a threshold together. These limits count requests, not bytes.
 Search, picker previews and permission checks still use `editlayers-info`.
 After a private HTTP 429, wait a minute before retrying. Keep unsaved edits.
 Restricting delivery does not disable reading the layer set. Ordinary file
-embeds, imported image data and saved PDF limits are unchanged.
+embeds, imported image data and the separate saved exact-source allowance are unchanged.
 
 ### Saved PDF views
 
-`editlayers-pdf-view` covers GET and HEAD on `/layers/v0/pdf` for a saved PDF
-bound to an owner revision. It counts file requests. The viewer normally
-opens the document once, reuses it while turning pages, and requests it
-again after closing and reopening. HTTP 429 means a limit was reached.
-Native exemptions apply. Additional groups may have local overrides.
+`editlayers-pdf-view` covers GET and HEAD on `/layers/v0/pdf`,
+`/layers/v0/image` and `/layers/v0/legacy-source`. The first two deliver
+the verified original PDF or raster image bound to an owner revision.
+The legacy route delivers an authorized exact stored source. They share one
+allowance and each file request counts. The PDF viewer normally opens the
+document once, reuses it while turning pages, and requests it again after
+closing and reopening. HTTP 429 means a limit was reached. Native exemptions
+apply. Additional groups may have local overrides.
 
 | MediaWiki key | Default requests per 60 seconds | Applied to |
 | --- | ---: | --- |
@@ -175,9 +178,9 @@ Native exemptions apply. Additional groups may have local overrides.
 
 Any applicable limit can stop delivery. A shared office address can reach
 its IP limit before the wiki reaches the anonymous limit. A request can
-transfer a whole PDF. Check file sizes and peak traffic when sizing limits.
+transfer a whole original file. Check file sizes and peak traffic when sizing limits.
 
-**Upgrading.** Custom `editlayers-render` limits no longer govern saved PDFs.
+**Upgrading.** Custom `editlayers-render` limits no longer govern these saved originals.
 Before deployment, review those overrides and any custom rate-limit hooks.
 Set the complete policy in `LocalSettings.php` if this site needs other
 values. For example, this reproduces the new defaults.

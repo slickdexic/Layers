@@ -8,6 +8,7 @@ const { randomBytes } = require( 'node:crypto' );
 const { hostedMode, siteName } = require( './hosted-provider-site' );
 
 const quietPeriod = 61000;
+const savedDeliveryStages = [ 'current-gallery-actions', 'reordered-gallery', 'current-report-actions' ];
 
 /** Retain the verified synthetic site's quiet interval across failed Playwright workers. */
 function quietFile( identity, lane ) {
@@ -59,4 +60,18 @@ function publicationQuietTime( identity, lane, revision, confirmedRevision, prev
 	return remainingQuietTime( identity, lane );
 }
 
-module.exports = { remainingQuietTime, recordQuietDeadline, publicationQuietTime };
+/** Separate completed Cargo gallery work from the next independent saved-read stage. */
+function savedDeliveryQuietTime( identity, lane, stage, revision, confirmedRevision, previous ) {
+	const index = savedDeliveryStages.indexOf( stage );
+	assert( identity.parser === 'parsoid' && [ 'both', 'cargoonly' ].includes( lane ) &&
+		process.env.LAYERS_TEST_CARGO === '1' && index >= 0 && Number.isSafeInteger( revision ) &&
+		revision > 0 && revision === confirmedRevision &&
+		( index === 0 ? previous === null : previous?.stage === savedDeliveryStages[ index - 1 ] &&
+			Number.isSafeInteger( previous.revision ) && previous.revision > 0 &&
+			( index === 1 ? revision > previous.revision : revision === previous.revision ) ),
+	'Expected the next independently completed Cargo gallery stage' );
+	recordQuietDeadline( identity, lane );
+	return remainingQuietTime( identity, lane );
+}
+
+module.exports = { remainingQuietTime, recordQuietDeadline, publicationQuietTime, savedDeliveryQuietTime };

@@ -7,6 +7,7 @@ const { hostedMode, siteName } = require( './hosted-provider-site' );
 const restRoutes = new Set( [ 'image/creation', 'pdf/creation', 'image', 'pdf', 'legacy-source' ] );
 const actions = new Set( [ 'layersread', 'layerspdfcreationread', 'layerspublish' ] );
 const quotaActions = new Set( [ 'layerspdfcreationread', 'layerspublish' ] );
+const savedRoutes = new Set( [ 'image', 'pdf', 'legacy-source' ] );
 const maxRequests = 256;
 
 /** Match only native browser requests to this exact synthetic site's allowlisted routes. */
@@ -38,7 +39,7 @@ function providerRateTraffic( page, base, identity, lane, owner ) {
 	assert( hostedMode() && lane !== 'rate' && siteName( base, lane ) === identity.name &&
 		identity.digest === process.env.LAYERS_FIELD_TEST_IDENTITY && /^[a-f0-9]{64}$/.test( identity.digest ) &&
 		/^LayersM44[a-f0-9]{12} SOP$/.test( owner ) );
-	const records = [], requests = new WeakMap(), targets = new Map(), pending = new Set();
+	const records = [], requests = new WeakMap(), targets = new Map(), pending = new Set(), pendingSaved = new Set();
 	let dropped = 0;
 	const onRequest = request => {
 		try {
@@ -50,6 +51,7 @@ function providerRateTraffic( page, base, identity, lane, owner ) {
 			const record = { route: match.route, method: match.method, document: documentKind( page, base, owner ),
 				target: match.key ? targets.get( match.key ) : null, status: null, failed: false, apiOutcome: null };
 			requests.set( request, { record, api: match.api } ); records.push( record );
+			if ( savedRoutes.has( record.route ) ) { pendingSaved.add( request ); }
 		} catch { /* Unsupported browser requests cannot change the selected test. */ }
 	};
 	const onResponse = response => {
@@ -66,10 +68,21 @@ function providerRateTraffic( page, base, identity, lane, owner ) {
 		} ).catch( () => {} ).finally( () => pending.delete( capture ) );
 		pending.add( capture );
 	};
-	const onFailure = request => { const item = requests.get( request ); if ( item ) { item.record.failed = true; } };
-	page.on( 'request', onRequest ); page.on( 'response', onResponse ); page.on( 'requestfailed', onFailure );
-	return async () => {
-		page.off( 'request', onRequest ); page.off( 'response', onResponse ); page.off( 'requestfailed', onFailure );
+	const onFinished = request => pendingSaved.delete( request );
+	const onFailure = request => {
+		const item = requests.get( request );
+		if ( item ) { item.record.failed = true; }
+		onFinished( request );
+	};
+	page.on( 'request', onRequest ); page.on( 'response', onResponse );
+	page.on( 'requestfinished', onFinished ); page.on( 'requestfailed', onFailure );
+	const savedDeliveryState = () => {
+		const saved = records.filter( record => savedRoutes.has( record.route ) );
+		return { issued: saved.length, pending: pendingSaved.size, refused: saved.filter( record => record.status === 429 ).length, dropped };
+	};
+	const finish = async () => {
+		page.off( 'request', onRequest ); page.off( 'response', onResponse );
+		page.off( 'requestfinished', onFinished ); page.off( 'requestfailed', onFailure );
 		let timer;
 		try {
 			await Promise.race( [ Promise.allSettled( Array.from( pending ) ), new Promise( resolve => { timer = setTimeout( resolve, 1000 ); } ) ] );
@@ -81,6 +94,7 @@ function providerRateTraffic( page, base, identity, lane, owner ) {
 		}
 		return { scope: 'hosted provider browser requests', dropped, counts, observations };
 	};
+	return { finish, savedDeliveryState };
 }
 
 module.exports = { providerRateTraffic };

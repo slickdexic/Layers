@@ -338,6 +338,9 @@ jobs:
           scripts/tests/hosted-provider-rate-traffic.test.js
           scripts/tests/final-canvas-text.test.js
           scripts/tests/native-source-second.test.js
+          scripts/tests/native-history-tools-second.test.js
+          scripts/tests/hosted-stock-native-validator.test.js
+          scripts/tests/hosted-provider-readback.test.js
 
       - name: Create and verify independent page-owned editor fixtures
         id: seed_editor_fixtures
@@ -538,6 +541,10 @@ jobs:
         if: ${{ !cancelled() && steps.history_copy_quiet.outcome == 'success' }}
         run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/verify-hosted-history-copy-sites.js
 
+      - name: Independently observe ordinary stock native conditional navigation
+        if: ${{ !cancelled() && steps.history_copy_quiet.outcome == 'success' }}
+        run: bash tests/e2e/helpers/run-hosted-fixture.sh tests/e2e/fixtures/diagnose-hosted-native-validator.js
+
       - name: Upload history and Copy public synthetic receipts and sanitized browser results
         if: ${{ !cancelled() && matrix.lane == 'history-copy' }}
         uses: actions/upload-artifact@v4
@@ -548,6 +555,7 @@ jobs:
             ${{ runner.temp }}/layers-hosted-history-copy-fixtures.json
             ${{ runner.temp }}/layers_m4_history_*-seed.json
             ${{ runner.temp }}/layers-hosted-history-copy-readback.json
+            ${{ runner.temp }}/layers-hosted-stock-native-validator.json
             playwright-json/history-copy.json
             playwright-history-copy-report/
             test-results-history-copy/

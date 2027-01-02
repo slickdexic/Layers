@@ -93,15 +93,21 @@ async function adopt( page, fixture, item ) {
 				history, network: proof.network } );
 			throw error;
 		}
-		return { surface, adopted, surfaces };
+		return { surface, adopted, surfaces, returnUrl: page.url() };
 	} finally {
 		await watcher.finish();
 	}
 }
 
-async function edit( page, fixture, item, { surface, adopted, surfaces } ) {
-	const { owner, api, base } = fixture;
-	await page.goto( base + '/index.php?title=' + owner );
+async function edit( page, fixture, item, { surface, adopted, surfaces, returnUrl } ) {
+	const { owner, api, base, pageId } = fixture;
+	// Continue from the actual confirmed native return document while the independent
+	// isolation page checks the shared originals. A canonical GET is a different journey.
+	expect( page.url() ).toBe( returnUrl );
+	await fixture.verifyCurrent();
+	const document = await page.evaluate( () => [ mw.config.get( 'wgPageName' ), mw.config.get( 'wgArticleId' ),
+		mw.config.get( 'wgRevisionId' ), mw.config.get( 'wgCurRevisionId' ) ] );
+	expect( document ).toEqual( [ owner, pageId, adopted, adopted ] );
 	await fixture.open( page, surface.id );
 	if ( item.file ) {
 		await page.waitForFunction( () => window.layersEditorInstance.canvasManager?.backgroundImage?.complete );
@@ -121,7 +127,21 @@ async function edit( page, fixture, item, { surface, adopted, surfaces } ) {
 	expect( layerspublish?.result ).toBe( 'Success' );
 	const saved = layerspublish.revid;
 	await fixture.accept( saved );
-	await fixture.close( page );
+	const history = { base, owner, pageId, key: 'journey' };
+	const watcher = await observeHistoryNavigation( page, history );
+	try {
+		await fixture.close( page );
+		// Use the first completed Close return itself for the current paint proof.
+		const returned = await page.evaluate( () => [ mw.config.get( 'wgArticleId' ),
+			mw.config.get( 'wgRevisionId' ), mw.config.get( 'wgCurRevisionId' ) ] );
+		expect( returned ).toEqual( [ pageId, saved, saved ] );
+	} catch ( error ) {
+		const proof = await watcher.finish();
+		await diagnoseFreshness( page, proof.navigation, { revisionId: saved, history, network: proof.network } );
+		throw error;
+	} finally {
+		await watcher.finish();
+	}
 	await expect.poll( async () => {
 		const rows = ( await api( { action: 'query', titles: owner, prop: 'revisions',
 			rvprop: 'ids|tags', rvlimit: 2 } ) ).query.pages[ 0 ].revisions;
@@ -142,7 +162,7 @@ async function checkHistory( page, fixture, item, { surface, adopted }, saved ) 
 	const binding = `v1:${ pageId }:${ surface.id }`;
 	const host = item.file ? '.layers-bound-file-view.layers-bound-controls' : '.layers-bound-slide';
 	let rendition;
-	for ( const revid of [ adopted, saved ] ) {
+	for ( const revid of [ saved, adopted ] ) {
 		const old = revid === adopted;
 		if ( item.file ) {
 			const result = await api( { action: 'layersread', owner, revid, binding } );
@@ -152,13 +172,15 @@ async function checkHistory( page, fixture, item, { surface, adopted }, saved ) 
 			if ( item.kind === 'pdf' ) {
 				expect( bundle.source.url ).toContain( 'page2-' );
 			}
-			if ( old ) {
+			if ( rendition === undefined ) {
 				rendition = bundle.source.url;
 			} else {
 				expect( bundle.source.url ).toBe( rendition );
 			}
 		}
-		await page.goto( base + '/index.php?title=' + owner + ( old ? '&oldid=' + adopted : '' ) );
+		if ( old ) {
+			await page.goto( base + '/index.php?title=' + owner + '&oldid=' + adopted );
+		}
 		expect( await page.evaluate( () => mw.config.get( 'wgRevisionId' ) ) ).toBe( revid );
 		const identity = `[data-layers-binding="${ binding }"][data-layers-revision="${ revid }"]`;
 		if ( item.file ) {
@@ -246,14 +268,16 @@ test( 'adoption-to-history journeys verify slide, image, pdf page two, and cross
 	const other = await context.browser().newContext();
 	try {
 		const isolation = await editorJourney( other, 'isolation', true );
+		const isolationPage = await other.newPage();
+		isolationPage.setDefaultTimeout( 30000 );
 		expect( isolation.pageId ).not.toBe( fixture.pageId );
 		const checkIsolation = async () => {
 			await isolation.verifyCurrent();
-			await page.goto( base + '/index.php?title=' + isolation.owner );
-			await expect( page.locator( '.layers-slide-container' ) ).toHaveCount( 1 );
-			await expect( page.locator( '#mw-content-text img[alt="Shared photo"]' ) ).toHaveCount( 1 );
-			await expect( page.locator( '#mw-content-text img[alt="PDF Page Two"]' ) ).toHaveCount( 1 );
-			await expect( page.locator( '.layers-bound-slide, .layers-bound-file-view, .layers-page-edit-link' ) )
+			await isolationPage.goto( base + '/index.php?title=' + isolation.owner );
+			await expect( isolationPage.locator( '.layers-slide-container' ) ).toHaveCount( 1 );
+			await expect( isolationPage.locator( '#mw-content-text img[alt="Shared photo"]' ) ).toHaveCount( 1 );
+			await expect( isolationPage.locator( '#mw-content-text img[alt="PDF Page Two"]' ) ).toHaveCount( 1 );
+			await expect( isolationPage.locator( '.layers-bound-slide, .layers-bound-file-view, .layers-page-edit-link' ) )
 				.toHaveCount( 0 );
 			for ( const item of items ) {
 				expect( await shared( item ) ).toEqual( item.shared );
