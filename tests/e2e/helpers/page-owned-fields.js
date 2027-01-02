@@ -215,7 +215,7 @@ async function setup( page, { slide = false, equal = false, history = false, sec
 		const waiting = publicationQuietTime( identity, lane, revid, confirmedPublication, previousWindowRevision );
 		previousWindowRevision = revid;
 		test.setTimeout( test.info().timeout + waiting + 1000 );
-		await page.waitForTimeout( waiting );
+		await page.waitForTimeout( waiting + 100 );
 		expect( remainingQuietTime( identity, lane ), 'Real native allowance window expired' ).toBe( 0 );
 	};
 	let previousSavedReadStage = null;
